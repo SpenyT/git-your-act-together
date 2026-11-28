@@ -14,6 +14,7 @@
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+		"test": "vitest run",
 		"build:wasm": "wasm-pack build ../engine --target web --release --out-dir ../web/src/lib/engine/pkg --out-name engine"
 	},
 	"devDependencies": {
@@ -25,7 +26,8 @@
 		"svelte-check": "^4.7.8",
 		"tailwindcss": "^4.3.5",
 		"typescript": "^6.0.3",
-		"vite": "^8.3.8"
+		"vite": "^8.3.8",
+		"vitest": "^5.1.2"
 	},
 	"dependencies": {
 		"@supabase/supabase-js": "^2.119.2"
