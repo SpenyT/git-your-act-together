@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
-	import { ui } from '#lib/state/ui.svelte.js';
-	import { addDays } from '#lib/date.js';
+	import { notify, ui } from '#lib/state/ui.svelte.js';
+	import { addDays, fmtMinutes, localDate } from '#lib/date.js';
 	import type { Kind } from '#lib/engine/index.js';
 	import Icon from './Icon.svelte';
 
@@ -24,11 +24,32 @@
 	let saving = $state(false);
 
 	const creating = $derived(courseId === NEW);
+	// One sheet for both: empty to add, filled in to edit an existing item.
+	const item = $derived(ui.editing ? data.itemById.get(ui.editing) : undefined);
+	const open = $derived(ui.adding || !!item);
+	const logged = $derived(item ? (data.loggedByItem.get(item.id) ?? 0) : 0);
+
+	function close() {
+		ui.adding = false;
+		ui.editing = null;
+	}
 
 	function reset() {
-		title = '';
+		code = name = '';
+		if (item) {
+			const at = new Date(item.due_at);
+			title = item.title;
+			courseId = item.course_id;
+			notes = item.notes ?? '';
+			kind = item.kind;
+			due = localDate(at);
+			time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+			hours = Math.round((item.est_minutes / 60) * 2) / 2 || 0.5;
+			difficulty = item.difficulty;
+			return;
+		}
+		title = notes = '';
 		courseId = data.courses[0]?.id ?? NEW;
-		code = name = notes = '';
 		kind = 'assignment';
 		due = addDays(data.today, 7);
 		time = '23:59';
@@ -37,11 +58,33 @@
 	}
 
 	$effect(() => {
-		if (ui.adding && !dialog.open) {
+		if (open && !dialog.open) {
 			untrack(reset);
 			dialog.showModal();
-		} else if (!ui.adding && dialog.open) dialog.close();
+		} else if (!open && dialog.open) dialog.close();
 	});
+
+	function markDone() {
+		if (!item) return;
+		const { id, title: t } = item;
+		void data.updateItem(id, { done_at: new Date().toISOString() });
+		close();
+		notify(`Marked “${t}” done`, () => data.updateItem(id, { done_at: null }));
+	}
+	function reopen() {
+		if (!item) return;
+		void data.updateItem(item.id, { done_at: null });
+		close();
+	}
+	function remove() {
+		if (!item) return;
+		const n = logged ? ` and the ${fmtMinutes(logged)} logged on it` : '';
+		if (!confirm(`Delete “${item.title}”${n}? This can't be undone.`)) return;
+		const t = item.title;
+		void data.deleteItem(item.id);
+		close();
+		notify(`Deleted “${t}”`);
+	}
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -55,18 +98,18 @@
 				if (!existing) await data.addCourses([{ id: cid, code: code.trim(), name: name.trim() || code.trim() }]);
 				if (data.error) return;
 			}
-			void data.addItems([
-				{
-					course_id: cid,
-					kind,
-					title: title.trim(),
-					due_at: new Date(`${due}T${time || '23:59'}`).toISOString(),
-					est_minutes: Math.round(hours * 60),
-					difficulty,
-					notes: notes.trim() || null
-				}
-			]);
-			ui.adding = false;
+			const fields = {
+				course_id: cid,
+				kind,
+				title: title.trim(),
+				due_at: new Date(`${due}T${time || '23:59'}`).toISOString(),
+				est_minutes: Math.round(hours * 60),
+				difficulty,
+				notes: notes.trim() || null
+			};
+			if (item) void data.updateItem(item.id, fields);
+			else void data.addItems([fields]);
+			close();
 		} finally {
 			saving = false;
 		}
@@ -77,14 +120,19 @@
 	bind:this={dialog}
 	class="sheet"
 	aria-labelledby="add-h"
-	onclose={() => (ui.adding = false)}
-	onclick={(e) => e.target === dialog && (ui.adding = false)}
+	onclose={close}
+	onclick={(e) => e.target === dialog && close()}
 >
 	<form onsubmit={submit}>
 		<header>
-			<h2 id="add-h">New item</h2>
-			<button type="button" class="btn btn-ghost icon-btn" aria-label="Close" onclick={() => (ui.adding = false)}><Icon name="x" size={16} /></button>
+			<h2 id="add-h">{item ? 'Edit item' : 'New item'}</h2>
+			<button type="button" class="btn btn-ghost icon-btn" aria-label="Close" onclick={close}><Icon name="x" size={16} /></button>
 		</header>
+		{#if item}
+			<p class="progress num">
+				{#if item.done_at}Marked done.{:else}{fmtMinutes(logged)} of {fmtMinutes(item.est_minutes)} logged{/if}
+			</p>
+		{/if}
 
 		<input class="title" bind:value={title} required maxlength="120" placeholder="What is it? Midterm 2, Lab 6, Chapter 9…" autocomplete="off" aria-label="Title" />
 
@@ -120,7 +168,7 @@
 		<div class="two">
 			<label class="field">
 				<span class="label">{kind === 'exam' ? 'Exam date' : 'Due date'}</span>
-				<input class="input" type="date" bind:value={due} required min={data.today} />
+				<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} />
 			</label>
 			<label class="field">
 				<span class="label">Time</span>
@@ -149,13 +197,22 @@
 		</label>
 
 		<footer>
-			<a
-				class="btn btn-ghost hint"
-				href="/import"
-				onclick={() => (ui.adding = false)}><Icon name="import" size={15} />Import a whole syllabus</a
-			>
-			<button type="button" class="btn" onclick={() => (ui.adding = false)}>Cancel</button>
-			<button class="btn btn-primary" disabled={saving}>{saving ? 'Adding…' : 'Add to plan'}</button>
+			{#if item}
+				<div class="item-acts">
+					{#if item.done_at}
+						<button type="button" class="btn btn-ghost" onclick={reopen}>Reopen</button>
+					{:else}
+						<button type="button" class="btn btn-ghost" onclick={markDone}><Icon name="check" size={15} />Mark done</button>
+					{/if}
+					<button type="button" class="btn btn-ghost danger" onclick={remove}><Icon name="trash" size={15} />Delete</button>
+				</div>
+			{:else}
+				<a class="btn btn-ghost hint" href="/import" onclick={close}><Icon name="import" size={15} />Import a whole syllabus</a>
+			{/if}
+			<button type="button" class="btn" onclick={close}>Cancel</button>
+			<button class="btn btn-primary" disabled={saving}>
+				{item ? (saving ? 'Saving…' : 'Save') : saving ? 'Adding…' : 'Add to plan'}
+			</button>
 		</footer>
 	</form>
 </dialog>
@@ -351,6 +408,24 @@
 		gap: 8px;
 		padding-top: 12px;
 		border-top: 1px solid var(--line);
+	}
+	.progress {
+		margin: -8px 0 0;
+		font-size: 12.5px;
+		color: var(--muted);
+	}
+	.item-acts {
+		display: flex;
+		gap: 2px;
+		margin-right: auto;
+		margin-left: -10px;
+	}
+	.item-acts .btn {
+		padding: 0 10px;
+	}
+	.danger:hover {
+		color: var(--danger);
+		background: var(--danger-wash);
 	}
 	.hint {
 		margin-right: auto;

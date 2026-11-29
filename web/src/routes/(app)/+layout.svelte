@@ -110,6 +110,23 @@
 		</div>
 	{/if}
 
+	{#if ui.notice && !data.error}
+		<div class="toast notice" role="status">
+			<Icon name="check" size={16} />
+			<p>{ui.notice.text}</p>
+			{#if ui.notice.undo}
+				<button
+					class="btn btn-ghost"
+					onclick={() => {
+						ui.notice?.undo?.();
+						ui.notice = null;
+					}}>Undo</button
+				>
+			{/if}
+			<button class="btn btn-ghost icon-btn" aria-label="Dismiss" onclick={() => (ui.notice = null)}><Icon name="x" size={16} /></button>
+		</div>
+	{/if}
+
 	<AddItemDialog />
 </div>
 
@@ -221,6 +238,9 @@
 	.toast > :global(svg) {
 		color: var(--danger);
 		flex: none;
+	}
+	.notice > :global(svg) {
+		color: var(--ok);
 	}
 	.toast p {
 		margin: 0;

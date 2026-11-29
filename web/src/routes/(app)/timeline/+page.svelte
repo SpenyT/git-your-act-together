@@ -90,7 +90,7 @@
 					<div class="course-gap"></div>
 					{#each r.items as it, ii (it.item.id)}
 						<div class="label">
-							<p class="t">{it.item.title}</p>
+							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button></p>
 							<p class="m">
 								<span class="kind">{it.item.kind}</span>
 								<span class:late={it.dueIdx < 0}>{it.dueIdx < 0 ? 'Overdue' : relativeDay(it.due, today)}</span>

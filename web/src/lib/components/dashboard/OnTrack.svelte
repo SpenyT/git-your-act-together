@@ -59,7 +59,7 @@
 						<span>{shortWeekday(due)}</span><b class="num">{parseDay(due).getDate()}</b>
 					</span>
 					<div class="main">
-						<p class="t">{f.item.title}</p>
+						<p class="t"><button class="edit-link" onclick={() => (ui.editing = f.item.id)}>{f.item.title}</button></p>
 						<p class="m"><CourseTag {course} /><span class="kind">{f.item.kind}</span></p>
 						<p class="p num">{f.pct}% done · {fmtMinutes(f.remaining)} left</p>
 					</div>

@@ -4,6 +4,7 @@
 	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
 	import { canPin, monthGrid, shiftMonth } from '#lib/calendar.js';
 	import { toIcs } from '#lib/ics.js';
+	import { ui } from '#lib/state/ui.svelte.js';
 	import { lastWorkDay } from '#lib/metrics.js';
 	import { courseColor } from '#lib/color.js';
 	import { dayMonth, fmtMinutes, localDate, longWeekday, parseDay } from '#lib/date.js';
@@ -193,7 +194,7 @@
 				<p class="lbl">Due</p>
 				<ul class="list">
 					{#each dueByDate.get(selected) ?? [] as it (it.id)}
-						<li><CourseTag course={data.courseById.get(it.course_id)} /><span class="t">{it.title}</span><span class="kind">{it.kind}</span></li>
+						<li><CourseTag course={data.courseById.get(it.course_id)} /><button class="edit-link t" onclick={() => (ui.editing = it.id)}>{it.title}</button><span class="kind">{it.kind}</span></li>
 					{/each}
 				</ul>
 			{/if}
@@ -207,7 +208,7 @@
 							<li>
 								<div class="top">
 									<i style="background: {inkOf(c.item_id)}"></i>
-									<span class="t">{item?.title}</span>
+									<button class="edit-link t" onclick={() => (ui.editing = c.item_id)}>{item?.title}</button>
 									<b class="num">{fmtMinutes(c.minutes)}</b>
 								</div>
 								<div class="acts">

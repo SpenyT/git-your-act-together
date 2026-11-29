@@ -91,7 +91,7 @@
 						<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
 					</label>
 					<div class="main">
-						<p class="t">{item?.title}</p>
+						<p class="t"><button class="edit-link" onclick={() => (ui.editing = c.item_id)}>{item?.title}</button></p>
 						<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
 					</div>
 					<span class="min num">{fmtMinutes(c.minutes)}</span>
@@ -117,7 +117,7 @@
 							<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
 						</label>
 						<div class="main">
-							<p class="t">{item?.title}</p>
+							<p class="t"><button class="edit-link" onclick={() => (ui.editing = l.item_id)}>{item?.title}</button></p>
 							<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /></p>
 						</div>
 						<span class="min num">{fmtMinutes(l.minutes)}</span>

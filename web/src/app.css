@@ -233,6 +233,25 @@ button:disabled {
 	padding: 0;
 }
 
+/* An item title that opens its editor: looks like text, behaves like a button. */
+.edit-link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-decoration-color: transparent;
+	transition: text-decoration-color 0.15s ease-out;
+}
+.edit-link:hover {
+	text-decoration: underline;
+	text-decoration-color: var(--faint);
+}
+
 /* Fields */
 .input {
 	width: 100%;

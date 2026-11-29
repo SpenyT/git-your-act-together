@@ -64,6 +64,37 @@ test('the calendar exports sessions and deadlines as an .ics file', async ({ sig
 	expect(ics).toContain('SUMMARY:Due: Lab 2\\, part A (TEST 101)');
 });
 
+test('an item can be edited, marked done (with undo) and deleted', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Problem set 1');
+	const deadlines = page.getByRole('region', { name: 'Deadlines' });
+
+	// edit: open from its title, rename, change the estimate
+	await deadlines.getByRole('button', { name: 'Problem set 1' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit item' });
+	await expect(dialog.getByText(/0m of 2h logged/)).toBeVisible();
+	await dialog.getByLabel('Title').fill('Problem set 1 (revised)');
+	await dialog.getByLabel('Time needed (hours)').fill('5');
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(deadlines.getByText('Problem set 1 (revised)')).toBeVisible();
+	await expect(deadlines.getByText('5h left')).toBeVisible();
+
+	// mark done: it leaves the plan; undo brings it back
+	await deadlines.getByRole('button', { name: 'Problem set 1 (revised)' }).click();
+	await page.getByRole('dialog', { name: 'Edit item' }).getByRole('button', { name: 'Mark done' }).click();
+	await expect(deadlines.getByText('Problem set 1 (revised)')).toBeHidden();
+	await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+	await expect(deadlines.getByText('Problem set 1 (revised)')).toBeVisible();
+
+	// delete (confirmed), and it stays deleted
+	page.once('dialog', (d) => d.accept());
+	await deadlines.getByRole('button', { name: 'Problem set 1 (revised)' }).click();
+	const saved = page.waitForResponse((r) => r.url().includes('/rest/v1/items') && r.request().method() === 'DELETE');
+	await page.getByRole('dialog', { name: 'Edit item' }).getByRole('button', { name: 'Delete' }).click();
+	expect((await saved).ok()).toBe(true);
+	await page.reload();
+	await expect(page.getByText('Nothing planned yet.')).toBeVisible();
+});
+
 test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {
 	await page.getByRole('link', { name: 'Import' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Import a syllabus' })).toBeVisible();
