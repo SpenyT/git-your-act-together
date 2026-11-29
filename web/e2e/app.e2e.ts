@@ -162,6 +162,24 @@ test('subscribing to a calendar address imports its busy time and can be refresh
 	await expect(page.getByRole('region', { name: "Today's plan" }).getByText('Day off. Nothing is planned today.')).toBeVisible();
 });
 
+test('the calendar page opens the same calendar import in a centered dialog', async ({ signedIn: page }) => {
+	await page.getByRole('link', { name: 'Calendar' }).first().click();
+	await page.getByRole('button', { name: 'Import', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Your calendars' });
+	await expect(dialog).toBeVisible();
+
+	// centered on screen
+	const box = (await dialog.boundingBox())!;
+	const vp = page.viewportSize()!;
+	expect(Math.abs(box.x + box.width / 2 - vp.width / 2)).toBeLessThan(2);
+	expect(Math.abs(box.y + box.height / 2 - vp.height / 2)).toBeLessThan(2);
+
+	await dialog.getByLabel('Import .ics file').setInputFiles(new URL('./busy.ics', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'));
+	await expect(dialog.getByText('Work shifts')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+});
+
 test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {
 	await page.getByRole('link', { name: 'Import' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Import a syllabus' })).toBeVisible();

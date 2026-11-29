@@ -9,6 +9,7 @@
 	import { courseColor } from '#lib/color.js';
 	import { dayMonth, fmtMinutes, localDate, longWeekday, parseDay } from '#lib/date.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
+	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 
@@ -63,6 +64,9 @@
 	const selOverride = $derived(data.overrides.find((o) => o.date === selected));
 	const go = (n: number) => (month = shiftMonth(month, n));
 
+	// Import dialog: the same "Your calendars" section as in Settings.
+	let importDialog: HTMLDialogElement;
+
 	/** Download upcoming study sessions and deadlines (for the courses shown) as an .ics file. */
 	function exportIcs() {
 		const code = (itemId: string) => data.courseById.get(courseOf(itemId) ?? '')?.code ?? '';
@@ -91,11 +95,30 @@
 		</div>
 		<div class="tools">
 			<FilterChips />
+			<button class="btn" onclick={() => importDialog.showModal()} title="Bring in your classes, shifts or events so the plan works around them">
+				<Icon name="calendar" size={15} />Import
+			</button>
 			<button class="btn" onclick={exportIcs} title="Upcoming study sessions and deadlines for the courses shown, for Google, Apple or Outlook Calendar">
 				<Icon name="import" size={15} />Export .ics
 			</button>
 		</div>
 	</header>
+
+	<dialog
+		bind:this={importDialog}
+		class="modal"
+		aria-labelledby="import-cal-h"
+		onclick={(e) => e.target === importDialog && importDialog.close()}
+	>
+		<div class="modal-body">
+			<header class="mh">
+				<h2 id="import-cal-h">Your calendars</h2>
+				<span class="meta">{data.calendars.length}</span>
+				<button class="btn btn-ghost icon-btn" aria-label="Close" onclick={() => importDialog.close()}><Icon name="x" size={16} /></button>
+			</header>
+			<CalendarSources />
+		</div>
+	</dialog>
 
 	<div class="layout">
 		<section class="card cal" class:dragging={!!drag} aria-labelledby="month-h">
@@ -283,6 +306,55 @@
 		margin: 2px 0 0;
 		color: var(--muted);
 		max-width: 62ch;
+	}
+	/* centered on every screen size */
+	.modal {
+		width: min(560px, calc(100vw - 32px));
+		max-height: min(86dvh, 760px);
+		margin: auto;
+		padding: 0;
+		border: 1px solid var(--line-strong);
+		border-radius: 14px;
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-pop);
+	}
+	.modal[open] {
+		animation: modal-in 0.35s var(--ease-out-expo);
+	}
+	.modal::backdrop {
+		background: var(--overlay);
+		animation: fade-in 0.3s ease-out;
+	}
+	@keyframes modal-in {
+		from {
+			transform: translateY(8px) scale(0.98);
+			opacity: 0;
+		}
+	}
+	@keyframes fade-in {
+		from {
+			opacity: 0;
+		}
+	}
+	.modal-body {
+		padding: 16px 18px 20px;
+	}
+	.mh {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin: -2px -6px 14px 0;
+	}
+	.mh h2 {
+		margin: 0;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.mh .meta {
+		margin-right: auto;
+		color: var(--muted);
+		font-size: 13px;
 	}
 	.tools {
 		display: flex;

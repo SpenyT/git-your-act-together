@@ -4,9 +4,9 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { DEFAULT_DAILY_MINUTES } from '#lib/state/plan-input.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
-	import { notify } from '#lib/state/ui.svelte.js';
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
 	import CourseTag from '#lib/components/CourseTag.svelte';
+	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 
 	// Monday-first week; 2026-11-29 is a Sunday, so addDays(SUNDAY, wd) lands on weekday wd.
@@ -34,70 +34,6 @@
 	function removeCourse(id: string, code: string) {
 		const n = itemCount(id);
 		if (confirm(`Delete ${code}${n ? ` and its ${n} item${n === 1 ? '' : 's'}` : ''}? This can't be undone.`)) void data.deleteCourse(id);
-	}
-
-	// Your calendars: busy time comes off each day's study hours.
-	let calError = $state('');
-	let importing = $state(false);
-	const busyDays = (id: string) => data.busyBlocks.filter((b) => b.calendar_id === id).length;
-	async function importFile(e: Event & { currentTarget: HTMLInputElement }) {
-		const file = e.currentTarget.files?.[0];
-		e.currentTarget.value = '';
-		if (!file) return;
-		calError = '';
-		importing = true;
-		try {
-			const { parseBusy, BUSY_DAYS } = await import('#lib/busy.js'); // ical.js loads only when needed
-			const r = parseBusy(await file.text(), data.today);
-			if (!r.occurrences) {
-				calError = `No events found in the next ${Math.round(BUSY_DAYS / 30)} months in “${file.name}”.`;
-				return;
-			}
-			const name = r.name ?? file.name.replace(/\.ics$/i, '');
-			const same = data.calendars.find((c) => !c.url && c.name === name); // re-upload replaces
-			void data.saveCalendar({ name, url: null }, r.byDate, same?.id);
-			const days = Object.keys(r.byDate).length;
-			notify(`${same ? 'Updated' : 'Imported'} “${name}”: busy time on ${days} ${days === 1 ? 'day' : 'days'}`);
-		} catch (err) {
-			calError = err instanceof Error ? err.message : 'Could not read that calendar.';
-		} finally {
-			importing = false;
-		}
-	}
-	let calUrl = $state('');
-	let refreshing = $state<string | null>(null);
-	async function subscribeUrl(e: SubmitEvent) {
-		e.preventDefault();
-		calError = '';
-		importing = true;
-		try {
-			const { subscribe } = await import('#lib/subscribe.js');
-			const same = data.calendars.find((c) => c.url === calUrl.trim());
-			const r = await subscribe(calUrl.trim(), same?.id);
-			notify(`Subscribed to “${r.name}”: busy time on ${r.days} ${r.days === 1 ? 'day' : 'days'}`);
-			calUrl = '';
-		} catch (err) {
-			calError = err instanceof Error ? err.message : "Couldn't subscribe to that calendar.";
-		} finally {
-			importing = false;
-		}
-	}
-	async function refreshCal(id: string, url: string) {
-		calError = '';
-		refreshing = id;
-		try {
-			const { subscribe } = await import('#lib/subscribe.js');
-			const r = await subscribe(url, id);
-			notify(`Refreshed “${r.name}”`);
-		} catch (err) {
-			calError = err instanceof Error ? err.message : "Couldn't refresh that calendar.";
-		} finally {
-			refreshing = null;
-		}
-	}
-
-	function removeCal(id: string, name: string) {
-		if (confirm(`Remove “${name}”? Its busy time stops affecting your plan.`)) void data.removeCalendar(id);
 	}
 
 	async function signOut() {
@@ -181,50 +117,7 @@
 
 	<section class="card" aria-labelledby="cal-h">
 		<div class="card-h"><h2 id="cal-h">Your calendars</h2><span class="meta">{data.calendars.length}</span></div>
-		<p class="help">
-			Import your class schedule, shifts or events. Their time comes off each day's study hours, so the plan works around
-			them. Only busy time per day is saved, never event details.
-		</p>
-		<label class="btn file" class:busy={importing}>
-			<Icon name="import" size={16} />{importing ? 'Reading…' : 'Import .ics file'}
-			<input type="file" accept=".ics,text/calendar" onchange={importFile} disabled={importing} />
-		</label>
-		<p class="help small">In Google Calendar: Settings → Import &amp; export → Export. Apple and Outlook can export .ics too.</p>
-
-		<form class="subscribe" onsubmit={subscribeUrl}>
-			<label class="field">
-				<span class="label">Or subscribe by address (stays up to date)</span>
-				<input class="input" type="url" bind:value={calUrl} required placeholder="https://calendar.google.com/…/basic.ics" autocomplete="off" />
-			</label>
-			<button class="btn" disabled={importing}>Subscribe</button>
-		</form>
-		<p class="help small">
-			Google Calendar: Settings → your calendar → Integrate calendar → “Secret address in iCal format”. Keep that address
-			private; anyone with it can see your events.
-		</p>
-		{#if calError}<p class="err" role="alert">{calError}</p>{/if}
-
-		{#if data.calendars.length}
-			<ul class="list">
-				{#each data.calendars as c (c.id)}
-					<li>
-						<label class="cal-toggle">
-							<input type="checkbox" checked={c.enabled} onchange={(e) => data.setCalendarEnabled(c.id, e.currentTarget.checked)} aria-label="Use {c.name}" />
-						</label>
-						<span class="v">
-							<span class="cname" class:off={!c.enabled}>{c.name}</span>
-							<small>{c.url ? 'Subscribed' : 'File'} · {busyDays(c.id)}&nbsp;busy {busyDays(c.id) === 1 ? 'day' : 'days'}{c.enabled ? '' : ' · off'}</small>
-						</span>
-						{#if c.url}
-							<button class="btn btn-ghost" disabled={refreshing === c.id} onclick={() => refreshCal(c.id, c.url!)}>
-								{refreshing === c.id ? 'Refreshing…' : 'Refresh'}
-							</button>
-						{/if}
-						<button class="btn btn-ghost icon-btn" aria-label="Remove {c.name}" onclick={() => removeCal(c.id, c.name)}><Icon name="trash" size={16} /></button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
+		<CalendarSources />
 	</section>
 
 	<section class="card" aria-labelledby="courses-h">
@@ -374,66 +267,6 @@
 		font-size: 12.5px;
 		color: var(--faint);
 		white-space: nowrap;
-	}
-	.subscribe {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		gap: 10px;
-		margin-top: 16px;
-	}
-	.subscribe .field {
-		flex: 1 1 260px;
-	}
-	.subscribe .btn {
-		height: 40px;
-	}
-	.list li:has(.cal-toggle) {
-		grid-template-columns: auto 1fr auto auto;
-	}
-	.file {
-		position: relative;
-		cursor: pointer;
-	}
-	.file input {
-		position: absolute;
-		inset: 0;
-		opacity: 0;
-		cursor: pointer;
-	}
-	.file:focus-within {
-		outline: 2px solid var(--accent-text);
-		outline-offset: 2px;
-	}
-	.file.busy {
-		opacity: 0.6;
-	}
-	.help.small {
-		margin: 8px 0 0;
-		font-size: 12.5px;
-	}
-	.err {
-		margin: 10px 0 0;
-		color: var(--danger);
-		font-size: 13.5px;
-	}
-	.cal-toggle input {
-		width: 16px;
-		height: 16px;
-		accent-color: var(--accent);
-		cursor: pointer;
-	}
-	.cname {
-		color: var(--text);
-		font-weight: 500;
-	}
-	.cname.off {
-		color: var(--muted);
-		text-decoration: line-through;
-	}
-	.v small {
-		display: block;
-		margin: 0;
 	}
 	.row-actions {
 		display: flex;
