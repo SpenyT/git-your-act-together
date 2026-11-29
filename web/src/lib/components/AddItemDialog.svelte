@@ -149,7 +149,11 @@
 		</label>
 
 		<footer>
-			<span class="hint">The plan updates as soon as you add it.</span>
+			<a
+				class="btn btn-ghost hint"
+				href="/import"
+				onclick={() => (ui.adding = false)}><Icon name="import" size={15} />Import a whole syllabus</a
+			>
 			<button type="button" class="btn" onclick={() => (ui.adding = false)}>Cancel</button>
 			<button class="btn btn-primary" disabled={saving}>{saving ? 'Adding…' : 'Add to plan'}</button>
 		</footer>
@@ -350,8 +354,8 @@
 	}
 	.hint {
 		margin-right: auto;
-		font-size: 12.5px;
-		color: var(--faint);
+		margin-left: -10px;
+		font-size: 13px;
 	}
 	@media (max-width: 480px) {
 		.hint {

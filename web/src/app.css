@@ -201,8 +201,14 @@ button:disabled {
 .btn:hover {
 	background: var(--hover);
 }
-.btn:active {
+.btn:active:not(:disabled) {
 	transform: translateY(1px);
+}
+.btn:disabled {
+	opacity: 0.45;
+}
+.btn-primary:disabled:hover {
+	background: var(--accent);
 }
 .btn-primary {
 	border-color: transparent;

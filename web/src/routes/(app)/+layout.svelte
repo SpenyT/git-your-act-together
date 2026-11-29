@@ -12,11 +12,12 @@
 	const NAV: { href: string; label: string; icon: IconName }[] = [
 		{ href: '/', label: 'Today', icon: 'today' },
 		{ href: '/timeline', label: 'Timeline', icon: 'timeline' },
+		{ href: '/import', label: 'Import', icon: 'import' },
 		{ href: '/settings', label: 'Settings', icon: 'settings' }
 	];
 	const current = (href: string) => page.url.pathname === href;
 	// Keep the course filter when moving between Today and Timeline.
-	const withFilter = (href: string) => (href === '/settings' ? href : href + page.url.search);
+	const withFilter = (href: string) => (href === '/' || href === '/timeline' ? href + page.url.search : href);
 
 	// Cross-fade between pages (not on filter changes, which stay on the same page).
 	onNavigate((nav) => {
@@ -170,7 +171,7 @@
 		inset: auto 0 0 0;
 		z-index: 10;
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(4, 1fr);
 		padding-bottom: env(safe-area-inset-bottom);
 		background: color-mix(in srgb, var(--surface) 92%, transparent);
 		backdrop-filter: saturate(1.4) blur(12px);

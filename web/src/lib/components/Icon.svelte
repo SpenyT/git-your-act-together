@@ -11,7 +11,9 @@
 		| 'logout'
 		| 'sun'
 		| 'moon'
-		| 'arrow';
+		| 'arrow'
+		| 'copy'
+		| 'import';
 </script>
 
 <script lang="ts">
@@ -56,5 +58,9 @@
 		<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z" />
 	{:else if name === 'arrow'}
 		<path d="M5 12h14M13 6l6 6-6 6" />
+	{:else if name === 'copy'}
+		<rect x="8.5" y="8.5" width="11" height="11" rx="2.5" /><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+	{:else if name === 'import'}
+		<path d="M12 4v10M8 10l4 4 4-4" /><path d="M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3" />
 	{/if}
 </svg>
