@@ -60,5 +60,13 @@ test('availability falls back to the default; overrides are keyed by date', () =
 		'2026-10-01'
 	);
 	expect(input.weekly).toEqual([...Array(6).fill(DEFAULT_DAILY_MINUTES), 30]);
-	expect(input.overrides).toEqual({ '2026-10-10': 0 });
+	expect(input.overrides).toEqual({ '2026-10-10': 0, '2026-10-01': DEFAULT_DAILY_MINUTES });
+});
+
+test("time logged today comes off today's capacity, never below zero", () => {
+	const today = '2026-10-01';
+	const withLogs = (minutes: number[]) =>
+		buildPlanInput(rows({ items: [item('a')], logs: minutes.map((m) => ({ ...log('a', m), date: today })) }), today);
+	expect(withLogs([30, 15]).overrides?.[today]).toBe(DEFAULT_DAILY_MINUTES - 45);
+	expect(withLogs([200]).overrides?.[today]).toBe(0);
 });

@@ -1,6 +1,6 @@
 import type { PlanInput } from '../engine/index.js';
 import type { Row } from '../supabase.js';
-import { localDate } from '../date.js';
+import { localDate, parseDay } from '../date.js';
 
 /** Daily study minutes for a weekday the user hasn't set yet. */
 export const DEFAULT_DAILY_MINUTES = 120;
@@ -12,10 +12,28 @@ interface Rows {
 	overrides: Row<'day_overrides'>[];
 }
 
+/** Minutes available on a date: its override if any, else its weekday's hours. */
+export function capacityOn(rows: Pick<Rows, 'availability' | 'overrides'>, date: string): number {
+	const override = rows.overrides.find((o) => o.date === date);
+	if (override) return override.minutes;
+	const weekday = parseDay(date).getDay();
+	return rows.availability.find((a) => a.weekday === weekday)?.minutes ?? DEFAULT_DAILY_MINUTES;
+}
+
 /** Turns stored rows into the engine's input. The plan itself is never stored. */
 export function buildPlanInput(rows: Rows, today: string): PlanInput {
 	const logged = new Map<string, number>();
-	for (const l of rows.logs) logged.set(l.item_id, (logged.get(l.item_id) ?? 0) + l.minutes);
+	let doneToday = 0;
+	for (const l of rows.logs) {
+		logged.set(l.item_id, (logged.get(l.item_id) ?? 0) + l.minutes);
+		if (l.date === today) doneToday += l.minutes;
+	}
+
+	const overrides: Record<string, number> = Object.fromEntries(
+		rows.overrides.map((o) => [o.date, o.minutes])
+	);
+	// Time already worked today is spent, so the planner doesn't refill the day.
+	overrides[today] = Math.max(0, capacityOn(rows, today) - doneToday);
 
 	return {
 		today,
@@ -23,7 +41,7 @@ export function buildPlanInput(rows: Rows, today: string): PlanInput {
 			{ length: 7 },
 			(_, d) => rows.availability.find((a) => a.weekday === d)?.minutes ?? DEFAULT_DAILY_MINUTES
 		),
-		overrides: Object.fromEntries(rows.overrides.map((o) => [o.date, o.minutes])),
+		overrides,
 		items: rows.items
 			.filter((i) => !i.done_at)
 			.map((i) => ({
