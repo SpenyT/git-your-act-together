@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+	@font-face { font-family: 'Geist'; font-weight: 100 900; src: url('FONT') format('woff2'); }
+	html, body { margin: 0; }
+	body {
+		width: 1200px; height: 630px; overflow: hidden; position: relative;
+		background: #0b0c0e; color: #e8eaed; font-family: 'Geist', sans-serif;
+		display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+	}
+	/* faint grid, fading out from the centre */
+	.grid {
+		position: absolute; inset: 0;
+		background-image: linear-gradient(#ffffff0a 1px, transparent 1px), linear-gradient(90deg, #ffffff0a 1px, transparent 1px);
+		background-size: 48px 48px; background-position: center;
+		mask-image: radial-gradient(ellipse 60% 70% at 50% 50%, #000 20%, transparent 75%);
+	}
+	.glow { position: absolute; width: 760px; height: 420px; left: 220px; top: 60px; background: radial-gradient(closest-side, rgb(200 246 93 / 0.13), transparent); }
+	.mark { position: relative; width: 104px; height: 104px; filter: drop-shadow(0 12px 40px rgb(200 246 93 / 0.35)); }
+	h1 { position: relative; margin: 40px 0 0; font-size: 84px; font-weight: 650; letter-spacing: -0.045em; line-height: 1; }
+	p { position: relative; margin: 26px 0 0; font-size: 34px; font-weight: 400; letter-spacing: -0.015em; color: #8b919a; }
+	.week { position: relative; display: flex; gap: 10px; align-items: flex-end; height: 44px; margin-top: 54px; }
+	.week i { display: block; width: 22px; border-radius: 5px; background: #262a31; }
+	.week i.on { background: #c8f65d; }
+	.url { position: absolute; bottom: 38px; font-size: 22px; font-weight: 500; color: #80868f; letter-spacing: 0.01em; }
+</style>
+</head>
+<body>
+	<div class="grid"></div>
+	<div class="glow"></div>
+	<svg class="mark" viewBox="0 0 24 24"><rect width="24" height="24" rx="7" fill="#c8f65d"/><path d="M6.5 12.5l3.5 3.5 7.5-8" fill="none" stroke="#0b0c0e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+	<h1>Git your act together</h1>
+	<p>Your deadlines in. A plan for every day out.</p>
+	<div class="week" aria-hidden="true">
+		<i class="on" style="height:60%"></i><i class="on" style="height:100%"></i><i class="on" style="height:75%"></i><i class="on" style="height:90%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:45%"></i>
+	</div>
+	<div class="url">gityouracttogether.com</div>
+</body>
+</html>
