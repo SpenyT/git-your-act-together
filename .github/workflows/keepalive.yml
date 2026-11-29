@@ -1,0 +1,21 @@
+name: Keep Supabase awake
+
+# Supabase's free tier pauses a project after 7 days without activity. One tiny request a day
+# keeps it running. ponytail: delete this workflow if the project moves to a paid plan.
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: vars.VITE_SUPABASE_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      # public.ping() (migration 20261203000000) runs `select 1`: a real request through the
+      # API to Postgres that reads no data.
+      - name: Query the database
+        run: |
+          curl -fsS -X POST "${{ vars.VITE_SUPABASE_URL }}/rest/v1/rpc/ping" \
+            -H "apikey: ${{ vars.VITE_SUPABASE_ANON_KEY }}" \
+            -H "Content-Type: application/json" -d '{}'

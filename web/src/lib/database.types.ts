@@ -185,7 +185,9 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            [_ in never]: never
+            "ping":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           }
           }
           Enums: {
             "item_kind": "exam"|"assignment"|"reading"|"project"|"other"

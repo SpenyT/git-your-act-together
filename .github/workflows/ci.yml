@@ -48,6 +48,16 @@ jobs:
         run: npm run check
       - name: Production build
         run: npm run build
+        env:
+          # Public by design (RLS protects the data); empty until the production project exists.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: site
+          path: web/build
+          retention-days: 7
 
   e2e:
     name: End-to-end (Playwright + local Supabase)
@@ -100,3 +110,47 @@ jobs:
           name: playwright-report
           path: web/playwright-report
           retention-days: 7
+
+  # Production: database first, so the new site never talks to an old schema; then the server
+  # function; then the site. Off until the repo variable DEPLOY_ENABLED is "true" (see DEPLOY.md).
+  deploy:
+    name: Deploy to production
+    needs: [checks, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://gityouracttogether.com
+    defaults:
+      run:
+        working-directory: .
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Link the production project
+        run: supabase link --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}"
+      - name: Apply new migrations
+        run: supabase db push
+      - name: Deploy Edge Functions
+        run: supabase functions deploy fetch-ics --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Upload the site to Cloudflare Pages
+        run: npx --yes wrangler@4 pages deploy site --project-name gityouracttogether --branch main --commit-hash "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
