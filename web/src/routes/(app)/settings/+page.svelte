@@ -64,6 +64,38 @@
 			importing = false;
 		}
 	}
+	let calUrl = $state('');
+	let refreshing = $state<string | null>(null);
+	async function subscribeUrl(e: SubmitEvent) {
+		e.preventDefault();
+		calError = '';
+		importing = true;
+		try {
+			const { subscribe } = await import('#lib/subscribe.js');
+			const same = data.calendars.find((c) => c.url === calUrl.trim());
+			const r = await subscribe(calUrl.trim(), same?.id);
+			notify(`Subscribed to “${r.name}”: busy time on ${r.days} ${r.days === 1 ? 'day' : 'days'}`);
+			calUrl = '';
+		} catch (err) {
+			calError = err instanceof Error ? err.message : "Couldn't subscribe to that calendar.";
+		} finally {
+			importing = false;
+		}
+	}
+	async function refreshCal(id: string, url: string) {
+		calError = '';
+		refreshing = id;
+		try {
+			const { subscribe } = await import('#lib/subscribe.js');
+			const r = await subscribe(url, id);
+			notify(`Refreshed “${r.name}”`);
+		} catch (err) {
+			calError = err instanceof Error ? err.message : "Couldn't refresh that calendar.";
+		} finally {
+			refreshing = null;
+		}
+	}
+
 	function removeCal(id: string, name: string) {
 		if (confirm(`Remove “${name}”? Its busy time stops affecting your plan.`)) void data.removeCalendar(id);
 	}
@@ -158,6 +190,18 @@
 			<input type="file" accept=".ics,text/calendar" onchange={importFile} disabled={importing} />
 		</label>
 		<p class="help small">In Google Calendar: Settings → Import &amp; export → Export. Apple and Outlook can export .ics too.</p>
+
+		<form class="subscribe" onsubmit={subscribeUrl}>
+			<label class="field">
+				<span class="label">Or subscribe by address (stays up to date)</span>
+				<input class="input" type="url" bind:value={calUrl} required placeholder="https://calendar.google.com/…/basic.ics" autocomplete="off" />
+			</label>
+			<button class="btn" disabled={importing}>Subscribe</button>
+		</form>
+		<p class="help small">
+			Google Calendar: Settings → your calendar → Integrate calendar → “Secret address in iCal format”. Keep that address
+			private; anyone with it can see your events.
+		</p>
 		{#if calError}<p class="err" role="alert">{calError}</p>{/if}
 
 		{#if data.calendars.length}
@@ -171,6 +215,11 @@
 							<span class="cname" class:off={!c.enabled}>{c.name}</span>
 							<small>{c.url ? 'Subscribed' : 'File'} · {busyDays(c.id)}&nbsp;busy {busyDays(c.id) === 1 ? 'day' : 'days'}{c.enabled ? '' : ' · off'}</small>
 						</span>
+						{#if c.url}
+							<button class="btn btn-ghost" disabled={refreshing === c.id} onclick={() => refreshCal(c.id, c.url!)}>
+								{refreshing === c.id ? 'Refreshing…' : 'Refresh'}
+							</button>
+						{/if}
 						<button class="btn btn-ghost icon-btn" aria-label="Remove {c.name}" onclick={() => removeCal(c.id, c.name)}><Icon name="trash" size={16} /></button>
 					</li>
 				{/each}
@@ -325,6 +374,22 @@
 		font-size: 12.5px;
 		color: var(--faint);
 		white-space: nowrap;
+	}
+	.subscribe {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 10px;
+		margin-top: 16px;
+	}
+	.subscribe .field {
+		flex: 1 1 260px;
+	}
+	.subscribe .btn {
+		height: 40px;
+	}
+	.list li:has(.cal-toggle) {
+		grid-template-columns: auto 1fr auto auto;
 	}
 	.file {
 		position: relative;

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, addFirstItem, dayFromToday } from './fixtures.js';
 
 test('signed-out visitors land on the sign-in page @phone', async ({ page }) => {
@@ -136,6 +137,29 @@ test('an imported calendar takes its busy time off the plan, and can be switched
 	await page.getByLabel('Use Work shifts').uncheck();
 	await page.getByRole('link', { name: 'Today' }).first().click();
 	await expect(today.getByText(/2h available/)).toBeVisible();
+});
+
+test('subscribing to a calendar address imports its busy time and can be refreshed', async ({ signedIn: page }) => {
+	// the Edge Function is replaced by the fixture calendar, so the test never leaves the machine
+	const ics = readFileSync(new URL('./busy.ics', import.meta.url), 'utf8');
+	let calls = 0;
+	await page.route('**/functions/v1/fetch-ics', (r) => {
+		calls++;
+		return r.fulfill({ status: 200, contentType: 'text/calendar', body: ics });
+	});
+	await addFirstItem(page, 'Group project');
+	await page.getByRole('link', { name: 'Settings' }).first().click();
+	await page.getByLabel('Or subscribe by address').fill('https://calendar.example.com/secret/basic.ics');
+	await page.getByRole('button', { name: 'Subscribe', exact: true }).click();
+	await expect(page.getByRole('status').getByText(/Subscribed to “Work shifts”/)).toBeVisible();
+	await expect(page.getByText(/Subscribed · \d+\sbusy days/)).toBeVisible();
+
+	await page.getByRole('button', { name: 'Refresh' }).click();
+	await expect(page.getByRole('status').getByText('Refreshed “Work shifts”')).toBeVisible();
+	expect(calls).toBe(2);
+
+	await page.getByRole('link', { name: 'Today' }).first().click();
+	await expect(page.getByRole('region', { name: "Today's plan" }).getByText('Day off. Nothing is planned today.')).toBeVisible();
 });
 
 test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {

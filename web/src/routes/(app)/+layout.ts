@@ -11,5 +11,6 @@ export const load = async () => {
 	if (!session) redirect(307, '/login');
 	await data.load(session.user.id);
 	data.subscribe(); // live sync with other open devices and tabs
+	void import('#lib/subscribe.js').then((m) => m.refreshStale()); // calendar subscriptions, in the background
 	return { session };
 };
