@@ -59,14 +59,14 @@ isOneToOne: false
                   ]
                 },"calendars": {
                   Row: {
-                    "created_at": string,"enabled": boolean,"id": string,"name": string,"synced_at": string | null,"url": string | null,"user_id": string
+                    "created_at": string,"enabled": boolean,"id": string,"name": string,"synced_at": string | null,"url": string | null,"url_sealed": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"enabled"?: boolean,"id"?: string,"name": string,"synced_at"?: string | null,"url"?: string | null,"user_id"?: string
+                    "created_at"?: string,"enabled"?: boolean,"id"?: string,"name": string,"synced_at"?: string | null,"url"?: string | null,"url_sealed"?: string | null,"user_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"enabled"?: boolean,"id"?: string,"name"?: string,"synced_at"?: string | null,"url"?: string | null,"user_id"?: string
+                    "created_at"?: string,"enabled"?: boolean,"id"?: string,"name"?: string,"synced_at"?: string | null,"url"?: string | null,"url_sealed"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     

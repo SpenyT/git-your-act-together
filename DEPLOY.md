@@ -74,9 +74,26 @@ Go to **Settings → Secrets and variables → Actions**.
 | Variable | `VITE_SUPABASE_URL` | `https://<ref>.supabase.co` |
 | Variable | `VITE_SUPABASE_ANON_KEY` | publishable key (public by design; RLS protects the data) |
 | Variable | `VITE_GOOGLE_CLIENT_ID` | Google OAuth client ID (public by design) |
+| Variable | `VITE_TURNSTILE_SITE_KEY` | Turnstile site key (public by design; step 7) |
 | Variable | `DEPLOY_ENABLED` | `true` (turns on the deploy job) |
 
 Then rerun CI on `main`, or push a commit.
+
+### 7. Security
+Do steps 1 and 2 **before** deploying the branch that adds them. Without the key, calendar subscriptions fail. Without the dashboard secret, the captcha token is ignored.
+
+1. **Calendar link key.** Subscription addresses are stored sealed with this key (see `supabase/functions/fetch-ics/seal.ts`):
+   ```sh
+   npx supabase secrets set CALENDAR_KEY="$(openssl rand -base64 32)" --project-ref <ref>
+   ```
+   Keep a copy in a password manager. If the key is lost or changed, every subscription has to be added again.
+2. **Turnstile captcha on sign-in.** In Cloudflare, go to **Turnstile → Add widget**, enter `gityouracttogether.com`, and choose mode **Managed**. Put the site key in the GitHub variable `VITE_TURNSTILE_SITE_KEY`. In Supabase, go to **Authentication → Attack Protection → Bot protection**, choose Turnstile, and paste the secret key.
+3. **Cookieless analytics.** In Cloudflare, open **Workers & Pages → gityouracttogether → Metrics → Web Analytics** and enable it. The site's CSP already allows its script.
+4. **Auth settings** in **Authentication → Sign In / Providers → Email**: keep **Secure email change** on. Under **Sessions**, optionally set an inactivity timeout, e.g. 30 days.
+5. **Security log.** Account and calendar events are recorded in `private.audit_log`, which the API can't reach. Read it in the SQL editor with `select * from private.audit_log order by at desc;`. The `actor` column is an HMAC of the user id, so it's the same code for the same person but can't be turned back into an id or email. Rows expire after 90 days.
+6. **Function logs** (**Edge Functions → Logs**) get one JSON line per failure, `{fn, status, reason, ms}`, with no user, IP or address. Supabase's own gateway logs still record request IPs; that's the platform, not this app.
+
+Headers (HSTS, nosniff, referrer and permissions policies, `frame-ancestors`) are in `web/static/_headers`. The rest of the Content-Security-Policy is in `kit.csp` in `web/vite.config.ts`. A new third-party script or API has to be added there, or the browser blocks it.
 
 ### 6. Mail to privacy@
 The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.
@@ -89,6 +106,8 @@ The privacy policy and terms give `privacy@gityouracttogether.com` as the contac
 - **CLI 3 runs `supabase db push` against the local database by default.** Add `--remote` to target production. The CI job already does.
 - **After `supabase link`, local `supabase start` may fail to pull `postgrest:v17.1`.** The link saved the hosted project's PostgREST version, which has no image. Delete `supabase/.temp/rest-version`; it's gitignored and recreated on the next link.
 - **Edge Functions must check the caller themselves**, using `callerId()` in `supabase/functions/_shared/auth.ts`. The gateway's `verify_jwt` lets the public `sb_publishable_` key through.
+- **To run fetch-ics locally, give it a key.** Put `CALENDAR_KEY=<openssl rand -base64 32>` in `supabase/functions/.env`, which is gitignored. The e2e tests stub the function, so CI doesn't need one.
+- **`DEPRECATION NOTICE: GOTRUE_JWT_ADMIN_GROUP_NAME` / `GOTRUE_JWT_DEFAULT_GROUP_NAME`** in the `supabase start` output come from the CLI's own local auth container, not from this repo's config. They're harmless and go away when the CLI updates.
 - **Supabase only reads `NAME=value` lines from `supabase/.env`.** Any other line stops the CLI from reading it, and production secrets don't belong there anyway.
 
 ## Keeping it awake
@@ -100,5 +119,6 @@ On https://gityouracttogether.com:
 - Request a magic link to an address outside the Supabase team.
 - Add an item.
 - Reload while on `/calendar`, to check that deep links work.
-- Subscribe to an .ics address, which runs the Edge Function.
+- Subscribe to an .ics address, which runs the Edge Function. In the SQL editor, its `calendars` row should have `url` null and `url_sealed` starting with `v1.`.
+- Open DevTools → Console on a few pages. There should be no `Content-Security-Policy` errors.
 - Start a study timer on one device and watch it appear on another.

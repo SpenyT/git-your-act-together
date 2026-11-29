@@ -142,10 +142,10 @@ test('an imported calendar takes its busy time off the plan, and can be switched
 test('subscribing to a calendar address imports its busy time and can be refreshed', async ({ signedIn: page }) => {
 	// the Edge Function is replaced by the fixture calendar, so the test never leaves the machine
 	const ics = readFileSync(new URL('./busy.ics', import.meta.url), 'utf8');
-	let calls = 0;
+	const sent: unknown[] = [];
 	await page.route('**/functions/v1/fetch-ics', (r) => {
-		calls++;
-		return r.fulfill({ status: 200, contentType: 'text/calendar', body: ics });
+		sent.push(r.request().postDataJSON());
+		return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ics, sealed: 'v1.sealed-by-the-function' }) });
 	});
 	await addFirstItem(page, 'Group project');
 	await page.getByRole('link', { name: 'Settings' }).first().click();
@@ -156,7 +156,8 @@ test('subscribing to a calendar address imports its busy time and can be refresh
 
 	await page.getByRole('button', { name: 'Refresh' }).click();
 	await expect(page.getByRole('status').getByText('Refreshed “Work shifts”')).toBeVisible();
-	expect(calls).toBe(2);
+	// the address goes to the function once; after that only its sealed copy is stored and sent
+	expect(sent).toEqual([{ url: 'https://calendar.example.com/secret/basic.ics' }, { sealed: 'v1.sealed-by-the-function' }]);
 
 	await page.getByRole('link', { name: 'Today' }).first().click();
 	await expect(page.getByRole('region', { name: "Today's plan" }).getByText('Day off. Nothing is planned today.')).toBeVisible();

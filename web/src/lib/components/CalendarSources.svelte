@@ -3,6 +3,7 @@
 	// study hours. Shared by Settings and the calendar page's Import dialog.
 	import { data } from '#lib/state/data.svelte.js';
 	import { notify } from '#lib/state/ui.svelte.js';
+	import type { Row } from '#lib/supabase.js';
 	import Icon from './Icon.svelte';
 	import ScheduleImport from './ScheduleImport.svelte';
 
@@ -10,6 +11,7 @@
 	let importing = $state(false);
 	let calUrl = $state('');
 	let refreshing = $state<string | null>(null);
+	const subscribed = (c: Row<'calendars'>) => !!(c.url_sealed || c.url);
 	const busyDays = (id: string) => data.busyBlocks.filter((b) => b.calendar_id === id).length;
 	const fail = (err: unknown, fallback: string) => (calError = err instanceof Error ? err.message : fallback);
 
@@ -27,8 +29,8 @@
 				return;
 			}
 			const name = r.name ?? file.name.replace(/\.ics$/i, '');
-			const same = data.calendars.find((c) => !c.url && c.name === name); // re-upload replaces
-			void data.saveCalendar({ name, url: null }, r.byDate, same?.id);
+			const same = data.calendars.find((c) => !subscribed(c) && c.name === name); // re-upload replaces
+			void data.saveCalendar({ name, url_sealed: null }, r.byDate, same?.id);
 			const days = Object.keys(r.byDate).length;
 			notify(`${same ? 'Updated' : 'Imported'} “${name}”: busy time on ${days} ${days === 1 ? 'day' : 'days'}`);
 		} catch (err) {
@@ -44,9 +46,8 @@
 		importing = true;
 		try {
 			const { subscribe } = await import('#lib/subscribe.js');
-			const same = data.calendars.find((c) => c.url === calUrl.trim());
-			const r = await subscribe(calUrl.trim(), same?.id);
-			notify(`Subscribed to “${r.name}”: busy time on ${r.days} ${r.days === 1 ? 'day' : 'days'}`);
+			const r = await subscribe({ url: calUrl.trim() }); // the same calendar again replaces it
+			notify(`${r.replaced ? 'Updated' : 'Subscribed to'} “${r.name}”: busy time on ${r.days} ${r.days === 1 ? 'day' : 'days'}`);
 			calUrl = '';
 		} catch (err) {
 			fail(err, "Couldn't subscribe to that calendar.");
@@ -55,12 +56,12 @@
 		}
 	}
 
-	async function refreshCal(id: string, url: string) {
+	async function refreshCal(c: Row<'calendars'>) {
 		calError = '';
-		refreshing = id;
+		refreshing = c.id;
 		try {
-			const { subscribe } = await import('#lib/subscribe.js');
-			const r = await subscribe(url, id);
+			const { subscribe, sourceOf } = await import('#lib/subscribe.js');
+			const r = await subscribe(sourceOf(c)!, c.id);
 			notify(`Refreshed “${r.name}”`);
 		} catch (err) {
 			fail(err, "Couldn't refresh that calendar.");
@@ -107,10 +108,10 @@
 				</label>
 				<span class="v">
 					<span class="cname" class:off={!c.enabled}>{c.name}</span>
-					<small>{c.url ? 'Subscribed' : 'File'} · {busyDays(c.id)}&nbsp;busy {busyDays(c.id) === 1 ? 'day' : 'days'}{c.enabled ? '' : ' · off'}</small>
+					<small>{subscribed(c) ? 'Subscribed' : 'File'} · {busyDays(c.id)}&nbsp;busy {busyDays(c.id) === 1 ? 'day' : 'days'}{c.enabled ? '' : ' · off'}</small>
 				</span>
-				{#if c.url}
-					<button class="btn btn-ghost" disabled={refreshing === c.id} onclick={() => refreshCal(c.id, c.url!)}>
+				{#if subscribed(c)}
+					<button class="btn btn-ghost" disabled={refreshing === c.id} onclick={() => refreshCal(c)}>
 						{refreshing === c.id ? 'Refreshing…' : 'Refresh'}
 					</button>
 				{:else}
