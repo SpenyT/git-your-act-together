@@ -61,7 +61,7 @@
 			</form>
 			<p class="fine">No password. Email sign-in sends you a one-time link.</p>
 		{/if}
-		<p class="fine"><a href="/privacy">Privacy policy</a></p>
+		<p class="fine"><a href="/privacy">Privacy policy</a> · <a href="/terms">Terms</a></p>
 	</div>
 </main>
 

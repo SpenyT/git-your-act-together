@@ -62,6 +62,7 @@
 
 	<h2>Changes</h2>
 	<p>If this policy changes, the date at the top changes with it. Significant changes will be announced in the app.</p>
+	<p>See also the <a href="/terms">terms of service</a>.</p>
 </main>
 
 <style>

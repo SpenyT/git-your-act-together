@@ -299,4 +299,8 @@ test('the privacy policy is public, and deleting your account removes it and sig
 	await page.getByRole('link', { name: 'Privacy policy' }).click();
 	await expect(page.getByRole('heading', { name: 'Privacy policy', level: 1 })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'privacy@gityouracttogether.com' })).toBeVisible();
+
+	await page.goto('/login');
+	await page.getByRole('link', { name: 'Terms' }).click();
+	await expect(page.getByRole('heading', { name: 'Terms of service', level: 1 })).toBeVisible();
 });
