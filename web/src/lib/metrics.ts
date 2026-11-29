@@ -1,0 +1,182 @@
+// Dashboard metrics, derived from the plan and stored rows. Pure functions: no state, no I/O.
+import type { Plan } from './engine/index.js';
+import type { Row } from './supabase.js';
+import { addDays, localDate, parseDay } from './date.js';
+
+type Item = Row<'items'>;
+type Log = Row<'logs'>;
+/** Minutes available on a date (override, else weekday hours). */
+type Capacity = (date: string) => number;
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+/** Monday of the week containing `day`. */
+export function weekStart(day: string): string {
+	return addDays(day, -((parseDay(day).getDay() + 6) % 7));
+}
+
+/** Last day work on an item can happen: the day before an exam, else the due date; never before today. */
+export function lastWorkDay(item: Item, today: string): string {
+	const due = localDate(item.due_at);
+	const end = item.kind === 'exam' ? addDays(due, -1) : due;
+	return end < today ? today : end;
+}
+
+function loggedByItem(logs: Log[]) {
+	const m = new Map<string, number>();
+	for (const l of logs) m.set(l.item_id, (m.get(l.item_id) ?? 0) + l.minutes);
+	return m;
+}
+
+export interface DayHours {
+	date: string;
+	done: number;
+	/** Still to do (today onward); 0 for past days. */
+	planned: number;
+	capacity: number;
+}
+
+/** Monday–Sunday of the current week: what was done, and what the plan still holds. */
+export function weekHours(plan: Plan, logs: Log[], today: string, capacity: Capacity): DayHours[] {
+	const start = weekStart(today);
+	return Array.from({ length: 7 }, (_, i) => {
+		const date = addDays(start, i);
+		const day = date >= today ? plan.days.find((d) => d.date === date) : undefined;
+		return {
+			date,
+			done: sum(logs.filter((l) => l.date === date).map((l) => l.minutes)),
+			planned: day?.used ?? 0,
+			capacity: capacity(date)
+		};
+	});
+}
+
+export type TrackStatus = 'on-track' | 'tight' | 'short';
+
+export interface ForecastDay {
+	date: string;
+	capacity: number;
+	/** This item's minutes on the day. */
+	own: number;
+	/** Everything else planned that day. */
+	others: number;
+}
+
+export interface Forecast {
+	item: Item;
+	lastDay: string;
+	/** Today through the last work day, one entry per day. */
+	days: ForecastDay[];
+	/** Last day this item has work planned (null when nothing could be placed). */
+	finish: string | null;
+	/** This item's remaining minutes the plan has placed before its deadline. */
+	placed: number;
+	/** Other items' work already committed in the same window. */
+	others: number;
+	/** Unclaimed study time left before the deadline. */
+	free: number;
+	/** Minutes that cannot fit before the deadline. */
+	short: number;
+	remaining: number;
+	/** Logged / estimated, 0–100. */
+	pct: number;
+	status: TrackStatus;
+}
+
+/** Less than this much spare time before a deadline counts as tight. */
+export const TIGHT_MINUTES = 60;
+
+/**
+ * Per open deadline: how the time before it is split between this item, everything else, and
+ * what's still free, plus any shortfall. Sorted by due date.
+ */
+export function forecast(plan: Plan, items: Item[], logs: Log[], today: string): Forecast[] {
+	const logged = loggedByItem(logs);
+	const short = new Map(plan.overloaded.map((o) => [o.item_id, o.minutes]));
+	return items
+		.filter((i) => !i.done_at && (logged.get(i.id) ?? 0) < i.est_minutes)
+		.map((item) => {
+			const lastDay = lastWorkDay(item, today);
+			const window = plan.days.filter((d) => d.date <= lastDay);
+			const capacity = sum(window.map((d) => d.capacity));
+			const used = sum(window.map((d) => d.used));
+			const placed = sum(window.flatMap((d) => d.chunks.filter((c) => c.item_id === item.id).map((c) => c.minutes)));
+			const s = short.get(item.id) ?? 0;
+			const free = Math.max(0, capacity - used);
+			const days = window.map((d) => {
+				const own = sum(d.chunks.filter((c) => c.item_id === item.id).map((c) => c.minutes));
+				return { date: d.date, capacity: d.capacity, own, others: d.used - own };
+			});
+			return {
+				item,
+				lastDay,
+				days,
+				finish: days.findLast((d) => d.own > 0)?.date ?? null,
+				placed,
+				others: Math.max(0, used - placed),
+				free,
+				short: s,
+				remaining: item.est_minutes - (logged.get(item.id) ?? 0),
+				pct: Math.min(100, Math.round(((logged.get(item.id) ?? 0) / item.est_minutes) * 100)),
+				status: (s > 0 ? 'short' : free < TIGHT_MINUTES ? 'tight' : 'on-track') as TrackStatus
+			};
+		})
+		.sort((a, b) => a.item.due_at.localeCompare(b.item.due_at));
+}
+
+export interface CourseProgress {
+	course: Row<'courses'>;
+	estimated: number;
+	done: number;
+	pct: number;
+	open: number;
+}
+
+/** Logged time against estimates per course. Items marked done count as fully done. */
+export function courseProgress(courses: Row<'courses'>[], items: Item[], logs: Log[]): CourseProgress[] {
+	const logged = loggedByItem(logs);
+	return courses.map((course) => {
+		const its = items.filter((i) => i.course_id === course.id);
+		const estimated = sum(its.map((i) => i.est_minutes));
+		const done = sum(its.map((i) => (i.done_at ? i.est_minutes : Math.min(logged.get(i.id) ?? 0, i.est_minutes))));
+		return {
+			course,
+			estimated,
+			done,
+			pct: estimated ? Math.round((done / estimated) * 100) : 0,
+			open: its.filter((i) => !i.done_at && (logged.get(i.id) ?? 0) < i.est_minutes).length
+		};
+	});
+}
+
+export interface WeekLoad {
+	start: string;
+	capacity: number;
+	planned: number;
+	/** Work due in this window that can't fit anywhere. */
+	short: number;
+}
+
+/** Planned vs available time in rolling 7-day windows starting today (so day one of the week is never "already over"). */
+export function workloadAhead(plan: Plan, items: Item[], today: string, capacity: Capacity, weeks = 4): WeekLoad[] {
+	const byId = new Map(items.map((i) => [i.id, i]));
+	return Array.from({ length: weeks }, (_, w) => {
+		const start = addDays(today, w * 7);
+		const end = addDays(start, 6);
+		const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+		return {
+			start,
+			capacity: sum(dates.map(capacity)),
+			planned: sum(plan.days.filter((d) => d.date >= start && d.date <= end).map((d) => d.used)),
+			short: sum(
+				plan.overloaded
+					.filter((o) => {
+						const item = byId.get(o.item_id);
+						const last = item && lastWorkDay(item, today);
+						return !!last && last >= start && last <= end;
+					})
+					.map((o) => o.minutes)
+			)
+		};
+	});
+}
