@@ -29,9 +29,20 @@ class AppData {
 	overrides = $state<Row<'day_overrides'>[]>([]);
 	/** Study time placed on a day by hand; the planner works around it. */
 	pins = $state<Row<'pins'>[]>([]);
+	/** Imported calendars and their busy minutes per day. */
+	calendars = $state<Row<'calendars'>[]>([]);
+	busyBlocks = $state<Row<'busy_blocks'>[]>([]);
 	today = $state(localDate());
 	/** Message from the last failed save, for the UI to show. */
 	error = $state('');
+
+	/** Busy minutes per day across enabled calendars (capped at a whole day). */
+	busyByDate = $derived.by(() => {
+		const on = new Set(this.calendars.filter((c) => c.enabled).map((c) => c.id));
+		const m: Record<string, number> = {};
+		for (const b of this.busyBlocks) if (on.has(b.calendar_id)) m[b.date] = Math.min(1440, (m[b.date] ?? 0) + b.minutes);
+		return m;
+	});
 
 	/** Recomputed in WASM whenever any of the above changes. */
 	plan = $derived(computePlan(buildPlanInput(this, this.today)));
@@ -58,7 +69,9 @@ class AppData {
 			supabase.from('logs').select('*'),
 			supabase.from('availability').select('*'),
 			supabase.from('day_overrides').select('*'),
-			supabase.from('pins').select('*')
+			supabase.from('pins').select('*'),
+			supabase.from('calendars').select('*').order('created_at'),
+			supabase.from('busy_blocks').select('*')
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
@@ -74,6 +87,8 @@ class AppData {
 			res[4].data ?? [],
 			res[5].data ?? []
 		];
+		this.calendars = res[6].data ?? [];
+		this.busyBlocks = res[7].data ?? [];
 		this.today = localDate();
 	}
 
@@ -128,7 +143,7 @@ class AppData {
 	/** Start listening for changes to this user's rows. Safe to call repeatedly. */
 	subscribe() {
 		if (this.channel) return;
-		const tables = ['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins'] as const;
+		const tables = ['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks'] as const;
 		let ch = supabase.channel(`sync:${this.userId}`);
 		for (const table of tables) {
 			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
@@ -241,6 +256,60 @@ class AppData {
 				}
 				return supabase.from('pins').upsert(row);
 			}
+		);
+	}
+
+	/**
+	 * Save a calendar's busy time. With `replaceId`, the calendar's busy days are replaced
+	 * (a re-upload or a refreshed subscription); otherwise a new calendar is added.
+	 */
+	saveCalendar(
+		cal: { name: string; url: string | null },
+		byDate: Record<string, number>,
+		replaceId?: string
+	) {
+		const id = replaceId ?? crypto.randomUUID();
+		const now = new Date().toISOString();
+		const prev = this.calendars.find((c) => c.id === id);
+		const row: Row<'calendars'> = prev
+			? { ...prev, name: cal.name, url: cal.url, synced_at: now }
+			: { id, user_id: this.userId, name: cal.name, url: cal.url, enabled: true, synced_at: now, created_at: now };
+		const blocks: Row<'busy_blocks'>[] = Object.entries(byDate).map(([date, minutes]) => ({
+			user_id: this.userId,
+			calendar_id: id,
+			date,
+			minutes
+		}));
+		return this.save(
+			() => {
+				this.calendars = [...this.calendars.filter((c) => c.id !== id), row];
+				this.busyBlocks = [...this.busyBlocks.filter((b) => b.calendar_id !== id), ...blocks];
+			},
+			async () => {
+				const c = await supabase.from('calendars').upsert(row);
+				if (c.error) return c;
+				const d = await supabase.from('busy_blocks').delete().eq('calendar_id', id);
+				if (d.error) return d;
+				return blocks.length ? supabase.from('busy_blocks').insert(blocks) : d;
+			}
+		);
+	}
+
+	/** Turn a calendar's busy time on or off without deleting it. */
+	setCalendarEnabled(id: string, enabled: boolean) {
+		return this.save(
+			() => (this.calendars = this.calendars.map((c) => (c.id === id ? { ...c, enabled } : c))),
+			() => supabase.from('calendars').update({ enabled }).eq('id', id)
+		);
+	}
+
+	removeCalendar(id: string) {
+		return this.save(
+			() => {
+				this.calendars = this.calendars.filter((c) => c.id !== id);
+				this.busyBlocks = this.busyBlocks.filter((b) => b.calendar_id !== id);
+			},
+			() => supabase.from('calendars').delete().eq('id', id)
 		);
 	}
 

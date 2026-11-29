@@ -4,6 +4,9 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+	// ical.js is only imported lazily (calendar import); pre-bundle it so the dev server doesn't
+	// discover it mid-session and reload every open page.
+	optimizeDeps: { include: ['ical.js'] },
 	plugins: [
 		tailwindcss(),
 		sveltekit({

@@ -11,14 +11,20 @@ interface Rows {
 	availability: Row<'availability'>[];
 	overrides: Row<'day_overrides'>[];
 	pins?: Row<'pins'>[];
+	/** Busy minutes per day from the student's enabled calendars. */
+	busyByDate?: Record<string, number>;
 }
 
-/** Minutes available on a date: its override if any, else its weekday's hours. */
-export function capacityOn(rows: Pick<Rows, 'availability' | 'overrides'>, date: string): number {
+/**
+ * Minutes available on a date. A day set by hand (override) is taken as is; otherwise it's the
+ * weekday's hours minus busy time from imported calendars, never below zero.
+ */
+export function capacityOn(rows: Pick<Rows, 'availability' | 'overrides' | 'busyByDate'>, date: string): number {
 	const override = rows.overrides.find((o) => o.date === date);
 	if (override) return override.minutes;
 	const weekday = parseDay(date).getDay();
-	return rows.availability.find((a) => a.weekday === weekday)?.minutes ?? DEFAULT_DAILY_MINUTES;
+	const base = rows.availability.find((a) => a.weekday === weekday)?.minutes ?? DEFAULT_DAILY_MINUTES;
+	return Math.max(0, base - (rows.busyByDate?.[date] ?? 0));
 }
 
 /** Turns stored rows into the engine's input. The plan itself is never stored. */
@@ -33,6 +39,8 @@ export function buildPlanInput(rows: Rows, today: string): PlanInput {
 	const overrides: Record<string, number> = Object.fromEntries(
 		rows.overrides.map((o) => [o.date, o.minutes])
 	);
+	// Days with calendar busy time get their reduced capacity (hand-set days keep theirs).
+	for (const date of Object.keys(rows.busyByDate ?? {})) if (!(date in overrides)) overrides[date] = capacityOn(rows, date);
 	// Time already worked today is spent, so the planner doesn't refill the day.
 	overrides[today] = Math.max(0, capacityOn(rows, today) - doneToday);
 

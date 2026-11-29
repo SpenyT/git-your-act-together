@@ -25,7 +25,7 @@ const log = (item_id: string, minutes: number): Row<'logs'> => ({
 	minutes,
 	created_at: ''
 });
-const rows = (over: Partial<Parameters<typeof buildPlanInput>[0]> = {}) => ({
+const rows = (over: Partial<Parameters<typeof buildPlanInput>[0]> = {}): Parameters<typeof buildPlanInput>[0] => ({
 	items: [],
 	logs: [],
 	availability: [],
@@ -61,6 +61,20 @@ test('availability falls back to the default; overrides are keyed by date', () =
 	);
 	expect(input.weekly).toEqual([...Array(6).fill(DEFAULT_DAILY_MINUTES), 30]);
 	expect(input.overrides).toEqual({ '2026-10-10': 0, '2026-10-01': DEFAULT_DAILY_MINUTES });
+});
+
+test('calendar busy time comes off the weekday hours, but a hand-set day wins', () => {
+	const input = buildPlanInput(
+		rows({
+			availability: [{ user_id: 'u', weekday: 1, minutes: 180 }], // Mondays: 3h
+			overrides: [{ user_id: 'u', date: '2026-10-12', minutes: 60 }],
+			busyByDate: { '2026-10-05': 120, '2026-10-12': 120, '2026-10-19': 600 }
+		}),
+		'2026-10-01'
+	);
+	expect(input.overrides?.['2026-10-05']).toBe(60); // 3h - 2h busy
+	expect(input.overrides?.['2026-10-12']).toBe(60); // set by hand: unchanged
+	expect(input.overrides?.['2026-10-19']).toBe(0); // never below zero
 });
 
 test('pins pass through to the planner, except for finished items', () => {

@@ -37,6 +37,40 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"busy_blocks": {
+                  Row: {
+                    "calendar_id": string,"date": string,"minutes": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "calendar_id": string,"date": string,"minutes": number,"user_id"?: string
+                  }
+                  Update: {
+                    "calendar_id"?: string,"date"?: string,"minutes"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "busy_blocks_calendar_id_user_id_fkey"
+      columns: ["calendar_id","user_id"]
+isOneToOne: false
+      referencedRelation: "calendars"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
+                },"calendars": {
+                  Row: {
+                    "created_at": string,"enabled": boolean,"id": string,"name": string,"synced_at": string | null,"url": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"enabled"?: boolean,"id"?: string,"name": string,"synced_at"?: string | null,"url"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"enabled"?: boolean,"id"?: string,"name"?: string,"synced_at"?: string | null,"url"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"courses": {
                   Row: {
                     "archived": boolean,"code": string,"color": string,"created_at": string,"id": string,"name": string,"user_id": string

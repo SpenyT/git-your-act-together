@@ -188,6 +188,9 @@
 				{:else}
 					Day off
 				{/if}
+				{#if selected >= today && data.busyByDate[selected] && !selOverride}
+					<span class="busy-note">· {data.busyByDate[selected] >= 1440 ? 'all day' : fmtMinutes(data.busyByDate[selected])} busy in your calendars</span>
+				{/if}
 			</p>
 
 			{#if (dueByDate.get(selected) ?? []).length}
@@ -499,6 +502,9 @@
 		margin: 2px 0 0;
 		color: var(--muted);
 		font-size: 13px;
+	}
+	.busy-note {
+		color: var(--warn);
 	}
 	.lbl {
 		margin: 16px 0 6px;

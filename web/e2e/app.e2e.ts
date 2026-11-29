@@ -117,6 +117,27 @@ test('logging extra time gets you ahead; finishing early closes the item', async
 	await expect(page.getByRole('status').getByText(/and marked it done/)).toBeVisible();
 });
 
+test('an imported calendar takes its busy time off the plan, and can be switched off', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Big project'); // 2h/day default, due in a week
+	const today = page.getByRole('region', { name: "Today's plan" });
+	await expect(today.getByText(/2h available/)).toBeVisible();
+
+	// an 8h shift every day leaves no study time at 2h/day
+	await page.getByRole('link', { name: 'Settings' }).first().click();
+	await page.getByLabel('Import .ics file').setInputFiles(new URL('./busy.ics', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'));
+	await expect(page.getByRole('status').getByText(/Imported “Work shifts”: busy time on \d+ days/)).toBeVisible();
+
+	await page.getByRole('link', { name: 'Today' }).first().click();
+	await expect(today.getByText('Day off. Nothing is planned today.')).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: "won't fit" })).toBeVisible();
+
+	// switching the calendar off gives the time back
+	await page.getByRole('link', { name: 'Settings' }).first().click();
+	await page.getByLabel('Use Work shifts').uncheck();
+	await page.getByRole('link', { name: 'Today' }).first().click();
+	await expect(today.getByText(/2h available/)).toBeVisible();
+});
+
 test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {
 	await page.getByRole('link', { name: 'Import' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Import a syllabus' })).toBeVisible();
