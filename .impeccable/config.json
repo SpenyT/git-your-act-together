@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-11-29T07:12:40.078Z",
+        "reason": "assistant decided: Operate-mode app UI; user chose 'Replace with refined UI type' and the Linear/Vercel-like 'Graphite + signal' direction; Geist is the workhorse UI face for that register, identity carried by palette and the deadline runway"
+      }
+    ]
+  }
+}

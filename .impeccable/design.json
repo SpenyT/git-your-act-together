@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T00:00:00Z",
+  "title": "Design System: Git Your Act Together",
+  "extensions": {
+    "colorMeta": {
+      "signal": { "role": "primary", "displayName": "Signal Lime", "canonical": "#c8f65d", "tonalRamp": ["#1f2a06", "#3a4d0e", "#557116", "#72961f", "#90bb2a", "#c8f65d", "#ddfa9a", "#f2fdd6"] },
+      "signal-hover": { "role": "primary", "displayName": "Signal Lime Hover", "canonical": "#d7fa86", "tonalRamp": ["#1f2a06", "#3a4d0e", "#557116", "#72961f", "#90bb2a", "#c8f65d", "#d7fa86", "#f2fdd6"] },
+      "on-signal": { "role": "neutral", "displayName": "Text on Signal", "canonical": "#0b0c0e" },
+      "signal-hover-light": { "role": "primary", "displayName": "Signal Lime Hover (light)", "canonical": "#b6ea3f" },
+      "signal-text-light": { "role": "primary", "displayName": "Deep Signal Olive (light text and focus)", "canonical": "#3f6b00" },
+      "signal-fill-light": { "role": "primary", "displayName": "Signal Field Green (light chart fills)", "canonical": "#64a000" },
+      "ok": { "role": "tertiary", "displayName": "On-Track Green", "canonical": "#3dd68c", "tonalRamp": ["#082b1a", "#0f4d30", "#167146", "#1e955d", "#29b975", "#3dd68c", "#8ae8ba", "#d5f7e6"] },
+      "warn": { "role": "tertiary", "displayName": "Tight Amber", "canonical": "#f5b54a", "tonalRamp": ["#33220a", "#5c3e12", "#855a1a", "#b07822", "#d6962e", "#f5b54a", "#f9d18e", "#fdeed4"] },
+      "danger": { "role": "tertiary", "displayName": "Short Red", "canonical": "#ff6b6b", "tonalRamp": ["#3a0c0c", "#661616", "#931f1f", "#c02a2a", "#e84343", "#ff6b6b", "#ffa3a3", "#ffdede"] },
+      "ok-light": { "role": "tertiary", "displayName": "On-Track Green (light)", "canonical": "#12a150" },
+      "warn-light": { "role": "tertiary", "displayName": "Tight Amber (light)", "canonical": "#b7791f" },
+      "danger-light": { "role": "tertiary", "displayName": "Short Red (light)", "canonical": "#d93d3d" },
+      "bg": { "role": "neutral", "displayName": "Graphite Ground", "canonical": "#0b0c0e", "tonalRamp": ["#0b0c0e", "#131519", "#1b1e23", "#262a31", "#343943", "#80868f", "#e8eaed", "#f6f7f9"] },
+      "surface": { "role": "neutral", "displayName": "Panel", "canonical": "#131519", "tonalRamp": ["#0b0c0e", "#131519", "#1b1e23", "#262a31", "#343943", "#80868f", "#e8eaed", "#f6f7f9"] },
+      "raised": { "role": "neutral", "displayName": "Raised", "canonical": "#1b1e23" },
+      "hover": { "role": "neutral", "displayName": "Hover", "canonical": "#1f2329" },
+      "line": { "role": "neutral", "displayName": "Hairline", "canonical": "#262a31" },
+      "line-strong": { "role": "neutral", "displayName": "Strong Hairline", "canonical": "#343943" },
+      "text": { "role": "neutral", "displayName": "Text", "canonical": "#e8eaed" },
+      "muted": { "role": "neutral", "displayName": "Muted", "canonical": "#8b919a" },
+      "faint": { "role": "neutral", "displayName": "Faint", "canonical": "#80868f" },
+      "bg-light": { "role": "neutral", "displayName": "Ground (light)", "canonical": "#f6f7f9" },
+      "surface-light": { "role": "neutral", "displayName": "Panel (light)", "canonical": "#ffffff" },
+      "raised-light": { "role": "neutral", "displayName": "Raised (light)", "canonical": "#f1f3f6" },
+      "hover-light": { "role": "neutral", "displayName": "Hover (light)", "canonical": "#eceff3" },
+      "line-light": { "role": "neutral", "displayName": "Hairline (light)", "canonical": "#e3e6eb" },
+      "line-strong-light": { "role": "neutral", "displayName": "Strong Hairline (light)", "canonical": "#cdd2da" },
+      "text-light": { "role": "neutral", "displayName": "Text (light)", "canonical": "#0f1114" },
+      "muted-light": { "role": "neutral", "displayName": "Muted (light)", "canonical": "#5c636e" },
+      "faint-light": { "role": "neutral", "displayName": "Faint (light)", "canonical": "#6b727c" },
+      "course-periwinkle": { "role": "secondary", "displayName": "Course Periwinkle", "canonical": "#6e8bff" },
+      "course-rose": { "role": "secondary", "displayName": "Course Rose", "canonical": "#f07ab0" },
+      "course-teal": { "role": "secondary", "displayName": "Course Teal", "canonical": "#3cc8c8" },
+      "course-lilac": { "role": "secondary", "displayName": "Course Lilac", "canonical": "#b18cff" },
+      "course-sky": { "role": "secondary", "displayName": "Course Sky", "canonical": "#59b8f5" },
+      "course-coral": { "role": "secondary", "displayName": "Course Coral", "canonical": "#ff8a65" },
+      "course-sand": { "role": "secondary", "displayName": "Course Sand", "canonical": "#d9c27a" }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Page titles (Today, Timeline, Settings)." },
+      "title": { "displayName": "Title", "purpose": "Card headings; dialog heading at 15px." },
+      "item": { "displayName": "Item", "purpose": "Task and deadline titles in lists." },
+      "body": { "displayName": "Body", "purpose": "Running text and controls; 15px on phones, 14px from 900px." },
+      "label": { "displayName": "Label", "purpose": "Field labels, course tags, filter chips, row and card meta." },
+      "micro": { "displayName": "Micro", "purpose": "Chart axes, weekday labels, runway end labels; tabular." }
+    },
+    "patterns": [
+      { "name": "hatch-danger", "value": "repeating-linear-gradient(135deg, var(--danger) 0 2px, transparent 2px 6px)", "purpose": "Work that won't fit before a deadline." },
+      { "name": "hatch-faint", "value": "repeating-linear-gradient(135deg, var(--line-strong) 0 1.5px, transparent 1.5px 6px)", "purpose": "Days off in runways." }
+    ],
+    "shadows": [
+      { "name": "pop", "value": "0 18px 48px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.4)", "purpose": "Add dialog and save-error toast only (dark)." },
+      { "name": "pop-light", "value": "0 18px 44px rgb(15 17 20 / 0.14), 0 2px 6px rgb(15 17 20 / 0.08)", "purpose": "Same, light theme." },
+      { "name": "pressed-ring", "value": "inset 0 0 0 1px var(--line-strong)", "purpose": "Selected filter chip and segmented option." },
+      { "name": "focus-halo", "value": "0 0 0 3px var(--accent-wash)", "purpose": "Input focus halo with a signal border." }
+    ],
+    "motion": [
+      { "name": "ease-out-expo", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "The curve for entrances, data transitions, tweens and the theme reveal." },
+      { "name": "control", "value": "0.15s ease-out", "purpose": "Hover and border colour changes on buttons, inputs, nav, rows." },
+      { "name": "number-tween", "value": "900ms expo-out", "purpose": "Figures count to their value on arrival and glide when they change." },
+      { "name": "data-reflow", "value": "0.6-0.7s expo-out", "purpose": "Bars, meters and runways resize in place after a change." },
+      { "name": "intro-grow", "value": "0.8-0.9s expo-out, 45-50ms stagger", "purpose": "Chart columns grow and runways reveal left to right; first screen of the session only (ui.intro, 1.6s)." },
+      { "name": "row-flip", "value": "420ms expo-out flip + crossfade", "purpose": "Ticked tasks travel to Done; others slide into place." },
+      { "name": "check-draw", "value": "stroke-dashoffset 0.35s, 0.05s delay", "purpose": "Check mark draws into the filled circle." },
+      { "name": "page-cross-fade", "value": "out 0.14s ease-in (-4px), in 0.32s expo-out (+6px)", "purpose": "View transition between routes; not on filter changes." },
+      { "name": "theme-reveal", "value": "circle clip-path 550ms expo-out from the pointer", "purpose": "Light/dark switch via View Transitions." },
+      { "name": "sheet", "value": "up 0.45s (phone) / pop 0.35s (desktop), backdrop fade 0.3s", "purpose": "Add dialog entrance." },
+      { "name": "reduced-motion", "value": "durations 0.01ms", "purpose": "Global override; tweens and flips drop to 0, theme swaps instantly." }
+    ],
+    "breakpoints": [
+      { "name": "sheet", "value": "720px" },
+      { "name": "desktop", "value": "900px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Signal-lime fill for New item, Add, Sign in and save actions.",
+      "html": "<button class=\"ds-btn ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>New item</button>",
+      "css": ".ds-btn { height: 34px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; border: 1px solid var(--line-strong, #343943); background: var(--raised, #1b1e23); color: var(--text, #e8eaed); font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background-color 0.15s ease-out, border-color 0.15s ease-out, transform 0.15s ease-out; } .ds-btn:active { transform: translateY(1px); } .ds-btn:focus-visible { outline: 2px solid var(--accent-text, #c8f65d); outline-offset: 2px; } .ds-btn-primary { border-color: transparent; background: var(--accent, #c8f65d); color: var(--on-accent, #0b0c0e); font-weight: 600; } .ds-btn-primary:hover { background: var(--accent-hover, #d7fa86); }"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Raised button with a strong hairline for secondary actions.",
+      "html": "<button class=\"ds-btn-default\">Add study time</button>",
+      "css": ".ds-btn-default { height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong, #343943); background: var(--raised, #1b1e23); color: var(--text, #e8eaed); font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background-color 0.15s ease-out, transform 0.15s ease-out; } .ds-btn-default:hover { background: var(--hover, #1f2329); } .ds-btn-default:active { transform: translateY(1px); } .ds-btn-default:focus-visible { outline: 2px solid var(--accent-text, #c8f65d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Transparent, muted; for theme toggle, dismiss, Show all.",
+      "html": "<button class=\"ds-btn-ghost\">Show all 7</button>",
+      "css": ".ds-btn-ghost { height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--muted, #8b919a); font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background-color 0.15s ease-out, color 0.15s ease-out; } .ds-btn-ghost:hover { background: var(--hover, #1f2329); color: var(--text, #e8eaed); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--accent-text, #c8f65d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Raised field with muted label; signal border and wash halo on focus.",
+      "html": "<label class=\"ds-field\"><span>Estimated time</span><input class=\"ds-input\" placeholder=\"e.g. 4h\"></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 5px; font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-field span { font-size: 12.5px; font-weight: 500; color: var(--muted, #8b919a); } .ds-input { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line-strong, #343943); border-radius: 8px; background: var(--raised, #1b1e23); color: var(--text, #e8eaed); font: inherit; font-size: 15px; transition: border-color 0.15s ease-out, box-shadow 0.15s ease-out; } .ds-input::placeholder { color: var(--faint, #80868f); } .ds-input:hover { border-color: var(--faint, #80868f); } .ds-input:focus-visible { outline: none; border-color: var(--accent-text, #c8f65d); box-shadow: 0 0 0 3px var(--accent-wash, rgb(200 246 93 / 0.1)); }"
+    },
+    {
+      "name": "Course Filter Chips",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "Segmented group; each chip pairs a course-ink square with its written code.",
+      "html": "<div class=\"ds-filters\"><button class=\"ds-f\" aria-pressed=\"true\">All</button><button class=\"ds-f\" aria-pressed=\"false\"><i style=\"background:#6e8bff\"></i>MATH 221</button><button class=\"ds-f\" aria-pressed=\"false\"><i style=\"background:#f07ab0\"></i>CPSC 210</button></div>",
+      "css": ".ds-filters { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line, #262a31); border-radius: 10px; background: var(--surface, #131519); font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-f { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 7px; background: transparent; color: var(--muted, #8b919a); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1); } .ds-f:hover { color: var(--text, #e8eaed); } .ds-f[aria-pressed='true'] { background: var(--raised, #1b1e23); color: var(--text, #e8eaed); box-shadow: inset 0 0 0 1px var(--line-strong, #343943); } .ds-f:focus-visible { outline: 2px solid var(--accent-text, #c8f65d); outline-offset: 2px; } .ds-f i { width: 7px; height: 7px; border-radius: 2px; }"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Desktop sidebar rows; current page takes the raised fill and a signal icon.",
+      "html": "<nav class=\"ds-nav\"><a aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/></svg>Today</a><a><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\"><circle cx=\"5\" cy=\"12\" r=\"2\"/><circle cx=\"19\" cy=\"12\" r=\"2\"/><path d=\"M7 12h10\"/></svg>Timeline</a></nav>",
+      "css": ".ds-nav { display: flex; flex-direction: column; gap: 2px; width: 208px; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 14px; } .ds-nav a { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; color: var(--muted, #8b919a); font-weight: 500; text-decoration: none; cursor: pointer; transition: background-color 0.15s ease-out, color 0.15s ease-out; } .ds-nav a:hover { background: var(--hover, #1f2329); color: var(--text, #e8eaed); } .ds-nav a[aria-current='page'] { background: var(--raised, #1b1e23); color: var(--text, #e8eaed); } .ds-nav a[aria-current='page'] svg { color: var(--accent-text, #c8f65d); } .ds-nav a:focus-visible { outline: 2px solid var(--accent-text, #c8f65d); outline-offset: 2px; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "The dashboard's one container: panel fill, hairline, 12px radius, title and tabular meta.",
+      "html": "<section class=\"ds-card\"><div class=\"ds-card-h\"><h2>Today's plan</h2><span>30m of 2h 30 done</span></div><div class=\"ds-meter\"><i style=\"width:20%\"></i></div></section>",
+      "css": ".ds-card { width: 320px; background: var(--surface, #131519); border: 1px solid var(--line, #262a31); border-radius: 12px; padding: 16px 18px 18px; color: var(--text, #e8eaed); font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-card-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .ds-card-h h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; } .ds-card-h span { color: var(--muted, #8b919a); font-size: 13px; font-variant-numeric: tabular-nums; } .ds-meter { position: relative; height: 6px; border-radius: 3px; background: var(--raised, #1b1e23); overflow: hidden; } .ds-meter i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--accent-fill, #c8f65d); transition: width 0.7s cubic-bezier(0.16, 1, 0.3, 1); }"
+    },
+    {
+      "name": "Task Checkbox Row",
+      "kind": "custom",
+      "refersTo": "today-row",
+      "description": "Circular check that fills signal and draws its tick; title, course tag, minutes.",
+      "html": "<label class=\"ds-row\"><input type=\"checkbox\"><span class=\"ds-box\"><svg viewBox=\"0 0 16 16\"><path d=\"M3.5 8.5l3 3 6-7\"/></svg></span><span class=\"ds-t\">Lab 6: Observer pattern<small><i></i>CPSC 210 · Due Tue</small></span><span class=\"ds-min\">1h</span></label>",
+      "css": ".ds-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; width: 320px; padding: 9px 8px; border-radius: 8px; color: var(--text, #e8eaed); font-family: Geist, ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: background-color 0.15s ease-out; } .ds-row:hover { background: var(--hover, #1f2329); } .ds-row input { position: absolute; opacity: 0; } .ds-box { justify-self: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line-strong, #343943); display: grid; place-items: center; transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); } .ds-row:hover .ds-box { border-color: var(--accent-text, #c8f65d); } .ds-row input:focus-visible + .ds-box { outline: 2px solid var(--accent-text, #c8f65d); outline-offset: 2px; } .ds-box svg { width: 12px; height: 12px; fill: none; stroke: var(--on-accent, #0b0c0e); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.05s; } .ds-row input:checked + .ds-box { background: var(--accent, #c8f65d); border-color: var(--accent, #c8f65d); transform: scale(1.06); } .ds-row input:checked + .ds-box svg { stroke-dashoffset: 0; } .ds-t { font-size: 14.5px; font-weight: 500; line-height: 1.3; } .ds-t small { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12.5px; color: var(--muted, #8b919a); } .ds-t small i { width: 8px; height: 8px; border-radius: 2.5px; background: #f07ab0; } .ds-min { font-size: 13px; color: var(--muted, #8b919a); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Deadline Runway",
+      "kind": "custom",
+      "refersTo": "deadline-runway",
+      "description": "Signature forecast: one cell per day from today on a shared scale; own work in course ink at the bottom, other work grey above, free left empty; finish tick; red-hatched cell past the end for the shortfall; end label only.",
+      "html": "<div class=\"ds-lane\"><div class=\"ds-runway\" style=\"--n:5\"><span class=\"ds-day\"><i style=\"height:40%;background:#3cc8c8\"></i><i class=\"o\" style=\"height:60%\"></i></span><span class=\"ds-day\"><i style=\"height:30%;background:#3cc8c8\"></i><i class=\"o\" style=\"height:70%\"></i></span><span class=\"ds-day off\"></span><span class=\"ds-day\"><i style=\"height:30%;background:#3cc8c8\"></i><i class=\"o\" style=\"height:70%\"></i></span><span class=\"ds-day over\"></span><i class=\"ds-fin\" style=\"--at:4\"></i></div><div class=\"ds-axis\">Due Fri 14</div></div>",
+      "css": ".ds-runway { position: relative; width: 240px; height: 26px; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 2px; } .ds-day { display: flex; flex-direction: column-reverse; border-radius: 3px; background: var(--raised, #1b1e23); overflow: hidden; } .ds-day i { display: block; transition: height 0.6s cubic-bezier(0.16, 1, 0.3, 1); } .ds-day i.o { background: color-mix(in srgb, var(--text, #e8eaed) 26%, transparent); } .ds-day.off { background: repeating-linear-gradient(135deg, var(--line-strong, #343943) 0 1.5px, transparent 1.5px 6px), var(--raised, #1b1e23); } .ds-day.over { background: repeating-linear-gradient(135deg, var(--danger, #ff6b6b) 0 2px, transparent 2px 6px); box-shadow: inset 0 0 0 1px var(--danger, #ff6b6b); } .ds-fin { position: absolute; top: -3px; bottom: -3px; left: calc(var(--at) / var(--n) * 100% - 2px); width: 2px; border-radius: 1px; background: var(--text, #e8eaed); } .ds-lane { width: 240px; } .ds-axis { display: flex; justify-content: flex-end; margin-top: 4px; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted, #8b919a); white-space: nowrap; }"
+    },
+    {
+      "name": "Alert Bar",
+      "kind": "custom",
+      "refersTo": "alert-bar",
+      "description": "Red-washed notice when a deadline won't fit, with a fix action.",
+      "html": "<div class=\"ds-alert\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4L21 19.5H3z\"/><path d=\"M12 10v4\"/></svg><p>1 deadline won't fit: <b>ENGL 110 Essay draft</b> is 2h 30 short.</p><a href=\"#\">Add study time</a></div>",
+      "css": ".ds-alert { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border: 1px solid color-mix(in srgb, var(--danger, #ff6b6b) 45%, transparent); border-radius: 10px; background: var(--danger-wash, rgb(255 107 107 / 0.09)); color: var(--text, #e8eaed); font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-alert svg { color: var(--danger, #ff6b6b); flex: none; } .ds-alert p { margin: 0; flex: 1; font-size: 13.5px; } .ds-alert b { font-weight: 600; } .ds-alert a { height: 30px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--line-strong, #343943); background: var(--raised, #1b1e23); color: var(--text, #e8eaed); font-size: 12.5px; font-weight: 500; text-decoration: none; white-space: nowrap; } .ds-alert a:hover { background: var(--hover, #1f2329); } .ds-alert a:focus-visible { outline: 2px solid var(--accent-text, #c8f65d); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Graphite + Signal",
+    "overview": "A calm, precise planning instrument. The ground is near-black graphite, panels sit one step lighter behind 1px hairlines, and a single lime signal marks the two things that matter: the action you can take and the moment you are in. Everything else is greyscale, so the eye goes straight to \"now\" and to the numbers. Every metric on screen answers \"am I on track?\" with real data; nothing is decorative.\n\nDark is the default and is set before first paint; a light theme uses the same token names under `[data-theme='light']`, with the signal re-tuned so lime still reads on white (a deep olive for text and focus, a mid green for chart fills). Density is moderate and data-forward: lists, meters, small-multiple bar charts and per-deadline runways, set in Geist with tabular numerals throughout.\n\nMotion proves the plan is live rather than entertaining. Numbers count to their value, bars grow once on the session's first screen, rows flip when ticked, pages cross-fade, and the theme switches with a circular reveal from the pointer. All of it rides one expo-out curve, and all of it collapses under reduced motion. The world explicitly refuses the earlier festival-poster look and the purple-gradient, glass-and-glow AI dashboard.",
+    "keyCharacteristics": [
+      "Graphite ground, one-step-lighter panels, 1px hairlines; no glow.",
+      "One lime signal for action and \"now\"; status is green / amber / red.",
+      "Course identity is a muted-vivid ink square beside a written course code, never colour alone.",
+      "Geist everywhere, tabular numerals for every figure.",
+      "Dark default with a matching light theme on the same token names.",
+      "One expo-out curve (`cubic-bezier(0.16, 1, 0.3, 1)`) for motion, 0.15s ease-out for hovers; entrances play once per session."
+    ],
+    "rules": [
+      { "name": "The Signal Means Act-or-Now Rule", "body": "Lime marks the primary action, today, done progress and focus. It never decorates and never becomes a course colour.", "section": "colors" },
+      { "name": "The Written Code Rule", "body": "A course colour always appears next to its written course code. Colours are user-chosen and may collide.", "section": "colors" },
+      { "name": "The Hatch Means Won't-Fit Rule", "body": "Red diagonal hatching (2px red, 6px pitch, 135deg) marks work that will not fit before a deadline; a fainter grey hatch marks days off. Hatching is never texture.", "section": "colors" },
+      { "name": "The Tabular Rule", "body": "Every number that can change (minutes, hours, percentages, dates in charts) is set with tabular numerals so updates don't shift the layout.", "section": "typography" },
+      { "name": "The Weight-Not-Size Rule", "body": "Hierarchy steps by weight and colour inside a narrow 11–24px range; nothing on the app surfaces is set larger than the 24px page title.", "section": "typography" },
+      { "name": "The Floaters Only Rule", "body": "Cards, the alert bar, filter groups and charts sit flat with a 1px hairline. Only the dialog and toast lift. Pressed and selected states use an inset 1px strong-hairline ring, not a shadow.", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** keep lime for the primary action, today, done progress and focus only.",
+      "**Do** write the course code beside every course colour.",
+      "**Do** set every changing figure in tabular numerals and let it tween to its new value.",
+      "**Do** run data and entrance motion on `cubic-bezier(0.16, 1, 0.3, 1)`, keep hover colour changes to 0.15s ease-out, and keep everything still under reduced motion.",
+      "**Do** play entrance animations only on the first screen of a session; later changes animate in place.",
+      "**Do** mark won't-fit work with red hatching and say the shortfall in words.",
+      "**Do** use the same token names for both themes and check signal contrast in light mode."
+    ],
+    "donts": [
+      "**Don't** add shadows or glow to cards, panels, bars or charts.",
+      "**Don't** use decorative gradient fills, glass panels or purple accents; the only gradients are the hatch patterns, the drawn select chevron and the multi-ink \"this task\" legend key.",
+      "**Don't** give a course the signal lime or a status colour.",
+      "**Don't** add decorative numbers or metrics that don't answer \"am I on track?\"."
+    ]
+  }
+}
