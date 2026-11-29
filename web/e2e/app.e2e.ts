@@ -168,7 +168,8 @@ test('the calendar page opens the same calendar import in a centered dialog', as
 	const dialog = page.getByRole('dialog', { name: 'Your calendars' });
 	await expect(dialog).toBeVisible();
 
-	// centered on screen
+	// centered on screen, measured once the open animation (which starts 8px low) has finished
+	await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
 	const box = (await dialog.boundingBox())!;
 	const vp = page.viewportSize()!;
 	expect(Math.abs(box.x + box.width / 2 - vp.width / 2)).toBeLessThan(2);
