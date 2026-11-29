@@ -1,0 +1,579 @@
+<script lang="ts">
+	import { data } from '#lib/state/data.svelte.js';
+	import { capacityOn } from '#lib/state/plan-input.js';
+	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
+	import { canPin, monthGrid, shiftMonth } from '#lib/calendar.js';
+	import { lastWorkDay } from '#lib/metrics.js';
+	import { courseColor } from '#lib/color.js';
+	import { dayMonth, fmtMinutes, localDate, longWeekday, parseDay } from '#lib/date.js';
+	import FilterChips from '#lib/components/FilterChips.svelte';
+	import CourseTag from '#lib/components/CourseTag.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+
+	const SHOWN = 3;
+	const today = $derived(data.today);
+	let month = $state(shiftMonth(data.today, 0));
+	let selected = $state(data.today);
+	const grid = $derived(monthGrid(month));
+	const monthLabel = $derived(parseDay(month).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }));
+
+	const itemOf = (id: string) => data.itemById.get(id);
+	const courseOf = (id: string) => itemOf(id)?.course_id;
+	const inkOf = (id: string) => {
+		const c = data.courseById.get(courseOf(id) ?? '');
+		return c ? courseColor(c.color) : 'var(--muted)';
+	};
+	const byDate = $derived(new Map(scopePlan(data.plan, courseOf).days.map((d) => [d.date, d])));
+	const dueByDate = $derived.by(() => {
+		const m = new Map<string, typeof data.items>();
+		for (const i of data.items) {
+			if (i.done_at || !filters.visible(i.course_id)) continue;
+			const d = localDate(i.due_at);
+			m.set(d, [...(m.get(d) ?? []), i]);
+		}
+		return m;
+	});
+	const doneByDate = $derived.by(() => {
+		const m = new Map<string, number>();
+		for (const l of data.logs) if (filters.visible(courseOf(l.item_id))) m.set(l.date, (m.get(l.date) ?? 0) + l.minutes);
+		return m;
+	});
+
+	// Drag a session onto another day to pin it there.
+	let drag = $state<{ itemId: string; from: string; minutes: number; pinned: boolean } | null>(null);
+	let over = $state<string | null>(null);
+	function allowed(date: string) {
+		const item = drag && itemOf(drag.itemId);
+		return !!item && date !== drag!.from && canPin(item, date, today);
+	}
+	function drop(e: DragEvent, date: string) {
+		e.preventDefault();
+		if (drag && allowed(date)) {
+			data.pinSession(drag.itemId, drag.from, date, drag.minutes, drag.pinned);
+			selected = date;
+		}
+		drag = null;
+		over = null;
+	}
+
+	const sel = $derived(byDate.get(selected));
+	const selCap = $derived(capacityOn(data, selected));
+	const selOverride = $derived(data.overrides.find((o) => o.date === selected));
+	const go = (n: number) => (month = shiftMonth(month, n));
+</script>
+
+<svelte:head><title>Calendar · Git your act together</title></svelte:head>
+
+<div class="page">
+	<header class="ph">
+		<div>
+			<h1>Calendar</h1>
+			<p class="sub">Drag a study session to another day to pin it there. Everything else re-plans around it.</p>
+		</div>
+		<FilterChips />
+	</header>
+
+	<div class="layout">
+		<section class="card cal" class:dragging={!!drag} aria-labelledby="month-h">
+			<div class="bar">
+				<h2 id="month-h">{monthLabel}</h2>
+				<div class="nav">
+					<button class="btn btn-ghost icon-btn" aria-label="Previous month" onclick={() => go(-1)}><Icon name="left" size={16} /></button>
+					<button class="btn" onclick={() => ((month = shiftMonth(today, 0)), (selected = today))}>Today</button>
+					<button class="btn btn-ghost icon-btn" aria-label="Next month" onclick={() => go(1)}><Icon name="right" size={16} /></button>
+				</div>
+			</div>
+
+			<div class="wk" aria-hidden="true">
+				{#each grid.slice(0, 7) as d (d)}<span>{parseDay(d).toLocaleDateString(undefined, { weekday: 'short' })}</span>{/each}
+			</div>
+			<div class="grid">
+				{#each grid as d (d)}
+					{@const day = byDate.get(d)}
+					{@const cap = capacityOn(data, d)}
+					{@const past = d < today}
+					{@const dues = dueByDate.get(d) ?? []}
+					{@const chunks = past ? [] : (day?.chunks ?? [])}
+					<div
+						class="cell"
+						class:out={d.slice(0, 7) !== month.slice(0, 7)}
+						class:now={d === today}
+						class:past
+						class:sel={d === selected}
+						class:off={!cap && !past}
+						class:can={!!drag && allowed(d)}
+						class:over={over === d}
+						role="button"
+						tabindex="0"
+						aria-pressed={d === selected}
+						aria-label="{longWeekday(d)} {dayMonth(d)}: {past ? `${fmtMinutes(doneByDate.get(d) ?? 0)} done` : cap ? `${fmtMinutes(day?.used ?? 0)} of ${fmtMinutes(cap)} planned` : 'day off'}{dues.length ? `, ${dues.length} due` : ''}"
+						onclick={() => (selected = d)}
+						onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), (selected = d))}
+						ondragover={(e) => {
+							if (drag && allowed(d)) {
+								e.preventDefault();
+								over = d;
+							}
+						}}
+						ondragleave={() => over === d && (over = null)}
+						ondrop={(e) => drop(e, d)}
+					>
+						<div class="ch">
+							<span class="dn num">{parseDay(d).getDate()}</span>
+							{#if !past && cap}<span class="load num">{fmtMinutes(day?.used ?? 0)}</span>{/if}
+						</div>
+						{#if !past && cap}
+							<div class="meter"><i class:full={(day?.used ?? 0) > cap} style="width: {Math.min(100, ((day?.used ?? 0) / cap) * 100)}%"></i></div>
+						{/if}
+						{#each dues as it (it.id)}
+							<p class="due" style="--c: {inkOf(it.id)}"><i></i><span>{it.title}</span></p>
+						{/each}
+						{#each chunks.slice(0, SHOWN) as c (c.item_id + c.pinned)}
+							<span
+								class="pill"
+								class:pinned={c.pinned}
+								style="--c: {inkOf(c.item_id)}"
+								draggable="true"
+								role="img"
+								aria-label="{itemOf(c.item_id)?.title}, {fmtMinutes(c.minutes)}{c.pinned ? ', pinned' : ''}"
+								title="{itemOf(c.item_id)?.title} · {fmtMinutes(c.minutes)}{c.pinned ? ' · pinned' : ''}. Drag to another day to pin it there."
+								ondragstart={(e) => {
+									drag = { itemId: c.item_id, from: d, minutes: c.minutes, pinned: c.pinned };
+									e.dataTransfer?.setData('text/plain', itemOf(c.item_id)?.title ?? '');
+									if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+								}}
+								ondragend={() => ((drag = null), (over = null))}
+							>
+								<i></i><span class="pt">{itemOf(c.item_id)?.title}</span><b class="num">{fmtMinutes(c.minutes)}</b>{#if c.pinned}<Icon name="pin" size={11} />{/if}
+							</span>
+						{/each}
+						{#if chunks.length > SHOWN}<span class="more">+{chunks.length - SHOWN} more</span>{/if}
+						{#if past && doneByDate.get(d)}<span class="done num">{fmtMinutes(doneByDate.get(d)!)} done</span>{/if}
+					</div>
+				{/each}
+			</div>
+		</section>
+
+		<aside class="card panel" aria-labelledby="day-h">
+			<h2 id="day-h">{longWeekday(selected)}, {dayMonth(selected)}</h2>
+			<p class="meta num">
+				{#if selected < today}
+					{fmtMinutes(doneByDate.get(selected) ?? 0)} studied
+				{:else if selCap}
+					{fmtMinutes(sel?.used ?? 0)} of {fmtMinutes(selCap)} planned
+				{:else}
+					Day off
+				{/if}
+			</p>
+
+			{#if (dueByDate.get(selected) ?? []).length}
+				<p class="lbl">Due</p>
+				<ul class="list">
+					{#each dueByDate.get(selected) ?? [] as it (it.id)}
+						<li><CourseTag course={data.courseById.get(it.course_id)} /><span class="t">{it.title}</span><span class="kind">{it.kind}</span></li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if selected >= today}
+				<p class="lbl">Study sessions</p>
+				{#if sel?.chunks.length}
+					<ul class="sessions">
+						{#each sel.chunks as c (c.item_id + c.pinned)}
+							{@const item = itemOf(c.item_id)}
+							<li>
+								<div class="top">
+									<i style="background: {inkOf(c.item_id)}"></i>
+									<span class="t">{item?.title}</span>
+									<b class="num">{fmtMinutes(c.minutes)}</b>
+								</div>
+								<div class="acts">
+									{#if c.pinned}<span class="tag"><Icon name="pin" size={12} />Pinned</span>{/if}
+									<label class="move">
+										<span>Move to</span>
+										<input
+											class="input"
+											type="date"
+											value={selected}
+											min={today}
+											max={item ? lastWorkDay(item, today) : undefined}
+											onchange={(e) => {
+												const to = e.currentTarget.value;
+												if (item && to && canPin(item, to, today)) {
+													data.pinSession(c.item_id, selected, to, c.minutes, c.pinned);
+													selected = to;
+													if (to.slice(0, 7) !== month.slice(0, 7)) month = shiftMonth(to, 0);
+												}
+											}}
+										/>
+									</label>
+									{#if c.pinned}
+										<button class="btn btn-ghost" onclick={() => data.unpin(c.item_id, selected)}>Unpin</button>
+									{:else}
+										<button class="btn btn-ghost" onclick={() => data.pinSession(c.item_id, selected, selected, c.minutes, false)}>Pin here</button>
+									{/if}
+								</div>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="none">{selCap ? 'Nothing planned. Free time.' : 'No study time on this day.'}</p>
+				{/if}
+
+				{#if selOverride || selCap}
+					<button class="btn dayoff" onclick={() => data.setOverride(selected, selOverride ? null : 0)}>
+						{selOverride ? (selOverride.minutes ? 'Reset to usual hours' : 'Undo day off') : 'Mark as day off'}
+					</button>
+				{/if}
+			{/if}
+		</aside>
+	</div>
+</div>
+
+<style>
+	.page {
+		max-width: 1400px;
+		margin: 0 auto;
+		padding: 20px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	.ph {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 12px 24px;
+	}
+	h1 {
+		margin: 0;
+		font-size: 24px;
+		font-weight: 600;
+		letter-spacing: -0.025em;
+	}
+	.sub {
+		margin: 2px 0 0;
+		color: var(--muted);
+		max-width: 62ch;
+	}
+	.layout {
+		display: grid;
+		gap: 16px;
+		align-items: start;
+	}
+
+	.cal {
+		padding: 14px 12px 12px;
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin: 0 4px 10px;
+	}
+	.bar h2 {
+		margin: 0;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.nav {
+		display: flex;
+		gap: 4px;
+	}
+	.wk,
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: 4px;
+	}
+	.wk span {
+		padding: 0 4px 6px;
+		font-size: 11.5px;
+		color: var(--muted);
+		text-align: center;
+	}
+
+	.cell {
+		position: relative;
+		min-height: 64px;
+		padding: 6px 5px;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--surface);
+		cursor: pointer;
+		min-width: 0;
+		transition:
+			background-color 0.15s ease-out,
+			border-color 0.15s ease-out,
+			opacity 0.15s ease-out;
+	}
+	.cell:hover {
+		background: var(--hover);
+	}
+	/* neighbouring months: only the date fades; their sessions stay fully usable */
+	.cell.out .dn {
+		color: var(--faint);
+		font-weight: 500;
+	}
+	.cell.past {
+		background: transparent;
+	}
+	.cell.off {
+		background: var(--hatch-faint), var(--surface);
+	}
+	.cell.sel {
+		border-color: var(--line-strong);
+		box-shadow: inset 0 0 0 1px var(--line-strong);
+	}
+	.cell.now .dn {
+		background: var(--accent);
+		color: var(--on-accent);
+	}
+	/* while dragging: days you can pin to light up, the rest step back */
+	.dragging .cell:not(.can) {
+		opacity: 0.35;
+	}
+	.cell.can {
+		border-color: color-mix(in srgb, var(--accent-text) 55%, transparent);
+	}
+	.cell.over {
+		background: var(--accent-wash);
+		box-shadow: inset 0 0 0 2px var(--accent-text);
+	}
+
+	.ch {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 4px;
+	}
+	.dn {
+		min-width: 20px;
+		height: 20px;
+		padding: 0 4px;
+		box-sizing: border-box;
+		display: grid;
+		place-items: center;
+		border-radius: 10px;
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.load {
+		font-size: 11px;
+		color: var(--muted);
+		display: none;
+	}
+	.meter {
+		height: 3px;
+		border-radius: 2px;
+		background: var(--raised);
+		overflow: hidden;
+	}
+	.meter i {
+		display: block;
+		height: 100%;
+		background: color-mix(in srgb, var(--text) 45%, transparent);
+		transition: width 0.5s var(--ease-out-expo);
+	}
+	.meter i.full {
+		background: var(--warn);
+	}
+	.due {
+		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 11px;
+		font-weight: 600;
+		min-width: 0;
+	}
+	.due i {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		border: 2px solid var(--c);
+		box-sizing: border-box;
+	}
+	.due span {
+		display: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.pill {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+		padding: 2px 5px;
+		border-radius: 5px;
+		background: var(--raised);
+		font-size: 11px;
+		cursor: grab;
+	}
+	.pill:active {
+		cursor: grabbing;
+	}
+	.pill i {
+		flex: none;
+		width: 6px;
+		height: 6px;
+		border-radius: 2px;
+		background: var(--c);
+	}
+	.pill.pinned {
+		box-shadow: inset 0 0 0 1px var(--line-strong);
+	}
+	.pill :global(svg) {
+		flex: none;
+		color: var(--muted);
+	}
+	.pt,
+	.pill b {
+		display: none;
+	}
+	.pill b {
+		margin-left: auto;
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.pt {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.more,
+	.done {
+		font-size: 10.5px;
+		color: var(--muted);
+	}
+
+	.panel h2 {
+		margin: 0;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.panel .meta {
+		margin: 2px 0 0;
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.lbl {
+		margin: 16px 0 6px;
+		font-size: 12.5px;
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.list,
+	.sessions {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.list li {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 0;
+	}
+	.list .t {
+		font-weight: 500;
+	}
+	.kind {
+		color: var(--muted);
+		font-size: 12.5px;
+		text-transform: capitalize;
+	}
+	.sessions li {
+		padding: 10px 0;
+		border-top: 1px solid var(--line);
+	}
+	.top {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.top i {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 2.5px;
+	}
+	.top .t {
+		flex: 1;
+		min-width: 0;
+		font-weight: 500;
+	}
+	.top b {
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.acts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+		margin: 8px 0 0 16px;
+	}
+	.tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 12px;
+		color: var(--muted);
+	}
+	.move {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 12.5px;
+		color: var(--muted);
+	}
+	.move .input {
+		min-height: 32px;
+		width: auto;
+		padding: 4px 8px;
+		font-size: 13px;
+	}
+	.acts .btn {
+		height: 30px;
+		font-size: 12.5px;
+	}
+	.none {
+		margin: 0;
+		color: var(--muted);
+	}
+	.dayoff {
+		margin-top: 16px;
+		width: 100%;
+	}
+
+	@media (min-width: 900px) {
+		.page {
+			padding: 28px 32px;
+			gap: 20px;
+		}
+		.layout {
+			grid-template-columns: minmax(0, 1fr) 320px;
+		}
+		.panel {
+			position: sticky;
+			top: 24px;
+		}
+		.cell {
+			min-height: 112px;
+			padding: 7px;
+		}
+		.load,
+		.due span,
+		.pt,
+		.pill b {
+			display: inline;
+		}
+	}
+</style>

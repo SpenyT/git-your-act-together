@@ -13,7 +13,11 @@
 		| 'moon'
 		| 'arrow'
 		| 'copy'
-		| 'import';
+		| 'import'
+		| 'calendar'
+		| 'pin'
+		| 'left'
+		| 'right';
 </script>
 
 <script lang="ts">
@@ -62,5 +66,13 @@
 		<rect x="8.5" y="8.5" width="11" height="11" rx="2.5" /><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
 	{:else if name === 'import'}
 		<path d="M12 4v10M8 10l4 4 4-4" /><path d="M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3" />
+	{:else if name === 'calendar'}
+		<rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01" />
+	{:else if name === 'pin'}
+		<path d="M9 4h6M10 4v5.5L7 13h10l-3-3.5V4M12 13v7" />
+	{:else if name === 'left'}
+		<path d="M14.5 6l-6 6 6 6" />
+	{:else if name === 'right'}
+		<path d="M9.5 6l6 6-6 6" />
 	{/if}
 </svg>

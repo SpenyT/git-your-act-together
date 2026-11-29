@@ -63,6 +63,15 @@ test('availability falls back to the default; overrides are keyed by date', () =
 	expect(input.overrides).toEqual({ '2026-10-10': 0, '2026-10-01': DEFAULT_DAILY_MINUTES });
 });
 
+test('pins pass through to the planner, except for finished items', () => {
+	const pin = (item_id: string, minutes: number): Row<'pins'> => ({ user_id: 'u', item_id, date: '2026-10-05', minutes, created_at: '' });
+	const input = buildPlanInput(
+		rows({ items: [item('a'), item('done', { done_at: 'now' })], pins: [pin('a', 45), pin('done', 60)] }),
+		'2026-10-01'
+	);
+	expect(input.pins).toEqual([{ item_id: 'a', date: '2026-10-05', minutes: 45 }]);
+});
+
 test("time logged today comes off today's capacity, never below zero", () => {
 	const today = '2026-10-01';
 	const withLogs = (minutes: number[]) =>

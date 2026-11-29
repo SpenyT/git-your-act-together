@@ -27,6 +27,8 @@ class AppData {
 	logs = $state<Row<'logs'>[]>([]);
 	availability = $state<Row<'availability'>[]>([]);
 	overrides = $state<Row<'day_overrides'>[]>([]);
+	/** Study time placed on a day by hand; the planner works around it. */
+	pins = $state<Row<'pins'>[]>([]);
 	today = $state(localDate());
 	/** Message from the last failed save, for the UI to show. */
 	error = $state('');
@@ -49,16 +51,18 @@ class AppData {
 			supabase.from('items').select('*'),
 			supabase.from('logs').select('*'),
 			supabase.from('availability').select('*'),
-			supabase.from('day_overrides').select('*')
+			supabase.from('day_overrides').select('*'),
+			supabase.from('pins').select('*')
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
-		[this.courses, this.items, this.logs, this.availability, this.overrides] = [
+		[this.courses, this.items, this.logs, this.availability, this.overrides, this.pins] = [
 			res[0].data ?? [],
 			res[1].data ?? [],
 			res[2].data ?? [],
 			res[3].data ?? [],
-			res[4].data ?? []
+			res[4].data ?? [],
+			res[5].data ?? []
 		];
 		this.today = localDate();
 	}
@@ -97,6 +101,7 @@ class AppData {
 				this.courses = this.courses.filter((c) => c.id !== id);
 				this.items = this.items.filter((i) => !gone.has(i.id));
 				this.logs = this.logs.filter((l) => !gone.has(l.item_id));
+				this.pins = this.pins.filter((p) => !gone.has(p.item_id));
 			},
 			() => supabase.from('courses').delete().eq('id', id)
 		);
@@ -129,8 +134,47 @@ class AppData {
 			() => {
 				this.items = this.items.filter((i) => i.id !== id);
 				this.logs = this.logs.filter((l) => l.item_id !== id);
+				this.pins = this.pins.filter((p) => p.item_id !== id);
 			},
 			() => supabase.from('items').delete().eq('id', id)
+		);
+	}
+
+	/**
+	 * Move a session of an item to another day and pin it there. A pinned session moves its pin;
+	 * a planned one becomes a new pin (on the same day: "pin here"). Pins for the same item and day merge.
+	 */
+	pinSession(itemId: string, from: string, to: string, minutes: number, wasPinned: boolean) {
+		if (from === to && wasPinned) return;
+		const target = this.pins.find((p) => p.item_id === itemId && p.date === to);
+		const row: Row<'pins'> = {
+			user_id: this.userId,
+			item_id: itemId,
+			date: to,
+			minutes: Math.min(1440, (target?.minutes ?? 0) + minutes),
+			created_at: new Date().toISOString()
+		};
+		return this.save(
+			() =>
+				(this.pins = [
+					...this.pins.filter((p) => !(p.item_id === itemId && (p.date === to || (wasPinned && p.date === from)))),
+					row
+				]),
+			async () => {
+				if (wasPinned) {
+					const r = await supabase.from('pins').delete().eq('item_id', itemId).eq('date', from);
+					if (r.error) return r;
+				}
+				return supabase.from('pins').upsert(row);
+			}
+		);
+	}
+
+	/** Release a pin; the planner places that time again. */
+	unpin(itemId: string, date: string) {
+		return this.save(
+			() => (this.pins = this.pins.filter((p) => !(p.item_id === itemId && p.date === date))),
+			() => supabase.from('pins').delete().eq('item_id', itemId).eq('date', date)
 		);
 	}
 
