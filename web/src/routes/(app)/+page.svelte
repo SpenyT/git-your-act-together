@@ -1,37 +1,113 @@
 <script lang="ts">
 	import { data } from '#lib/state/data.svelte.js';
+	import { parseDay } from '#lib/date.js';
+	import FilterChips from '#lib/components/FilterChips.svelte';
+	import AlertBar from '#lib/components/dashboard/AlertBar.svelte';
+	import TodayCard from '#lib/components/dashboard/TodayCard.svelte';
+	import WeekHours from '#lib/components/dashboard/WeekHours.svelte';
+	import OnTrack from '#lib/components/dashboard/OnTrack.svelte';
+	import CourseProgress from '#lib/components/dashboard/CourseProgress.svelte';
+	import WorkloadAhead from '#lib/components/dashboard/WorkloadAhead.svelte';
 
-	const titles = $derived(new Map(data.items.map((i) => [i.id, i.title])));
+	const date = $derived(parseDay(data.today).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }));
 </script>
 
-<main class="mx-auto max-w-xl p-6">
-	<h1 class="text-2xl font-semibold">Study planner</h1>
+<svelte:head><title>Today · Git your act together</title></svelte:head>
 
-	{#if data.error}
-		<p class="mt-2 text-red-700" role="alert">Couldn't save: {data.error}</p>
-	{/if}
+<div class="page">
+	<header class="ph">
+		<div>
+			<h1>Today</h1>
+			<p class="date">{date}</p>
+		</div>
+		<FilterChips />
+	</header>
 
-	{#each data.plan.overloaded as o (o.item_id)}
-		<p class="mt-2 text-amber-700">
-			{titles.get(o.item_id)}: {o.minutes} min won't fit before it's due.
-		</p>
-	{/each}
+	<AlertBar />
 
-	{#if !data.items.length}
-		<p class="mt-4 text-gray-600">Nothing to plan yet.</p>
-	{/if}
+	<!-- Two independent columns on desktop; on phones the columns dissolve and `order` sets the reading order. -->
+	<div class="grid">
+		<div class="col">
+			<div class="a"><TodayCard /></div>
+			<div class="c"><OnTrack /></div>
+		</div>
+		<div class="col">
+			<div class="b"><WeekHours /></div>
+			<div class="d"><CourseProgress /></div>
+			<div class="e"><WorkloadAhead /></div>
+		</div>
+	</div>
+</div>
 
-	{#each data.plan.days.filter((d) => d.chunks.length) as d (d.date)}
-		<section class="mt-4">
-			<h2 class="font-medium">{d.date} <span class="text-gray-500">{d.used}/{d.capacity} min</span></h2>
-			<ul>
-				{#each d.chunks as c (c.item_id + c.pinned)}
-					<li class="flex gap-2 text-sm">
-						{titles.get(c.item_id)}: {c.minutes} min
-						<button class="underline" onclick={() => data.logWork(c.item_id, c.minutes)}>done</button>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/each}
-</main>
+<style>
+	.page {
+		max-width: 1280px;
+		margin: 0 auto;
+		padding: 20px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	.ph {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 12px 24px;
+	}
+	h1 {
+		margin: 0;
+		font-size: 24px;
+		font-weight: 600;
+		letter-spacing: -0.025em;
+		line-height: 1.15;
+	}
+	.date {
+		margin: 2px 0 0;
+		color: var(--muted);
+	}
+	.grid {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	.col {
+		display: contents;
+	}
+	.col > div {
+		min-width: 0;
+	}
+	.a {
+		order: 1;
+	}
+	.b {
+		order: 2;
+	}
+	.c {
+		order: 3;
+	}
+	.d {
+		order: 4;
+	}
+	.e {
+		order: 5;
+	}
+	@media (min-width: 900px) {
+		.page {
+			padding: 28px 32px;
+			gap: 20px;
+		}
+		.grid {
+			display: grid;
+			grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+			gap: 20px;
+			align-items: start;
+		}
+		.col {
+			display: flex;
+			flex-direction: column;
+			gap: 20px;
+			min-width: 0;
+		}
+	}
+</style>
