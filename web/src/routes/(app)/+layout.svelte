@@ -14,7 +14,7 @@
 	// `phone: false`: left out of the phone tab bar (Import is also reachable from the add sheet).
 	const NAV: { href: string; label: string; icon: IconName; phone?: false }[] = [
 		{ href: '/', label: 'Today', icon: 'today' },
-		{ href: '/study', label: 'Study', icon: 'timer' },
+		{ href: '/study', label: 'Git It On', icon: 'timer' },
 		{ href: '/calendar', label: 'Calendar', icon: 'calendar' },
 		{ href: '/timeline', label: 'Timeline', icon: 'timeline' },
 		{ href: '/import', label: 'Import', icon: 'import', phone: false },

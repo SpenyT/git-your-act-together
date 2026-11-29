@@ -58,7 +58,7 @@
 	<div
 		class="meter"
 		role="meter"
-		aria-label="Today's study time"
+		aria-label="Today's work time"
 		aria-valuemin={0}
 		aria-valuemax={capacity}
 		aria-valuenow={doneMin}
@@ -95,7 +95,7 @@
 						<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
 					</div>
 					<span class="min num">{fmtMinutes(c.minutes)}</span>
-					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label="Study {item?.title}" title="Study with the timer"><Icon name="play" size={15} /></a>
+					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label="Work on {item?.title}" title="Work on it with the timer"><Icon name="play" size={15} /></a>
 				</li>
 			{/each}
 		</ul>

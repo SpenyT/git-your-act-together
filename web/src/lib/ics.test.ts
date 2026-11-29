@@ -27,7 +27,7 @@ test('sessions are all-day events, deadlines are timed, all with stable UIDs and
 	expect(ics.split('\r\n').every((l) => !l.includes('\n'))).toBe(true);
 	expect(ics).toContain('UID:a1-2026-12-31@git-your-act-together');
 	expect(ics).toContain('DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101'); // across the year end
-	expect(ics).toContain('SUMMARY:Study: Midterm 2 (1h 30m)');
+	expect(ics).toContain('SUMMARY:Work: Midterm 2 (1h 30m)');
 	expect(ics).toContain('DTSTART:20270102T230000Z');
 	expect(ics).toContain('SUMMARY:Exam: Midterm 2 (MATH 221)');
 	expect(ics).toContain('DTSTAMP:20261129T120000Z');

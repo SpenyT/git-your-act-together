@@ -154,16 +154,16 @@
 			</p>
 			{#if !item.done_at}
 				<!-- a nested form would be invalid, so this is a group with its own button -->
-				<div class="log" role="group" aria-label="Log study time">
-					<span class="label">Log study time</span>
+				<div class="log" role="group" aria-label="Log work time">
+					<span class="label">Log work time</span>
 					<div class="log-row">
 						<span class="hrs"
-							><input class="input" type="number" bind:value={logHours} min="0.25" max="24" step="0.25" inputmode="decimal" aria-label="Hours studied" /></span
+							><input class="input" type="number" bind:value={logHours} min="0.25" max="24" step="0.25" inputmode="decimal" aria-label="Hours worked" /></span
 						>
 						<label class="fin"><input type="checkbox" bind:checked={finishes} />This finishes it</label>
 						<button type="button" class="btn" onclick={logTime} disabled={!(logHours > 0)}>Log</button>
 					</div>
-					<p class="hint-text">Studied more than planned? The extra comes off what's left. Finished early? Tick “This finishes it”.</p>
+					<p class="hint-text">Worked more than planned? The extra comes off what's left. Finished early? Tick “This finishes it”.</p>
 				</div>
 			{/if}
 		{/if}

@@ -75,7 +75,7 @@
 </script>
 
 <p class="help">
-	Import your class schedule, shifts or events. Their time comes off each day's study hours, so the plan works around
+	Import your class schedule, shifts or events. Their time comes off each day's work hours, so the plan works around
 	them. Only busy time per day is saved, never event details.
 </p>
 <label class="btn file" class:busy={importing}>

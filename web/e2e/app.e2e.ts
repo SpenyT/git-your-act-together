@@ -58,10 +58,10 @@ test('the calendar exports sessions and deadlines as an .ics file', async ({ sig
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Export .ics' }).click();
 	const file = await download;
-	expect(file.suggestedFilename()).toMatch(/^study-plan-\d{4}-\d{2}-\d{2}\.ics$/);
+	expect(file.suggestedFilename()).toMatch(/^work-plan-\d{4}-\d{2}-\d{2}\.ics$/);
 	const ics = (await (await file.createReadStream()).toArray()).join('');
 	expect(ics).toMatch(/^BEGIN:VCALENDAR\r\n/);
-	expect(ics).toContain('SUMMARY:Study: Lab 2\\, part A');
+	expect(ics).toContain('SUMMARY:Work: Lab 2\\, part A');
 	expect(ics).toContain('SUMMARY:Due: Lab 2\\, part A (TEST 101)');
 });
 
@@ -103,7 +103,7 @@ test('logging extra time gets you ahead; finishing early closes the item', async
 	// get ahead: log 1.5h of a 2h task, only 30m are left to plan
 	await deadlines.getByRole('button', { name: 'Reading week 3' }).click();
 	let dialog = page.getByRole('dialog', { name: 'Edit item' });
-	await dialog.getByLabel('Hours studied').fill('1.5');
+	await dialog.getByLabel('Hours worked').fill('1.5');
 	await dialog.getByRole('button', { name: 'Log', exact: true }).click();
 	await expect(page.getByRole('status').getByText(/Logged 1h\s30 on/)).toBeVisible();
 	await expect(deadlines.getByText('30m left')).toBeVisible();
@@ -111,7 +111,7 @@ test('logging extra time gets you ahead; finishing early closes the item', async
 	// finish early: log 15m more and say it's finished
 	await deadlines.getByRole('button', { name: 'Reading week 3' }).click();
 	dialog = page.getByRole('dialog', { name: 'Edit item' });
-	await dialog.getByLabel('Hours studied').fill('0.25');
+	await dialog.getByLabel('Hours worked').fill('0.25');
 	await dialog.getByLabel('This finishes it').check();
 	await dialog.getByRole('button', { name: 'Log', exact: true }).click();
 	await expect(deadlines.getByText('Reading week 3')).toBeHidden();
@@ -237,9 +237,9 @@ test('a focus run on the study timer logs itself when it ends, and survives a re
 	await page.clock.install(); // fake time from here, so 25 minutes pass in an instant
 	await page.reload();
 
-	await page.getByRole('link', { name: 'Study Problem set 3' }).click();
-	await expect(page.getByRole('heading', { name: 'Study', level: 1 })).toBeVisible();
-	await expect(page.getByLabel('Studying')).toHaveValue(/.+/);
+	await page.getByRole('link', { name: 'Work on Problem set 3' }).click();
+	await expect(page.getByRole('heading', { name: 'Git It On', level: 1 })).toBeVisible();
+	await expect(page.getByLabel('Working on')).toHaveValue(/.+/);
 	await page.getByRole('button', { name: 'Start focus' }).click();
 	await expect(page.getByRole('timer')).toHaveText('25:00');
 

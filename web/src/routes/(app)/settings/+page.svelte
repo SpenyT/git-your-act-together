@@ -46,7 +46,7 @@
 	let deleting = $state(false);
 	let deleteError = $state('');
 	async function deleteAccount() {
-		if (!confirm('Delete your account and all of your data (courses, items, study time, calendars)? This cannot be undone.')) return;
+		if (!confirm('Delete your account and all of your data (courses, items, work time, calendars)? This cannot be undone.')) return;
 		deleting = true;
 		deleteError = '';
 		const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
@@ -71,7 +71,7 @@
 			<h2 id="hours-h">Weekly hours</h2>
 			<span class="meta">{fmtMinutes(weekTotal)} a week</span>
 		</div>
-		<p class="help">How long you can study on each day of a normal week. The plan never goes over this.</p>
+		<p class="help">How long you can work on each day of a normal week. The plan never goes over this.</p>
 		<ul class="week">
 			{#each ORDER as wd (wd)}
 				<li>
@@ -157,7 +157,7 @@
 
 	<section class="card danger" aria-labelledby="delete-h">
 		<div class="card-h"><h2 id="delete-h">Delete account</h2></div>
-		<p class="help">Permanently deletes your account and everything in it: courses, items, study time, calendars and settings.</p>
+		<p class="help">Permanently deletes your account and everything in it: courses, items, work time, calendars and settings.</p>
 		<button class="btn btn-danger" disabled={deleting} onclick={deleteAccount}><Icon name="trash" size={16} />{deleting ? 'Deleting…' : 'Delete my account'}</button>
 		{#if deleteError}<p class="err" role="alert">{deleteError}</p>{/if}
 	</section>

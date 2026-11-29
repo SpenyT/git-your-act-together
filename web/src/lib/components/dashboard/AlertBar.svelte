@@ -17,7 +17,7 @@
 			<b>{data.courseById.get(first.course_id)?.code} {first.title}</b> is
 			<span class="num">{fmtMinutes(short[0].minutes)}</span> short.
 		</p>
-		<a class="btn" href="/settings">Add study time<Icon name="arrow" size={14} /></a>
+		<a class="btn" href="/settings">Add work time<Icon name="arrow" size={14} /></a>
 	</div>
 {/if}
 

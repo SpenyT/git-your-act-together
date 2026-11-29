@@ -63,7 +63,7 @@ export function toIcs(sessions: IcsSession[], deadlines: IcsDeadline[], now = ne
 		`PRODID:-//${DOMAIN}//study plan//EN`,
 		'CALSCALE:GREGORIAN',
 		'METHOD:PUBLISH',
-		'X-WR-CALNAME:Study plan'
+		'X-WR-CALNAME:Work plan'
 	];
 	for (const s of sessions) {
 		lines.push(
@@ -72,7 +72,7 @@ export function toIcs(sessions: IcsSession[], deadlines: IcsDeadline[], now = ne
 			`DTSTAMP:${stamp}`,
 			`DTSTART;VALUE=DATE:${dateOnly(s.date)}`,
 			`DTEND;VALUE=DATE:${nextDay(s.date)}`,
-			`SUMMARY:${escapeText(`Study: ${s.title} (${hm(s.minutes)})`)}`,
+			`SUMMARY:${escapeText(`Work: ${s.title} (${hm(s.minutes)})`)}`,
 			`DESCRIPTION:${escapeText(`${s.course}: ${hm(s.minutes)} planned for ${s.title}.`)}`,
 			'TRANSP:TRANSPARENT',
 			'END:VEVENT'

@@ -79,7 +79,7 @@
 			.filter((i) => !i.done_at && filters.visible(i.course_id) && localDate(i.due_at) >= today)
 			.map((i) => ({ itemId: i.id, at: i.due_at, title: i.title, kind: i.kind, course: code(i.id) }));
 		const url = URL.createObjectURL(new Blob([toIcs(sessions, deadlines)], { type: 'text/calendar;charset=utf-8' }));
-		const a = Object.assign(document.createElement('a'), { href: url, download: `study-plan-${today}.ics` });
+		const a = Object.assign(document.createElement('a'), { href: url, download: `work-plan-${today}.ics` });
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	}
@@ -91,14 +91,14 @@
 	<header class="ph">
 		<div>
 			<h1>Calendar</h1>
-			<p class="sub">Drag a study session to another day to pin it there. Everything else re-plans around it.</p>
+			<p class="sub">Drag a work session to another day to pin it there. Everything else re-plans around it.</p>
 		</div>
 		<div class="tools">
 			<FilterChips />
 			<button class="btn" onclick={() => importDialog.showModal()} title="Bring in your classes, shifts or events so the plan works around them">
 				<Icon name="calendar" size={15} />Import
 			</button>
-			<button class="btn" onclick={exportIcs} title="Upcoming study sessions and deadlines for the courses shown, for Google, Apple or Outlook Calendar">
+			<button class="btn" onclick={exportIcs} title="Upcoming work sessions and deadlines for the courses shown, for Google, Apple or Outlook Calendar">
 				<Icon name="import" size={15} />Export .ics
 			</button>
 		</div>
@@ -205,7 +205,7 @@
 			<h2 id="day-h">{longWeekday(selected)}, {dayMonth(selected)}</h2>
 			<p class="meta num">
 				{#if selected < today}
-					{fmtMinutes(doneByDate.get(selected) ?? 0)} studied
+					{fmtMinutes(doneByDate.get(selected) ?? 0)} worked
 				{:else if selCap}
 					{fmtMinutes(sel?.used ?? 0)} of {fmtMinutes(selCap)} planned
 				{:else}
@@ -226,7 +226,7 @@
 			{/if}
 
 			{#if selected >= today}
-				<p class="lbl">Study sessions</p>
+				<p class="lbl">Work sessions</p>
 				{#if sel?.chunks.length}
 					<ul class="sessions">
 						{#each sel.chunks as c (c.item_id + c.pinned)}
@@ -267,7 +267,7 @@
 						{/each}
 					</ul>
 				{:else}
-					<p class="none">{selCap ? 'Nothing planned. Free time.' : 'No study time on this day.'}</p>
+					<p class="none">{selCap ? 'Nothing planned. Free time.' : 'No work time on this day.'}</p>
 				{/if}
 
 				{#if selOverride || selCap}

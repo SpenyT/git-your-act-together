@@ -61,7 +61,7 @@
 	<header class="ph">
 		<div>
 			<h1>Timeline</h1>
-			<p class="sub">Each deadline's route: dots are planned study days, sized by time; the ring is the deadline.</p>
+			<p class="sub">Each deadline's route: dots are planned work days, sized by time; the ring is the deadline.</p>
 		</div>
 		<FilterChips />
 	</header>
@@ -101,7 +101,7 @@
 							class="track"
 							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --row: {ri * 3 + ii}"
 							role="img"
-							aria-label="{it.item.title}: study planned on {it.st.length} days, {it.item.kind === 'exam' ? 'exam' : 'due'} {dayMonth(it.due)}{it.short ? `, ${fmtMinutes(it.short)} won't fit` : ''}"
+							aria-label="{it.item.title}: work planned on {it.st.length} days, {it.item.kind === 'exam' ? 'exam' : 'due'} {dayMonth(it.due)}{it.short ? `, ${fmtMinutes(it.short)} won't fit` : ''}"
 						>
 							<i class="line"></i>
 							{#if it.short}<i class="over"></i>{/if}

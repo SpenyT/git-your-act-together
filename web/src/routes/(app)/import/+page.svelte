@@ -99,7 +99,7 @@
 <div class="page">
 	<header class="ph">
 		<h1>Import a syllabus</h1>
-		<p class="sub">Turn a course outline into planned study time in about a minute. Works with ChatGPT, Claude, Gemini or any other AI chat.</p>
+		<p class="sub">Turn a course outline into planned work time in about a minute. Works with ChatGPT, Claude, Gemini or any other AI chat.</p>
 	</header>
 
 	{#if done}

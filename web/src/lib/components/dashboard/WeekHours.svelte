@@ -30,7 +30,7 @@
 		<span class="meta"><Num value={done} format={fmtMinutes} /> done · {fmtMinutes(left)} to go</span>
 	</div>
 
-	<div class="chart" class:intro={ui.intro} role="img" aria-label="Study time per day this week: {fmtMinutes(done)} done, {fmtMinutes(left)} still planned">
+	<div class="chart" class:intro={ui.intro} role="img" aria-label="Work time per day this week: {fmtMinutes(done)} done, {fmtMinutes(left)} still planned">
 		<div class="grid" aria-hidden="true">
 			<span style="bottom: 100%">{fmtMinutes(top)}</span>
 			<span style="bottom: 50%">{fmtMinutes(top / 2)}</span>

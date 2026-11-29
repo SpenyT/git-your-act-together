@@ -80,24 +80,24 @@
 </script>
 
 <svelte:head>
-	<title>{s.started_at ? `${clock(shown)} ${status} · ` : 'Study · '}Git your act together</title>
+	<title>{s.started_at ? `${clock(shown)} ${status} · ` : 'Git It On · '}Git your act together</title>
 </svelte:head>
 
 <div class="page">
-	<h1>Study</h1>
+	<h1>Git It On</h1>
 
 	<section class="card timer" class:break={!focus} aria-labelledby="timer-h">
 		<h2 id="timer-h" class="sr-only">Timer</h2>
 
 		<label class="field what">
-			<span class="label">Studying</span>
+			<span class="label">Working on</span>
 			<select
 				class="input"
 				value={itemId}
 				disabled={locked}
 				onchange={(e) => data.setStudy({ patch: { item_id: e.currentTarget.value || null } })}
 			>
-				{#if !openItems.length}<option value="">Nothing to study yet</option>{/if}
+				{#if !openItems.length}<option value="">Nothing to work on yet</option>{/if}
 				{#if planned.length}
 					<optgroup label="Planned today">
 						{#each planned as i (i.id)}<option value={i.id}>{i.title}</option>{/each}
