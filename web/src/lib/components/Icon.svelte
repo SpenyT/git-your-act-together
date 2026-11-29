@@ -17,7 +17,10 @@
 		| 'calendar'
 		| 'pin'
 		| 'left'
-		| 'right';
+		| 'right'
+		| 'timer'
+		| 'play'
+		| 'pause';
 </script>
 
 <script lang="ts">
@@ -74,5 +77,11 @@
 		<path d="M14.5 6l-6 6 6 6" />
 	{:else if name === 'right'}
 		<path d="M9.5 6l6 6-6 6" />
+	{:else if name === 'timer'}
+		<circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 2M9.5 3h5" />
+	{:else if name === 'play'}
+		<path d="M8 5.5v13l10.5-6.5z" />
+	{:else if name === 'pause'}
+		<path d="M9 5.5v13M15 5.5v13" />
 	{/if}
 </svg>

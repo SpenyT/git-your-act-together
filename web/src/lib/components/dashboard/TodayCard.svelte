@@ -95,6 +95,7 @@
 						<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
 					</div>
 					<span class="min num">{fmtMinutes(c.minutes)}</span>
+					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label="Study {item?.title}" title="Study with the timer"><Icon name="play" size={15} /></a>
 				</li>
 			{/each}
 		</ul>
@@ -166,7 +167,7 @@
 	.row {
 		position: relative;
 		display: grid;
-		grid-template-columns: 28px 1fr auto;
+		grid-template-columns: 28px 1fr auto 32px;
 		gap: 10px;
 		align-items: center;
 		margin: 0 -8px;
@@ -272,6 +273,14 @@
 	.min {
 		font-size: 13px;
 		color: var(--muted);
+	}
+	.study {
+		width: 32px;
+		height: 32px;
+		color: var(--faint);
+	}
+	.study:hover {
+		color: var(--accent-text);
 	}
 	.done .t {
 		color: var(--muted);

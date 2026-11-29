@@ -1,0 +1,112 @@
+import { localDate } from './date.js';
+
+/** The study timer row: the chosen method plus the running state (see migrations/…_study.sql). */
+export type Study = {
+	focus_min: number; // 0 = open-ended stopwatch
+	short_min: number;
+	long_min: number;
+	long_every: number;
+	count_up: boolean;
+	sound: string;
+	item_id: string | null;
+	phase: 'focus' | 'short' | 'long';
+	started_at: string | null; // null while paused or idle
+	elapsed_ms: number; // time in this phase before started_at
+	round: number; // focus runs finished since the last long break
+	run_id: string; // id of the log this focus run writes, so two devices can't log it twice
+};
+
+export const DEFAULT_STUDY: Omit<Study, 'run_id'> = {
+	focus_min: 25,
+	short_min: 5,
+	long_min: 15,
+	long_every: 4,
+	count_up: false,
+	sound: 'chime',
+	item_id: null,
+	phase: 'focus',
+	started_at: null,
+	elapsed_ms: 0,
+	round: 0
+};
+
+export type Method = Pick<Study, 'focus_min' | 'short_min' | 'long_min' | 'long_every'>;
+export const PRESETS: { name: string; hint: string; method: Method }[] = [
+	{ name: 'Pomodoro', hint: '25 on, 5 off, 15 every 4th', method: { focus_min: 25, short_min: 5, long_min: 15, long_every: 4 } },
+	{ name: '52 / 17', hint: '52 on, 17 off', method: { focus_min: 52, short_min: 17, long_min: 17, long_every: 1 } },
+	{ name: '50 / 10', hint: '50 on, 10 off, 30 every 3rd', method: { focus_min: 50, short_min: 10, long_min: 30, long_every: 3 } },
+	{ name: 'Deep work', hint: '90 on, 20 off', method: { focus_min: 90, short_min: 20, long_min: 20, long_every: 1 } },
+	{ name: 'Stopwatch', hint: 'No set length, break when you like', method: { focus_min: 0, short_min: 10, long_min: 10, long_every: 1 } }
+];
+export const presetOf = (s: Method) =>
+	PRESETS.find((p) => (Object.keys(p.method) as (keyof Method)[]).every((k) => p.method[k] === s[k]));
+
+const MIN = 60_000;
+/** Length of the current phase in ms; Infinity for an open-ended focus. */
+export const phaseMs = (s: Study) =>
+	s.phase === 'focus' ? s.focus_min * MIN || Infinity : (s.phase === 'short' ? s.short_min : s.long_min) * MIN;
+export const elapsed = (s: Study, now: number) =>
+	s.elapsed_ms + (s.started_at ? Math.max(0, now - Date.parse(s.started_at)) : 0);
+export const remaining = (s: Study, now: number) => Math.max(0, phaseMs(s) - elapsed(s, now));
+export const isIdle = (s: Study) => s.phase === 'focus' && !s.started_at && s.elapsed_ms === 0;
+
+/** What a timer action changes, and the study time it records (if any). */
+export type Step = { patch: Partial<Study>; log?: { id: string; item_id: string; minutes: number; date: string } };
+
+const iso = (t: number) => new Date(t).toISOString();
+const logOf = (s: Study, ms: number, at: number): Step['log'] => {
+	const minutes = Math.round(ms / MIN);
+	return minutes >= 1 && s.item_id ? { id: s.run_id, item_id: s.item_id, minutes, date: localDate(new Date(at)) } : undefined;
+};
+const idle = (round: number): Partial<Study> => ({
+	phase: 'focus',
+	started_at: null,
+	elapsed_ms: 0,
+	round,
+	run_id: crypto.randomUUID()
+});
+
+export const start = (s: Study, now: number): Step => ({ patch: s.started_at ? {} : { started_at: iso(now) } });
+export const pause = (s: Study, now: number): Step => ({ patch: { elapsed_ms: elapsed(s, now), started_at: null } });
+
+/** End a focus run (after `focusMs`) and start its break at `at`. */
+function toBreak(s: Study, focusMs: number, at: number): Step {
+	const round = s.round + 1;
+	const long = round >= s.long_every;
+	return {
+		patch: { phase: long ? 'long' : 'short', started_at: iso(at), elapsed_ms: 0, round: long ? 0 : round, run_id: crypto.randomUUID() },
+		log: logOf(s, focusMs, at)
+	};
+}
+
+/** Stop focusing now, log what was done, and take the break. */
+export const breakNow = (s: Study, now: number): Step =>
+	s.phase === 'focus' ? toBreak(s, elapsed(s, now), now) : { patch: {} };
+
+/** Done for now: log any focus time and go back to idle. */
+export const finish = (s: Study, now: number): Step =>
+	s.phase === 'focus' ? { patch: idle(0), log: logOf(s, elapsed(s, now), now) } : { patch: idle(s.round) };
+
+/** Cut a break short and start the next focus run now. */
+export const skipBreak = (s: Study, now: number): Step =>
+	s.phase === 'focus' ? { patch: {} } : { patch: { ...idle(s.round), started_at: iso(now) } };
+
+/**
+ * The phase ran out (null if it hasn't). A finished focus run is logged and its break starts
+ * when the focus ended; a finished break waits for you, so a forgotten timer logs at most one
+ * run. The result depends only on the row, so devices that both notice write the same thing.
+ */
+export function expire(s: Study, now: number): Step | null {
+	if (!s.started_at || remaining(s, now) > 0) return null;
+	const end = Date.parse(s.started_at) + phaseMs(s) - s.elapsed_ms;
+	return s.phase === 'focus' ? toBreak(s, phaseMs(s), end) : { patch: idle(s.round) };
+}
+
+/** 1:05:09 / 25:00 */
+export function clock(ms: number): string {
+	const t = Math.round(ms / 1000);
+	const h = Math.floor(t / 3600);
+	const m = Math.floor((t % 3600) / 60);
+	const sec = String(t % 60).padStart(2, '0');
+	return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}

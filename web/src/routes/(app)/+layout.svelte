@@ -6,14 +6,18 @@
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import { clock, elapsed, expire, phaseMs, remaining } from '#lib/timer.js';
+	import { ring } from '#lib/sound.js';
 
 	let { children } = $props();
 
-	const NAV: { href: string; label: string; icon: IconName }[] = [
+	// `phone: false`: left out of the phone tab bar (Import is also reachable from the add sheet).
+	const NAV: { href: string; label: string; icon: IconName; phone?: false }[] = [
 		{ href: '/', label: 'Today', icon: 'today' },
+		{ href: '/study', label: 'Study', icon: 'timer' },
 		{ href: '/calendar', label: 'Calendar', icon: 'calendar' },
 		{ href: '/timeline', label: 'Timeline', icon: 'timeline' },
-		{ href: '/import', label: 'Import', icon: 'import' },
+		{ href: '/import', label: 'Import', icon: 'import', phone: false },
 		{ href: '/settings', label: 'Settings', icon: 'settings' }
 	];
 	const current = (href: string) => page.url.pathname === href;
@@ -30,6 +34,29 @@
 				await nav.complete;
 			});
 		});
+	});
+
+	// The study timer runs here, so it rings and moves on to the break from any page.
+	$effect(() => {
+		if (!data.study.started_at) return;
+		const tick = () => {
+			ui.now = Date.now();
+			const late = ui.now - (Date.parse(data.study.started_at ?? '') + phaseMs(data.study) - data.study.elapsed_ms);
+			const step = expire(data.study, ui.now);
+			if (!step) return;
+			data.setStudy(step);
+			if (late < 60_000) ring(data.study.sound); // not for a run that ended while this tab was closed
+		};
+		tick();
+		const id = setInterval(tick, 1000);
+		return () => clearInterval(id);
+	});
+	// Time on the running timer, for the nav.
+	const running = $derived.by(() => {
+		const s = data.study;
+		if (!s.started_at) return '';
+		const ms = s.count_up || phaseMs(s) === Infinity ? elapsed(s, ui.now) : remaining(s, ui.now);
+		return clock(ms);
 	});
 
 	// Entrance motion belongs to the first screen of the session only.
@@ -76,6 +103,7 @@
 			{#each NAV as n (n.href)}
 				<a href={withFilter(n.href)} aria-current={current(n.href) ? 'page' : undefined}>
 					<Icon name={n.icon} />{n.label}
+					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
 			{/each}
 		</nav>
@@ -95,9 +123,9 @@
 	<main>{@render children()}</main>
 
 	<nav class="tabs" aria-label="Main">
-		{#each NAV as n (n.href)}
+		{#each NAV.filter((n) => n.phone !== false) as n (n.href)}
 			<a href={withFilter(n.href)} aria-current={current(n.href) ? 'page' : undefined}>
-				<Icon name={n.icon} size={20} /><span>{n.label}</span>
+				<Icon name={n.icon} size={20} /><span class:num={n.href === '/study' && running}>{n.href === '/study' && running ? running : n.label}</span>
 			</a>
 		{/each}
 	</nav>
@@ -216,6 +244,12 @@
 	}
 	.tabs a[aria-current='page'] :global(svg) {
 		color: var(--accent-text);
+	}
+
+	.live {
+		margin-left: auto;
+		color: var(--accent-text);
+		font-size: 12.5px;
 	}
 
 	.toast {

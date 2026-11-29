@@ -1,0 +1,443 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { untrack } from 'svelte';
+	import { data } from '#lib/state/data.svelte.js';
+	import { ui } from '#lib/state/ui.svelte.js';
+	import { fmtMinutes } from '#lib/date.js';
+	import { RINGERS, ring } from '#lib/sound.js';
+	import {
+		PRESETS,
+		breakNow,
+		clock,
+		elapsed,
+		finish,
+		isIdle,
+		pause,
+		phaseMs,
+		presetOf,
+		remaining,
+		skipBreak,
+		start,
+		type Method
+	} from '#lib/timer.js';
+	import CourseTag from '#lib/components/CourseTag.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+
+	const s = $derived(data.study);
+	const now = $derived(s.started_at ? ui.now : Date.now()); // the layout ticks ui.now while running
+	const focus = $derived(s.phase === 'focus');
+	const open = $derived(phaseMs(s) === Infinity);
+	const spent = $derived(elapsed(s, now));
+	const shown = $derived(s.count_up || open ? spent : remaining(s, now));
+	// one lap of the ring per hour for the stopwatch
+	const frac = $derived(open ? (spent % 3_600_000) / 3_600_000 : Math.min(1, spent / phaseMs(s)));
+
+	// What to study: picked, else ?item= from a Start link, else the first thing planned today.
+	const todays = $derived(data.plan.days[0]?.date === data.today ? data.plan.days[0].chunks : []);
+	const openItems = $derived(
+		data.items.filter((i) => !i.done_at).sort((a, b) => a.due_at.localeCompare(b.due_at))
+	);
+	const planned = $derived(openItems.filter((i) => todays.some((c) => c.item_id === i.id)));
+	const later = $derived(openItems.filter((i) => !todays.some((c) => c.item_id === i.id)));
+	// The item stays put once a focus run has time on it, so the minutes go where they were spent.
+	const locked = $derived(focus && !isIdle(s));
+	$effect(() => {
+		const want = page.url.searchParams.get('item');
+		untrack(() => {
+			if (want && want !== s.item_id && !locked && data.itemById.has(want)) data.setStudy({ patch: { item_id: want } });
+		});
+	});
+	const itemId = $derived(s.item_id && data.itemById.has(s.item_id) ? s.item_id : (todays[0]?.item_id ?? ''));
+	const item = $derived(data.itemById.get(itemId));
+	const plannedMin = $derived(todays.find((c) => c.item_id === itemId)?.minutes ?? 0);
+	const loggedMin = $derived(
+		data.logs.filter((l) => l.item_id === itemId && l.date === data.today).reduce((m, l) => m + l.minutes, 0)
+	);
+
+	const act = (f: typeof start) => data.setStudy(f(s, Date.now()));
+	function begin() {
+		if (!itemId) return;
+		data.setStudy({ patch: { ...start(s, Date.now()).patch, item_id: itemId } });
+	}
+
+	const status = $derived.by(() => {
+		if (!focus) return s.phase === 'long' ? 'Long break' : 'Break';
+		if (isIdle(s)) return s.round ? 'Break over' : 'Ready';
+		return s.started_at ? 'Focus' : 'Paused';
+	});
+	const roundText = $derived(
+		focus && !open && s.long_every > 1 ? `Round ${(s.round % s.long_every) + 1} of ${s.long_every}` : ''
+	);
+
+	// Method: a preset, or custom lengths.
+	let customPicked = $state(false);
+	const preset = $derived(customPicked ? undefined : presetOf(s));
+	const setMethod = (m: Partial<Method>) => data.setStudy({ patch: m });
+	function num(e: Event & { currentTarget: HTMLInputElement }, key: keyof Method, min: number, max: number) {
+		const v = Math.round(+e.currentTarget.value);
+		if (Number.isFinite(v)) setMethod({ [key]: Math.min(max, Math.max(min, v)) });
+	}
+</script>
+
+<svelte:head>
+	<title>{s.started_at ? `${clock(shown)} ${status} · ` : 'Study · '}Git your act together</title>
+</svelte:head>
+
+<div class="page">
+	<h1>Study</h1>
+
+	<section class="card timer" class:break={!focus} aria-labelledby="timer-h">
+		<h2 id="timer-h" class="sr-only">Timer</h2>
+
+		<label class="field what">
+			<span class="label">Studying</span>
+			<select
+				class="input"
+				value={itemId}
+				disabled={locked}
+				onchange={(e) => data.setStudy({ patch: { item_id: e.currentTarget.value || null } })}
+			>
+				{#if !openItems.length}<option value="">Nothing to study yet</option>{/if}
+				{#if planned.length}
+					<optgroup label="Planned today">
+						{#each planned as i (i.id)}<option value={i.id}>{i.title}</option>{/each}
+					</optgroup>
+				{/if}
+				{#if later.length}
+					<optgroup label={planned.length ? 'Everything else' : 'Your items'}>
+						{#each later as i (i.id)}<option value={i.id}>{i.title}</option>{/each}
+					</optgroup>
+				{/if}
+			</select>
+		</label>
+		{#if item}
+			<p class="meta-row">
+				<CourseTag course={data.courseById.get(item.course_id)} />
+				<span class="num">{plannedMin ? `${fmtMinutes(plannedMin)} planned today` : 'Not planned today'}{loggedMin ? ` · ${fmtMinutes(loggedMin)} done` : ''}</span>
+			</p>
+		{/if}
+
+		<div class="dial" style="--frac: {frac}">
+			<svg viewBox="0 0 200 200" aria-hidden="true">
+				<circle class="track" cx="100" cy="100" r="92" />
+				<circle class="arc" cx="100" cy="100" r="92" pathLength="1" />
+			</svg>
+			<div class="face">
+				<p class="status">{status}</p>
+				<p class="time num" role="timer" aria-label="{status}, {clock(shown)} {s.count_up || open ? 'spent' : 'left'}">{clock(shown)}</p>
+				<p class="round">{roundText || (open && focus ? 'Stopwatch' : '')}</p>
+			</div>
+		</div>
+
+		<div class="actions">
+			{#if isIdle(s)}
+				<button class="btn btn-primary big" disabled={!itemId} onclick={begin}><Icon name="play" size={16} />Start focus</button>
+			{:else}
+				{#if s.started_at}
+					<button class="btn btn-primary big" onclick={() => act(pause)}><Icon name="pause" size={16} />Pause</button>
+				{:else}
+					<button class="btn btn-primary big" onclick={() => act(start)}><Icon name="play" size={16} />Resume</button>
+				{/if}
+				{#if focus}
+					<button class="btn" onclick={() => act(breakNow)}>Break now</button>
+				{:else}
+					<button class="btn" onclick={() => act(skipBreak)}>Skip break</button>
+				{/if}
+				<button class="btn btn-ghost" onclick={() => act(finish)}>{focus ? 'Finish' : 'End session'}</button>
+			{/if}
+		</div>
+		{#if !itemId && openItems.length === 0}
+			<p class="hint">Add a deadline first. Focus time is logged against it.</p>
+		{:else if focus && !isIdle(s)}
+			<p class="hint">Break now and Finish log the time you studied. A full run logs itself.</p>
+		{/if}
+
+		<fieldset class="seg show" disabled={open}>
+			<legend class="sr-only">Clock shows</legend>
+			<label><input type="radio" name="show" checked={!s.count_up && !open} onchange={() => data.setStudy({ patch: { count_up: false } })} /><span>Time left</span></label>
+			<label><input type="radio" name="show" checked={s.count_up || open} onchange={() => data.setStudy({ patch: { count_up: true } })} /><span>Time spent</span></label>
+		</fieldset>
+	</section>
+
+	<section class="card" aria-labelledby="method-h">
+		<div class="card-h"><h2 id="method-h">Method</h2><span class="meta">{preset?.name ?? 'Custom'}</span></div>
+		<div class="methods">
+			{#each PRESETS as p (p.name)}
+				<label class="method">
+					<input type="radio" name="method" checked={preset?.name === p.name} onchange={() => ((customPicked = false), setMethod(p.method))} />
+					<span><b>{p.name}</b><small>{p.hint}</small></span>
+				</label>
+			{/each}
+			<label class="method">
+				<input type="radio" name="method" checked={!preset} onchange={() => (customPicked = true)} />
+				<span><b>Custom</b><small>Your own lengths</small></span>
+			</label>
+		</div>
+		{#if !preset}
+			<div class="custom">
+				<label class="field">
+					<span class="label">Focus (min, 0 = no limit)</span>
+					<input class="input num" type="number" min="0" max="600" value={s.focus_min} inputmode="numeric" onchange={(e) => num(e, 'focus_min', 0, 600)} />
+				</label>
+				<label class="field">
+					<span class="label">Break (min)</span>
+					<input class="input num" type="number" min="1" max="120" value={s.short_min} inputmode="numeric" onchange={(e) => num(e, 'short_min', 1, 120)} />
+				</label>
+				<label class="field">
+					<span class="label">Long break (min)</span>
+					<input class="input num" type="number" min="1" max="120" value={s.long_min} inputmode="numeric" onchange={(e) => num(e, 'long_min', 1, 120)} />
+				</label>
+				<label class="field">
+					<span class="label">Long break every</span>
+					<input class="input num" type="number" min="1" max="12" value={s.long_every} inputmode="numeric" onchange={(e) => num(e, 'long_every', 1, 12)} />
+				</label>
+			</div>
+		{/if}
+	</section>
+
+	<section class="card" aria-labelledby="ring-h">
+		<div class="card-h"><h2 id="ring-h">Ringer</h2></div>
+		<p class="help">Plays when a focus run or a break ends. Pick one to hear it.</p>
+		<fieldset class="seg">
+			<legend class="sr-only">Ringer</legend>
+			{#each RINGERS as r (r.id)}
+				<label>
+					<input type="radio" name="ring" checked={s.sound === r.id} onchange={() => (data.setStudy({ patch: { sound: r.id } }), ring(r.id))} />
+					<span>{r.label}</span>
+				</label>
+			{/each}
+		</fieldset>
+	</section>
+</div>
+
+<style>
+	.page {
+		max-width: 760px;
+		margin: 0 auto;
+		padding: 20px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	h1 {
+		margin: 0;
+		font-size: 24px;
+		font-weight: 600;
+		letter-spacing: -0.025em;
+		line-height: 1.15;
+	}
+	.help {
+		margin: -6px 0 14px;
+		color: var(--muted);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.timer {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 14px;
+	}
+	.what {
+		width: 100%;
+		max-width: 420px;
+	}
+	.meta-row {
+		margin: -6px 0 0;
+		display: flex;
+		gap: 10px;
+		align-items: center;
+		font-size: 12.5px;
+		color: var(--muted);
+	}
+
+	.dial {
+		position: relative;
+		width: min(300px, 78vw);
+		aspect-ratio: 1;
+		margin: 6px 0;
+	}
+	.dial svg {
+		width: 100%;
+		height: 100%;
+		transform: rotate(-90deg);
+	}
+	.dial circle {
+		fill: none;
+		stroke-width: 7;
+	}
+	.track {
+		stroke: var(--raised);
+	}
+	.arc {
+		stroke: var(--accent-fill);
+		stroke-linecap: round;
+		stroke-dasharray: 1;
+		stroke-dashoffset: calc(1 - var(--frac));
+		transition: stroke-dashoffset 1s linear;
+	}
+	.break .arc {
+		stroke: var(--ok);
+	}
+	.face {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		text-align: center;
+	}
+	.face p {
+		margin: 0;
+	}
+	.status {
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--muted);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+	}
+	.time {
+		font-size: clamp(44px, 14vw, 64px);
+		font-weight: 600;
+		letter-spacing: -0.04em;
+		line-height: 1.1;
+	}
+	.round {
+		min-height: 1.3em;
+		font-size: 13px;
+		color: var(--muted);
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 8px;
+	}
+	.big {
+		min-width: 140px;
+	}
+	.hint {
+		margin: -4px 0 0;
+		font-size: 12.5px;
+		color: var(--muted);
+		text-align: center;
+	}
+
+	/* segmented control (as in the add sheet) */
+	.seg {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin: 0;
+		padding: 3px;
+		border: 1px solid var(--line);
+		border-radius: 9px;
+		background: var(--bg);
+	}
+	.seg:disabled {
+		opacity: 0.5;
+	}
+	.seg label {
+		flex: 1 1 auto;
+	}
+	.seg input,
+	.method input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.seg span {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 30px;
+		padding: 0 12px;
+		border-radius: 6px;
+		color: var(--muted);
+		font-size: 13px;
+		font-weight: 500;
+		cursor: pointer;
+		transition:
+			background-color 0.15s ease-out,
+			color 0.15s ease-out;
+	}
+	.seg span:hover {
+		color: var(--text);
+	}
+	.seg input:checked + span {
+		background: var(--raised);
+		color: var(--text);
+		box-shadow: inset 0 0 0 1px var(--line-strong);
+	}
+	.seg input:focus-visible + span,
+	.method input:focus-visible + span {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 2px;
+	}
+	.show {
+		width: min(100%, 300px);
+	}
+
+	.methods {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 8px;
+	}
+	.method span {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		height: 100%;
+		box-sizing: border-box;
+		padding: 10px 12px;
+		border: 1px solid var(--line);
+		border-radius: 9px;
+		cursor: pointer;
+		transition:
+			border-color 0.15s ease-out,
+			background-color 0.15s ease-out;
+	}
+	.method span:hover {
+		background: var(--hover);
+	}
+	.method b {
+		font-weight: 500;
+		font-size: 14px;
+	}
+	.method small {
+		color: var(--muted);
+		font-size: 12.5px;
+	}
+	.method input:checked + span {
+		border-color: var(--accent-text);
+		background: var(--accent-wash);
+	}
+	.custom {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+		gap: 12px;
+		margin-top: 14px;
+	}
+
+	@media (min-width: 900px) {
+		.page {
+			padding: 28px 32px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.arc {
+			transition: none;
+		}
+	}
+</style>

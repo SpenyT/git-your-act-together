@@ -230,3 +230,30 @@ test('a session can be pinned to another day from the calendar, and stays pinned
 	await page.getByRole('button', { name: new RegExp(`^\\w+ ${new Date(target + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}:`) }).click();
 	await expect(panel.getByRole('listitem').filter({ hasText: 'Essay draft' }).getByText('Pinned')).toBeVisible();
 });
+
+test('a focus run on the study timer logs itself when it ends, and survives a reload', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Problem set 3');
+	await page.clock.install(); // fake time from here, so 25 minutes pass in an instant
+	await page.reload();
+
+	await page.getByRole('link', { name: 'Study Problem set 3' }).click();
+	await expect(page.getByRole('heading', { name: 'Study', level: 1 })).toBeVisible();
+	await expect(page.getByLabel('Studying')).toHaveValue(/.+/);
+	await page.getByRole('button', { name: 'Start focus' }).click();
+	await expect(page.getByRole('timer')).toHaveText('25:00');
+
+	// the running timer is saved, so a reload picks it up
+	await page.clock.fastForward('10:00');
+	await page.reload();
+	await expect(page.getByRole('timer')).toHaveText(/^1[45]:\d\d$/);
+
+	// the run ends: 25 minutes are logged and the break starts
+	const saved = page.waitForResponse((r) => r.url().includes('/rest/v1/logs') && r.request().method() === 'POST');
+	await page.clock.fastForward('15:05');
+	expect((await saved).ok()).toBe(true);
+	await expect(page.getByText('Break', { exact: true })).toBeVisible();
+	await expect(page.getByText(/25m done/)).toBeVisible();
+
+	await page.getByRole('link', { name: 'Today' }).first().click();
+	await expect(page.getByRole('list', { name: 'Done today' }).getByText('Problem set 3')).toBeVisible();
+});

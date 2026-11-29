@@ -4,13 +4,15 @@
  * - editing: the item sheet opens on this item (click a title anywhere).
  * - intro: charts grow in on the first screen of a session only; after that pages paint at rest.
  * - notice: a short confirmation with an optional undo, shown by the app shell.
+ * - now: the clock, ticking each second while the study timer runs.
  */
 export const ui = $state<{
 	adding: boolean;
 	editing: string | null;
 	intro: boolean;
 	notice: { text: string; undo?: () => void } | null;
-}>({ adding: false, editing: null, intro: true, notice: null });
+	now: number;
+}>({ adding: false, editing: null, intro: true, notice: null, now: Date.now() });
 
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 /** Show a notice for a few seconds (replacing any current one). */

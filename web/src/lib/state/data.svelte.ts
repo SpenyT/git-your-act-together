@@ -2,6 +2,7 @@ import { plan as computePlan } from '../engine/index.js';
 import { localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput } from './plan-input.js';
+import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
 
 /**
  * Course inks (Graphite), assigned in order so neighbours are easy to tell apart. Muted-vivid so
@@ -32,6 +33,8 @@ class AppData {
 	/** Imported calendars and their busy minutes per day. */
 	calendars = $state<Row<'calendars'>[]>([]);
 	busyBlocks = $state<Row<'busy_blocks'>[]>([]);
+	/** The study timer: method and running state, shared by all your devices. */
+	study = $state<Study>({ ...DEFAULT_STUDY, run_id: crypto.randomUUID() });
 	today = $state(localDate());
 	/** Message from the last failed save, for the UI to show. */
 	error = $state('');
@@ -71,7 +74,8 @@ class AppData {
 			supabase.from('day_overrides').select('*'),
 			supabase.from('pins').select('*'),
 			supabase.from('calendars').select('*').order('created_at'),
-			supabase.from('busy_blocks').select('*')
+			supabase.from('busy_blocks').select('*'),
+			supabase.from('study').select('*').maybeSingle()
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
@@ -89,6 +93,7 @@ class AppData {
 		];
 		this.calendars = res[6].data ?? [];
 		this.busyBlocks = res[7].data ?? [];
+		this.study = (res[8].data as Study | null) ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() };
 		this.today = localDate();
 	}
 
@@ -143,7 +148,7 @@ class AppData {
 	/** Start listening for changes to this user's rows. Safe to call repeatedly. */
 	subscribe() {
 		if (this.channel) return;
-		const tables = ['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks'] as const;
+		const tables = ['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study'] as const;
 		let ch = supabase.channel(`sync:${this.userId}`);
 		for (const table of tables) {
 			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
@@ -191,6 +196,7 @@ class AppData {
 				this.items = this.items.filter((i) => !gone.has(i.id));
 				this.logs = this.logs.filter((l) => !gone.has(l.item_id));
 				this.pins = this.pins.filter((p) => !gone.has(p.item_id));
+				if (gone.has(this.study.item_id ?? '')) this.study.item_id = null;
 			},
 			() => supabase.from('courses').delete().eq('id', id)
 		);
@@ -224,6 +230,7 @@ class AppData {
 				this.items = this.items.filter((i) => i.id !== id);
 				this.logs = this.logs.filter((l) => l.item_id !== id);
 				this.pins = this.pins.filter((p) => p.item_id !== id);
+				if (this.study.item_id === id) this.study.item_id = null;
 			},
 			() => supabase.from('items').delete().eq('id', id)
 		);
@@ -336,6 +343,32 @@ class AppData {
 			() => supabase.from('logs').insert(row)
 		);
 		return row.id; // so the caller can offer an undo
+	}
+
+	/**
+	 * Apply a study-timer step (start, pause, a phase ending…). The study time it records keeps
+	 * the run's id, so when two devices both see a run end, it is logged once.
+	 */
+	setStudy(step: Step) {
+		const next: Study = { ...this.study, ...step.patch };
+		const log: Row<'logs'> | undefined = step.log && {
+			...step.log,
+			user_id: this.userId,
+			created_at: new Date().toISOString()
+		};
+		return this.save(
+			() => {
+				this.study = next;
+				if (log && !this.logs.some((l) => l.id === log.id)) this.logs = [...this.logs, log];
+			},
+			async () => {
+				if (log) {
+					const r = await supabase.from('logs').upsert(log, { onConflict: 'id', ignoreDuplicates: true });
+					if (r.error) return r;
+				}
+				return supabase.from('study').upsert({ ...next, user_id: this.userId });
+			}
+		);
 	}
 
 	unlog(id: string) {

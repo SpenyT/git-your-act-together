@@ -159,6 +159,26 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"study": {
+                  Row: {
+                    "count_up": boolean,"elapsed_ms": number,"focus_min": number,"item_id": string | null,"long_every": number,"long_min": number,"phase": string,"round": number,"run_id": string,"short_min": number,"sound": string,"started_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "count_up"?: boolean,"elapsed_ms"?: number,"focus_min"?: number,"item_id"?: string | null,"long_every"?: number,"long_min"?: number,"phase"?: string,"round"?: number,"run_id"?: string,"short_min"?: number,"sound"?: string,"started_at"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "count_up"?: boolean,"elapsed_ms"?: number,"focus_min"?: number,"item_id"?: string | null,"long_every"?: number,"long_min"?: number,"phase"?: string,"round"?: number,"run_id"?: string,"short_min"?: number,"sound"?: string,"started_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "study_item_id_user_id_fkey"
+      columns: ["item_id","user_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 }
           }
           Views: {
