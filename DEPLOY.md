@@ -76,6 +76,19 @@ Go to **Settings → Secrets and variables → Actions**.
 
 Then rerun CI on `main`, or push a commit.
 
+### 6. Mail to privacy@
+The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.
+1. In Cloudflare, open **Email → Email Routing**, enable it, and add your own inbox under **Destination addresses**. Then click the link in the verification email it sends.
+2. Under **Routing rules → Create address**, forward `privacy` to that inbox. Leave the catch-all off.
+3. In DNS, add a TXT record `_dmarc` with the value `v=DMARC1; p=none;`. Gmail and Yahoo expect a DMARC record.
+
+## Gotchas
+- **Use the GitHub website for secrets, not `gh secret set`.** If the hidden prompt gets an empty paste, it saves a blank secret without warning. The deploy log shows a blank secret as `NAME: ` with no `***`.
+- **CLI 3 runs `supabase db push` against the local database by default.** Add `--remote` to target production. The CI job already does.
+- **After `supabase link`, local `supabase start` may fail to pull `postgrest:v17.1`.** The link saved the hosted project's PostgREST version, which has no image. Delete `supabase/.temp/rest-version`; it's gitignored and recreated on the next link.
+- **Edge Functions must check the caller themselves**, using `callerId()` in `supabase/functions/_shared/auth.ts`. The gateway's `verify_jwt` lets the public `sb_publishable_` key through.
+- **Supabase only reads `NAME=value` lines from `supabase/.env`.** Any other line stops the CLI from reading it, and production secrets don't belong there anyway.
+
 ## Keeping it awake
 A free Supabase project pauses after 7 days with no activity. To prevent that, `.github/workflows/keepalive.yml` calls the database's `ping()` function once a day. Run it once by hand from the **Actions** tab to check that it returns `1`. Delete the workflow if the project moves to a paid plan.
 
