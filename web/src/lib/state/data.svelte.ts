@@ -253,7 +253,7 @@ class AppData {
 	}
 
 	/** Record study time on an item; the plan shrinks by that much. */
-	logWork(itemId: string, minutes: number, date = this.today) {
+	logWork(itemId: string, minutes: number, date = this.today): string {
 		const row: Row<'logs'> = {
 			id: crypto.randomUUID(),
 			user_id: this.userId,
@@ -262,10 +262,11 @@ class AppData {
 			minutes,
 			created_at: new Date().toISOString()
 		};
-		return this.save(
+		void this.save(
 			() => (this.logs = [...this.logs, row]),
 			() => supabase.from('logs').insert(row)
 		);
+		return row.id; // so the caller can offer an undo
 	}
 
 	unlog(id: string) {

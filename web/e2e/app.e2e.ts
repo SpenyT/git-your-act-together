@@ -95,6 +95,28 @@ test('an item can be edited, marked done (with undo) and deleted', async ({ sign
 	await expect(page.getByText('Nothing planned yet.')).toBeVisible();
 });
 
+test('logging extra time gets you ahead; finishing early closes the item', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Reading week 3'); // 2h estimate
+	const deadlines = page.getByRole('region', { name: 'Deadlines' });
+
+	// get ahead: log 1.5h of a 2h task, only 30m are left to plan
+	await deadlines.getByRole('button', { name: 'Reading week 3' }).click();
+	let dialog = page.getByRole('dialog', { name: 'Edit item' });
+	await dialog.getByLabel('Hours studied').fill('1.5');
+	await dialog.getByRole('button', { name: 'Log', exact: true }).click();
+	await expect(page.getByRole('status').getByText(/Logged 1h\s30 on/)).toBeVisible();
+	await expect(deadlines.getByText('30m left')).toBeVisible();
+
+	// finish early: log 15m more and say it's finished
+	await deadlines.getByRole('button', { name: 'Reading week 3' }).click();
+	dialog = page.getByRole('dialog', { name: 'Edit item' });
+	await dialog.getByLabel('Hours studied').fill('0.25');
+	await dialog.getByLabel('This finishes it').check();
+	await dialog.getByRole('button', { name: 'Log', exact: true }).click();
+	await expect(deadlines.getByText('Reading week 3')).toBeHidden();
+	await expect(page.getByRole('status').getByText(/and marked it done/)).toBeVisible();
+});
+
 test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {
 	await page.getByRole('link', { name: 'Import' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Import a syllabus' })).toBeVisible();

@@ -36,6 +36,8 @@
 
 	function reset() {
 		code = name = '';
+		logHours = 1;
+		finishes = false;
 		if (item) {
 			const at = new Date(item.due_at);
 			title = item.title;
@@ -71,6 +73,24 @@
 		close();
 		notify(`Marked “${t}” done`, () => data.updateItem(id, { done_at: null }));
 	}
+	// Log real study time: more than planned gets you ahead (the plan shrinks), and
+	// "this finishes it" closes the item even if it took less than estimated.
+	let logHours = $state(1);
+	let finishes = $state(false);
+	function logTime() {
+		if (!item || !(logHours > 0)) return;
+		const { id, title: t } = item;
+		const minutes = Math.round(logHours * 60);
+		const logId = data.logWork(id, minutes);
+		if (finishes) void data.updateItem(id, { done_at: new Date().toISOString() });
+		const done = finishes;
+		close();
+		notify(`Logged ${fmtMinutes(minutes)} on “${t}”${done ? ' and marked it done' : ''}`, () => {
+			void data.unlog(logId);
+			if (done) void data.updateItem(id, { done_at: null });
+		});
+	}
+
 	function reopen() {
 		if (!item) return;
 		void data.updateItem(item.id, { done_at: null });
@@ -132,6 +152,20 @@
 			<p class="progress num">
 				{#if item.done_at}Marked done.{:else}{fmtMinutes(logged)} of {fmtMinutes(item.est_minutes)} logged{/if}
 			</p>
+			{#if !item.done_at}
+				<!-- a nested form would be invalid, so this is a group with its own button -->
+				<div class="log" role="group" aria-label="Log study time">
+					<span class="label">Log study time</span>
+					<div class="log-row">
+						<span class="hrs"
+							><input class="input" type="number" bind:value={logHours} min="0.25" max="24" step="0.25" inputmode="decimal" aria-label="Hours studied" /></span
+						>
+						<label class="fin"><input type="checkbox" bind:checked={finishes} />This finishes it</label>
+						<button type="button" class="btn" onclick={logTime} disabled={!(logHours > 0)}>Log</button>
+					</div>
+					<p class="hint-text">Studied more than planned? The extra comes off what's left. Finished early? Tick “This finishes it”.</p>
+				</div>
+			{/if}
 		{/if}
 
 		<input class="title" bind:value={title} required maxlength="120" placeholder="What is it? Midterm 2, Lab 6, Chapter 9…" autocomplete="off" aria-label="Title" />
@@ -412,6 +446,58 @@
 	.progress {
 		margin: -8px 0 0;
 		font-size: 12.5px;
+		color: var(--muted);
+	}
+	.log {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 12px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--bg);
+	}
+	.log-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+	}
+	.hrs {
+		position: relative;
+		width: 96px;
+	}
+	.hrs .input {
+		padding-right: 24px;
+		appearance: textfield;
+	}
+	.hrs::after {
+		content: 'h';
+		position: absolute;
+		right: 10px;
+		top: 50%;
+		transform: translateY(-50%);
+		color: var(--muted);
+		pointer-events: none;
+	}
+	.fin {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 13.5px;
+		cursor: pointer;
+	}
+	.fin input {
+		accent-color: var(--accent);
+		width: 15px;
+		height: 15px;
+	}
+	.log .btn {
+		margin-left: auto;
+	}
+	.hint-text {
+		margin: 0;
+		font-size: 12px;
 		color: var(--muted);
 	}
 	.item-acts {
