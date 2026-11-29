@@ -46,8 +46,9 @@ See the `deploy` job in `.github/workflows/ci.yml`. It stays off until the repo 
 1. In Google Cloud Console, open **APIs & Services → Credentials → Create OAuth client ID** and choose **Web application**.
    - Authorized JavaScript origin: `https://gityouracttogether.com`
    - Authorized redirect URI: `https://<ref>.supabase.co/auth/v1/callback`
-2. Under **OAuth consent screen**, add `gityouracttogether.com` as an authorized domain and **Publish app**. It only asks for email and profile, so it needs no review.
+2. Under **Google Auth Platform → Branding**, set the app name `Git your act together`, logo, support email, home page `https://gityouracttogether.com`, privacy `/privacy` and terms `/terms`, and add `gityouracttogether.com` as an authorized domain. **Publish app**, then verify the domain in Search Console and submit the branding for verification. It only asks for email and profile, so review is quick.
 3. In Supabase, go to **Authentication → Sign In / Providers → Google**, turn it on, and paste the client ID and secret.
+4. Set the GitHub variable `VITE_GOOGLE_CLIENT_ID` to the client ID. The sign-in page then shows Google's own button, whose popup names `gityouracttogether.com`. Without it, the page falls back to Supabase's redirect, whose consent screen names `<ref>.supabase.co`.
 
 ### 4. Email (magic links)
 Supabase's built-in mail only reaches members of your Supabase team, so everyone else needs Resend.
@@ -72,6 +73,7 @@ Go to **Settings → Secrets and variables → Actions**.
 | Secret | `CLOUDFLARE_ACCOUNT_ID` | account ID |
 | Variable | `VITE_SUPABASE_URL` | `https://<ref>.supabase.co` |
 | Variable | `VITE_SUPABASE_ANON_KEY` | publishable key (public by design; RLS protects the data) |
+| Variable | `VITE_GOOGLE_CLIENT_ID` | Google OAuth client ID (public by design) |
 | Variable | `DEPLOY_ENABLED` | `true` (turns on the deploy job) |
 
 Then rerun CI on `main`, or push a commit.
