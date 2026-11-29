@@ -25,9 +25,12 @@ test('an added item is planned, and ticking it off is saved @phone', async ({ si
 	await expect(tick).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Deadlines' }).getByText('Lab 1: Linked lists')).toBeVisible();
 
+	// tick it, and let the save finish before reloading (as a person would)
+	const saved = page.waitForResponse((r) => r.url().includes('/rest/v1/logs') && r.request().method() === 'POST');
 	await tick.check();
 	const done = today.getByRole('list', { name: 'Done today' });
 	await expect(done.getByText('Lab 1: Linked lists')).toBeVisible();
+	expect((await saved).ok()).toBe(true);
 
 	// the log was saved: still done after a reload
 	await page.reload();
@@ -46,6 +49,19 @@ test('changes sync live to another open tab, without a reload', async ({ signedI
 	// and back the other way: tick it off in the second tab
 	await other.getByRole('checkbox', { name: /Mark Synced essay done/ }).check();
 	await expect(page.getByRole('list', { name: 'Done today' }).getByText('Synced essay')).toBeVisible({ timeout: 10_000 });
+});
+
+test('the calendar exports sessions and deadlines as an .ics file', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Lab 2, part A'); // a comma, which .ics must escape
+	await page.getByRole('link', { name: 'Calendar' }).first().click();
+	const download = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Export .ics' }).click();
+	const file = await download;
+	expect(file.suggestedFilename()).toMatch(/^study-plan-\d{4}-\d{2}-\d{2}\.ics$/);
+	const ics = (await (await file.createReadStream()).toArray()).join('');
+	expect(ics).toMatch(/^BEGIN:VCALENDAR\r\n/);
+	expect(ics).toContain('SUMMARY:Study: Lab 2\\, part A');
+	expect(ics).toContain('SUMMARY:Due: Lab 2\\, part A (TEST 101)');
 });
 
 test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {
@@ -89,8 +105,10 @@ test('a session can be pinned to another day from the calendar, and stays pinned
 
 	// move today's session to the day after tomorrow
 	const target = dayFromToday(2);
+	const saved = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
 	await session.getByLabel('Move to').fill(target);
 	await expect(panel.getByRole('listitem').filter({ hasText: 'Essay draft' }).getByText('Pinned')).toBeVisible();
+	expect((await saved).ok()).toBe(true); // let the save finish before reloading
 
 	await page.reload();
 	await page.getByRole('button', { name: new RegExp(`^\\w+ ${new Date(target + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}:`) }).click();

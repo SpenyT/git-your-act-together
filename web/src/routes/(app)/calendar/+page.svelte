@@ -3,6 +3,7 @@
 	import { capacityOn } from '#lib/state/plan-input.js';
 	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
 	import { canPin, monthGrid, shiftMonth } from '#lib/calendar.js';
+	import { toIcs } from '#lib/ics.js';
 	import { lastWorkDay } from '#lib/metrics.js';
 	import { courseColor } from '#lib/color.js';
 	import { dayMonth, fmtMinutes, localDate, longWeekday, parseDay } from '#lib/date.js';
@@ -60,6 +61,23 @@
 	const selCap = $derived(capacityOn(data, selected));
 	const selOverride = $derived(data.overrides.find((o) => o.date === selected));
 	const go = (n: number) => (month = shiftMonth(month, n));
+
+	/** Download upcoming study sessions and deadlines (for the courses shown) as an .ics file. */
+	function exportIcs() {
+		const code = (itemId: string) => data.courseById.get(courseOf(itemId) ?? '')?.code ?? '';
+		const sessions = [...byDate.values()]
+			.filter((d) => d.date >= today)
+			.flatMap((d) =>
+				d.chunks.map((c) => ({ itemId: c.item_id, date: d.date, title: itemOf(c.item_id)?.title ?? '', minutes: c.minutes, course: code(c.item_id) }))
+			);
+		const deadlines = data.items
+			.filter((i) => !i.done_at && filters.visible(i.course_id) && localDate(i.due_at) >= today)
+			.map((i) => ({ itemId: i.id, at: i.due_at, title: i.title, kind: i.kind, course: code(i.id) }));
+		const url = URL.createObjectURL(new Blob([toIcs(sessions, deadlines)], { type: 'text/calendar;charset=utf-8' }));
+		const a = Object.assign(document.createElement('a'), { href: url, download: `study-plan-${today}.ics` });
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+	}
 </script>
 
 <svelte:head><title>Calendar · Git your act together</title></svelte:head>
@@ -70,7 +88,12 @@
 			<h1>Calendar</h1>
 			<p class="sub">Drag a study session to another day to pin it there. Everything else re-plans around it.</p>
 		</div>
-		<FilterChips />
+		<div class="tools">
+			<FilterChips />
+			<button class="btn" onclick={exportIcs} title="Upcoming study sessions and deadlines for the courses shown, for Google, Apple or Outlook Calendar">
+				<Icon name="import" size={15} />Export .ics
+			</button>
+		</div>
 	</header>
 
 	<div class="layout">
@@ -256,6 +279,19 @@
 		margin: 2px 0 0;
 		color: var(--muted);
 		max-width: 62ch;
+	}
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		max-width: 100%;
+	}
+	.tools :global(.filters) {
+		min-width: 0;
+	}
+	.tools .btn {
+		flex: none;
 	}
 	.layout {
 		display: grid;
