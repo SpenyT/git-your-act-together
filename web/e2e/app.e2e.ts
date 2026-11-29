@@ -1,0 +1,74 @@
+import { test, expect, addFirstItem, dayFromToday } from './fixtures.js';
+
+test('signed-out visitors land on the sign-in page @phone', async ({ page }) => {
+	await page.goto('/');
+	await expect(page).toHaveURL(/\/login$/);
+	await expect(page.getByRole('button', { name: 'Continue with email' })).toBeVisible();
+});
+
+test('an added item is planned, and ticking it off is saved @phone', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Lab 1: Linked lists');
+
+	// planned into today (default 2h/day, due in a week) and listed under deadlines
+	const today = page.getByRole('region', { name: "Today's plan" });
+	const tick = today.getByRole('checkbox', { name: /Mark Lab 1: Linked lists done/ });
+	await expect(tick).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Deadlines' }).getByText('Lab 1: Linked lists')).toBeVisible();
+
+	await tick.check();
+	const done = today.getByRole('list', { name: 'Done today' });
+	await expect(done.getByText('Lab 1: Linked lists')).toBeVisible();
+
+	// the log was saved: still done after a reload
+	await page.reload();
+	await expect(page.getByRole('list', { name: 'Done today' }).getByText('Lab 1: Linked lists')).toBeVisible();
+});
+
+test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {
+	await page.getByRole('link', { name: 'Import' }).first().click();
+	await expect(page.getByRole('heading', { name: 'Import a syllabus' })).toBeVisible();
+
+	const reply = `Here you go!\n\`\`\`json\n${JSON.stringify({
+		version: 1,
+		courses: [
+			{
+				code: 'CHEM 121',
+				name: 'General Chemistry',
+				items: [
+					{ kind: 'exam', title: 'Quiz 1', due: `${dayFromToday(5)}T10:00`, est_hours: 2, difficulty: 2 },
+					{ kind: 'assignment', title: 'Lab report 1', due: dayFromToday(9), est_hours: 4, difficulty: 3 },
+					{ kind: 'project', title: 'Poster', due: dayFromToday(20), est_hours: 6, difficulty: 7 }
+				]
+			}
+		]
+	})}\n\`\`\``;
+	await page.getByPlaceholder("Paste the AI's reply here…").fill(reply);
+
+	await expect(page.locator('#reply-status')).toHaveText(/Found 2 items; 1 couldn't be read/);
+	await expect(page.getByText('New course', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Add 2 items to plan' }).click();
+	await expect(page.getByRole('heading', { name: /Added 2 items from 1 course/ })).toBeVisible();
+
+	await page.getByRole('link', { name: 'See today' }).click();
+	const deadlines = page.getByRole('region', { name: 'Deadlines' });
+	await expect(deadlines.getByText('Quiz 1')).toBeVisible();
+	await expect(deadlines.getByText('Lab report 1')).toBeVisible();
+});
+
+test('a session can be pinned to another day from the calendar, and stays pinned', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Essay draft');
+	await page.getByRole('link', { name: 'Calendar' }).first().click();
+
+	const panel = page.getByRole('complementary', { name: /.+/ });
+	const session = panel.getByRole('listitem').filter({ hasText: 'Essay draft' });
+	await expect(session).toBeVisible();
+
+	// move today's session to the day after tomorrow
+	const target = dayFromToday(2);
+	await session.getByLabel('Move to').fill(target);
+	await expect(panel.getByRole('listitem').filter({ hasText: 'Essay draft' }).getByText('Pinned')).toBeVisible();
+
+	await page.reload();
+	await page.getByRole('button', { name: new RegExp(`^\\w+ ${new Date(target + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}:`) }).click();
+	await expect(panel.getByRole('listitem').filter({ hasText: 'Essay draft' }).getByText('Pinned')).toBeVisible();
+});

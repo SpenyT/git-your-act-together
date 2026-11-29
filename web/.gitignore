@@ -25,3 +25,8 @@ vite.config.ts.timestamp-*
 
 # Rust/WASM build output
 src/lib/engine/pkg
+
+# Playwright
+test-results
+playwright-report
+blob-report
