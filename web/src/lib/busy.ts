@@ -2,6 +2,7 @@
 // ical.js does the hard parts of RFC 5545 (recurrence rules, exceptions, timezones).
 import ICAL from 'ical.js';
 import { addDays, localDate, parseDay } from './date.js';
+import { unionMinutes } from './schedule.js';
 
 export interface BusyResult {
 	/** The calendar's own name (X-WR-CALNAME), if it has one. */
@@ -89,21 +90,8 @@ export function parseBusy(text: string, from: string, days = BUSY_DAYS): BusyRes
 	}
 
 	const byDate: Record<string, number> = {};
-	for (const [day, list] of intervals) {
-		// union overlapping intervals so double-booked time counts once
-		list.sort((x, y) => x[0] - y[0]);
-		let total = 0;
-		let [cs, ce] = list[0];
-		for (const [s, e] of list.slice(1)) {
-			if (s <= ce) ce = Math.max(ce, e);
-			else {
-				total += ce - cs;
-				[cs, ce] = [s, e];
-			}
-		}
-		total += ce - cs;
-		byDate[day] = Math.min(1440, Math.round(total));
-	}
+	// double-booked time counts once
+	for (const [day, list] of intervals) byDate[day] = Math.min(1440, Math.round(unionMinutes(list)));
 	for (const day of allDay) byDate[day] = 1440;
 	for (const day of Object.keys(byDate)) {
 		const t = parseDay(day);

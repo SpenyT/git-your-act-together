@@ -258,3 +258,28 @@ test('a focus run on the study timer logs itself when it ends, and survives a re
 	await page.getByRole('link', { name: 'Today' }).first().click();
 	await expect(page.getByRole('list', { name: 'Done today' }).getByText('Problem set 3')).toBeVisible();
 });
+
+test('a class schedule pasted from an AI becomes busy time and adds its courses', async ({ signedIn: page }) => {
+	await page.getByRole('link', { name: 'Settings' }).first().click();
+	await page.getByText('Import a class schedule from a screenshot').click();
+	const reply = JSON.stringify({
+		term_start: dayFromToday(0),
+		term_end: dayFromToday(27),
+		classes: [
+			{ code: 'SOEN 384', type: 'LEC', day: 'Mon', start: '08:45', end: '10:00' },
+			{ code: 'SOEN 384', type: 'LEC', day: 'Wed', start: '08:45', end: '10:00' },
+			{ code: 'ENGR 371', type: 'TUT', day: 'Wed', start: '19:15', end: '20:15', every_weeks: 2 }
+		]
+	});
+	await page.getByLabel("Paste the AI's reply").fill('```json\n' + reply + '\n```');
+	const found = page.getByRole('list', { name: 'Classes found' });
+	await expect(found.getByRole('listitem')).toHaveCount(3);
+	await expect(found.getByText('ENGR 371 TUT · every other week')).toBeVisible();
+	await expect(page.getByText('3h of classes a week · busy time on 8 days')).toBeVisible(); // 4 Mondays + 4 Wednesdays
+
+	await page.getByRole('button', { name: 'Save class schedule' }).click();
+	await expect(page.getByText('Class schedule', { exact: true })).toBeVisible();
+	await expect(page.getByText('8 busy days')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Delete SOEN 384' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Delete ENGR 371' })).toBeVisible();
+});

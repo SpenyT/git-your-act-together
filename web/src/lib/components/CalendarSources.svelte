@@ -4,6 +4,7 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { notify } from '#lib/state/ui.svelte.js';
 	import Icon from './Icon.svelte';
+	import ScheduleImport from './ScheduleImport.svelte';
 
 	let calError = $state('');
 	let importing = $state(false);
@@ -82,6 +83,7 @@
 	<input type="file" accept=".ics,text/calendar" onchange={importFile} disabled={importing} />
 </label>
 <p class="help small">In Google Calendar: Settings → Import &amp; export → Export. Apple and Outlook can export .ics too.</p>
+<ScheduleImport />
 
 <form class="subscribe" onsubmit={subscribeUrl}>
 	<label class="field">
