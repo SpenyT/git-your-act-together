@@ -28,7 +28,7 @@ See the `deploy` job in `.github/workflows/ci.yml`. It stays off until the repo 
 4. From the repo root, apply the schema and deploy the function:
    ```sh
    npx supabase link --project-ref <ref>
-   npx supabase db push
+   npx supabase db push --remote   # without --remote, CLI 3 pushes to the local database
    npx supabase functions deploy fetch-ics
    ```
 5. Set up URLs under **Authentication → URL Configuration**:
