@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { supabase } from '#lib/supabase.js';
 
 	let email = $state('');
@@ -38,6 +39,7 @@
 		{:else}
 			<h1>Git your act together</h1>
 			<p class="lede">Your deadlines in. A plan for every day out.</p>
+			{#if page.url.searchParams.has('deleted')}<p class="gone" role="status">Your account and all of its data were deleted.</p>{/if}
 			<button class="btn google" onclick={withGoogle} disabled={google === 'going'}>
 				<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18">
 					<path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
@@ -59,6 +61,7 @@
 			</form>
 			<p class="fine">No password. Email sign-in sends you a one-time link.</p>
 		{/if}
+		<p class="fine"><a href="/privacy">Privacy policy</a></p>
 	</div>
 </main>
 
@@ -144,5 +147,15 @@
 		margin: 18px 0 0;
 		font-size: 12.5px;
 		color: var(--faint);
+	}
+	.fine a {
+		color: inherit;
+	}
+	.gone {
+		margin: 0 0 16px;
+		padding: 10px 12px;
+		border-radius: 8px;
+		background: var(--raised);
+		font-size: 13.5px;
 	}
 </style>

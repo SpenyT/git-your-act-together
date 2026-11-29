@@ -2,33 +2,16 @@
 // Outlook and others don't allow cross-site requests). Only https, never private networks,
 // with a time and size limit. Only for signed-in users (checked below).
 import { checkCalendarUrl } from './validate.ts';
+import { callerId, cors, json } from '../_shared/auth.ts';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
-const cors = {
-	'Access-Control-Allow-Origin': '*',
-	'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
-};
-const fail = (status: number, error: string) =>
-	new Response(JSON.stringify({ error }), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
-
-/**
- * Signed-in users only. The gateway's verify_jwt lets the public publishable key (sb_publishable_…)
- * through, so ask Auth who the caller is: only a real user session passes.
- */
-async function signedIn(req: Request): Promise<boolean> {
-	const auth = req.headers.get('authorization');
-	if (!auth?.startsWith('Bearer ')) return false;
-	const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, {
-		headers: { Authorization: auth, apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? '' }
-	});
-	return res.ok;
-}
+const fail = (status: number, error: string) => json(status, { error });
 
 Deno.serve(async (req) => {
 	if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 	if (req.method !== 'POST') return fail(405, 'Use POST.');
-	if (!(await signedIn(req))) return fail(401, 'Sign in to subscribe to a calendar.');
+	if (!(await callerId(req))) return fail(401, 'Sign in to subscribe to a calendar.');
 
 	let input: unknown;
 	try {

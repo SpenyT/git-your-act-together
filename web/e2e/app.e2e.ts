@@ -283,3 +283,20 @@ test('a class schedule pasted from an AI becomes busy time and adds its courses'
 	await expect(page.getByRole('button', { name: 'Delete SOEN 384' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete ENGR 371' })).toBeVisible();
 });
+
+test('the privacy policy is public, and deleting your account removes it and signs you out', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Soon to be gone');
+	await page.getByRole('link', { name: 'Settings' }).first().click();
+	page.once('dialog', (d) => d.accept());
+	await page.getByRole('button', { name: 'Delete my account' }).click();
+	await expect(page).toHaveURL(/\/login\?deleted/);
+	await expect(page.getByText('Your account and all of its data were deleted.')).toBeVisible();
+
+	// gone on the server too: the app no longer lets you in
+	await page.goto('/');
+	await expect(page).toHaveURL(/\/login/);
+
+	await page.getByRole('link', { name: 'Privacy policy' }).click();
+	await expect(page.getByRole('heading', { name: 'Privacy policy', level: 1 })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'privacy@gityouracttogether.com' })).toBeVisible();
+});

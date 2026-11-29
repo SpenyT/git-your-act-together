@@ -41,6 +41,24 @@
 		await supabase.auth.signOut();
 		goto('/login');
 	}
+
+	// Deletes the account and, through the database's cascades, every row of the user's data.
+	let deleting = $state(false);
+	let deleteError = $state('');
+	async function deleteAccount() {
+		if (!confirm('Delete your account and all of your data (courses, items, study time, calendars)? This cannot be undone.')) return;
+		deleting = true;
+		deleteError = '';
+		const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
+		if (error) {
+			deleting = false;
+			deleteError = "Couldn't delete your account. Try again in a minute.";
+			return;
+		}
+		data.unsubscribe();
+		await supabase.auth.signOut({ scope: 'local' }); // the session no longer exists on the server
+		goto('/login?deleted=1');
+	}
 </script>
 
 <svelte:head><title>Settings · Git your act together</title></svelte:head>
@@ -135,6 +153,13 @@
 		{:else}
 			<p class="help">Courses appear here when you add your first item.</p>
 		{/if}
+	</section>
+
+	<section class="card danger" aria-labelledby="delete-h">
+		<div class="card-h"><h2 id="delete-h">Delete account</h2></div>
+		<p class="help">Permanently deletes your account and everything in it: courses, items, study time, calendars and settings.</p>
+		<button class="btn btn-danger" disabled={deleting} onclick={deleteAccount}><Icon name="trash" size={16} />{deleting ? 'Deleting…' : 'Delete my account'}</button>
+		{#if deleteError}<p class="err" role="alert">{deleteError}</p>{/if}
 	</section>
 
 	<section class="card row-actions" aria-label="Account">
@@ -267,6 +292,18 @@
 		font-size: 12.5px;
 		color: var(--faint);
 		white-space: nowrap;
+	}
+	.btn-danger {
+		color: var(--danger);
+		border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+	}
+	.btn-danger:hover:not(:disabled) {
+		background: var(--danger-wash);
+	}
+	.err {
+		margin: 10px 0 0;
+		color: var(--danger);
+		font-size: 13.5px;
 	}
 	.row-actions {
 		display: flex;

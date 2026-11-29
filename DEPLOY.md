@@ -3,7 +3,7 @@
 Production is **https://gityouracttogether.com**:
 
 - **Web:** a static site on Cloudflare Pages (project `gityouracttogether`). It never sleeps.
-- **Backend:** Supabase (database, auth, realtime, the `fetch-ics` Edge Function).
+- **Backend:** Supabase (database, auth, realtime, and the `fetch-ics` and `delete-account` Edge Functions).
 - **Email:** Resend sends the magic-link emails.
 
 After setup, every push to `main` that passes CI deploys by itself, in this order:
@@ -29,7 +29,7 @@ See the `deploy` job in `.github/workflows/ci.yml`. It stays off until the repo 
    ```sh
    npx supabase link --project-ref <ref>
    npx supabase db push --remote   # without --remote, CLI 3 pushes to the local database
-   npx supabase functions deploy fetch-ics
+   npx supabase functions deploy   # all of them: fetch-ics, delete-account
    ```
 5. Set up URLs under **Authentication → URL Configuration**:
    - Site URL: `https://gityouracttogether.com`
