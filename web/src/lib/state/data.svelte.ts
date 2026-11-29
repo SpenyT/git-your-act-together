@@ -3,8 +3,12 @@ import { localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput } from './plan-input.js';
 
-/** Assigned to new courses in order, so neighbours are easy to tell apart. */
-const PALETTE = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6', '#ef4444', '#84cc16'];
+/**
+ * Course inks (Graphite), assigned in order so neighbours are easy to tell apart. Muted-vivid so
+ * they read on both themes; the signal lime, the status green/amber/red and greys (which read as
+ * "other work" on the deadline runways) are deliberately absent.
+ */
+const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
 
 type Item = Row<'items'>;
 export type ItemInput = Pick<
@@ -29,6 +33,13 @@ class AppData {
 
 	/** Recomputed in WASM whenever any of the above changes. */
 	plan = $derived(computePlan(buildPlanInput(this, this.today)));
+
+	courseById = $derived(new Map(this.courses.map((c) => [c.id, c])));
+	itemById = $derived(new Map(this.items.map((i) => [i.id, i])));
+	/** Total minutes logged per item, for progress. */
+	loggedByItem = $derived(
+		this.logs.reduce((m, l) => m.set(l.item_id, (m.get(l.item_id) ?? 0) + l.minutes), new Map<string, number>())
+	);
 
 	async load(userId = this.userId) {
 		this.userId = userId;
@@ -62,10 +73,11 @@ class AppData {
 		}
 	}
 
-	addCourses(inputs: { code: string; name: string; color?: string }[]) {
+	/** Pass `id` to reference the course right away (e.g. its first item). */
+	addCourses(inputs: { id?: string; code: string; name: string; color?: string }[]) {
 		const rows = inputs.map((c, i) => ({
 			...c,
-			id: crypto.randomUUID(),
+			id: c.id ?? crypto.randomUUID(),
 			user_id: this.userId,
 			color: c.color ?? PALETTE[(this.courses.length + i) % PALETTE.length],
 			archived: false,

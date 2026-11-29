@@ -1,0 +1,318 @@
+<script lang="ts">
+	import { onNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import { data } from '#lib/state/data.svelte.js';
+	import { ui } from '#lib/state/ui.svelte.js';
+	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
+	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
+	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+
+	let { children } = $props();
+
+	const NAV: { href: string; label: string; icon: IconName }[] = [
+		{ href: '/', label: 'Today', icon: 'today' },
+		{ href: '/timeline', label: 'Timeline', icon: 'timeline' },
+		{ href: '/settings', label: 'Settings', icon: 'settings' }
+	];
+	const current = (href: string) => page.url.pathname === href;
+	// Keep the course filter when moving between Today and Timeline.
+	const withFilter = (href: string) => (href === '/settings' ? href : href + page.url.search);
+
+	// Cross-fade between pages (not on filter changes, which stay on the same page).
+	onNavigate((nav) => {
+		if (!document.startViewTransition || nav.from?.url.pathname === nav.to?.url.pathname) return;
+		return new Promise((resolve) => {
+			document.startViewTransition(async () => {
+				resolve();
+				await nav.complete;
+			});
+		});
+	});
+
+	// Entrance motion belongs to the first screen of the session only.
+	$effect(() => {
+		const t = setTimeout(() => (ui.intro = false), 1600);
+		return () => clearTimeout(t);
+	});
+
+	// "N" adds an item from anywhere, unless you're typing.
+	function onkeydown(e: KeyboardEvent) {
+		const el = e.target as HTMLElement;
+		if (e.key !== 'n' || e.metaKey || e.ctrlKey || e.altKey || ui.adding) return;
+		if (el.closest('input, textarea, select, [contenteditable]')) return;
+		e.preventDefault();
+		ui.adding = true;
+	}
+</script>
+
+<svelte:window {onkeydown} />
+
+{#snippet brand()}
+	<a href="/" class="brand">
+		<svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+			<rect width="24" height="24" rx="7" />
+			<path d="M6.5 12.5l3.5 3.5 7.5-8" />
+		</svg>
+		<span>Git your act together</span>
+	</a>
+{/snippet}
+
+{#snippet themeIcon()}
+	<Icon name={theme.current === 'dark' ? 'sun' : 'moon'} size={16} />
+{/snippet}
+
+<div class="shell">
+	<aside class="side" aria-label="App">
+		{@render brand()}
+		<button class="btn btn-primary add-wide" onclick={() => (ui.adding = true)}>
+			<Icon name="plus" size={16} />New item<kbd>N</kbd>
+		</button>
+		<nav aria-label="Main">
+			{#each NAV as n (n.href)}
+				<a href={withFilter(n.href)} aria-current={current(n.href) ? 'page' : undefined}>
+					<Icon name={n.icon} />{n.label}
+				</a>
+			{/each}
+		</nav>
+		<button class="btn btn-ghost theme-row" onclick={toggleTheme}>
+			{@render themeIcon()}{theme.current === 'dark' ? 'Light mode' : 'Dark mode'}
+		</button>
+	</aside>
+
+	<header class="top">
+		{@render brand()}
+		<button class="btn btn-ghost icon-btn" aria-label={theme.current === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onclick={toggleTheme}>
+			{@render themeIcon()}
+		</button>
+		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />New</button>
+	</header>
+
+	<main>{@render children()}</main>
+
+	<nav class="tabs" aria-label="Main">
+		{#each NAV as n (n.href)}
+			<a href={withFilter(n.href)} aria-current={current(n.href) ? 'page' : undefined}>
+				<Icon name={n.icon} size={20} /><span>{n.label}</span>
+			</a>
+		{/each}
+	</nav>
+
+	{#if data.error}
+		<div class="toast" role="alert">
+			<Icon name="alert" size={16} />
+			<p>Couldn't save that change, so the last saved version was reloaded.<span class="why">{data.error}</span></p>
+			<button class="btn btn-ghost icon-btn" aria-label="Dismiss" onclick={() => (data.error = '')}><Icon name="x" size={16} /></button>
+		</div>
+	{/if}
+
+	<AddItemDialog />
+</div>
+
+<style>
+	.shell {
+		min-height: 100dvh;
+	}
+	main {
+		view-transition-name: page;
+		min-width: 0;
+		padding-bottom: calc(80px + env(safe-area-inset-bottom));
+	}
+
+	.brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+		color: var(--text);
+		font-weight: 600;
+		font-size: 14px;
+		letter-spacing: -0.015em;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.mark {
+		width: 22px;
+		height: 22px;
+		flex: none;
+	}
+	.mark rect {
+		fill: var(--accent);
+	}
+	.mark path {
+		fill: none;
+		stroke: var(--on-accent);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	/* phone: top bar + bottom tabs */
+	.side {
+		display: none;
+	}
+	.top {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		height: 56px;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 0 12px 0 16px;
+		background: color-mix(in srgb, var(--bg) 88%, transparent);
+		backdrop-filter: saturate(1.4) blur(12px);
+		border-bottom: 1px solid var(--line);
+	}
+	.top .brand {
+		margin-right: auto;
+	}
+	.tabs {
+		position: fixed;
+		inset: auto 0 0 0;
+		z-index: 10;
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		padding-bottom: env(safe-area-inset-bottom);
+		background: color-mix(in srgb, var(--surface) 92%, transparent);
+		backdrop-filter: saturate(1.4) blur(12px);
+		border-top: 1px solid var(--line);
+	}
+	.tabs a {
+		height: 58px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 3px;
+		color: var(--faint);
+		font-size: 11.5px;
+		font-weight: 500;
+		text-decoration: none;
+		transition: color 0.15s ease-out;
+	}
+	.tabs a[aria-current='page'] {
+		color: var(--text);
+	}
+	.tabs a[aria-current='page'] :global(svg) {
+		color: var(--accent-text);
+	}
+
+	.toast {
+		position: fixed;
+		left: 12px;
+		right: 12px;
+		bottom: calc(70px + env(safe-area-inset-bottom));
+		z-index: 30;
+		display: flex;
+		gap: 10px;
+		align-items: center;
+		padding: 10px 6px 10px 14px;
+		border: 1px solid var(--line-strong);
+		border-radius: 10px;
+		background: var(--raised);
+		color: var(--text);
+		box-shadow: var(--shadow-pop);
+		animation: toast 0.45s var(--ease-out-expo);
+	}
+	.toast > :global(svg) {
+		color: var(--danger);
+		flex: none;
+	}
+	.toast p {
+		margin: 0;
+		flex: 1;
+		font-size: 13.5px;
+	}
+	.why {
+		display: block;
+		color: var(--muted);
+		font-size: 12.5px;
+	}
+	@keyframes toast {
+		from {
+			transform: translateY(12px);
+			opacity: 0;
+		}
+	}
+
+	/* desktop: fixed sidebar */
+	@media (min-width: 900px) {
+		.shell {
+			display: grid;
+			grid-template-columns: 236px minmax(0, 1fr);
+		}
+		.top,
+		.tabs {
+			display: none;
+		}
+		.side {
+			position: sticky;
+			top: 0;
+			height: 100dvh;
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			padding: 18px 14px;
+			box-sizing: border-box;
+			border-right: 1px solid var(--line);
+		}
+		.side .brand {
+			padding: 2px 6px 14px;
+		}
+		.add-wide {
+			justify-content: flex-start;
+			margin-bottom: 14px;
+		}
+		kbd {
+			margin-left: auto;
+			padding: 1px 6px;
+			border-radius: 4px;
+			background: rgb(0 0 0 / 0.12);
+			font: inherit;
+			font-size: 11.5px;
+			font-weight: 600;
+		}
+		.side nav {
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+		}
+		.side nav a {
+			height: 34px;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			padding: 0 10px;
+			border-radius: 8px;
+			color: var(--muted);
+			font-weight: 500;
+			text-decoration: none;
+			transition:
+				background-color 0.15s ease-out,
+				color 0.15s ease-out;
+		}
+		.side nav a:hover {
+			background: var(--hover);
+			color: var(--text);
+		}
+		.side nav a[aria-current='page'] {
+			background: var(--raised);
+			color: var(--text);
+		}
+		.side nav a[aria-current='page'] :global(svg) {
+			color: var(--accent-text);
+		}
+		.theme-row {
+			margin-top: auto;
+			justify-content: flex-start;
+		}
+		main {
+			padding-bottom: 48px;
+		}
+		.toast {
+			left: auto;
+			right: 24px;
+			bottom: 24px;
+			max-width: 420px;
+		}
+	}
+</style>

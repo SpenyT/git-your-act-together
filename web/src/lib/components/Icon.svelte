@@ -1,0 +1,60 @@
+<script lang="ts" module>
+	export type IconName =
+		| 'plus'
+		| 'check'
+		| 'x'
+		| 'today'
+		| 'timeline'
+		| 'settings'
+		| 'alert'
+		| 'trash'
+		| 'logout'
+		| 'sun'
+		| 'moon'
+		| 'arrow';
+</script>
+
+<script lang="ts">
+	// One drawn set: 24px grid, 1.75 stroke, round caps and joins.
+	let { name, size = 18 }: { name: IconName; size?: number } = $props();
+</script>
+
+<svg
+	width={size}
+	height={size}
+	viewBox="0 0 24 24"
+	fill="none"
+	stroke="currentColor"
+	stroke-width="1.75"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	aria-hidden="true"
+>
+	{#if name === 'plus'}
+		<path d="M12 5v14M5 12h14" />
+	{:else if name === 'check'}
+		<path d="M5 12.5l4.5 4.5L19 7" />
+	{:else if name === 'x'}
+		<path d="M6 6l12 12M18 6L6 18" />
+	{:else if name === 'today'}
+		<rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" />
+		<circle cx="12" cy="15" r="1.6" fill="currentColor" stroke="none" />
+	{:else if name === 'timeline'}
+		<!-- a route: two stations running to a ringed terminus -->
+		<path d="M7 12h2.5M13.5 12h2" /><circle cx="5" cy="12" r="2" /><circle cx="11.5" cy="12" r="2" /><circle cx="19" cy="12" r="3.2" />
+	{:else if name === 'settings'}
+		<path d="M4 7h9M18 7h2M4 17h3M12 17h8" /><circle cx="15.5" cy="7" r="2.3" /><circle cx="9.5" cy="17" r="2.3" />
+	{:else if name === 'alert'}
+		<path d="M12 4L21 19.5H3z" /><path d="M12 10v4" /><circle cx="12" cy="16.8" r="0.4" fill="currentColor" />
+	{:else if name === 'trash'}
+		<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />
+	{:else if name === 'logout'}
+		<path d="M14 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14M10 12h10M16.5 8.5L20 12l-3.5 3.5" />
+	{:else if name === 'sun'}
+		<circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+	{:else if name === 'moon'}
+		<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z" />
+	{:else if name === 'arrow'}
+		<path d="M5 12h14M13 6l6 6-6 6" />
+	{/if}
+</svg>
