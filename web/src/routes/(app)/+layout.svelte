@@ -49,6 +49,8 @@
 </script>
 
 <svelte:window {onkeydown} />
+<!-- a tab coming back from the background may have missed changes while it slept -->
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && data.refresh()} />
 
 {#snippet brand()}
 	<a href="/" class="brand">

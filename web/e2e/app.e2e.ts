@@ -34,6 +34,20 @@ test('an added item is planned, and ticking it off is saved @phone', async ({ si
 	await expect(page.getByRole('list', { name: 'Done today' }).getByText('Lab 1: Linked lists')).toBeVisible();
 });
 
+test('changes sync live to another open tab, without a reload', async ({ signedIn: page }) => {
+	const other = await page.context().newPage(); // same browser, same signed-in user
+	await other.goto('/');
+	await expect(other.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	await expect(other.getByText('Nothing planned yet.')).toBeVisible();
+
+	await addFirstItem(page, 'Synced essay');
+	await expect(other.getByRole('region', { name: 'Deadlines' }).getByText('Synced essay')).toBeVisible({ timeout: 10_000 });
+
+	// and back the other way: tick it off in the second tab
+	await other.getByRole('checkbox', { name: /Mark Synced essay done/ }).check();
+	await expect(page.getByRole('list', { name: 'Done today' }).getByText('Synced essay')).toBeVisible({ timeout: 10_000 });
+});
+
 test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {
 	await page.getByRole('link', { name: 'Import' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Import a syllabus' })).toBeVisible();

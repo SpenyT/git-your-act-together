@@ -10,5 +10,6 @@ export const load = async () => {
 	} = await supabase.auth.getSession();
 	if (!session) redirect(307, '/login');
 	await data.load(session.user.id);
+	data.subscribe(); // live sync with other open devices and tabs
 	return { session };
 };

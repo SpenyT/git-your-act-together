@@ -36,6 +36,7 @@
 	}
 
 	async function signOut() {
+		data.unsubscribe();
 		await supabase.auth.signOut();
 		goto('/login');
 	}

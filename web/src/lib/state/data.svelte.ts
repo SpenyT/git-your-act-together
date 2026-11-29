@@ -69,12 +69,65 @@ class AppData {
 
 	private async save(apply: () => void, send: () => PromiseLike<{ error: { message: string } | null }>) {
 		this.error = '';
+		this.pending++;
 		apply();
-		const { error } = await send();
-		if (error) {
-			this.error = error.message;
-			await this.load();
+		try {
+			const { error } = await send();
+			if (error) {
+				this.error = error.message;
+				await this.load();
+			}
+		} finally {
+			this.pending--;
+			if (this.stale) this.refresh();
 		}
+	}
+
+	// ---- Live sync -------------------------------------------------------------------------
+	// Any change to the user's rows (from another device or tab) triggers a refetch. With a
+	// few hundred rows a full reload is cheap and can't drift, unlike merging events by hand.
+	// A refresh waits while local saves are in flight, so it never undoes an optimistic change.
+	private pending = 0;
+	private stale = false;
+	private timer: ReturnType<typeof setTimeout> | undefined;
+	private channel: ReturnType<typeof supabase.channel> | undefined;
+
+	/** Refetch soon (debounced), once no local save is in flight. */
+	refresh() {
+		this.stale = true;
+		if (this.pending) return;
+		clearTimeout(this.timer);
+		this.timer = setTimeout(() => {
+			if (this.pending) return;
+			this.stale = false;
+			this.load().catch(() => (this.stale = true));
+		}, 250);
+	}
+
+	/** Start listening for changes to this user's rows. Safe to call repeatedly. */
+	subscribe() {
+		if (this.channel) return;
+		const tables = ['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins'] as const;
+		let ch = supabase.channel(`sync:${this.userId}`);
+		for (const table of tables) {
+			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
+				// Deletes skip RLS and may carry only primary keys; ignore ones that name another user.
+				const owner = (e.new as { user_id?: string })?.user_id ?? (e.old as { user_id?: string })?.user_id;
+				if (!owner || owner === this.userId) this.refresh();
+			});
+		}
+		let first = true;
+		this.channel = ch.subscribe((status) => {
+			if (status !== 'SUBSCRIBED') return;
+			// Reconnected after a drop: catch up on anything missed. (The first join needs nothing.)
+			if (!first) this.refresh();
+			first = false;
+		});
+	}
+
+	unsubscribe() {
+		if (this.channel) supabase.removeChannel(this.channel);
+		this.channel = undefined;
 	}
 
 	/** Pass `id` to reference the course right away (e.g. its first item). */
