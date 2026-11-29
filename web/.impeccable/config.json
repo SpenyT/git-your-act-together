@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-11-29T23:03:40.708Z",
+        "reason": "Claude: Geist is the app's brand font (web/static/fonts, app.css; root .impeccable/config.json sanctions it); the og share banner must match the site"
+      }
+    ]
+  }
+}
