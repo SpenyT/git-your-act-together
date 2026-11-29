@@ -105,6 +105,26 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"pins": {
+                  Row: {
+                    "created_at": string,"date": string,"item_id": string,"minutes": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"date": string,"item_id": string,"minutes": number,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"date"?: string,"item_id"?: string,"minutes"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pins_item_id_user_id_fkey"
+      columns: ["item_id","user_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 }
           }
           Views: {
