@@ -5,6 +5,18 @@
 	let status = $state<'idle' | 'sending' | 'sent' | 'error'>('idle');
 	let message = $state('');
 
+	// Hands off to Google; Supabase sends the browser back here with a session in the URL,
+	// which the (app) guard picks up like a magic link.
+	let google = $state<'idle' | 'going' | 'error'>('idle');
+	async function withGoogle() {
+		google = 'going';
+		const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } });
+		if (error) {
+			google = 'error';
+			message = error.message;
+		}
+	}
+
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		status = 'sending';
@@ -26,6 +38,17 @@
 		{:else}
 			<h1>Git your act together</h1>
 			<p class="lede">Your deadlines in. A plan for every day out.</p>
+			<button class="btn google" onclick={withGoogle} disabled={google === 'going'}>
+				<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18">
+					<path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
+					<path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
+					<path fill="#FBBC05" d="M5.84 14.1A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.44.34-2.1V7.06H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.94l3.66-2.84z" />
+					<path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
+				</svg>
+				{google === 'going' ? 'Opening Google…' : 'Continue with Google'}
+			</button>
+			{#if google === 'error'}<p class="err" role="alert">Google sign-in isn't available right now: {message}</p>{/if}
+			<p class="or" aria-hidden="true"><span>or with email</span></p>
 			<form onsubmit={submit}>
 				<label class="label" for="email">Email</label>
 				<input id="email" class="input" type="email" required autocomplete="email" bind:value={email} placeholder="you@university.ca" />
@@ -34,7 +57,7 @@
 				</button>
 				{#if status === 'error'}<p class="err" role="alert">{message}</p>{/if}
 			</form>
-			<p class="fine">No password. We email you a one-time sign-in link.</p>
+			<p class="fine">No password. Email sign-in sends you a one-time link.</p>
 		{/if}
 	</div>
 </main>
@@ -91,6 +114,26 @@
 	.go {
 		margin-top: 6px;
 		height: 40px;
+	}
+	.google {
+		width: 100%;
+		height: 40px;
+		gap: 10px;
+	}
+	/* hairline divider with its label in the middle */
+	.or {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin: 18px 0 14px;
+		font-size: 12.5px;
+		color: var(--faint);
+	}
+	.or::before,
+	.or::after {
+		content: '';
+		flex: 1;
+		border-top: 1px solid var(--line);
 	}
 	.err {
 		margin: 4px 0 0;

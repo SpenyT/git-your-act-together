@@ -6,6 +6,16 @@ test('signed-out visitors land on the sign-in page @phone', async ({ page }) => 
 	await expect(page.getByRole('button', { name: 'Continue with email' })).toBeVisible();
 });
 
+test('"Continue with Google" hands off to Supabase OAuth and asks to come back here', async ({ page }) => {
+	await page.route('https://accounts.google.com/**', (r) => r.abort()); // never depend on Google in tests
+	await page.goto('/login');
+	const authorize = page.waitForRequest((r) => r.url().includes('/auth/v1/authorize'));
+	await page.getByRole('button', { name: 'Continue with Google' }).click();
+	const url = new URL((await authorize).url());
+	expect(url.searchParams.get('provider')).toBe('google');
+	expect(url.searchParams.get('redirect_to')).toBe('http://localhost:5173');
+});
+
 test('an added item is planned, and ticking it off is saved @phone', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Lab 1: Linked lists');
 
