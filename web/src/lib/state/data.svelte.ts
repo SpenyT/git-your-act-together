@@ -43,8 +43,14 @@ class AppData {
 		this.logs.reduce((m, l) => m.set(l.item_id, (m.get(l.item_id) ?? 0) + l.minutes), new Map<string, number>())
 	);
 
-	async load(userId = this.userId) {
+	/**
+	 * Fetch everything. A background refresh discards its result if a local change happened
+	 * while it was in flight (the server copy would be older than the screen) and tries again;
+	 * `force` is for recovering from a failed save, where the server copy is the truth.
+	 */
+	async load(userId = this.userId, { force = false } = {}) {
 		this.userId = userId;
+		const writesAtStart = this.writes;
 		// ponytail: PostgREST caps a response at 1000 rows; page `logs` if one user ever reaches that.
 		const res = await Promise.all([
 			supabase.from('courses').select('*'),
@@ -56,6 +62,10 @@ class AppData {
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
+		if (!force && (this.writes !== writesAtStart || this.pending)) {
+			this.refresh();
+			return;
+		}
 		[this.courses, this.items, this.logs, this.availability, this.overrides, this.pins] = [
 			res[0].data ?? [],
 			res[1].data ?? [],
@@ -70,12 +80,20 @@ class AppData {
 	private async save(apply: () => void, send: () => PromiseLike<{ error: { message: string } | null }>) {
 		this.error = '';
 		this.pending++;
+		this.writes++;
 		apply();
+		// Saves reach the server one at a time, in the order they were made, so a row is never
+		// written before the row it references (e.g. ticking an item right after adding it).
+		const run = this.queue.then(send);
+		this.queue = run.then(
+			() => undefined,
+			() => undefined
+		);
 		try {
-			const { error } = await send();
+			const { error } = await run;
 			if (error) {
 				this.error = error.message;
-				await this.load();
+				await this.load(this.userId, { force: true });
 			}
 		} finally {
 			this.pending--;
@@ -88,6 +106,9 @@ class AppData {
 	// few hundred rows a full reload is cheap and can't drift, unlike merging events by hand.
 	// A refresh waits while local saves are in flight, so it never undoes an optimistic change.
 	private pending = 0;
+	/** Counts local changes, so a refresh can tell it was overtaken by one. */
+	private writes = 0;
+	private queue: Promise<unknown> = Promise.resolve();
 	private stale = false;
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private channel: ReturnType<typeof supabase.channel> | undefined;
