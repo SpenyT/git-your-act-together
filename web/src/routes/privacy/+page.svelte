@@ -23,7 +23,11 @@
 		</li>
 		<li>
 			<b>Imported calendars and class schedules:</b> only the number of busy minutes on each day, the calendar's name, and
-			(for a subscription) its address. Event titles, times, places and details are never stored.
+			(for a subscription) its address, stored encrypted. Event titles, times, places and details are never stored.
+		</li>
+		<li>
+			<b>A security log:</b> when an account is created or deleted, and when a calendar is added or removed. Each entry
+			names the account only by a one-way code, never your email or account ID. Entries are deleted after 90 days.
 		</li>
 	</ul>
 	<p>
@@ -35,14 +39,22 @@
 	<h2>What we don't do</h2>
 	<ul>
 		<li>No advertising, no selling or renting of your data.</li>
-		<li>No analytics or tracking cookies. Your browser keeps your sign-in and your light/dark choice, and nothing else.</li>
+		<li>
+			No tracking cookies. Page visits are counted with Cloudflare Web Analytics, which uses no cookies and doesn't
+			identify you. Your browser keeps your sign-in and your light/dark choice, and nothing else.
+		</li>
+		<li>Error logs record what failed and when, never who you are, your email, or your calendar addresses.</li>
 		<li>Your data is only visible to you. The database enforces that each account can read and change only its own rows.</li>
 	</ul>
 
 	<h2>Who helps run it</h2>
 	<ul>
 		<li><b>Supabase</b> stores the data and handles sign-in. The database is in Canada (Montréal region).</li>
-		<li><b>Cloudflare</b> serves the website. Like any web host, it handles your IP address and request details to deliver pages.</li>
+		<li>
+			<b>Cloudflare</b> serves the website. Like any web host, it handles your IP address and request details to deliver
+			pages. On the sign-in page, Cloudflare Turnstile checks that you're a person, so no one can send sign-in emails in
+			bulk.
+		</li>
 		<li><b>Resend</b> sends sign-in emails, so it receives your email address when you ask for a link.</li>
 		<li><b>Google</b> handles sign-in if you choose "Continue with Google".</li>
 	</ul>
@@ -51,7 +63,7 @@
 	<p>
 		Your data stays until you delete it. To delete your account and everything in it, go to
 		<b>Settings → Delete account</b>. It is removed from the database immediately; any copy in the hosting provider's
-		backups expires on its own schedule. You can also delete single courses, items, calendars and study time at any time.
+		backups expires on its own schedule. The security log keeps its coded entries until they expire after 90 days. You can also delete single courses, items, calendars and study time at any time.
 	</p>
 
 	<h2>Your rights</h2>

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { checkCalendarUrl } from '../../../supabase/functions/fetch-ics/validate.js';
+import { checkCalendarUrl, isPrivateIp } from '../../../supabase/functions/fetch-ics/validate.js';
 
 const ok = (u: string) => {
 	const r = checkCalendarUrl(u);
@@ -31,4 +31,11 @@ test('anything that could reach a private network, or is not https, is refused',
 		'not a url'
 	])
 		expect(ok(bad), bad).toBeNull();
+});
+
+test('what a hostname resolves to is checked too: private, local and reserved IPs are refused', () => {
+	for (const ip of ['10.1.2.3', '127.0.0.1', '169.254.169.254', '172.31.0.1', '192.168.0.1', '100.64.0.1', '0.0.0.0', '::1', 'fc00::1', 'FE80::1', 'ff02::1', '::ffff:10.0.0.1', '64:ff9b::a00:1'])
+		expect(isPrivateIp(ip), ip).toBe(true);
+	for (const ip of ['142.250.80.46', '17.253.144.10', '2607:f8b0:4004:c1b::64'])
+		expect(isPrivateIp(ip), ip).toBe(false);
 });

@@ -62,8 +62,8 @@
 	function save() {
 		const add = missing.filter((r) => !skipCodes.includes(norm(r.code))).map((r) => ({ code: r.code, name: r.name ?? r.code }));
 		if (add.length) void data.addCourses(add);
-		const same = data.calendars.find((c) => !c.url && c.name === NAME); // re-import replaces
-		void data.saveCalendar({ name: NAME, url: null }, byDate, same?.id);
+		const same = data.calendars.find((c) => !c.url && !c.url_sealed && c.name === NAME); // re-import replaces
+		void data.saveCalendar({ name: NAME, url_sealed: null }, byDate, same?.id);
 		notify(`${same ? 'Updated' : 'Imported'} your class schedule: busy time on ${days} ${days === 1 ? 'day' : 'days'}`);
 		reply = '';
 		details.open = false;

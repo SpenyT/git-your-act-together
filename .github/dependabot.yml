@@ -1,0 +1,19 @@
+# Weekly pull requests for dependency updates, minor and patch grouped into one per ecosystem.
+# Security fixes arrive as soon as GitHub knows of them, regardless of schedule.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: cargo
+    directory: /engine
+    schedule: { interval: weekly }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }

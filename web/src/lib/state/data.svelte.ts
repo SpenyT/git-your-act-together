@@ -175,6 +175,8 @@ class AppData {
 	addCourses(inputs: { id?: string; code: string; name: string; color?: string }[]) {
 		const rows = inputs.map((c, i) => ({
 			...c,
+			code: c.code.slice(0, 40), // the database's limits (imports can be longer than the form allows)
+			name: c.name.slice(0, 200),
 			id: c.id ?? crypto.randomUUID(),
 			user_id: this.userId,
 			color: c.color ?? PALETTE[(this.courses.length + i) % PALETTE.length],
@@ -205,7 +207,8 @@ class AppData {
 	addItems(inputs: ItemInput[]) {
 		const rows: Item[] = inputs.map((i) => ({
 			...i,
-			notes: i.notes ?? null,
+			title: i.title.slice(0, 300), // the database's limits
+			notes: i.notes?.slice(0, 10000) ?? null,
 			id: crypto.randomUUID(),
 			user_id: this.userId,
 			done_at: null,
@@ -271,16 +274,18 @@ class AppData {
 	 * (a re-upload or a refreshed subscription); otherwise a new calendar is added.
 	 */
 	saveCalendar(
-		cal: { name: string; url: string | null },
+		cal: { name: string; url_sealed: string | null },
 		byDate: Record<string, number>,
 		replaceId?: string
 	) {
 		const id = replaceId ?? crypto.randomUUID();
 		const now = new Date().toISOString();
 		const prev = this.calendars.find((c) => c.id === id);
+		const name = cal.name.slice(0, 200);
+		// the plaintext address is never written again; saving clears a legacy one
 		const row: Row<'calendars'> = prev
-			? { ...prev, name: cal.name, url: cal.url, synced_at: now }
-			: { id, user_id: this.userId, name: cal.name, url: cal.url, enabled: true, synced_at: now, created_at: now };
+			? { ...prev, name, url: null, url_sealed: cal.url_sealed, synced_at: now }
+			: { id, user_id: this.userId, name, url: null, url_sealed: cal.url_sealed, enabled: true, synced_at: now, created_at: now };
 		const blocks: Row<'busy_blocks'>[] = Object.entries(byDate).map(([date, minutes]) => ({
 			user_id: this.userId,
 			calendar_id: id,

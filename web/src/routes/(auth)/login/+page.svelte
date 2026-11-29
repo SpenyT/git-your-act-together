@@ -13,6 +13,41 @@
 	// gityouracttogether.com instead of the Supabase project URL that the redirect flow shows.
 	const clientId: string | undefined = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
+	// With a site key, Cloudflare Turnstile checks for a person before Supabase sends a sign-in
+	// email or accepts a Google token, so no one can script mail to strangers. It stays invisible
+	// unless Cloudflare wants a challenge. Supabase checks the token (Auth → Bot protection).
+	const siteKey: string | undefined = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+	let captcha = $state<string | undefined>();
+	let resetCaptcha = () => {};
+	const notHuman = 'still checking this is a person. Try again in a second.';
+	/** The captcha token for one sign-in attempt (each works once), or null if it isn't ready. */
+	function takeCaptcha(): { captchaToken?: string } | null {
+		if (!siteKey) return {};
+		if (!captcha) return null;
+		const captchaToken = captcha;
+		captcha = undefined;
+		resetCaptcha();
+		return { captchaToken };
+	}
+
+	function turnstile(node: HTMLElement) {
+		const script = document.createElement('script');
+		script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+		script.onload = () => {
+			// @ts-expect-error: loaded by the script above, no types installed
+			const ts = window.turnstile;
+			const id = ts.render(node, {
+				sitekey: siteKey,
+				appearance: 'interaction-only',
+				callback: (t: string) => (captcha = t),
+				'expired-callback': () => (captcha = undefined)
+			});
+			resetCaptcha = () => ts.reset(id);
+		};
+		document.head.append(script);
+		return { destroy: () => script.remove() };
+	}
+
 	function googleButton(node: HTMLElement) {
 		const nonce = crypto.randomUUID(); // Supabase gets it raw; Google gets its SHA-256
 		const script = document.createElement('script');
@@ -30,8 +65,14 @@
 				client_id: clientId,
 				nonce: hashed,
 				callback: async ({ credential }: { credential: string }) => {
+					const check = takeCaptcha();
+					if (!check) {
+						google = 'error';
+						message = notHuman;
+						return;
+					}
 					google = 'going';
-					const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: credential, nonce });
+					const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: credential, nonce, options: check });
 					if (error) {
 						google = 'error';
 						message = error.message;
@@ -57,8 +98,14 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
+		const check = takeCaptcha();
+		if (!check) {
+			status = 'error';
+			message = `Not sent: ${notHuman}`;
+			return;
+		}
 		status = 'sending';
-		const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin } });
+		const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin, ...check } });
 		status = error ? 'error' : 'sent';
 		message = error?.message ?? '';
 	}
@@ -100,6 +147,7 @@
 				</button>
 				{#if status === 'error'}<p class="err" role="alert">{message}</p>{/if}
 			</form>
+			{#if siteKey}<div use:turnstile></div>{/if}
 			<p class="fine">No password. Email sign-in sends you a one-time link.</p>
 		{/if}
 		<p class="fine"><a href="/privacy">Privacy policy</a> · <a href="/terms">Terms</a></p>
