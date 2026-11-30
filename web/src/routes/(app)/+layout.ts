@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { initEngine } from '#lib/engine/index.js';
 import { supabase } from '#lib/supabase.js';
 import { data } from '#lib/state/data.svelte.js';
 import { vault } from '#lib/state/vault.svelte.js';
@@ -12,6 +13,8 @@ export const load = async ({ url }) => {
 	// A bare visit to the home page gets the landing page; anything else (deep links, a sign-in
 	// link that didn't work) goes straight to sign-in.
 	if (!session) redirect(307, url.pathname === '/' && !url.search ? '/welcome' : '/login');
+	// The planner and the passphrase hashing run in WASM; only signed-in visitors need to fetch it.
+	await initEngine();
 	// Optional encryption: the first sign-in asks about it, and a locked account asks for its
 	// passphrase. The layout shows that screen and starts the data itself once it's answered.
 	await vault.init(session.user.id);
