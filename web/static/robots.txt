@@ -1,3 +1,9 @@
-# allow crawling everything by default
+# The public pages are open; the app itself is behind sign-in and has nothing to index.
 User-agent: *
-Disallow:
+Disallow: /calendar
+Disallow: /timeline
+Disallow: /study
+Disallow: /settings
+Disallow: /import
+
+Sitemap: https://www.gityouracttogether.com/sitemap.xml

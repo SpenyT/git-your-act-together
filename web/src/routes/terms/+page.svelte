@@ -8,6 +8,7 @@
 <svelte:head>
 	<title>{m.legal_terms_title()}</title>
 	<meta name="description" content={m.legal_terms_description()} />
+	<link rel="canonical" href="https://www.gityouracttogether.com/terms" />
 </svelte:head>
 
 <LegalDoc docs={{ en, fr }} />

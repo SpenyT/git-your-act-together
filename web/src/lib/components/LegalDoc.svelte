@@ -2,13 +2,17 @@
 	// Shared shell for long-form legal pages. Each document is a whole component per language
 	// (e.g. privacy.en.svelte, privacy.fr.svelte), so it can be read and reviewed as one text.
 	// A language without its own version falls back to English.
-	import type { Component } from 'svelte';
+	import { onMount, type Component } from 'svelte';
 	import { getLocale, type Locale } from '#lib/i18n.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import LanguagePicker from './LanguagePicker.svelte';
 
 	let { docs }: { docs: Partial<Record<Locale, Component>> & { en: Component } } = $props();
-	const Doc = $derived(docs[getLocale()] ?? docs.en);
+	// The page is prerendered in English, so load with that to match the HTML, then switch to
+	// the visitor's language once the browser has taken over.
+	let loaded = $state(false);
+	onMount(() => (loaded = true));
+	const Doc = $derived((loaded && docs[getLocale()]) || docs.en);
 </script>
 
 <main class="doc">

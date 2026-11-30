@@ -13,12 +13,42 @@
 		return { destroy: () => ro.disconnect() };
 	}
 
+	// Structured data for search results: the app itself, and the FAQ section's questions.
+	const faq = [
+		[m.faq_free_q(), m.faq_free_a()],
+		[m.faq_students_q(), m.faq_students_a()],
+		[m.faq_ai_q(), m.faq_ai_a()],
+		[m.faq_cal_q(), m.faq_cal_a()],
+		[m.faq_behind_q(), m.faq_behind_a()],
+		[m.faq_phone_q(), m.faq_phone_a()]
+	];
+	const structuredData = JSON.stringify([
+		{
+			'@context': 'https://schema.org',
+			'@type': 'WebApplication',
+			name: m.common_app_name(),
+			url: 'https://www.gityouracttogether.com/',
+			description: m.land_description(),
+			applicationCategory: 'ProductivityApplication',
+			operatingSystem: 'Any (web browser)',
+			offers: { '@type': 'Offer', price: '0', priceCurrency: 'CAD' }
+		},
+		{
+			'@context': 'https://schema.org',
+			'@type': 'FAQPage',
+			mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } }))
+		}
+	]).replace(/</g, '\\u003c');
+
 	const swatch = { blue: '#6e8bff', pink: '#f08bd0', cyan: '#5fd4e0', amber: '#f5b54a' };
 </script>
 
 <svelte:head>
 	<title>{m.land_title()}</title>
 	<meta name="description" content={m.land_description()} />
+	<link rel="canonical" href="https://www.gityouracttogether.com/welcome" />
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own JSON, with < escaped -->
+	{@html `<script type="application/ld+json">${structuredData}</script>`}
 </svelte:head>
 
 <div class="page">
