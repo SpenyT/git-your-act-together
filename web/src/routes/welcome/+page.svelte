@@ -108,19 +108,19 @@
 										style:background={swatch.blue}
 									></i><span class="rg" style="left:44%" style:border-color={swatch.blue}></span>
 								</div>
-								<div class="ln newln" style="top:70px">
+								<div class="ln newln" style="top:162px">
 									<span style:color={swatch.pink}>{m.demo_report()}</span>
 									{#each [30, 38, 46, 54] as x (x)}<i class="d" style="left:{x}%" style:background={swatch.pink}></i>{/each}
 									<span class="rg" style="left:62%" style:border-color={swatch.pink}></span>
 								</div>
-								<div class="ln" style="top:116px">
+								<div class="ln" style="top:70px">
 									<span style:color={swatch.amber}>{m.demo_portfolio()}</span><i class="d" style="left:58%" style:background={swatch.amber}></i><i
 										class="d"
 										style="left:68%"
 										style:background={swatch.amber}
 									></i><span class="rg" style="left:80%" style:border-color={swatch.amber}></span>
 								</div>
-								<div class="ln" style="top:162px">
+								<div class="ln" style="top:116px">
 									<span style:color={swatch.cyan}>{m.demo_reading()}</span><i class="d" style="left:28%" style:background={swatch.cyan}></i><span
 										class="rg"
 										style="left:36%"
@@ -162,6 +162,10 @@
 				</div>
 			</div>
 		</section>
+
+		<a class="cue" href="#how" aria-label={m.land_scroll()} title={m.land_scroll()}>
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+		</a>
 	</main>
 
 	<Sections />
@@ -246,6 +250,7 @@
 	/* two balanced columns, centred on each other */
 	.hero {
 		min-height: calc(100svh - 80px);
+		position: relative;
 		box-sizing: border-box;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
@@ -253,6 +258,68 @@
 		align-items: center;
 		padding-top: 24px;
 		padding-bottom: 56px;
+	}
+	/* a round scroll cue in the hero's bottom padding: the arrow drips down and starts over */
+	.cue {
+		position: absolute;
+		bottom: 6px;
+		left: 50%;
+		translate: -50% 0;
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		overflow: hidden;
+		border: 1px solid var(--line-strong);
+		border-radius: 50%;
+		color: var(--muted);
+		transition:
+			color 0.15s ease-out,
+			border-color 0.15s ease-out,
+			background-color 0.15s ease-out;
+	}
+	.cue:hover {
+		color: var(--accent-text);
+		border-color: var(--accent-text);
+		background: var(--accent-wash);
+	}
+	.cue:focus-visible {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 3px;
+	}
+	.cue svg {
+		width: 18px;
+		height: 18px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.cue svg {
+			animation: drip 2.2s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+		}
+		.cue:hover svg {
+			animation-duration: 1.2s;
+		}
+	}
+	@keyframes drip {
+		0% {
+			opacity: 0;
+			transform: translateY(-12px);
+		}
+		35% {
+			opacity: 1;
+		}
+		70% {
+			opacity: 1;
+			transform: translateY(3px);
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(14px);
+		}
 	}
 	h1 {
 		margin: 0;
@@ -337,7 +404,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
-		gap: 8px;
+		gap: 24px;
 		min-width: 0;
 	}
 	.commit {
@@ -414,10 +481,10 @@
 		transform-style: preserve-3d;
 	}
 	.p2 {
-		transform: translateZ(195px);
+		transform: translateZ(215px);
 	}
 	.p3 {
-		transform: translateZ(370px);
+		transform: translateZ(397px);
 		border-color: color-mix(in srgb, var(--accent-fill) 55%, transparent);
 	}
 	.t {
@@ -513,19 +580,19 @@
 	.ln > span:first-child {
 		position: absolute;
 		left: 4px;
-		top: 6px;
+		top: 17px;
 		font-size: 11px;
 	}
 	.d {
 		position: absolute;
-		top: 28px;
+		top: 18px;
 		width: 10px;
 		height: 10px;
 		border-radius: 50%;
 	}
 	.rg {
 		position: absolute;
-		top: 22px;
+		top: 12px;
 		width: 22px;
 		height: 22px;
 		box-sizing: border-box;
@@ -683,6 +750,9 @@
 	@media (max-width: 900px) {
 		.wrap {
 			padding: 0 16px;
+		}
+		.cue {
+			display: none;
 		}
 		.hero {
 			grid-template-columns: minmax(0, 1fr);

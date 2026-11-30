@@ -710,6 +710,7 @@
 	"land_lede": "Indiquez ce qui est dû et quand. Le travail se répartit sur les jours précédents dans votre semaine, votre calendrier et votre échéancier, sans jamais dépasser les heures que vous avez fixées. Chaque modification est conservée dans votre historique.",
 	"land_cta": "Commencer gratuitement",
 	"land_cta_fine": "Google ou e-mail. Gratuit.",
+	"land_scroll": "Voir le fonctionnement",
 	"land_demo_label": "Exemple\u00a0: ajouter un rapport client de 6 heures dû vendredi répartit son travail du lundi au jeudi dans la semaine, le calendrier du mois et l’échéancier.",
 	"demo_history": "historique",
 	"demo_commit": "Ajouter",
