@@ -37,11 +37,11 @@
 
 	// Would it fit? Plan the student's week with this item added and see if it comes back overloaded.
 	const fit = $derived.by(() => {
-		if (!p || p.action !== 'commit' || !p.title || !p.course_id || p.diagnostics.some((d) => d.level === 'error')) return null;
+		if (!p || p.action !== 'commit' || !p.title || !(p.course_id || p.new_course) || p.diagnostics.some((d) => d.level === 'error')) return null;
 		const draft: Row<'items'> = {
 			id: '__draft',
 			user_id: '',
-			course_id: p.course_id,
+			course_id: p.course_id ?? '__course',
 			kind: p.kind as Kind,
 			title: p.title,
 			due_at: new Date(`${p.due}T23:59`).toISOString(),
@@ -110,13 +110,19 @@
 		}
 		if (p.action === 'commit') {
 			if (!p.title) return;
-			if (!p.course_id) return more(); // no course yet: the full form can make one
+			// a course the line names but you don't have yet is made first (saves are kept in order)
+			let courseId = p.course_id;
+			if (p.new_course) {
+				courseId = crypto.randomUUID();
+				void data.addCourses([{ id: courseId, code: p.new_course, name: p.new_course }]);
+			}
+			if (!courseId) return; // the line already says why (it needs a course code)
 			const id = crypto.randomUUID();
-			const branch = p.new_branch ? data.addBranch(p.course_id, p.new_branch) : p.branch_id;
+			const branch = p.new_branch ? data.addBranch(courseId, p.new_branch) : p.branch_id;
 			void data.addItems([
 				{
 					id,
-					course_id: p.course_id,
+					course_id: courseId,
 					kind: p.kind as Kind,
 					title: p.title,
 					due_at: new Date(`${p.due}T23:59`).toISOString(),
@@ -189,6 +195,7 @@
 			<p class="staged">
 				<span class="t">+ {p.title}</span>
 				{#if course}<span class:dflt={!typed('course')}><CourseTag {course} /></span>{/if}
+				{#if p.new_course}<span class="br">+ {p.new_course}</span>{/if}
 				<span class:dflt={!typed('minutes')}>{fmtMinutes(p.minutes)}</span>
 				<span class:dflt={!typed('due')}>{relativeDay(p.due, data.today)}</span>
 				<span class:dflt={!typed('kind')}>{kindLabel(p.kind)}</span>

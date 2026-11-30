@@ -89,6 +89,8 @@ export interface CommitParse {
 	minutes: number;
 	due: string;
 	course_id: string | null;
+	/** A course that will be created (its code) when the line names one you don't have. */
+	new_course: string | null;
 	kind: string;
 	difficulty: number;
 	parent_id: string | null;

@@ -114,6 +114,8 @@ pub struct Parsed {
     pub minutes: u32,
     pub due: String,
     pub course_id: Option<String>,
+    /// A course that doesn't exist yet and will be created (its code), when the line names one.
+    pub new_course: Option<String>,
     pub kind: String,
     pub difficulty: u8,
     pub parent_id: Option<String>,
@@ -231,7 +233,8 @@ fn tokenize(s: &str) -> (Vec<Tok>, Option<(usize, usize)>) {
         } else {
             let start = pos;
             let mut text = String::new();
-            while i < chars.len() && !chars[i].is_whitespace() {
+            // a lone @ ends where a quote starts, so @"MATH 221" is the @ and then the quoted code
+            while i < chars.len() && !chars[i].is_whitespace() && !(text == "@" && is_quote(chars[i])) {
                 pos += chars[i].len_utf16();
                 text.push(chars[i]);
                 i += 1;
@@ -274,6 +277,19 @@ fn flag(text: &str) -> Option<char> {
         return Some('b');
     }
     FLAGS.iter().find(|(f, _)| *f == text).map(|(_, c)| *c)
+}
+
+/// A course code on its own: 2 to 6 letters, then 2 to 4 digits and maybe a letter (MATH221, SOEN384, CS101A).
+fn code_like(w: &str) -> bool {
+    let Some(at) = w.find(|c: char| c.is_ascii_digit()) else { return false };
+    let (letters, rest) = w.split_at(at);
+    let digits = rest.trim_end_matches(|c: char| c.is_alphabetic());
+    let tail = &rest[digits.len()..];
+    (2..=6).contains(&letters.chars().count())
+        && letters.chars().all(|c| c.is_ascii_alphabetic())
+        && (2..=4).contains(&digits.len())
+        && digits.chars().all(|c| c.is_ascii_digit())
+        && tail.chars().count() <= 1
 }
 
 /// "2h", "1.5h", "2h30", "90m", "45min" → minutes. A bare number counts as hours.
@@ -465,6 +481,7 @@ impl Context {
         let today = parse_date(&self.today).unwrap_or(0);
         let (mut titles, mut minutes, mut kind, mut difficulty) = (Vec::<String>::new(), 0u32, None::<String>, None::<u8>);
         let (mut course, mut parent, mut branch_name) = (None::<&CourseIn>, None::<&ItemIn>, None::<(String, usize, usize)>);
+        let mut new_course: Option<(String, usize, usize)> = None;
         let mut after: Vec<&ItemIn> = vec![];
         let mut due: Option<(String, usize, usize)> = None;
         let mut rest: Vec<&Tok> = vec![]; // positional arguments for checkout / branch / merge
@@ -535,8 +552,11 @@ impl Context {
                     'c' => match self.course(&v.text) {
                         Some(c) => course = Some(c),
                         None => {
-                            let sug = closest(&v.text, self.courses.iter().map(|c| c.code.as_str())).unwrap_or_default();
-                            add(Level::Error, "unknown_course", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]);
+                            // a near miss of a course you have is a typo; anything else is a new course
+                            match closest(&v.text, self.courses.iter().map(|c| c.code.as_str())) {
+                                Some(sug) => add(Level::Error, "unknown_course", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]),
+                                None => new_course = Some((v.text.clone(), v.start, v.end)),
+                            }
                         }
                     },
                     'e' => match duration(&v.text) {
@@ -610,6 +630,23 @@ impl Context {
                 i += 1;
                 continue;
             }
+            // @CODE, or @"MATH 221": that course, made if you don't have it yet
+            if t.text.starts_with('@') {
+                let (code, used) = match (t.text.len() > 1, next) {
+                    (true, _) => (t.text[1..].to_string(), 1),
+                    (false, Some(n)) if n.quoted => (n.text.clone(), 2),
+                    _ => (String::new(), 1),
+                };
+                if code.is_empty() {
+                    titles.push(t.text.clone());
+                } else if let Some(c) = self.course(&code) {
+                    course = Some(c);
+                } else {
+                    new_course = Some((code, t.start, toks[i + used - 1].end));
+                }
+                i += used;
+                continue;
+            }
             // course codes may contain a space: "MATH 221"
             let joined = next.filter(|n| !n.quoted).and_then(|n| self.course(&format!("{}{}", t.text, n.text)));
             if let Some(c) = joined {
@@ -643,6 +680,20 @@ impl Context {
                 kind = Some(k);
                 i += 1;
                 continue;
+            }
+            if self.courses.is_empty() && new_course.is_none() {
+                if code_like(&t.text) {
+                    new_course = Some((t.text.clone(), t.start, t.end));
+                    i += 1;
+                    continue;
+                }
+                // "MATH 221" written with a space
+                // (course numbers have three or four digits; "Lab 12" is a title)
+                if let Some(n) = next.filter(|n| !n.quoted && n.text.chars().take_while(char::is_ascii_digit).count() >= 3 && code_like(&format!("{}{}", t.text, n.text)) && !code_like(&t.text)) {
+                    new_course = Some((format!("{} {}", t.text, n.text), t.start, n.end));
+                    i += 2;
+                    continue;
+                }
             }
             titles.push(t.text.clone());
             i += 1;
@@ -715,7 +766,7 @@ impl Context {
             },
             _ => {
                 self.finish_commit(&mut out, &mut diags, CommitFields {
-                    titles, minutes, kind, difficulty, course, parent, branch_name, after, due, parts, dated, today, span: span_all,
+                    titles, minutes, kind, difficulty, course, new_course, parent, branch_name, after, due, parts, dated, today, span: span_all,
                 });
             }
         }
@@ -741,16 +792,28 @@ impl Context {
 
         // Course: typed, else the parent's, else HEAD's, else the only one there is.
         let head_course = self.head.course.as_deref().and_then(|h| self.courses.iter().find(|c| c.id == h));
-        let course = match (f.course, f.parent) {
-            (Some(c), _) => {
-                explicit.push("course");
-                Some(c.id.clone())
+        let course = if f.new_course.is_some() {
+            None
+        } else {
+            match (f.course, f.parent) {
+                (Some(c), _) => {
+                    explicit.push("course");
+                    Some(c.id.clone())
+                }
+                (None, Some(p)) => Some(p.course_id.clone()),
+                _ => head_course.map(|c| c.id.clone()).or_else(|| self.courses.first().map(|c| c.id.clone())),
             }
-            (None, Some(p)) => Some(p.course_id.clone()),
-            _ => head_course.map(|c| c.id.clone()).or_else(|| self.courses.first().map(|c| c.id.clone())),
         };
-        if course.is_none() {
-            add(Level::Hint, "no_course", span, &[]);
+        if let Some((code, s, e)) = &f.new_course {
+            explicit.push("course");
+            out.new_course = Some(code.clone());
+            add(Level::Hint, "new_course", (*s, *e), &[("code", code.clone())]);
+            if let Some(p) = f.parent {
+                // a brand-new course has no items to be a subtask of
+                add(Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
+            }
+        } else if course.is_none() {
+            add(Level::Error, "needs_course", span, &[]);
         }
         out.course_id = course.clone();
 
@@ -821,6 +884,11 @@ impl Context {
                     (self.head.course.as_deref() == Some(c.as_str())).then(|| self.head.branch.clone()).flatten()
                 });
             }
+            (Some((name, s, e)), None) if f.new_course.is_some() => {
+                explicit.push("branch");
+                out.new_branch = Some(name.clone());
+                add(Level::Hint, "new_branch", (*s, *e), &[("name", name.clone())]);
+            }
             _ => {}
         }
 
@@ -851,6 +919,7 @@ struct CommitFields<'a> {
     kind: Option<String>,
     difficulty: Option<u8>,
     course: Option<&'a CourseIn>,
+    new_course: Option<(String, usize, usize)>,
     parent: Option<&'a ItemIn>,
     branch_name: Option<(String, usize, usize)>,
     after: Vec<&'a ItemIn>,
@@ -993,6 +1062,40 @@ mod tests {
         assert_eq!(p.new_branch.as_deref(), Some("newlane"));
         assert_eq!(codes(&p), vec!["new_branch"]);
         assert!(!p.has_error());
+    }
+
+    fn none() -> Context {
+        Context { courses: vec![], branches: vec![], items: vec![], ..ctx() }
+    }
+
+    #[test]
+    fn the_first_commit_can_create_its_course() {
+        // with no courses, a course-looking word starts one
+        let p = none().parse("\"Lab report\" 3h fri 19 MATH221");
+        assert_eq!((p.new_course.as_deref(), p.course_id.as_deref()), (Some("MATH221"), None));
+        assert!(!p.has_error() && p.explicit.contains(&"course"), "{:?}", p.diagnostics);
+        assert_eq!(codes(&p), vec!["new_course"]);
+        assert_eq!(none().parse("Essay MATH 221 exam").new_course.as_deref(), Some("MATH 221"));
+        assert_eq!(none().parse("Essay MATH 221 exam").title, "Essay");
+
+        // dates and ordinary words are not mistaken for a course
+        let p = none().parse("essay apr 15");
+        assert_eq!((p.new_course.as_deref(), p.due.as_str()), (None, "2027-04-15"));
+        assert_eq!(codes(&p), vec!["needs_course"], "no course and no code: say so, don't open a form");
+        assert_eq!(codes(&none().parse("Read chapter 4")), vec!["needs_course"]);
+        assert_eq!(none().parse("Lab 12 notes").new_course, None, "a lone word and number is not a code");
+
+        // with courses already, a bare code is just a word; @ or -c names a new course on purpose
+        let c = ctx();
+        assert_eq!(c.parse("Study CALC101").new_course, None);
+        let p = c.parse("\"Lab\" @CALC101 #labs");
+        assert_eq!((p.new_course.as_deref(), p.new_branch.as_deref()), (Some("CALC101"), Some("labs")));
+        assert_eq!(c.parse("\"Lab\" @\"ENGL 110\"").new_course.as_deref(), Some("ENGL 110"));
+        let p = c.parse("\"Lab\" @MATH221");
+        assert_eq!((p.course_id.as_deref(), p.new_course.as_deref()), (Some("m"), None));
+        assert_eq!(c.parse("git commit -m x -c CALC101").new_course.as_deref(), Some("CALC101"));
+        assert!(codes(&c.parse("git commit -m x -c MATH22")).contains(&"unknown_course"), "a near miss is a typo");
+        assert!(codes(&c.parse("x in \"Midterm 2\" @CALC101")).contains(&"parent_other_course"));
     }
 
     #[test]

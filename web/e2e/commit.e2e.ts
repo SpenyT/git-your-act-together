@@ -68,3 +68,35 @@ test('checkout sets where new commits go and where they land', async ({ signedIn
 	await page.reload();
 	await expect(page.locator('.head')).toHaveText('(TEST 101/labs)');
 });
+
+test('a first commit makes its course instead of opening the form', async ({ signedIn: page }) => {
+	const saved = watchSaves(page);
+	const sheet = page.getByRole('dialog', { name: 'New item' });
+	// with no courses yet, a course-looking word starts one, and the line says so
+	await line(page).fill('"Lab report" 3h MATH221');
+	await expect(page.locator('.lint .hint')).toContainText('Creates the course MATH221.');
+	await line(page).press('Enter');
+	await expect(sheet).toBeHidden();
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lab report');
+
+	// both were saved: the course and the item are there after a reload
+	await saved();
+	await page.reload();
+	await expect(page.getByRole('region', { name: "Today's plan" }).getByText('MATH221')).toBeVisible();
+	await expect(page.getByRole('region', { name: "Today's plan" }).getByRole('checkbox', { name: /Mark Lab report done/ })).toBeVisible();
+
+	// a second course is named on purpose, with @
+	await line(page).fill('"Essay" @ENGL110');
+	await expect(page.locator('.lint .hint')).toContainText('Creates the course ENGL110.');
+	await line(page).press('Enter');
+	await expect(sheet).toBeHidden();
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Essay');
+});
+
+test('with no course and no course code, the line says what is missing and never opens the form', async ({ signedIn: page }) => {
+	await line(page).fill('Read chapter 4');
+	await expect(page.locator('.lint .error')).toContainText('Add a course code, like MATH221');
+	await expect(page.getByRole('button', { name: /Fix 1 to commit/ })).toBeVisible();
+	await line(page).press('Enter');
+	await expect(page.getByRole('dialog', { name: 'New item' })).toBeHidden();
+});
