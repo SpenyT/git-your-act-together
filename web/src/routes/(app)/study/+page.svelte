@@ -80,11 +80,11 @@
 </script>
 
 <svelte:head>
-	<title>{s.started_at ? `${clock(shown)} ${status} · ` : 'Git It On · '}Git your act together</title>
+	<title>{s.started_at ? `${clock(shown)} ${status} · ` : 'Git On It · '}Git your act together</title>
 </svelte:head>
 
 <div class="page">
-	<h1>Git It On</h1>
+	<h1>Git On It</h1>
 
 	<section class="card timer" class:break={!focus} aria-labelledby="timer-h">
 		<h2 id="timer-h" class="sr-only">Timer</h2>

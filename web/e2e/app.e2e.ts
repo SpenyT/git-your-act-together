@@ -5,7 +5,7 @@ test('signed-out visitors land on the landing page, which leads to sign-in @phon
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/welcome$/);
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('Commit a deadline');
-	await page.getByRole('link', { name: 'Start planning, free' }).click();
+	await page.getByRole('link', { name: 'Start planning, free' }).first().click();
 	await expect(page).toHaveURL(/\/login$/);
 	await expect(page.getByRole('button', { name: 'Continue with email' })).toBeVisible();
 });
@@ -242,7 +242,7 @@ test('a focus run on the study timer logs itself when it ends, and survives a re
 	await page.reload();
 
 	await page.getByRole('link', { name: 'Work on Problem set 3' }).click();
-	await expect(page.getByRole('heading', { name: 'Git It On', level: 1 })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Git On It', level: 1 })).toBeVisible();
 	await expect(page.getByLabel('Working on')).toHaveValue(/.+/);
 	await page.getByRole('button', { name: 'Start focus' }).click();
 	await expect(page.getByRole('timer')).toHaveText('25:00');
@@ -300,7 +300,7 @@ test('the privacy policy is public, and deleting your account removes it and sig
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/welcome/);
 
-	await page.getByRole('link', { name: 'Privacy policy' }).click();
+	await page.getByRole('link', { name: 'Privacy policy', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Privacy policy', level: 1 })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'privacy@gityouracttogether.com' })).toBeVisible();
 

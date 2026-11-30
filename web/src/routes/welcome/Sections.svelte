@@ -122,7 +122,7 @@
 
 	<article class="feat">
 		<div class="txt">
-			<h2>Then <em>git it on.</em></h2>
+			<h2>Then <em>git on it.</em></h2>
 			<p>
 				Hit start on today’s next task. A focus timer runs in rounds with breaks, logs the time when a round ends, and the rest of your plan shrinks to
 				match. Start it on your laptop, check it on your phone.
