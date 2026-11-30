@@ -19,7 +19,6 @@
 	let input = $state<HTMLInputElement>();
 	let scroll = $state(0);
 	let shake = $state(false);
-	let expanded = $state(false);
 
 	// A reader built from the student's data; rebuilt (and the old one freed) whenever it changes.
 	let reader = $state.raw<ReturnType<typeof commitContext>>();
@@ -148,16 +147,6 @@
 
 	const follow = () => (scroll = input?.scrollLeft ?? 0);
 
-	// "5m", "2h", "3d" ago, in the app's language
-	function ago(iso: string): string {
-		const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-		const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto', style: 'narrow' });
-		if (s < 45) return rtf.format(0, 'second');
-		if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');
-		if (s < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
-		return rtf.format(-Math.round(s / 86400), 'day');
-	}
-	const shown = $derived(data.commits.slice(0, expanded ? 12 : 4));
 </script>
 
 <div class="commit">
@@ -222,31 +211,14 @@
 			</div>
 		</details>
 	</form>
-
-	<aside class="log" class:compact={!expanded} aria-label={m.commit_log()}>
-		<div class="lh">{m.commit_log()}</div>
-		{#each shown as c (c.id)}
-			<button class="c" class:new={c === data.commits[0]} disabled={!c.item_id || !data.itemById.has(c.item_id)} onclick={() => c.item_id && (ui.editing = c.item_id)}>
-				<span class="sha">{c.hash.slice(0, 7)}</span><span class="msg">{c.message}</span><span class="dd">{ago(c.at)}</span>
-			</button>
-		{:else}
-			<p class="empty">{m.commit_log_empty()}</p>
-		{/each}
-		{#if data.commits.length > 2}
-			<button class="more" class:few={data.commits.length <= 4} onclick={() => (expanded = !expanded)}>{expanded ? m.commit_log_less() : m.commit_log_more()}</button>
-		{/if}
-	</aside>
 </div>
 
 <style>
 	.commit {
-		display: grid;
-		gap: 12px;
 		font-family: ui-monospace, monospace;
 		font-variant-numeric: tabular-nums;
 	}
-	.term,
-	.log {
+	.term {
 		border: 1px solid var(--line);
 		border-radius: 12px;
 		background: var(--surface);
@@ -458,77 +430,6 @@
 		font-family: inherit;
 	}
 
-	.log {
-		display: flex;
-		flex-direction: column;
-		font-size: 12.5px;
-		overflow: hidden;
-	}
-	.lh {
-		padding: 10px 14px;
-		border-bottom: 1px solid var(--line);
-		color: var(--faint);
-	}
-	.c {
-		display: flex;
-		gap: 10px;
-		width: 100%;
-		padding: 9px 14px;
-		border: 0;
-		border-bottom: 1px solid var(--line);
-		background: none;
-		color: var(--text);
-		font: inherit;
-		text-align: left;
-		white-space: nowrap;
-		cursor: pointer;
-	}
-	.c:disabled {
-		cursor: default;
-	}
-	.c:not(:disabled):hover {
-		background: var(--hover);
-	}
-	.c:focus-visible,
-	.more:focus-visible {
-		outline: 2px solid var(--accent-text);
-		outline-offset: -2px;
-	}
-	.msg {
-		min-width: 0;
-		flex: 1;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.sha,
-	.dd {
-		color: var(--accent-text);
-	}
-	.dd {
-		flex: none;
-		color: var(--faint);
-	}
-	.new .sha {
-		color: var(--ok);
-	}
-	.more {
-		padding: 8px 14px;
-		border: 0;
-		background: none;
-		color: var(--muted);
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
-	.more:hover {
-		color: var(--text);
-	}
-	.empty {
-		margin: 0;
-		padding: 12px 14px;
-		color: var(--faint);
-		white-space: normal;
-	}
 	.sr {
 		position: absolute;
 		width: 1px;
@@ -536,21 +437,5 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
-	}
-
-	/* phones: Today comes first, so the log shows only its two newest commits until opened */
-	@media (max-width: 899px) {
-		.log.compact .c:nth-child(n + 4) {
-			display: none;
-		}
-	}
-	@media (min-width: 900px) {
-		.more.few {
-			display: none;
-		}
-		.commit {
-			grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-			align-items: start;
-		}
 	}
 </style>

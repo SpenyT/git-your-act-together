@@ -5,6 +5,7 @@
 	import { parseDay } from '#lib/date.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import CommitBar from '#lib/components/CommitBar.svelte';
+	import CommitLog from '#lib/components/CommitLog.svelte';
 	import AlertBar from '#lib/components/dashboard/AlertBar.svelte';
 	import TodayCard from '#lib/components/dashboard/TodayCard.svelte';
 	import WeekHours from '#lib/components/dashboard/WeekHours.svelte';
@@ -26,17 +27,18 @@
 		<FilterChips />
 	</header>
 
-	<CommitBar />
-
-	<AlertBar />
-
-	<!-- Two independent columns on desktop; on phones the columns dissolve and `order` sets the reading order. -->
+	<!-- Two independent columns on desktop, so a card growing (the commit line's lint messages, its
+	     formats list, the log opening) only moves what is under it in its own column. On phones the
+	     columns dissolve and `order` sets the reading order. -->
 	<div class="grid">
+		<div class="alertslot"><AlertBar /></div>
 		<div class="col">
+			<div class="k"><CommitBar /></div>
 			<div class="a"><TodayCard /></div>
 			<div class="c"><OnTrack /></div>
 		</div>
 		<div class="col">
+			<div class="l"><CommitLog /></div>
 			<div class="b"><WeekHours /></div>
 			<div class="d"><CourseProgress /></div>
 			<div class="e"><WorkloadAhead /></div>
@@ -82,20 +84,32 @@
 	.col > div {
 		min-width: 0;
 	}
-	.a {
+	.k {
 		order: 1;
 	}
-	.b {
+	.l {
 		order: 2;
 	}
-	.c {
+	.alertslot {
+		display: contents;
+	}
+	.alertslot > :global(*) {
 		order: 3;
 	}
-	.d {
+	.a {
 		order: 4;
 	}
-	.e {
+	.b {
 		order: 5;
+	}
+	.c {
+		order: 6;
+	}
+	.d {
+		order: 7;
+	}
+	.e {
+		order: 8;
 	}
 	@media (min-width: 900px) {
 		.page {
@@ -113,6 +127,10 @@
 			flex-direction: column;
 			gap: 20px;
 			min-width: 0;
+		}
+		.alertslot > :global(*) {
+			grid-column: 1 / -1;
+			order: 0;
 		}
 	}
 </style>
