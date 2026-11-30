@@ -417,7 +417,7 @@
 		transform: translateZ(195px);
 	}
 	.p3 {
-		transform: translateZ(390px);
+		transform: translateZ(370px);
 		border-color: color-mix(in srgb, var(--accent-fill) 55%, transparent);
 	}
 	.t {
@@ -606,21 +606,21 @@
 			transform: scale(0.93);
 		}
 	}
+	/* Opacity and position only: the row keeps its space (dimmed, like a staged entry), so the left
+	   column never changes height and nothing beside it moves. */
 	@keyframes logrow {
 		0%,
 		22% {
-			opacity: 0;
-			max-height: 0;
-			padding-block: 0;
+			opacity: 0.28;
+			transform: translateY(-6px);
 		}
 		28%,
 		94% {
 			opacity: 1;
-			max-height: 40px;
-			padding-block: 9px;
+			transform: none;
 		}
 		100% {
-			opacity: 0;
+			opacity: 0.28;
 		}
 	}
 	@keyframes up {
