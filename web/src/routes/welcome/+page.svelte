@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Sections from "./Sections.svelte";
 	// Landing page for signed-out visitors (the (app) guard sends a bare "/" here).
 	// The demo on the right is a looping illustration with sample data, not the live planner.
 
@@ -24,7 +25,13 @@
 			<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" /><path d="M6.5 12.5l3.5 3.5 7.5-8" /></svg>
 			Git your act together
 		</a>
-		<a class="btn btn-ghost" href="/login">Sign in</a>
+		<div class="links">
+			<a href="#how">How it works</a>
+			<a href="#features">Features</a>
+			<a href="#privacy">Privacy</a>
+			<a href="#faq">FAQ</a>
+		</div>
+		<a class="btn btn-ghost signin" href="/login">Sign in</a>
 	</nav>
 
 	<main class="wrap hero">
@@ -127,6 +134,8 @@
 		</section>
 	</main>
 
+	<Sections />
+
 	<footer class="wrap foot">
 		<span>Git your act together</span>
 		<a href="/privacy">Privacy policy</a>
@@ -169,6 +178,23 @@
 		color: var(--text);
 		text-decoration: none;
 	}
+	.links {
+		display: flex;
+		gap: 28px;
+		margin-left: auto;
+		margin-right: 28px;
+		font-size: 14px;
+	}
+	.links a {
+		color: var(--muted);
+		text-decoration: none;
+	}
+	.links a:hover {
+		color: var(--text);
+	}
+	.signin {
+		border: 1px solid var(--line-strong);
+	}
 	.brand svg {
 		width: 24px;
 		height: 24px;
@@ -186,7 +212,8 @@
 
 	/* two balanced columns, centred on each other */
 	.hero {
-		flex: 1;
+		min-height: calc(100svh - 80px);
+		box-sizing: border-box;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
 		gap: 56px;
@@ -631,6 +658,12 @@
 		}
 		.foot {
 			flex-wrap: wrap;
+		}
+		.links {
+			display: none;
+		}
+		.hero {
+			min-height: 0;
 		}
 	}
 </style>
