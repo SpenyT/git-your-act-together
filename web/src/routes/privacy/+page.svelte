@@ -36,6 +36,25 @@
 		you paste back, and only saves what you choose to add.
 	</p>
 
+	<h2>Google Calendar</h2>
+	<p>
+		If you choose <b>Connect Google Calendar</b>, Google asks you to let this app see two things: when you're busy in
+		your calendars (not what the events are), and the names of your calendars. The app saves each calendar's name and
+		its busy minutes per day, the same as for any imported calendar. It never sees or stores event titles, descriptions,
+		guests or places.
+	</p>
+	<p>
+		To keep your busy time up to date, the app stores the access Google grants, encrypted, so only the app's server can
+		use it. It's used for nothing else. Removing your last Google calendar in the app, or deleting your account, hands
+		the access back to Google. You can also remove it yourself any time in your Google Account, under
+		<b>Security → Your connections to third-party apps</b>.
+	</p>
+	<p>
+		Git your act together's use and transfer of information received from Google APIs adheres to the
+		<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+		including the Limited Use requirements.
+	</p>
+
 	<h2>What we don't do</h2>
 	<ul>
 		<li>No advertising, no selling or renting of your data.</li>
@@ -56,7 +75,10 @@
 			bulk.
 		</li>
 		<li><b>Resend</b> sends sign-in emails, so it receives your email address when you ask for a link.</li>
-		<li><b>Google</b> handles sign-in if you choose "Continue with Google".</li>
+		<li>
+			<b>Google</b> handles sign-in if you choose "Continue with Google", and provides your busy times if you connect
+			Google Calendar.
+		</li>
 	</ul>
 
 	<h2>Keeping and deleting your data</h2>

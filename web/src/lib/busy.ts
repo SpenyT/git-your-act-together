@@ -35,7 +35,7 @@ export function parseBusy(text: string, from: string, days = BUSY_DAYS): BusyRes
 
 	const windowStart = parseDay(from);
 	const windowEnd = parseDay(addDays(from, days));
-	const intervals = new Map<string, [number, number][]>(); // date → [startMin, endMin) within the day
+	const timed: [Date, Date][] = [];
 	const allDay = new Set<string>();
 	let occurrences = 0;
 
@@ -56,18 +56,7 @@ export function parseBusy(text: string, from: string, days = BUSY_DAYS): BusyRes
 		const e = end ? end.toJSDate() : s;
 		if (e <= windowStart || s >= windowEnd || e <= s) return;
 		occurrences++;
-		// split across local days
-		for (let day = localDate(s); parseDay(day) < e; day = addDays(day, 1)) {
-			const d0 = parseDay(day).getTime();
-			const d1 = parseDay(addDays(day, 1)).getTime();
-			const a = Math.max(s.getTime(), d0);
-			const b = Math.min(e.getTime(), d1);
-			if (b > a) {
-				const list = intervals.get(day) ?? [];
-				list.push([(a - d0) / 60000, (b - d0) / 60000]);
-				intervals.set(day, list);
-			}
-		}
+		timed.push([s, e]);
 	}
 
 	// Recurring series and their edited instances (RECURRENCE-ID) are linked before expanding.
@@ -89,14 +78,36 @@ export function parseBusy(text: string, from: string, days = BUSY_DAYS): BusyRes
 		}
 	}
 
-	const byDate: Record<string, number> = {};
-	// double-booked time counts once
-	for (const [day, list] of intervals) byDate[day] = Math.min(1440, Math.round(unionMinutes(list)));
-	for (const day of allDay) byDate[day] = 1440;
-	for (const day of Object.keys(byDate)) {
-		const t = parseDay(day);
-		if (t < windowStart || t >= windowEnd || !byDate[day]) delete byDate[day];
-	}
+	const byDate = busyByDay(timed, from, days);
+	for (const day of allDay) if (parseDay(day) >= windowStart && parseDay(day) < windowEnd) byDate[day] = 1440;
 
 	return { name: (root.getFirstPropertyValue('x-wr-calname') as string | null) || null, byDate, occurrences };
+}
+
+/**
+ * Busy minutes per local day for [start, end) intervals, from `from` for `days` days.
+ * Intervals crossing midnight are split across days; overlapping time counts once.
+ * Used for .ics events and for Google Calendar's free/busy answer.
+ */
+export function busyByDay(list: [Date, Date][], from: string, days = BUSY_DAYS): Record<string, number> {
+	const windowStart = parseDay(from);
+	const windowEnd = parseDay(addDays(from, days));
+	const perDay = new Map<string, [number, number][]>(); // date → [startMin, endMin) within the day
+	for (const [s, e] of list) {
+		if (e <= windowStart || s >= windowEnd || e <= s) continue;
+		for (let day = localDate(s); parseDay(day) < e; day = addDays(day, 1)) {
+			const d0 = parseDay(day).getTime();
+			const d1 = parseDay(addDays(day, 1)).getTime();
+			const a = Math.max(s.getTime(), d0);
+			const b = Math.min(e.getTime(), d1);
+			if (b > a) perDay.set(day, [...(perDay.get(day) ?? []), [(a - d0) / 60000, (b - d0) / 60000]]);
+		}
+	}
+	const byDate: Record<string, number> = {};
+	for (const [day, mins] of perDay) {
+		const t = parseDay(day);
+		const total = Math.min(1440, Math.round(unionMinutes(mins)));
+		if (t >= windowStart && t < windowEnd && total) byDate[day] = total;
+	}
+	return byDate;
 }

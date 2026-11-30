@@ -1,5 +1,17 @@
 // Who is calling? The gateway's verify_jwt lets the public publishable key (sb_publishable_…)
 // through, so each function asks Auth for the caller's user: only a real session has one.
+import { importKey } from './seal.ts';
+
+let key: Promise<CryptoKey> | undefined;
+/** The key calendar secrets are sealed with (the CALENDAR_KEY secret), or null if it isn't set up. */
+export async function calendarKey(): Promise<CryptoKey | null> {
+	try {
+		return await (key ??= importKey(Deno.env.get('CALENDAR_KEY') ?? ''));
+	} catch {
+		key = undefined;
+		return null;
+	}
+}
 
 // Only the app itself may call the functions from a browser: production, its Pages previews,
 // and local development.

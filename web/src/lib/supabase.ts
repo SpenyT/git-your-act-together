@@ -7,6 +7,21 @@ export const supabase = createClient<Database>(
 	import.meta.env.VITE_SUPABASE_ANON_KEY
 );
 
+/** Call an Edge Function; throws an Error with the function's own message, fit to show. */
+export async function callFunction<T>(name: string, body: unknown, fallback: string): Promise<T> {
+	const { data, error } = await supabase.functions.invoke<T>(name, { body: body as Record<string, unknown> });
+	if (error || !data) {
+		let message = fallback;
+		try {
+			message = (await error?.context.json()).error ?? message;
+		} catch {
+			/* not our JSON error: keep the fallback */
+		}
+		throw new Error(message);
+	}
+	return data;
+}
+
 /** A row of a public table, e.g. Row<'items'>. */
 export type Row<T extends keyof Database['public']['Tables']> =
 	Database['public']['Tables'][T]['Row'];

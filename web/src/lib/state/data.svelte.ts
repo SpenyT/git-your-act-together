@@ -274,7 +274,7 @@ class AppData {
 	 * (a re-upload or a refreshed subscription); otherwise a new calendar is added.
 	 */
 	saveCalendar(
-		cal: { name: string; url_sealed: string | null },
+		cal: { name: string; url_sealed: string | null; provider?: 'google'; enabled?: boolean },
 		byDate: Record<string, number>,
 		replaceId?: string
 	) {
@@ -282,10 +282,11 @@ class AppData {
 		const now = new Date().toISOString();
 		const prev = this.calendars.find((c) => c.id === id);
 		const name = cal.name.slice(0, 200);
+		const provider = cal.provider ?? null;
 		// the plaintext address is never written again; saving clears a legacy one
 		const row: Row<'calendars'> = prev
-			? { ...prev, name, url: null, url_sealed: cal.url_sealed, synced_at: now }
-			: { id, user_id: this.userId, name, url: null, url_sealed: cal.url_sealed, enabled: true, synced_at: now, created_at: now };
+			? { ...prev, name, url: null, url_sealed: cal.url_sealed, provider, synced_at: now }
+			: { id, user_id: this.userId, name, url: null, url_sealed: cal.url_sealed, provider, enabled: cal.enabled ?? true, synced_at: now, created_at: now };
 		const blocks: Row<'busy_blocks'>[] = Object.entries(byDate).map(([date, minutes]) => ({
 			user_id: this.userId,
 			calendar_id: id,

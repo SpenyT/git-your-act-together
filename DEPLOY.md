@@ -3,7 +3,7 @@
 Production is **https://gityouracttogether.com**:
 
 - **Web:** a static site on Cloudflare Pages (project `gityouracttogether`). It never sleeps.
-- **Backend:** Supabase (database, auth, realtime, and the `fetch-ics` and `delete-account` Edge Functions).
+- **Backend:** Supabase (database, auth, realtime, and the `fetch-ics`, `google-calendar` and `delete-account` Edge Functions).
 - **Email:** Resend sends the magic-link emails.
 
 After setup, every push to `main` that passes CI deploys by itself, in this order:
@@ -29,7 +29,7 @@ See the `deploy` job in `.github/workflows/ci.yml`. It stays off until the repo 
    ```sh
    npx supabase link --project-ref <ref>
    npx supabase db push --remote   # without --remote, CLI 3 pushes to the local database
-   npx supabase functions deploy   # all of them: fetch-ics, delete-account
+   npx supabase functions deploy   # all of them: fetch-ics, google-calendar, delete-account
    ```
 5. Set up URLs under **Authentication → URL Configuration**:
    - Site URL: `https://gityouracttogether.com`
@@ -82,7 +82,7 @@ Then rerun CI on `main`, or push a commit.
 ### 7. Security
 Do steps 1 and 2 **before** deploying the branch that adds them. Without the key, calendar subscriptions fail. Without the dashboard secret, the captcha token is ignored.
 
-1. **Calendar link key.** Subscription addresses are stored sealed with this key (see `supabase/functions/fetch-ics/seal.ts`):
+1. **Calendar link key.** Subscription addresses are stored sealed with this key (see `supabase/functions/_shared/seal.ts`). Google Calendar access is sealed with it too:
    ```sh
    npx supabase secrets set CALENDAR_KEY="$(openssl rand -base64 32)" --project-ref <ref>
    ```
@@ -94,6 +94,24 @@ Do steps 1 and 2 **before** deploying the branch that adds them. Without the key
 6. **Function logs** (**Edge Functions → Logs**) get one JSON line per failure, `{fn, status, reason, ms}`, with no user, IP or address. Supabase's own gateway logs still record request IPs; that's the platform, not this app.
 
 Headers (HSTS, nosniff, referrer and permissions policies, `frame-ancestors`) are in `web/static/_headers`. The rest of the Content-Security-Policy is in `kit.csp` in `web/vite.config.ts`. A new third-party script or API has to be added there, or the browser blocks it.
+
+### 8. Connect Google Calendar
+The **Connect Google Calendar** button uses the same OAuth client as Google sign-in, and shows only when `VITE_GOOGLE_CLIENT_ID` is set. It asks for two permissions, neither of which shows event details:
+- `calendar.freebusy`: when the person is busy
+- `calendar.calendarlist.readonly`: the names of their calendars
+
+1. In Google Cloud Console, go to **APIs & Services → Library**, and enable **Google Calendar API**.
+2. Under **Google Auth Platform → Data Access → Add or remove scopes**, add `https://www.googleapis.com/auth/calendar.freebusy` and `https://www.googleapis.com/auth/calendar.calendarlist.readonly`. Save.
+3. Give the functions the client's credentials. These are the same ID and secret as in Supabase's Google provider:
+   ```sh
+   npx supabase secrets set GOOGLE_CLIENT_ID=<client id> GOOGLE_CLIENT_SECRET=<client secret> --project-ref <ref>
+   ```
+4. **Submit for verification** under **Google Auth Platform → Verification Center**. Google wants:
+   - why each scope is needed: "to subtract the student's busy time from the study hours we plan; we read free/busy only, never events"
+   - a short screen recording of connecting, from the button through the consent screen to busy time showing in the app
+   - the privacy policy's Limited Use statement, which `/privacy` already has
+
+**Until Google approves the scopes, connecting shows a "Google hasn't verified this app" warning** (people can click *Advanced → Go to…* to continue), and only the first 100 people can connect. Sign-in with Google isn't affected. Links pasted into "Or subscribe by address" keep working for everyone either way.
 
 ### 6. Mail to privacy@
 The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.

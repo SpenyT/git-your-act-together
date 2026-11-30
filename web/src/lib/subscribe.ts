@@ -1,8 +1,8 @@
 // Calendar subscriptions: fetch a calendar's .ics address through the fetch-ics Edge Function
 // (browsers can't fetch them directly), turn it into busy time, and keep it fresh.
-// The address is a secret, so only the function's sealed copy is stored (see fetch-ics/seal.ts);
+// The address is a secret, so only the function's sealed copy is stored (see _shared/seal.ts);
 // the plain address lives in memory just long enough to subscribe.
-import { supabase, type Row } from './supabase.js';
+import { callFunction, type Row } from './supabase.js';
 import { data } from './state/data.svelte.js';
 
 /** Subscriptions older than this refresh in the background when the app opens. */
@@ -12,23 +12,12 @@ const STALE_MS = 6 * 60 * 60 * 1000;
 export type Source = { url: string } | { sealed: string };
 
 /** The calendar text and the sealed address to save, or an Error with a message fit to show. */
-export async function fetchCalendar(source: Source): Promise<{ ics: string; sealed: string }> {
-	const { data: body, error } = await supabase.functions.invoke<{ ics: string; sealed: string }>('fetch-ics', { body: source });
-	if (error || !body) {
-		let message = "Couldn't fetch that calendar.";
-		try {
-			message = (await error?.context.json()).error ?? message;
-		} catch {
-			/* not our JSON error: keep the generic message */
-		}
-		throw new Error(message);
-	}
-	return body;
-}
+export const fetchCalendar = (source: Source) =>
+	callFunction<{ ics: string; sealed: string }>('fetch-ics', source, "Couldn't fetch that calendar.");
 
-/** How a saved subscription is refreshed: its sealed address, or a legacy plain one (sealed on refresh). */
+/** How a saved link subscription is refreshed: its sealed address, or a legacy plain one (sealed on refresh). */
 export const sourceOf = (c: Row<'calendars'>): Source | null =>
-	c.url_sealed ? { sealed: c.url_sealed } : c.url ? { url: c.url } : null;
+	c.provider ? null : c.url_sealed ? { sealed: c.url_sealed } : c.url ? { url: c.url } : null;
 
 /** Subscribe to (or, with `replaceId`, refresh) a calendar. Returns its name and busy days. */
 export async function subscribe(source: Source, replaceId?: string) {
@@ -43,8 +32,13 @@ export async function subscribe(source: Source, replaceId?: string) {
 	return { name, days: Object.keys(r.byDate).length, replaced: !!same };
 }
 
-/** Quietly refresh subscriptions that haven't synced for a while. Errors keep the old busy time. */
+/** Quietly refresh subscriptions and Google calendars that haven't synced for a while. Errors keep the old busy time. */
 export async function refreshStale() {
-	const stale = data.calendars.filter((c) => sourceOf(c) && c.enabled && Date.now() - Date.parse(c.synced_at ?? '') > STALE_MS);
-	for (const c of stale) await subscribe(sourceOf(c)!, c.id).catch(() => undefined);
+	const stale = data.calendars.filter((c) => c.enabled && Date.now() - Date.parse(c.synced_at ?? '') > STALE_MS);
+	for (const c of stale) {
+		if (c.provider === 'google') {
+			const { refreshGoogle } = await import('./google-calendar.js');
+			await refreshGoogle(c).catch(() => undefined);
+		} else if (sourceOf(c)) await subscribe(sourceOf(c)!, c.id).catch(() => undefined);
+	}
 }
