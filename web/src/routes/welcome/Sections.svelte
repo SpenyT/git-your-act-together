@@ -1,65 +1,67 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	// Everything below the landing hero. Visuals are looping illustrations with sample data.
 	// Privacy claims here must match /privacy and the security setup (see DEPLOY.md): keep them in sync.
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import { getLocale } from '#lib/i18n.js';
+	import { addDays, dayMonth, fmtMinutes, parseDay, shortWeekday } from '#lib/date.js';
+
+	const MONDAY = '2026-11-30';
 
 	const sw = { blue: '#6e8bff', pink: '#f08bd0', cyan: '#5fd4e0', amber: '#f5b54a', green: '#3dd68c' };
 
-	const more: { icon: IconName; title: string; text: string }[] = [
-		{ icon: 'today', title: 'Today, Calendar, Timeline', text: 'The same plan as a short list, a month, or a route to each deadline.' },
-		{ icon: 'check', title: 'Live on every device', text: 'Tick something off on your phone; your laptop updates in the same second.' },
-		{ icon: 'calendar', title: 'Export to your calendar', text: 'Send planned sessions and deadlines to Google, Apple or Outlook Calendar.' },
-		{ icon: 'pin', title: 'Days off and lighter days', text: 'Set hours per weekday, then make any single day lighter or free.' },
-		{ icon: 'plus', title: 'Any kind of deadline', text: 'Exams, assignments, readings, client work, side projects. If it has a due date, it fits.' },
-		{ icon: 'moon', title: 'Light and dark', text: 'Follows your device, or pick one. Readable either way.' }
+	const more: { icon: IconName; title: () => string; text: () => string }[] = [
+		{ icon: 'today', title: m.more_views_t, text: m.more_views },
+		{ icon: 'check', title: m.more_sync_t, text: m.more_sync },
+		{ icon: 'calendar', title: m.more_export_t, text: m.more_export },
+		{ icon: 'pin', title: m.more_days_t, text: m.more_days },
+		{ icon: 'plus', title: m.more_any_t, text: m.more_any },
+		{ icon: 'moon', title: m.more_theme_t, text: m.more_theme }
 	];
 
 	const faq = [
-		{ q: 'Is it really free?', a: 'Yes. There are no ads and no paid plan. Sign in with Google or an email link and start.' },
-		{ q: 'Is it only for students?', a: 'No. It was built around courses and exams, but anything with a due date and a rough number of hours works: work projects, applications, side projects.' },
-		{
-			q: 'What does the AI import see?',
-			a: 'You paste your syllabus or timetable into an AI chat you choose, under that service’s own terms. This app only receives the reply you paste back, and saves only what you choose to add.'
-		},
-		{ q: 'Do I have to connect my calendar?', a: 'No, it’s optional. If you do, only the number of busy minutes per day is kept, so your plan works around them. Event titles, times and places are never stored.' },
-		{ q: 'What happens when I fall behind?', a: 'Log what you actually did. The plan spreads what’s left across the days you still have, and if it can’t fit, it tells you by how much and what would fix it.' },
-		{ q: 'Does it work on my phone?', a: 'Yes, in any modern browser. Set things up on a laptop, then open it on your phone each day. Changes sync live between them.' }
+		{ q: m.faq_free_q(), a: m.faq_free_a() },
+		{ q: m.faq_students_q(), a: m.faq_students_a() },
+		{ q: m.faq_ai_q(), a: m.faq_ai_a() },
+		{ q: m.faq_cal_q(), a: m.faq_cal_a() },
+		{ q: m.faq_behind_q(), a: m.faq_behind_a() },
+		{ q: m.faq_phone_q(), a: m.faq_phone_a() }
 	];
 </script>
 
 <!-- How it works -->
 <section class="wrap block" id="how">
-	<h2>Three steps, then just do today.</h2>
+	<h2>{m.how_h2()}</h2>
 	<ol class="steps">
 		<li>
 			<div class="vis mono" aria-hidden="true">
-				<div class="mini-in"><span class="ty2">Midterm 2 · 9h · Wed 10</span></div>
-				<div class="chips"><span>exam</span><span>hard</span><span>Wed 10</span></div>
+				<div class="mini-in"><span class="ty2" style:--n={m.how_typed().length}>{m.how_typed()}</span></div>
+				<div class="chips"><span>{m.how_chip_exam()}</span><span>{m.how_chip_hard()}</span><span>{m.how_chip_date()}</span></div>
 			</div>
-			<h3><span class="n">1</span>Add what’s due</h3>
-			<p>A title, a due date, roughly how long it takes. Or paste a whole syllabus at once.</p>
+			<h3><span class="n">1</span>{m.how_1_h()}</h3>
+			<p>{m.how_1()}</p>
 		</li>
 		<li>
 			<div class="vis mono" aria-hidden="true">
 				<div class="hours">
-					{#each ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as d, i (i)}
+					{#each [0, 1, 2, 3, 4, 5, 6].map((i) => parseDay(addDays(MONDAY, i)).toLocaleDateString(getLocale(), { weekday: 'narrow' })) as d, i (i)}
 						<div class:off={i > 4}><i style:height={i > 4 ? '0%' : `${[70, 70, 55, 70, 40][i]}%`}></i><span>{d}</span></div>
 					{/each}
 				</div>
 			</div>
-			<h3><span class="n">2</span>Set your hours</h3>
-			<p>How long you can work each weekday, and which days stay free. The plan never goes over.</p>
+			<h3><span class="n">2</span>{m.how_2_h()}</h3>
+			<p>{m.how_2()}</p>
 		</li>
 		<li>
 			<div class="vis mono" aria-hidden="true">
 				<div class="today">
-					<div class="tr done"><b></b>Problem set 4<em>1h 10m</em></div>
-					<div class="tr tick"><b></b>Draft report<em>1h</em></div>
-					<div class="tr"><b></b>Read ch. 7–8<em>35m</em></div>
+					<div class="tr done"><b></b>{m.how_task_1()}<em>{fmtMinutes(70)}</em></div>
+					<div class="tr tick"><b></b>{m.how_task_2()}<em>{fmtMinutes(60)}</em></div>
+					<div class="tr"><b></b>{m.how_task_3()}<em>{fmtMinutes(35)}</em></div>
 				</div>
 			</div>
-			<h3><span class="n">3</span>Do today’s list</h3>
-			<p>Open it, do the short list, tick it off. Everything ahead re-plans around what you did.</p>
+			<h3><span class="n">3</span>{m.how_3_h()}</h3>
+			<p>{m.how_3()}</p>
 		</li>
 	</ol>
 </section>
@@ -68,16 +70,13 @@
 <section class="wrap block feats" id="features">
 	<article class="feat">
 		<div class="txt">
-			<h2>Warned early. <em>In hours, not vibes.</em></h2>
-			<p>
-				When a deadline can’t fit before it’s due, you hear about it the moment it happens, with exactly how short you are and how to fix it: more time
-				on a day, a smaller estimate, or moving something else.
-			</p>
+			<h2>{m.feat_warn_h()} <em>{m.feat_warn_em()}</em></h2>
+			<p>{m.feat_warn()}</p>
 		</div>
 		<div class="panel mono" aria-hidden="true">
 			<div class="alert">
-				<div class="bad">Lab 3: 1h 45m won’t fit before Tue 16<span class="fix">+1h on Mon</span></div>
-				<div class="good">All on track. Every deadline fits.</div>
+				<div class="bad">{m.feat_warn_bad()}<span class="fix">{m.feat_warn_fix()}</span></div>
+				<div class="good">{m.feat_warn_good()}</div>
 			</div>
 			<div class="wkb">
 				{#each [[46, sw.blue, 30, sw.green], [40, sw.pink, 34, sw.green], [36, sw.blue, 38, sw.amber], [48, sw.pink, 26, sw.cyan], [38, sw.amber, 40, sw.green]] as [a, ca, b, cb], i (i)}
@@ -88,54 +87,48 @@
 				{/each}
 				<div class="wcol offday"></div>
 				<div class="wcol offday"></div>
-				<span class="limit">your 2h 30m</span>
+				<span class="limit">{m.feat_warn_limit()}</span>
 			</div>
 		</div>
 	</article>
 
 	<article class="feat flip">
 		<div class="txt">
-			<h2>Move anything. <em>The rest follows.</em></h2>
-			<p>
-				Busy Thursday? Drag a session to Saturday and it stays pinned there. Everything else re-plans around it instantly, still under your hours and
-				still on time.
-			</p>
+			<h2>{m.feat_move_h()} <em>{m.feat_move_em()}</em></h2>
+			<p>{m.feat_move()}</p>
 		</div>
 		<div class="panel mono" aria-hidden="true">
 			<div class="days">
-				{#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as d, i (d)}
+				{#each [0, 1, 2, 3, 4, 5].map((i) => shortWeekday(addDays(MONDAY, i))) as d, i (i)}
 					<div class="day">
 						<span class="dn">{d}</span>
-						{#if i < 3}<span class="s" style:--c={sw.blue}>Midterm</span>{/if}
-						{#if i === 3}<span class="s leave" style:--c={sw.pink}>Report</span>{/if}
-						{#if i === 4}<span class="s" style:--c={sw.amber}>Portfolio</span>{/if}
-						{#if i === 5}<span class="s land" style:--c={sw.pink}>Report · pinned</span>{/if}
-						{#if i === 2}<span class="s grow2" style:--c={sw.cyan}>Ch. 7–8</span>{/if}
+						{#if i < 3}<span class="s" style:--c={sw.blue}>{m.feat_move_midterm()}</span>{/if}
+						{#if i === 3}<span class="s leave" style:--c={sw.pink}>{m.feat_move_report()}</span>{/if}
+						{#if i === 4}<span class="s" style:--c={sw.amber}>{m.demo_portfolio()}</span>{/if}
+						{#if i === 5}<span class="s land" style:--c={sw.pink}>{m.feat_move_pinned()}</span>{/if}
+						{#if i === 2}<span class="s grow2" style:--c={sw.cyan}>{m.demo_reading()}</span>{/if}
 					</div>
 				{/each}
-				<span class="s ghost" style:--c={sw.pink}>Report</span>
+				<span class="s ghost" style:--c={sw.pink}>{m.feat_move_report()}</span>
 				<svg class="cursor" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7z" /></svg>
 			</div>
-			<div class="toast">Re-planned. <b>All 4 deadlines still fit.</b></div>
+			<div class="toast">{m.feat_move_toast()} <b>{m.feat_move_toast_b()}</b></div>
 		</div>
 	</article>
 
 	<article class="feat">
 		<div class="txt">
-			<h2>Then <em>git on it.</em></h2>
-			<p>
-				Hit start on today’s next task. A focus timer runs in rounds with breaks, logs the time when a round ends, and the rest of your plan shrinks to
-				match. Start it on your laptop, check it on your phone.
-			</p>
+			<h2>{m.feat_timer_h()} <em>{m.feat_timer_em()}</em></h2>
+			<p>{m.feat_timer()}</p>
 		</div>
 		<div class="panel mono timer" aria-hidden="true">
 			<div class="tring">
 				<svg viewBox="0 0 200 200"><circle class="trk" cx="100" cy="100" r="88" /><circle class="arc" cx="100" cy="100" r="88" /></svg>
-				<div class="mid"><span>FOCUS · 2 OF 4</span><b>24:13</b><small>Draft report</small></div>
+				<div class="mid"><span>{m.feat_timer_round()}</span><b>24:13</b><small>{m.how_task_2()}</small></div>
 			</div>
 			<div class="tlog">
-				<div class="lrow new"><span class="sha">d71c0b2</span>log: Draft report<span class="dd">+25m</span></div>
-				<div class="lrow"><span class="sha">5e2a1c9</span>log: Problem set 4<span class="dd">done</span></div>
+				<div class="lrow new"><span class="sha">d71c0b2</span>{m.feat_timer_log1()}<span class="dd">+{fmtMinutes(25)}</span></div>
+				<div class="lrow"><span class="sha">5e2a1c9</span>{m.feat_timer_log2()}<span class="dd">{m.feat_timer_done()}</span></div>
 				<div class="meter"><i></i></div>
 			</div>
 		</div>
@@ -143,25 +136,22 @@
 
 	<article class="feat flip">
 		<div class="txt">
-			<h2>Bring what <em>you already have.</em></h2>
-			<p>
-				Paste a syllabus or brief into any AI chat with our prompt and every due date comes back ready to add. Import a class timetable from a
-				screenshot, or subscribe to a calendar: that busy time comes off your hours automatically.
-			</p>
+			<h2>{m.feat_import_h()} <em>{m.feat_import_em()}</em></h2>
+			<p>{m.feat_import()}</p>
 		</div>
 		<div class="panel mono import">
 			<div class="doc" aria-hidden="true">
-				<b>MATH 204 · Course outline</b>
-				{#each [['Problem set 3', 'Sep 19'], ['Quiz 2', 'Sep 26'], ['Midterm exam', 'Oct 8'], ['Problem set 4', 'Oct 17']] as [t, d], i (t)}
+				<b>{m.feat_import_doc()}</b>
+				{#each [[m.feat_import_r1(), '2026-09-19'], [m.feat_import_r2(), '2026-09-26'], [m.feat_import_r3(), '2026-10-08'], [m.feat_import_r4(), '2026-10-17']].map(([t, day]) => [t, dayMonth(day)]) as [t, d], i (t)}
 					<div class="dr"><span>{t}</span><mark style:animation-delay="{i * 0.35}s">{d}</mark></div>
 				{/each}
 			</div>
 			<div class="got" aria-hidden="true">
-				<span class="gl">Imported</span>
-				{#each ['Problem set 3', 'Quiz 2', 'Midterm exam', 'Problem set 4'] as t, i (t)}
+				<span class="gl">{m.feat_import_got()}</span>
+				{#each [m.feat_import_r1(), m.feat_import_r2(), m.feat_import_r3(), m.feat_import_r4()] as t, i (t)}
 					<div class="gi" style:animation-delay="{0.6 + i * 0.35}s"><i style:background={[sw.blue, sw.cyan, sw.amber, sw.blue][i]}></i>{t}</div>
 				{/each}
-				<span class="busy">+ classes: 9h busy each week, planned around</span>
+				<span class="busy">{m.feat_import_busy()}</span>
 			</div>
 		</div>
 	</article>
@@ -169,12 +159,12 @@
 
 <!-- Everything else -->
 <section class="wrap block">
-	<h2 class="center">And the rest of the details.</h2>
+	<h2 class="center">{m.more_h2()}</h2>
 	<ul class="more">
-		{#each more as m (m.title)}
+		{#each more as it (it.title)}
 			<li>
-				<span class="ic"><Icon name={m.icon} size={18} /></span>
-				<div><b>{m.title}</b><p>{m.text}</p></div>
+				<span class="ic"><Icon name={it.icon} size={18} /></span>
+				<div><b>{it.title()}</b><p>{it.text()}</p></div>
 			</li>
 		{/each}
 	</ul>
@@ -184,56 +174,53 @@
 <section class="privacy" id="privacy">
 	<div class="wrap pgrid">
 		<div class="ptxt">
-			<h2>Your plan is yours. <em>Nobody else’s.</em></h2>
-			<p class="plede">It keeps as little about you as it can, and protects what it keeps.</p>
+			<h2>{m.priv_h2()} <em>{m.priv_em()}</em></h2>
+			<p class="plede">{m.priv_lede()}</p>
 			<ul class="pl">
 				<li>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
-					<div><b>Encrypted in transit and at rest</b>Everything travels over HTTPS, and the database encrypts what it stores.</div>
+					<div><b>{m.priv_enc_t()}</b>{m.priv_enc()}</div>
 				</li>
 				<li>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" /><path d="M9 12l2 2 4-4" /></svg>
-					<div><b>Only you can read it</b>The database itself enforces that each account can read and change only its own data.</div>
+					<div><b>{m.priv_only_t()}</b>{m.priv_only()}</div>
 				</li>
 				<li>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2.5" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-					<div>
-						<b>Calendars stay private</b>Subscription links are sealed with AES-256-GCM. Only busy minutes per day are kept, never event titles, times or
-						places.
-					</div>
+					<div><b>{m.priv_cal_t()}</b>{m.priv_cal()}</div>
 				</li>
 				<li>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8 6 8-6" /><rect x="3" y="5" width="18" height="14" rx="2.5" /></svg>
-					<div><b>No passwords to leak</b>Sign in with a one-time email link or Google. There’s no password stored anywhere.</div>
+					<div><b>{m.priv_pw_t()}</b>{m.priv_pw()}</div>
 				</li>
 				<li>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></svg>
-					<div><b>No ads, no tracking cookies</b>Your data is never sold or shared for advertising. Visits are counted without cookies.</div>
+					<div><b>{m.priv_ads_t()}</b>{m.priv_ads()}</div>
 				</li>
 				<li>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>
-					<div><b>Delete everything, instantly</b>Settings → Delete account removes your account and all of its data right away. Stored in Canada.</div>
+					<div><b>{m.priv_del_t()}</b>{m.priv_del()}</div>
 				</li>
 			</ul>
-			<a class="plink" href="/privacy">Read the privacy policy <Icon name="arrow" size={14} /></a>
+			<a class="plink" href="/privacy">{m.priv_read()} <Icon name="arrow" size={14} /></a>
 		</div>
 		<div class="vault mono" aria-hidden="true">
-			<div class="vh">what’s stored for a calendar subscription</div>
-			<div class="vr"><span>name</span><span>Work shifts</span></div>
-			<div class="vr"><span>address</span><span class="sealed">sealed · AES-256-GCM</span></div>
-			<div class="vr"><span>Mon 8</span><span>240 busy min</span></div>
-			<div class="vr"><span>Tue 9</span><span>0 busy min</span></div>
-			<div class="vr"><span>Wed 10</span><span>180 busy min</span></div>
-			<div class="vh">never stored</div>
-			<div class="vr no"><span>event titles</span><span>—</span></div>
-			<div class="vr no"><span>times, places, details</span><span>—</span></div>
+			<div class="vh">{m.vault_head()}</div>
+			<div class="vr"><span>{m.vault_name()}</span><span>{m.vault_name_v()}</span></div>
+			<div class="vr"><span>{m.vault_address()}</span><span class="sealed">{m.vault_sealed()}</span></div>
+			<div class="vr"><span>{m.vault_day1()}</span><span>{m.vault_busy({ count: 240 })}</span></div>
+			<div class="vr"><span>{m.vault_day2()}</span><span>{m.vault_busy({ count: 0 })}</span></div>
+			<div class="vr"><span>{m.vault_day3()}</span><span>{m.vault_busy({ count: 180 })}</span></div>
+			<div class="vh">{m.vault_never()}</div>
+			<div class="vr no"><span>{m.vault_titles()}</span><span>—</span></div>
+			<div class="vr no"><span>{m.vault_details()}</span><span>—</span></div>
 		</div>
 	</div>
 </section>
 
 <!-- FAQ -->
 <section class="wrap block narrow" id="faq">
-	<h2 class="center">Questions</h2>
+	<h2 class="center">{m.faq_h2()}</h2>
 	<div class="faq">
 		{#each faq as f (f.q)}
 			<details>
@@ -246,9 +233,9 @@
 
 <!-- Close -->
 <section class="wrap close">
-	<h2>Get your <em>week</em> back.</h2>
-	<p>Add your first deadline in under a minute.</p>
-	<a class="btn btn-primary go" href="/login">Start planning, free</a>
+	<h2>{m.close_h2()} <em>{m.close_em()}</em> {m.close_h2_end()}</h2>
+	<p>{m.close_p()}</p>
+	<a class="btn btn-primary go" href="/login">{m.land_cta()}</a>
 </section>
 
 <style>
@@ -963,7 +950,7 @@
 	/* ---- motion: each visual loops its own moment; without motion they show the end state ---- */
 	@media (prefers-reduced-motion: no-preference) {
 		.ty2 {
-			animation: type2 7s steps(23) infinite;
+			animation: type2 7s steps(var(--n, 23)) infinite;
 		}
 		.hours i {
 			animation: rise 7s var(--ease-out-expo) infinite;
@@ -1026,7 +1013,7 @@
 		}
 		30%,
 		100% {
-			max-width: 23ch;
+			max-width: calc(var(--n, 23) * 1ch);
 		}
 	}
 	@keyframes rise {

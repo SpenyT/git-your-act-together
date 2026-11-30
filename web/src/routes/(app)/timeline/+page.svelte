@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { getLocale } from '#lib/i18n.js';
+	import { kindLabel } from '#lib/labels.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
 	import { filters } from '#lib/state/filters.svelte.js';
@@ -55,21 +58,21 @@
 	const offDays = $derived(new Set(dates.filter((d) => capacityOn(data, d) === 0)));
 </script>
 
-<svelte:head><title>Timeline · Git your act together</title></svelte:head>
+<svelte:head><title>{m.tl_title()}</title></svelte:head>
 
 <div class="page">
 	<header class="ph">
 		<div>
-			<h1>Timeline</h1>
-			<p class="sub">Each deadline's route: dots are planned work days, sized by time; the ring is the deadline.</p>
+			<h1>{m.nav_timeline()}</h1>
+			<p class="sub">{m.tl_sub()}</p>
 		</div>
 		<FilterChips />
 	</header>
 
 	{#if !rows.length}
 		<div class="card empty">
-			<p>{data.items.length ? 'Nothing left to plan for these courses.' : 'No deadlines yet.'}</p>
-			<button class="btn btn-primary" onclick={() => (ui.adding = true)}>Add an item</button>
+			<p>{data.items.length ? m.tl_nothing_left() : m.tl_no_deadlines()}</p>
+			<button class="btn btn-primary" onclick={() => (ui.adding = true)}>{m.tl_add_item()}</button>
 		</div>
 	{:else}
 		<div class="scroller card" tabindex="-1">
@@ -79,7 +82,7 @@
 					{#each dates as d, i (d)}
 						<span class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)}>
 							{#if i === 0 || d.endsWith('-01')}<b class="mon">{monthName(d)}</b>{/if}
-							<span class="wd">{parseDay(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
+							<span class="wd">{parseDay(d).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span>
 							<span class="dn num">{parseDay(d).getDate()}</span>
 						</span>
 					{/each}
@@ -92,16 +95,16 @@
 						<div class="label">
 							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button></p>
 							<p class="m">
-								<span class="kind">{it.item.kind}</span>
-								<span class:late={it.dueIdx < 0}>{it.dueIdx < 0 ? 'Overdue' : relativeDay(it.due, today)}</span>
-								{#if it.short}<span class="short num">{fmtMinutes(it.short)} won't fit</span>{/if}
+								<span class="kind">{kindLabel(it.item.kind)}</span>
+								<span class:late={it.dueIdx < 0}>{it.dueIdx < 0 ? m.tl_overdue() : relativeDay(it.due, today)}</span>
+								{#if it.short}<span class="short num">{m.tl_wont_fit({ time: fmtMinutes(it.short) })}</span>{/if}
 							</p>
 						</div>
 						<div
 							class="track"
 							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --row: {ri * 3 + ii}"
 							role="img"
-							aria-label="{it.item.title}: work planned on {it.st.length} days, {it.item.kind === 'exam' ? 'exam' : 'due'} {dayMonth(it.due)}{it.short ? `, ${fmtMinutes(it.short)} won't fit` : ''}"
+							aria-label={m.tl_route_label({ title: it.item.title, count: it.st.length, due: (it.item.kind === 'exam' ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
 						>
 							<i class="line"></i>
 							{#if it.short}<i class="over"></i>{/if}

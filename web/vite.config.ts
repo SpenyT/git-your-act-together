@@ -1,3 +1,4 @@
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
@@ -14,6 +15,18 @@ export default defineConfig(({ mode }) => {
 		// discover it mid-session and reload every open page.
 		optimizeDeps: { include: ['ical.js'] },
 		plugins: [
+			// Translations: messages/{locale}.json compile to typed functions in src/lib/paraglide.
+			// Locale = the saved choice, else the browser's language, else English. Adding a language is
+			// a new messages file plus its code in project.inlang/settings.json (see messages/README.md).
+			paraglideVitePlugin({
+				project: './project.inlang',
+				outdir: './src/lib/paraglide',
+				strategy: ['localStorage', 'preferredLanguage', 'baseLocale'],
+				disableAsyncLocalStorage: true, // client-only SPA: no server rendering
+				// One module per message tree-shakes best in production; in dev that means hundreds of
+				// tiny modules per page load, so bundle per locale there.
+				outputStructure: mode === 'production' ? 'message-modules' : 'locale-modules'
+			}),
 			tailwindcss(),
 			sveltekit({
 				compilerOptions: {

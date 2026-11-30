@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { data } from '#lib/state/data.svelte.js';
@@ -12,13 +13,13 @@
 	let { children } = $props();
 
 	// `phone: false`: left out of the phone tab bar (Import is also reachable from the add sheet).
-	const NAV: { href: string; label: string; icon: IconName; phone?: false }[] = [
-		{ href: '/', label: 'Today', icon: 'today' },
-		{ href: '/study', label: 'Git On It', icon: 'timer' },
-		{ href: '/calendar', label: 'Calendar', icon: 'calendar' },
-		{ href: '/timeline', label: 'Timeline', icon: 'timeline' },
-		{ href: '/import', label: 'Import', icon: 'import', phone: false },
-		{ href: '/settings', label: 'Settings', icon: 'settings' }
+	const NAV: { href: string; label: () => string; icon: IconName; phone?: false }[] = [
+		{ href: '/', label: m.nav_today, icon: 'today' },
+		{ href: '/study', label: m.nav_timer, icon: 'timer' },
+		{ href: '/calendar', label: m.nav_calendar, icon: 'calendar' },
+		{ href: '/timeline', label: m.nav_timeline, icon: 'timeline' },
+		{ href: '/import', label: m.nav_import, icon: 'import', phone: false },
+		{ href: '/settings', label: m.nav_settings, icon: 'settings' }
 	];
 	const current = (href: string) => page.url.pathname === href;
 	// Keep the course filter when moving between Today and Timeline.
@@ -85,7 +86,7 @@
 			<rect width="24" height="24" rx="7" />
 			<path d="M6.5 12.5l3.5 3.5 7.5-8" />
 		</svg>
-		<span>Git your act together</span>
+		<span>{m.common_app_name()}</span>
 	</a>
 {/snippet}
 
@@ -94,38 +95,38 @@
 {/snippet}
 
 <div class="shell">
-	<aside class="side" aria-label="App">
+	<aside class="side" aria-label={m.nav_app()}>
 		{@render brand()}
 		<button class="btn btn-primary add-wide" onclick={() => (ui.adding = true)}>
-			<Icon name="plus" size={16} />New item<kbd>N</kbd>
+			<Icon name="plus" size={16} />{m.nav_new_item()}<kbd>N</kbd>
 		</button>
-		<nav aria-label="Main">
+		<nav aria-label={m.nav_main()}>
 			{#each NAV as n (n.href)}
 				<a href={withFilter(n.href)} aria-current={current(n.href) ? 'page' : undefined}>
-					<Icon name={n.icon} />{n.label}
+					<Icon name={n.icon} />{n.label()}
 					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
 			{/each}
 		</nav>
 		<button class="btn btn-ghost theme-row" onclick={toggleTheme}>
-			{@render themeIcon()}{theme.current === 'dark' ? 'Light mode' : 'Dark mode'}
+			{@render themeIcon()}{theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode()}
 		</button>
 	</aside>
 
 	<header class="top">
 		{@render brand()}
-		<button class="btn btn-ghost icon-btn" aria-label={theme.current === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onclick={toggleTheme}>
+		<button class="btn btn-ghost icon-btn" aria-label={theme.current === 'dark' ? m.nav_to_light() : m.nav_to_dark()} onclick={toggleTheme}>
 			{@render themeIcon()}
 		</button>
-		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />New</button>
+		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.nav_new()}</button>
 	</header>
 
 	<main>{@render children()}</main>
 
-	<nav class="tabs" aria-label="Main">
+	<nav class="tabs" aria-label={m.nav_main()}>
 		{#each NAV.filter((n) => n.phone !== false) as n (n.href)}
 			<a href={withFilter(n.href)} aria-current={current(n.href) ? 'page' : undefined}>
-				<Icon name={n.icon} size={20} /><span class:num={n.href === '/study' && running}>{n.href === '/study' && running ? running : n.label}</span>
+				<Icon name={n.icon} size={20} /><span class:num={n.href === '/study' && running}>{n.href === '/study' && running ? running : n.label()}</span>
 			</a>
 		{/each}
 	</nav>
@@ -133,8 +134,8 @@
 	{#if data.error}
 		<div class="toast" role="alert">
 			<Icon name="alert" size={16} />
-			<p>Couldn't save that change, so the last saved version was reloaded.<span class="why">{data.error}</span></p>
-			<button class="btn btn-ghost icon-btn" aria-label="Dismiss" onclick={() => (data.error = '')}><Icon name="x" size={16} /></button>
+			<p>{m.nav_save_failed()}<span class="why">{data.error}</span></p>
+			<button class="btn btn-ghost icon-btn" aria-label={m.common_dismiss()} onclick={() => (data.error = '')}><Icon name="x" size={16} /></button>
 		</div>
 	{/if}
 
@@ -148,10 +149,10 @@
 					onclick={() => {
 						ui.notice?.undo?.();
 						ui.notice = null;
-					}}>Undo</button
+					}}>{m.common_undo()}</button
 				>
 			{/if}
-			<button class="btn btn-ghost icon-btn" aria-label="Dismiss" onclick={() => (ui.notice = null)}><Icon name="x" size={16} /></button>
+			<button class="btn btn-ghost icon-btn" aria-label={m.common_dismiss()} onclick={() => (ui.notice = null)}><Icon name="x" size={16} /></button>
 		</div>
 	{/if}
 

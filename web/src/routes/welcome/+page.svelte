@@ -1,5 +1,7 @@
 <script lang="ts">
-	import Sections from "./Sections.svelte";
+	import { m } from '#lib/paraglide/messages.js';
+	import Sections from './Sections.svelte';
+	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	// Landing page for signed-out visitors (the (app) guard sends a bare "/" here).
 	// The demo on the right is a looping illustration with sample data, not the live planner.
 
@@ -15,83 +17,81 @@
 </script>
 
 <svelte:head>
-	<title>Git your act together · Deadlines in, a plan for every day out</title>
-	<meta name="description" content="Add your deadlines and the hours you have. It spreads the work across your days, never past your limit, and warns you early when something won't fit. Free." />
+	<title>{m.land_title()}</title>
+	<meta name="description" content={m.land_description()} />
 </svelte:head>
 
 <div class="page">
 	<nav class="wrap top">
 		<a class="brand" href="/welcome">
 			<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" /><path d="M6.5 12.5l3.5 3.5 7.5-8" /></svg>
-			Git your act together
+			{m.common_app_name()}
 		</a>
 		<div class="links">
-			<a href="#how">How it works</a>
-			<a href="#features">Features</a>
-			<a href="#privacy">Privacy</a>
-			<a href="#faq">FAQ</a>
+			<a href="#how">{m.land_nav_how()}</a>
+			<a href="#features">{m.land_nav_features()}</a>
+			<a href="#privacy">{m.land_nav_privacy()}</a>
+			<a href="#faq">{m.land_nav_faq()}</a>
 		</div>
-		<a class="btn btn-ghost signin" href="/login">Sign in</a>
+		<span class="lang"><LanguagePicker compact /></span>
+		<a class="btn btn-ghost signin" href="/login">{m.common_sign_in()}</a>
 	</nav>
 
 	<main class="wrap hero">
 		<section class="copy">
-			<h1>Commit a deadline. <em>Every view rearranges.</em></h1>
-			<p class="lede">
-				Type what's due and when. The work settles across the days before it in your week, your calendar and your timeline, never past the hours
-				you set. Every change is saved to your history.
-			</p>
+			<h1>{m.land_h1()} <em>{m.land_h1_em()}</em></h1>
+			<p class="lede">{m.land_lede()}</p>
 			<div class="cta">
-				<a class="btn btn-primary go" href="/login">Start planning, free</a>
-				<span class="fine">Google or email. Free.</span>
+				<a class="btn btn-primary go" href="/login">{m.land_cta()}</a>
+				<span class="fine">{m.land_cta_fine()}</span>
 			</div>
 
 			<div class="log mono" aria-hidden="true">
-				<div class="lh">history</div>
-				<div class="c new"><span class="sha">a41f2c0</span><span class="msg">add: Client report · Fri 19</span><span class="dd">+6h, 4 days</span></div>
-				<div class="c"><span class="sha">3c9d5e1</span><span class="msg">add: Midterm 2 · Wed 10</span><span class="dd">fits</span></div>
-				<div class="c"><span class="sha">0f88a12</span><span class="msg">set: weekdays 2h 30m</span><span class="dd dim">limit</span></div>
+				<div class="lh">{m.demo_history()}</div>
+				<div class="c new"><span class="sha">a41f2c0</span><span class="msg">{m.demo_log_add_report()}</span><span class="dd">{m.demo_log_add_report_d()}</span></div>
+				<div class="c"><span class="sha">3c9d5e1</span><span class="msg">{m.demo_log_add_midterm()}</span><span class="dd">{m.demo_log_fits()}</span></div>
+				<div class="c"><span class="sha">0f88a12</span><span class="msg">{m.demo_log_set_hours()}</span><span class="dd dim">{m.demo_log_limit()}</span></div>
 			</div>
 		</section>
 
 		<section
 			class="demo mono"
 			role="img"
-			aria-label="Example: committing a 6-hour client report due Friday spreads its work over Monday to Thursday in the week, the month calendar and the timeline."
+			aria-label={m.land_demo_label()}
 		>
 			<div class="commit">
-				<div class="field"><span class="ty">Client report · 6h · Fri 19</span></div>
-				<span class="press">Commit</span>
+				<div class="field"><span class="ty" style:--n={m.demo_typed().length}>{m.demo_typed()}</span></div>
+				<span class="press">{m.demo_commit()}</span>
 			</div>
 
 			<div class="frame" use:fit>
 				<div class="scene">
 					<div class="stack">
 						<div class="pl p1">
-							<span class="t">Timeline</span>
+							<span class="t">{m.nav_timeline()}</span>
 							<div class="tl">
 								<div class="today"></div>
 								<div class="ln" style="top:24px">
-									<span style:color={swatch.blue}>Midterm 2</span><i class="d" style="left:28%" style:background={swatch.blue}></i><i
+									<span style:color={swatch.blue}>{m.demo_midterm()}</span><i class="d" style="left:28%" style:background={swatch.blue}></i><i
 										class="d"
 										style="left:36%"
 										style:background={swatch.blue}
 									></i><span class="rg" style="left:44%" style:border-color={swatch.blue}></span>
 								</div>
 								<div class="ln newln" style="top:70px">
-									<span style:color={swatch.pink}>Client report</span>
+									<span style:color={swatch.pink}>{m.demo_report()}</span>
 									{#each [30, 38, 46, 54] as x (x)}<i class="d" style="left:{x}%" style:background={swatch.pink}></i>{/each}
 									<span class="rg" style="left:62%" style:border-color={swatch.pink}></span>
 								</div>
 								<div class="ln" style="top:116px">
-									<span style:color={swatch.amber}>Portfolio</span><i class="d" style="left:58%" style:background={swatch.amber}></i><i
+									<span style:color={swatch.amber}>{m.demo_portfolio()}</span><i class="d" style="left:58%" style:background={swatch.amber}></i><i
 										class="d"
 										style="left:68%"
 										style:background={swatch.amber}
 									></i><span class="rg" style="left:80%" style:border-color={swatch.amber}></span>
 								</div>
 								<div class="ln" style="top:162px">
-									<span style:color={swatch.cyan}>Ch. 7–8</span><i class="d" style="left:28%" style:background={swatch.cyan}></i><span
+									<span style:color={swatch.cyan}>{m.demo_reading()}</span><i class="d" style="left:28%" style:background={swatch.cyan}></i><span
 										class="rg"
 										style="left:36%"
 										style:border-color={swatch.cyan}
@@ -101,7 +101,7 @@
 						</div>
 
 						<div class="pl p2">
-							<span class="t">Calendar</span>
+							<span class="t">{m.nav_calendar()}</span>
 							<div class="mo">
 								{#each [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28] as d, i (d)}
 									<div class="cell" class:off={i % 7 > 4} class:tgt={d === 19}>
@@ -116,7 +116,7 @@
 						</div>
 
 						<div class="pl p3">
-							<span class="t now">This week</span>
+							<span class="t now">{m.demo_this_week()}</span>
 							<div class="bars">
 								{#each [[swatch.blue, 34], [swatch.blue, 40], [swatch.cyan, 26], [swatch.amber, 24]] as [color, h], i (i)}
 									<div class="col">
@@ -137,9 +137,9 @@
 	<Sections />
 
 	<footer class="wrap foot">
-		<span>Git your act together</span>
-		<a href="/privacy">Privacy policy</a>
-		<a href="/terms">Terms</a>
+		<span>{m.common_app_name()}</span>
+		<a href="/privacy">{m.common_privacy_policy()}</a>
+		<a href="/terms">{m.common_terms()}</a>
 	</footer>
 </div>
 
@@ -194,6 +194,9 @@
 	}
 	.signin {
 		border: 1px solid var(--line-strong);
+	}
+	.lang {
+		margin-right: 8px;
 	}
 	.brand svg {
 		width: 24px;
@@ -527,7 +530,7 @@
 			animation: turn 16s ease-in-out infinite alternate;
 		}
 		.ty {
-			animation: type 10s steps(27) infinite;
+			animation: type 10s steps(var(--n, 27)) infinite;
 		}
 		.press {
 			animation: press 10s infinite;
@@ -559,7 +562,7 @@
 		}
 		18%,
 		100% {
-			max-width: 27ch;
+			max-width: calc(var(--n, 27) * 1ch);
 		}
 	}
 	@keyframes press {
@@ -661,6 +664,9 @@
 		}
 		.links {
 			display: none;
+		}
+		.lang {
+			margin-left: auto;
 		}
 		.hero {
 			min-height: 0;

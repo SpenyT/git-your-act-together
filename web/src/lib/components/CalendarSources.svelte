@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	// Your calendars: import or subscribe to a calendar whose busy time comes off each day's
 	// study hours. Shared by Settings and the calendar page's Import dialog.
 	import { data } from '#lib/state/data.svelte.js';
@@ -25,16 +26,16 @@
 			const { parseBusy, BUSY_DAYS } = await import('#lib/busy.js'); // ical.js loads only when needed
 			const r = parseBusy(await file.text(), data.today);
 			if (!r.occurrences) {
-				calError = `No events found in the next ${Math.round(BUSY_DAYS / 30)} months in “${file.name}”.`;
+				calError = m.src_no_events({ months: Math.round(BUSY_DAYS / 30), file: file.name });
 				return;
 			}
 			const name = r.name ?? file.name.replace(/\.ics$/i, '');
 			const same = data.calendars.find((c) => !subscribed(c) && c.name === name); // re-upload replaces
 			void data.saveCalendar({ name, url_sealed: null }, r.byDate, same?.id);
 			const days = Object.keys(r.byDate).length;
-			notify(`${same ? 'Updated' : 'Imported'} “${name}”: busy time on ${days} ${days === 1 ? 'day' : 'days'}`);
+			notify((same ? m.src_updated : m.src_imported)({ name, days: m.days_count({ count: days }) }));
 		} catch (err) {
-			fail(err, 'Could not read that calendar.');
+			fail(err, m.src_read_failed());
 		} finally {
 			importing = false;
 		}
@@ -47,10 +48,10 @@
 		try {
 			const { subscribe } = await import('#lib/subscribe.js');
 			const r = await subscribe({ url: calUrl.trim() }); // the same calendar again replaces it
-			notify(`${r.replaced ? 'Updated' : 'Subscribed to'} “${r.name}”: busy time on ${r.days} ${r.days === 1 ? 'day' : 'days'}`);
+			notify((r.replaced ? m.src_updated : m.src_subscribed)({ name: r.name, days: m.days_count({ count: r.days }) }));
 			calUrl = '';
 		} catch (err) {
-			fail(err, "Couldn't subscribe to that calendar.");
+			fail(err, m.src_subscribe_failed());
 		} finally {
 			importing = false;
 		}
@@ -62,41 +63,35 @@
 		try {
 			const { subscribe, sourceOf } = await import('#lib/subscribe.js');
 			const r = await subscribe(sourceOf(c)!, c.id);
-			notify(`Refreshed “${r.name}”`);
+			notify(m.src_refreshed({ name: r.name }));
 		} catch (err) {
-			fail(err, "Couldn't refresh that calendar.");
+			fail(err, m.src_refresh_failed());
 		} finally {
 			refreshing = null;
 		}
 	}
 
 	function removeCal(id: string, name: string) {
-		if (confirm(`Remove “${name}”? Its busy time stops affecting your plan.`)) void data.removeCalendar(id);
+		if (confirm(m.src_remove_confirm({ name }))) void data.removeCalendar(id);
 	}
 </script>
 
-<p class="help">
-	Import your class schedule, shifts or events. Their time comes off each day's work hours, so the plan works around
-	them. Only busy time per day is saved, never event details.
-</p>
+<p class="help">{m.src_intro()}</p>
 <label class="btn file" class:busy={importing}>
-	<Icon name="import" size={16} />{importing ? 'Reading…' : 'Import .ics file'}
+	<Icon name="import" size={16} />{importing ? m.src_reading() : m.src_import_file()}
 	<input type="file" accept=".ics,text/calendar" onchange={importFile} disabled={importing} />
 </label>
-<p class="help small">In Google Calendar: Settings → Import &amp; export → Export. Apple and Outlook can export .ics too.</p>
+<p class="help small">{m.src_google_export()}</p>
 <ScheduleImport />
 
 <form class="subscribe" onsubmit={subscribeUrl}>
 	<label class="field">
-		<span class="label">Or subscribe by address (stays up to date)</span>
+		<span class="label">{m.src_subscribe_label()}</span>
 		<input class="input" type="url" bind:value={calUrl} required placeholder="https://calendar.google.com/…/basic.ics" autocomplete="off" />
 	</label>
-	<button class="btn" disabled={importing}>Subscribe</button>
+	<button class="btn" disabled={importing}>{m.src_subscribe()}</button>
 </form>
-<p class="help small">
-	Google Calendar: Settings → your calendar → Integrate calendar → “Secret address in iCal format”. Keep that address
-	private; anyone with it can see your events.
-</p>
+<p class="help small">{m.src_secret_help()}</p>
 {#if calError}<p class="err" role="alert">{calError}</p>{/if}
 
 {#if data.calendars.length}
@@ -104,20 +99,20 @@
 		{#each data.calendars as c (c.id)}
 			<li>
 				<label class="cal-toggle">
-					<input type="checkbox" checked={c.enabled} onchange={(e) => data.setCalendarEnabled(c.id, e.currentTarget.checked)} aria-label="Use {c.name}" />
+					<input type="checkbox" checked={c.enabled} onchange={(e) => data.setCalendarEnabled(c.id, e.currentTarget.checked)} aria-label={m.src_use({ name: c.name })} />
 				</label>
 				<span class="v">
 					<span class="cname" class:off={!c.enabled}>{c.name}</span>
-					<small>{subscribed(c) ? 'Subscribed' : 'File'} · {busyDays(c.id)}&nbsp;busy {busyDays(c.id) === 1 ? 'day' : 'days'}{c.enabled ? '' : ' · off'}</small>
+					<small>{subscribed(c) ? m.src_subscribed_kind() : m.src_file_kind()} · {m.src_busy_days({ count: busyDays(c.id) })}{c.enabled ? '' : m.src_off()}</small>
 				</span>
 				{#if subscribed(c)}
 					<button class="btn btn-ghost" disabled={refreshing === c.id} onclick={() => refreshCal(c)}>
-						{refreshing === c.id ? 'Refreshing…' : 'Refresh'}
+						{refreshing === c.id ? m.src_refreshing() : m.src_refresh()}
 					</button>
 				{:else}
 					<span></span>
 				{/if}
-				<button class="btn btn-ghost icon-btn" aria-label="Remove {c.name}" onclick={() => removeCal(c.id, c.name)}><Icon name="trash" size={16} /></button>
+				<button class="btn btn-ghost icon-btn" aria-label={m.src_remove({ name: c.name })} onclick={() => removeCal(c.id, c.name)}><Icon name="trash" size={16} /></button>
 			</li>
 		{/each}
 	</ul>

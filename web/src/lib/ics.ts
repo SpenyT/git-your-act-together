@@ -1,3 +1,4 @@
+import { m } from './paraglide/messages.js';
 // iCalendar (.ics, RFC 5545) export of study sessions and deadlines. Pure; the page triggers the download.
 
 export interface IcsSession {
@@ -63,7 +64,7 @@ export function toIcs(sessions: IcsSession[], deadlines: IcsDeadline[], now = ne
 		`PRODID:-//${DOMAIN}//study plan//EN`,
 		'CALSCALE:GREGORIAN',
 		'METHOD:PUBLISH',
-		'X-WR-CALNAME:Work plan'
+		`X-WR-CALNAME:${escapeText(m.ics_calname())}`
 	];
 	for (const s of sessions) {
 		lines.push(
@@ -72,8 +73,8 @@ export function toIcs(sessions: IcsSession[], deadlines: IcsDeadline[], now = ne
 			`DTSTAMP:${stamp}`,
 			`DTSTART;VALUE=DATE:${dateOnly(s.date)}`,
 			`DTEND;VALUE=DATE:${nextDay(s.date)}`,
-			`SUMMARY:${escapeText(`Work: ${s.title} (${hm(s.minutes)})`)}`,
-			`DESCRIPTION:${escapeText(`${s.course}: ${hm(s.minutes)} planned for ${s.title}.`)}`,
+			`SUMMARY:${escapeText(m.ics_session({ title: s.title, time: hm(s.minutes) }))}`,
+			`DESCRIPTION:${escapeText(m.ics_session_desc({ course: s.course, time: hm(s.minutes), title: s.title }))}`,
 			'TRANSP:TRANSPARENT',
 			'END:VEVENT'
 		);
@@ -86,7 +87,7 @@ export function toIcs(sessions: IcsSession[], deadlines: IcsDeadline[], now = ne
 			`DTSTAMP:${stamp}`,
 			`DTSTART:${utc(at)}`,
 			'DURATION:PT30M',
-			`SUMMARY:${escapeText(`${d.kind === 'exam' ? 'Exam' : 'Due'}: ${d.title} (${d.course})`)}`,
+			`SUMMARY:${escapeText((d.kind === 'exam' ? m.ics_exam : m.ics_due)({ title: d.title, course: d.course }))}`,
 			'END:VEVENT'
 		);
 	}

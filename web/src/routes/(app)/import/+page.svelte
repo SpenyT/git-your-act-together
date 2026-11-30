@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { kindLabel } from '#lib/labels.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { validateImport, type Kind } from '#lib/engine/index.js';
@@ -8,7 +10,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 
 	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
-	const LEVELS = ['1 · Light', '2 · Easy', '3 · Medium', '4 · Hard', '5 · Hardest'];
+	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()].map((l, i) => `${i + 1} · ${l}`);
 	const norm = (s: string) => s.trim().toLowerCase();
 
 	// 1. The prompt
@@ -94,53 +96,53 @@
 	}
 </script>
 
-<svelte:head><title>Import · Git your act together</title></svelte:head>
+<svelte:head><title>{m.imp_title()}</title></svelte:head>
 
 <div class="page">
 	<header class="ph">
-		<h1>Import a syllabus</h1>
-		<p class="sub">Turn a course outline into planned work time in about a minute. Works with ChatGPT, Claude, Gemini or any other AI chat.</p>
+		<h1>{m.imp_h1()}</h1>
+		<p class="sub">{m.imp_sub()}</p>
 	</header>
 
 	{#if done}
 		<section class="card done" role="status">
 			<span class="ok"><Icon name="check" size={18} /></span>
 			<div class="dt">
-				<h2>Added {done.items} {done.items === 1 ? 'item' : 'items'} from {done.courses} {done.courses === 1 ? 'course' : 'courses'}</h2>
-				<p>They're already in your plan.</p>
+				<h2>{m.imp_added({ count: done.items, courses: m.imp_courses({ count: done.courses }) })}</h2>
+				<p>{m.imp_in_plan()}</p>
 			</div>
-			<a class="btn btn-primary" href="/">See today</a>
-			<a class="btn" href="/timeline">Open timeline</a>
+			<a class="btn btn-primary" href="/">{m.imp_see_today()}</a>
+			<a class="btn" href="/timeline">{m.imp_open_timeline()}</a>
 		</section>
 	{/if}
 
 	<div class="steps">
 		<section class="card step" aria-labelledby="s1">
-			<div class="sh"><span class="n">1</span><h2 id="s1">Copy the prompt</h2></div>
-			<p class="help">It tells the AI exactly what to pull out of your syllabus and how to format it.</p>
+			<div class="sh"><span class="n">1</span><h2 id="s1">{m.imp_s1()}</h2></div>
+			<p class="help">{m.imp_s1_help()}</p>
 			<pre class="prompt" tabindex="-1" bind:this={promptEl}>{prompt}</pre>
 			<button class="btn btn-primary copy" onclick={copy}>
-				<Icon name={copied ? 'check' : 'copy'} size={16} />{copied ? 'Copied' : 'Copy prompt'}
+				<Icon name={copied ? 'check' : 'copy'} size={16} />{copied ? m.imp_copied() : m.imp_copy()}
 			</button>
 		</section>
 
 		<section class="card step" aria-labelledby="s2">
-			<div class="sh"><span class="n">2</span><h2 id="s2">Paste the reply</h2></div>
-			<p class="help">Paste the prompt into the AI, add your syllabus (text or PDF), then paste its whole reply here.</p>
+			<div class="sh"><span class="n">2</span><h2 id="s2">{m.imp_s2()}</h2></div>
+			<p class="help">{m.imp_s2_help()}</p>
 			<textarea
 				class="input reply"
 				bind:value={text}
-				placeholder="Paste the AI's reply here…"
+				placeholder={m.imp_reply_placeholder()}
 				spellcheck="false"
 				aria-describedby="reply-status"
 			></textarea>
 			<p id="reply-status" class="status" aria-live="polite">
 				{#if !result}
-					<span class="muted">Waiting for the reply.</span>
+					<span class="muted">{m.imp_waiting()}</span>
 				{:else if found && !result.errors.length}
-					<span class="good"><Icon name="check" size={14} />Found {found} {found === 1 ? 'item' : 'items'} in {result.courses.length} {result.courses.length === 1 ? 'course' : 'courses'}.</span>
+					<span class="good"><Icon name="check" size={14} />{m.imp_found({ items: m.imp_items({ count: found }), courses: m.imp_courses({ count: result.courses.length }) })}</span>
 				{:else if found}
-					<span class="warn">Found {found} {found === 1 ? 'item' : 'items'}; {result.errors.length} couldn't be read.</span>
+					<span class="warn">{m.imp_found_partial({ items: m.imp_items({ count: found }), count: result.errors.length })}</span>
 				{:else}
 					<span class="bad">{result.errors[0]}</span>
 				{/if}
@@ -151,13 +153,13 @@
 	{#if rows.length}
 		<form class="card review" onsubmit={submit} aria-labelledby="s3">
 			<div class="card-h">
-				<div class="sh"><span class="n">3</span><h2 id="s3">Review and add</h2></div>
-				<span class="meta">{chosen.length} of {rows.length} selected · {fmtMinutes(totalMin)} of work</span>
+				<div class="sh"><span class="n">3</span><h2 id="s3">{m.imp_s3()}</h2></div>
+				<span class="meta">{m.imp_selected({ chosen: chosen.length, total: rows.length, time: fmtMinutes(totalMin) })}</span>
 			</div>
 
 			{#if result?.errors.length}
 				<div class="errs" role="alert">
-					<p><b>{result.errors.length} {result.errors.length === 1 ? 'item' : 'items'} couldn't be read</b> and will be skipped. Fix them in the AI's reply, or add them by hand.</p>
+					<p><b>{m.imp_items({ count: result.errors.length })}</b> {m.imp_errors()}</p>
 					<ul>{#each result.errors as e (e)}<li>{e}</li>{/each}</ul>
 				</div>
 			{/if}
@@ -166,27 +168,27 @@
 				<div class="group">
 					<p class="gh">
 						<i style="background: {g.color ?? 'var(--line-strong)'}"></i><b>{g.code}</b><span class="gn">{g.name}</span>
-						<span class="badge" class:new={!g.existing}>{g.existing ? 'Existing course' : 'New course'}</span>
+						<span class="badge" class:new={!g.existing}>{g.existing ? m.imp_existing_course() : m.imp_new_course()}</span>
 					</p>
 					<div class="thead" aria-hidden="true">
-						<span></span><span>Title</span><span>Kind</span><span>Due</span><span>Time</span><span>Hours</span><span>Difficulty</span>
+						<span></span><span>{m.imp_col_title()}</span><span>{m.imp_col_kind()}</span><span>{m.imp_col_due()}</span><span>{m.imp_col_time()}</span><span>{m.imp_col_hours()}</span><span>{m.imp_col_difficulty()}</span>
 					</div>
 					{#each g.rows as r (r.key)}
 						<div class="r" class:off={!r.include}>
-							<label class="inc"><input type="checkbox" bind:checked={r.include} aria-label="Include {r.title}" /></label>
-							<input class="input t" bind:value={r.title} required={r.include} maxlength="120" aria-label="Title" />
-							<select class="input" bind:value={r.kind} aria-label="Kind">
-								{#each KINDS as k (k)}<option value={k}>{k[0].toUpperCase() + k.slice(1)}</option>{/each}
+							<label class="inc"><input type="checkbox" bind:checked={r.include} aria-label={m.imp_include({ title: r.title })} /></label>
+							<input class="input t" bind:value={r.title} required={r.include} maxlength="120" aria-label={m.imp_col_title()} />
+							<select class="input" bind:value={r.kind} aria-label={m.imp_col_kind()}>
+								{#each KINDS as k (k)}<option value={k}>{kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1)}</option>{/each}
 							</select>
-							<input class="input" type="date" bind:value={r.date} required={r.include} aria-label="Due date" />
-							<input class="input" type="time" bind:value={r.time} aria-label="Due time" />
-							<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label="Hours needed" /></span>
-							<select class="input" bind:value={r.difficulty} aria-label="Difficulty">
+							<input class="input" type="date" bind:value={r.date} required={r.include} aria-label={m.item_due_date()} />
+							<input class="input" type="time" bind:value={r.time} aria-label={m.imp_due_time()} />
+							<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label={m.imp_hours_needed()} /></span>
+							<select class="input" bind:value={r.difficulty} aria-label={m.imp_col_difficulty()}>
 								{#each LEVELS as l, i (l)}<option value={i + 1}>{l}</option>{/each}
 							</select>
 							{#if r.duplicate || r.notes}
 								<p class="extra">
-									{#if r.duplicate}<span class="dup">Already in your plan</span>{/if}
+									{#if r.duplicate}<span class="dup">{m.imp_duplicate()}</span>{/if}
 									{#if r.notes}<span class="note">{r.notes}</span>{/if}
 								</p>
 							{/if}
@@ -196,9 +198,9 @@
 			{/each}
 
 			<footer>
-				<button type="button" class="btn btn-ghost" onclick={() => (text = '')}>Clear</button>
+				<button type="button" class="btn btn-ghost" onclick={() => (text = '')}>{m.imp_clear()}</button>
 				<button class="btn btn-primary" disabled={!chosen.length || saving}>
-					{saving ? 'Adding…' : `Add ${chosen.length} ${chosen.length === 1 ? 'item' : 'items'} to plan`}
+					{saving ? m.item_adding() : m.imp_add({ count: chosen.length })}
 				</button>
 			</footer>
 		</form>
