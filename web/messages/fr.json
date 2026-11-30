@@ -63,6 +63,8 @@
 	"login_deleted": "Votre compte et toutes ses données ont été supprimés.",
 	"login_google": "Continuer avec Google",
 	"login_google_opening": "Ouverture de Google…",
+	"login_signing_in": "Connexion en cours…",
+	"login_google_waiting": "Continuez dans la fenêtre Google…",
 	"login_google_unavailable": "La connexion avec Google n’est pas disponible pour le moment\u00a0: {reason}",
 	"login_google_unreachable": "impossible de joindre Google.",
 	"login_or_email": "ou par e-mail",

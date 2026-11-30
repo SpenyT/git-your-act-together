@@ -63,6 +63,8 @@
 	"login_deleted": "Your account and all of its data were deleted.",
 	"login_google": "Continue with Google",
 	"login_google_opening": "Opening Google…",
+	"login_signing_in": "Signing you in…",
+	"login_google_waiting": "Continue in the Google window…",
 	"login_google_unavailable": "Google sign-in isn't available right now: {reason}",
 	"login_google_unreachable": "couldn't reach Google.",
 	"login_or_email": "or with email",
