@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import type { ImportResult } from './engine/index.js';
+import type { ImportItem, ImportResult } from './engine/index.js';
 import type { Row } from './supabase.js';
-import { importPrompt, newCourses, toReviewRows } from './import.js';
+import { importPrompt, newCourses, rowMinutes, toReviewRows, toSave } from './import.js';
 
 const math: Row<'courses'> = { id: 'm', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, created_at: '' };
 const existingMidterm: Row<'items'> = {
@@ -15,20 +15,37 @@ const existingMidterm: Row<'items'> = {
 	difficulty: 4,
 	notes: null,
 	done_at: null,
+	parent_id: null,
+	branch_id: null,
+	unblocked: false,
 	created_at: ''
 };
+const item = (over: Partial<ImportItem>): ImportItem => ({
+	kind: 'assignment',
+	title: 'x',
+	due: '2026-10-20T23:59',
+	est_minutes: 60,
+	difficulty: 3,
+	notes: null,
+	ref: null,
+	branch: null,
+	after: [],
+	subtasks: [],
+	...over
+});
 const result: ImportResult = {
 	errors: [],
+	warnings: [],
 	courses: [
 		{
 			code: 'math 221', // different case: still the same course
 			name: 'Lin Alg',
 			items: [
-				{ kind: 'exam', title: 'midterm 1 ', due: '2026-10-14T18:00', est_minutes: 600, difficulty: 4, notes: null },
-				{ kind: 'assignment', title: 'PS 3', due: '2026-10-20T23:59', est_minutes: 100, difficulty: 2, notes: 'Ch 3' }
+				item({ kind: 'exam', title: 'midterm 1 ', due: '2026-10-14T18:00', est_minutes: 600, difficulty: 4 }),
+				item({ title: 'PS 3', est_minutes: 100, difficulty: 2, notes: 'Ch 3' })
 			]
 		},
-		{ code: 'ENGL 110', name: 'Literature', items: [{ kind: 'reading', title: 'Ch 1', due: '2026-10-01T23:59', est_minutes: 20, difficulty: 1, notes: null }] }
+		{ code: 'ENGL 110', name: 'Literature', items: [item({ kind: 'reading', title: 'Ch 1', due: '2026-10-01T23:59', est_minutes: 20, difficulty: 1 })] }
 	]
 };
 
@@ -49,6 +66,77 @@ test('new courses: only for ticked rows, once per code', () => {
 	expect(newCourses(rows.map((r) => ({ ...r, include: r.code !== 'ENGL 110' && r.include })))).toEqual([]);
 });
 
-test('the prompt names today so the AI picks the right year', () => {
-	expect(importPrompt('2026-11-29')).toContain('Today is 2026-11-29');
+test('the prompt names today and asks for the v2 shape with subtasks, waits and branches', () => {
+	const p = importPrompt('2026-11-29');
+	expect(p).toContain('Today is 2026-11-29');
+	for (const word of ['"version": 2', '"subtasks"', '"after"', '"ref"', '"branch"', 'Leave it out when the item has subtasks']) expect(p).toContain(word);
+});
+
+const v2: ImportResult = {
+	errors: [],
+	warnings: [],
+	courses: [
+		{
+			code: 'MATH 221',
+			name: 'Linear Algebra',
+			items: [
+				item({
+					ref: 'mid',
+					kind: 'exam',
+					title: 'Midterm 1',
+					due: '2026-10-14T18:00',
+					est_minutes: 270,
+					branch: 'exams',
+					after: ['lab'],
+					subtasks: [
+						{ title: 'Lecture 1', due: '2026-10-14T18:00', est_minutes: 90, difficulty: 4 },
+						{ title: 'Practice set', due: '2026-10-10T23:59', est_minutes: 180, difficulty: 2 }
+					]
+				}),
+				item({ ref: 'lab', title: 'Lab 2', due: '2026-10-07T23:59', est_minutes: 180 })
+			]
+		},
+		{ code: 'PHYS 201', name: 'Mechanics', items: [item({ title: 'Report', after: ['mid'] })] }
+	]
+};
+
+test('subtasks come through as editable pieces, and a row’s hours are theirs added up', () => {
+	const rows = toReviewRows(v2, [], []);
+	expect(rows[0].subtasks.map((s) => [s.title, s.date, s.hours])).toEqual([
+		['Lecture 1', '2026-10-14', 1.5],
+		['Practice set', '2026-10-10', 3]
+	]);
+	expect(rowMinutes(rows[0])).toBe(270);
+	rows[0].subtasks[0].hours = 2; // edited in the review
+	expect(rowMinutes(rows[0])).toBe(300);
+	expect(rowMinutes(rows[1])).toBe(180);
+});
+
+test('saving writes parents before their subtasks, waits between rows, and drops waits on unticked rows', () => {
+	const rows = toReviewRows(v2, [], []);
+	const out = toSave(rows, (code) => `course-${code}`, (code, name) => `branch-${code}-${name}`);
+	expect(out.items.map((i) => [i.title, i.parent_id ? 'sub' : 'item'])).toEqual([
+		['Midterm 1', 'item'],
+		['Lecture 1', 'sub'],
+		['Practice set', 'sub'],
+		['Lab 2', 'item'],
+		['Report', 'item']
+	]);
+	const [mid, l1, ps, lab, report] = out.items;
+	expect([l1.parent_id, ps.parent_id]).toEqual([mid.id, mid.id]);
+	expect(mid).toMatchObject({ est_minutes: 270, course_id: 'course-MATH 221', branch_id: 'branch-MATH 221-exams', kind: 'exam' });
+	expect(l1).toMatchObject({ kind: 'exam', branch_id: 'branch-MATH 221-exams', est_minutes: 90, difficulty: 4 });
+	expect(lab.branch_id).toBeNull();
+	expect(new Set(out.items.map((i) => i.id)).size).toBe(5);
+	expect(out.waits).toEqual([
+		[mid.id, lab.id],
+		[report.id, mid.id]
+	]);
+
+	// leave the lab out: the midterm no longer waits for it, the report still waits for the midterm
+	rows[1].include = false;
+	const without = toSave(rows, (c) => c, () => null);
+	const [mid2, , , report2] = without.items; // Midterm, its two subtasks, Report
+	expect(without.items.map((i) => i.title)).toEqual(['Midterm 1', 'Lecture 1', 'Practice set', 'Report']);
+	expect(without.waits).toEqual([[report2.id, mid2.id]]);
 });

@@ -1,8 +1,10 @@
 //! Study-planner engine: scheduler + import validator, compiled to WASM.
 //! JSON strings in, JSON strings out — the boundary stays dumb and debuggable.
 
+pub mod commit;
 pub mod import;
 pub mod schedule;
+pub mod sha1;
 
 use wasm_bindgen::prelude::*;
 
@@ -16,6 +18,30 @@ pub fn plan(input: &str) -> Result<String, JsError> {
 #[wasm_bindgen]
 pub fn validate_import(text: &str) -> String {
     serde_json::to_string(&import::validate(text)).expect("result always serializes")
+}
+
+/// The commit line's brain: built once from the student's data (when it changes), then asked
+/// to read each keystroke. See commit.rs for the grammar.
+#[wasm_bindgen]
+pub struct CommitContext(commit::Context);
+
+#[wasm_bindgen]
+impl CommitContext {
+    #[wasm_bindgen(constructor)]
+    pub fn new(context: &str) -> Result<CommitContext, JsError> {
+        Ok(CommitContext(serde_json::from_str(context)?))
+    }
+
+    /// The line parsed into JSON: what it does, what's wrong with it, what it'll default to.
+    pub fn parse(&self, text: &str) -> String {
+        serde_json::to_string(&self.0.parse(text)).expect("result always serializes")
+    }
+}
+
+/// 40-hex SHA-1 of a string, for commit hashes.
+#[wasm_bindgen]
+pub fn sha1(text: &str) -> String {
+    sha1::sha1_hex(text.as_bytes())
 }
 
 pub(crate) fn parse_date(s: &str) -> Option<i64> {
@@ -59,7 +85,7 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146097 + doe - 719468
 }
 
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
+pub(crate) fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719468;
     let era = z.div_euclid(146097);
     let doe = z - era * 146097;

@@ -5,49 +5,102 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
 	import { filters } from '#lib/state/filters.svelte.js';
-	import { ui } from '#lib/state/ui.svelte.js';
+	import { notify, ui } from '#lib/state/ui.svelte.js';
 	import { courseColor } from '#lib/color.js';
 	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
+	import type { Row } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import CourseTag from '#lib/components/CourseTag.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 
 	const MIN_DAYS = 21;
 	const today = $derived(data.today);
 
+	interface Station {
+		i: number;
+		minutes: number;
+		pinned: boolean;
+	}
+
 	/** Planned minutes per item per day offset, read straight from the plan. */
 	const stations = $derived.by(() => {
-		const m = new Map<string, { i: number; minutes: number }[]>();
+		const map = new Map<string, Station[]>();
 		data.plan.days.forEach((d, i) =>
 			d.chunks.forEach((c) => {
-				const list = m.get(c.item_id) ?? [];
+				const list = map.get(c.item_id) ?? [];
 				const same = list.find((s) => s.i === i);
-				if (same) same.minutes += c.minutes;
-				else list.push({ i, minutes: c.minutes });
-				m.set(c.item_id, list);
+				if (same) {
+					same.minutes += c.minutes;
+					same.pinned ||= c.pinned;
+				} else list.push({ i, minutes: c.minutes, pinned: c.pinned });
+				map.set(c.item_id, list);
 			})
 		);
-		return m;
+		return map;
 	});
 	const short = $derived(new Map(data.plan.overloaded.map((o) => [o.item_id, o.minutes])));
+
+	/** One row of the chart: an item, or a parent summing up its subtasks (`kids` > 0). */
+	interface Line {
+		item: Row<'items'>;
+		due: string;
+		dueIdx: number;
+		start: number;
+		end: number;
+		st: Station[];
+		short: number;
+		kids: number;
+		sub: boolean;
+		branch: string;
+	}
+
+	const isOpen = (i: Row<'items'>) => !i.done_at && (data.loggedByItem.get(i.id) ?? 0) < i.est_minutes;
+	const byDue = (a: Row<'items'>, b: Row<'items'>) => a.due_at.localeCompare(b.due_at) || a.title.localeCompare(b.title);
+	const branchOf = (i: Row<'items'>) => data.branches.find((b) => b.id === i.branch_id)?.name ?? '';
+
+	function line(item: Row<'items'>, sub: boolean): Line {
+		const kids = data.items.filter((k) => k.parent_id === item.id && isOpen(k));
+		let st = stations.get(item.id) ?? [];
+		if (kids.length) {
+			// a parent shows its subtasks' work added up, day by day
+			const sum = new Map<number, Station>();
+			for (const s of kids.flatMap((k) => stations.get(k.id) ?? [])) {
+				const at = sum.get(s.i) ?? { i: s.i, minutes: 0, pinned: false };
+				sum.set(s.i, { i: s.i, minutes: at.minutes + s.minutes, pinned: at.pinned || s.pinned });
+			}
+			st = [...sum.values()].sort((a, b) => a.i - b.i);
+		}
+		const due = localDate(item.due_at);
+		const dueIdx = daysBetween(today, due);
+		const end = Math.max(0, dueIdx);
+		return {
+			item,
+			due,
+			dueIdx,
+			start: Math.min(end, st.length ? Math.min(...st.map((s) => s.i)) : 0),
+			end,
+			st,
+			short: kids.length ? kids.reduce((s, k) => s + (short.get(k.id) ?? 0), 0) : (short.get(item.id) ?? 0),
+			kids: kids.length,
+			sub,
+			branch: branchOf(item)
+		};
+	}
 
 	const rows = $derived(
 		data.courses
 			.filter((c) => filters.visible(c.id))
-			.map((course) => ({
-				course,
-				color: courseColor(course.color),
-				items: data.items
-					.filter((i) => i.course_id === course.id && !i.done_at && (data.loggedByItem.get(i.id) ?? 0) < i.est_minutes)
-					.sort((a, b) => a.due_at.localeCompare(b.due_at))
-					.map((item) => {
-						const due = localDate(item.due_at);
-						const dueIdx = daysBetween(today, due);
-						const st = stations.get(item.id) ?? [];
-						const end = Math.max(0, dueIdx);
-						const start = Math.min(end, st.length ? Math.min(...st.map((s) => s.i)) : 0);
-						return { item, due, dueIdx, start, end, st, short: short.get(item.id) ?? 0 };
-					})
-			}))
+			.map((course) => {
+				// main first, then each branch; by deadline within one
+				const tops = data.items
+					.filter((i) => i.course_id === course.id && !i.parent_id && (isOpen(i) || data.items.some((k) => k.parent_id === i.id && isOpen(k))))
+					.sort((a, b) => branchOf(a).localeCompare(branchOf(b)) || byDue(a, b));
+				const lines = tops.flatMap((top) => [
+					line(top, false),
+					...data.items.filter((k) => k.parent_id === top.id && isOpen(k)).sort(byDue).map((k) => line(k, true))
+				]);
+				return { course, color: courseColor(course.color), items: lines };
+			})
 			.filter((r) => r.items.length)
 	);
 
@@ -56,6 +109,97 @@
 	const isWeekend = (d: string) => [0, 6].includes(parseDay(d).getDay());
 	/** Days with no study time: routes skip them, so say why. */
 	const offDays = $derived(new Set(dates.filter((d) => capacityOn(data, d) === 0)));
+	const label = (item: Row<'items'>) => {
+		const parent = item.parent_id ? data.itemById.get(item.parent_id) : undefined;
+		return parent ? `${parent.title} › ${item.title}` : item.title;
+	};
+
+	// ---- The git graph: a curve from where what's waited on ends to where the dependent starts ----
+	let tl = $state<HTMLElement>();
+	let edges = $state<{ key: string; color: string; d: string }[]>([]);
+	$effect(() => {
+		void [rows, span, data.deps]; // redraw when the chart or its waits change
+		const el = tl;
+		if (!el) return;
+		const measure = () => {
+			const box = el.getBoundingClientRect();
+			const day = parseFloat(getComputedStyle(el).getPropertyValue('--day')) || 42;
+			const at = new Map<string, { left: number; y: number }>();
+			for (const t of el.querySelectorAll<HTMLElement>('[data-line]')) {
+				const r = t.getBoundingClientRect();
+				at.set(t.dataset.line!, { left: r.left - box.left, y: r.top - box.top + r.height / 2 });
+			}
+			const lines = new Map(rows.flatMap((r) => r.items.map((l) => [l.item.id, { l, color: r.color }] as const)));
+			const out: typeof edges = [];
+			for (const d of data.deps) {
+				const [a, b] = [lines.get(d.depends_on), lines.get(d.item_id)];
+				const [pa, pb] = [at.get(d.depends_on), at.get(d.item_id)];
+				if (!a || !b || !pa || !pb) continue;
+				const from = a.l.st.length ? Math.max(...a.l.st.map((s) => s.i)) : a.l.end;
+				const to = b.l.st.length ? Math.min(...b.l.st.map((s) => s.i)) : b.l.start;
+				const x1 = pa.left + day * (from + 0.5);
+				const x2 = pb.left + day * (to + 0.5);
+				const dx = Math.max(24, Math.abs(x2 - x1) / 2);
+				out.push({ key: d.item_id + d.depends_on, color: b.color, d: `M${x1} ${pa.y} C${x1 + dx} ${pa.y}, ${x2 - dx} ${pb.y}, ${x2} ${pb.y}` });
+			}
+			edges = out;
+		};
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	});
+
+	// ---- A day's work, in a popover ----
+	let pop = $state<HTMLElement>();
+	let popDay = $state<number | null>(null);
+	let popAt = $state({ x: 0, y: 0 });
+	const popPlan = $derived(popDay === null ? undefined : data.plan.days[popDay]);
+	function openDay(node: HTMLElement, i: number) {
+		const r = node.getBoundingClientRect();
+		popDay = i;
+		popAt = { x: Math.max(8, Math.min(r.left - 8, innerWidth - 340)), y: Math.min(r.bottom + 8, innerHeight - 260) };
+		pop?.showPopover();
+	}
+	const closePop = () => pop?.hidePopover();
+	function click(e: MouseEvent, s: Station) {
+		if (afterDrag) afterDrag = false;
+		else openDay(e.currentTarget as HTMLElement, s.i);
+	}
+	function laterBy(itemId: string, date: string, minutes: number, pinned: boolean) {
+		const next = addDays(date, 1);
+		const it = data.itemById.get(itemId);
+		const last = it ? (it.kind === 'exam' ? addDays(localDate(it.due_at), -1) : localDate(it.due_at)) : next;
+		if (next > last) return notify(m.tl_move_past_due());
+		void data.pinSession(itemId, date, next, minutes, pinned);
+	}
+
+	// ---- Drag a node to a later day ----
+	let drag = $state<{ id: string; from: number; minutes: number; pinned: boolean; limit: number; x0: number; dx: number; moved: boolean } | null>(null);
+	const dayWidth = () => (tl ? parseFloat(getComputedStyle(tl).getPropertyValue('--day')) || 42 : 42);
+	/** A drag ends in a click too; that one must not open the day. */
+	let afterDrag = false;
+	function down(e: PointerEvent, it: Line, s: Station) {
+		afterDrag = false;
+		if (e.button !== 0 || it.kids) return;
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		drag = { id: it.item.id, from: s.i, minutes: s.minutes, pinned: s.pinned, limit: it.item.kind === 'exam' ? it.dueIdx - 1 : it.dueIdx, x0: e.clientX, dx: 0, moved: false };
+	}
+	function move(e: PointerEvent) {
+		if (!drag) return;
+		drag.dx = e.clientX - drag.x0;
+		if (Math.abs(drag.dx) > 5) drag.moved = true;
+	}
+	function up() {
+		const d = drag;
+		drag = null;
+		if (!d?.moved) return; // a plain click opens the day (onclick)
+		afterDrag = true;
+		const to = d.from + Math.round(d.dx / dayWidth());
+		if (to <= d.from) return; // only later
+		if (to > d.limit) return notify(m.tl_move_past_due());
+		void data.pinSession(d.id, dates[d.from], dates[to], d.minutes, d.pinned);
+	}
 </script>
 
 <svelte:head><title>{m.tl_title()}</title></svelte:head>
@@ -76,7 +220,10 @@
 		</div>
 	{:else}
 		<div class="scroller card" tabindex="-1">
-			<div class="tl" class:intro={ui.intro} style="--days: {span}">
+			<div class="tl" class:intro={ui.intro} style="--days: {span}" bind:this={tl}>
+				<svg class="edges" aria-hidden="true">
+					{#each edges as e (e.key)}<path d={e.d} stroke={e.color} />{/each}
+				</svg>
 				<div class="corner"></div>
 				<div class="scale" aria-hidden="true">
 					{#each dates as d, i (d)}
@@ -92,24 +239,44 @@
 					<div class="course-label"><CourseTag course={r.course} name /></div>
 					<div class="course-gap"></div>
 					{#each r.items as it, ii (it.item.id)}
-						<div class="label">
-							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button></p>
+						<div class="label" class:sub={it.sub}>
+							<p class="t">
+								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
+								{#if it.branch && !it.sub}<span class="br">#{it.branch}</span>{/if}
+							</p>
 							<p class="m">
 								<span class="kind">{kindLabel(it.item.kind)}</span>
 								<span class:late={it.dueIdx < 0}>{it.dueIdx < 0 ? m.tl_overdue() : relativeDay(it.due, today)}</span>
+								{#if it.kids}<span>{m.tl_day_done_in({ count: it.kids })}</span>{/if}
 								{#if it.short}<span class="short num">{m.tl_wont_fit({ time: fmtMinutes(it.short) })}</span>{/if}
 							</p>
 						</div>
 						<div
 							class="track"
+							class:sub={it.sub}
+							data-line={it.item.id}
 							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --row: {ri * 3 + ii}"
-							role="img"
-							aria-label={m.tl_route_label({ title: it.item.title, count: it.st.length, due: (it.item.kind === 'exam' ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
+							role="group"
+							aria-label={m.tl_route_label({ title: label(it.item), count: it.st.length, due: (it.item.kind === 'exam' ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
 						>
 							<i class="line"></i>
 							{#if it.short}<i class="over"></i>{/if}
 							{#each it.st as s (s.i)}
-								<i class="st" style="--i: {s.i}; --m: {Math.min(s.minutes, 120)}" title="{dayMonth(dates[s.i] ?? today)} · {fmtMinutes(s.minutes)}"></i>
+								{@const dragging = drag?.id === it.item.id && drag.from === s.i && drag.moved}
+								<button
+									type="button"
+									class="st"
+									class:pin={s.pinned}
+									class:dragging
+									class:fixed={!!it.kids}
+									style="--i: {s.i}; --m: {Math.min(s.minutes, 120)}; --dx: {dragging && drag ? drag.dx : 0}px"
+									aria-label={(it.kids ? m.tl_node : m.tl_node_drag)({ title: label(it.item), date: dayMonth(dates[s.i] ?? today), time: fmtMinutes(s.minutes) })}
+									onpointerdown={(e) => down(e, it, s)}
+									onpointermove={move}
+									onpointerup={up}
+									onpointercancel={() => (drag = null)}
+									onclick={(e) => click(e, s)}
+								></button>
 							{/each}
 							<i class="term" class:exam={it.item.kind === 'exam'}></i>
 							<span class="tlabel num">{shortWeekday(it.due)} {parseDay(it.due).getDate()}</span>
@@ -123,6 +290,41 @@
 			</div>
 		</div>
 	{/if}
+
+	<div bind:this={pop} popover class="daypop" style:left="{popAt.x}px" style:top="{popAt.y}px" aria-label={popPlan ? `${shortWeekday(popPlan.date)} ${dayMonth(popPlan.date)}` : ''}>
+		{#if popPlan}
+			<div class="dh">
+				<b>{shortWeekday(popPlan.date)} {dayMonth(popPlan.date)}</b>
+				<span class="num">{m.tl_day_used({ used: fmtMinutes(popPlan.used), capacity: fmtMinutes(popPlan.capacity) })}</span>
+			</div>
+			<ul>
+				{#each popPlan.chunks as c (c.item_id + c.pinned)}
+					{@const item = data.itemById.get(c.item_id)}
+					<li>
+						<div class="dm">
+							<button
+								class="edit-link"
+								onclick={() => {
+									closePop();
+									ui.editing = c.item_id;
+								}}>{item ? label(item) : ''}</button
+							>
+							<span class="num">{fmtMinutes(c.minutes)}</span>
+						</div>
+						<div class="da">
+							<CourseTag course={data.courseById.get(item?.course_id ?? '')} />
+							{#if !c.pinned}
+								<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_skip({ title: item?.title ?? '' })} title={m.today_skip_title()} onclick={() => data.skip(c.item_id, popPlan.date)}><Icon name="x" size={14} /></button>
+							{/if}
+							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} title={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned)}><Icon name="right" size={14} /></button>
+						</div>
+					</li>
+				{:else}
+					<li class="none">{m.tl_day_empty()}</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
 </div>
 
 <style>
@@ -446,5 +648,137 @@
 		.tl .track {
 			min-height: 50px;
 		}
+	}
+
+	/* ---- git graph: merge curves, branch pills, draggable nodes, the day popover ---- */
+	.edges {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+		pointer-events: none;
+		z-index: 1;
+	}
+	.edges path {
+		fill: none;
+		stroke-width: 1.75;
+		stroke-linecap: round;
+		opacity: 0.85;
+	}
+	.br {
+		margin-left: 6px;
+		padding: 0 6px;
+		border-radius: 8px;
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--line-strong);
+		color: var(--accent-text);
+		font-size: 11px;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+	.label.sub {
+		padding-left: 32px;
+	}
+	.tl .track.sub .line {
+		height: 3px;
+		margin-top: -1.5px;
+	}
+
+	/* nodes are buttons now: click for the day, drag to a later one */
+	button.st {
+		padding: 0;
+		margin: 0;
+		font: inherit;
+		cursor: grab;
+		touch-action: none;
+		transform: translate(calc(-50% + var(--dx, 0px)), -50%);
+	}
+	button.st::before {
+		content: '';
+		position: absolute;
+		inset: -9px; /* a thumb-sized target around a small dot */
+	}
+	button.st.fixed {
+		cursor: pointer;
+	}
+	button.st.pin {
+		background: var(--c);
+	}
+	button.st:focus-visible {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 3px;
+	}
+	button.st.dragging {
+		z-index: 5;
+		cursor: grabbing;
+		transition: none;
+		box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+	}
+
+	.daypop {
+		position: fixed;
+		inset: auto;
+		margin: 0;
+		width: min(320px, calc(100vw - 16px));
+		padding: 10px;
+		border: 1px solid var(--line-strong);
+		border-radius: 12px;
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-pop);
+	}
+	.dh {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 2px 4px 8px;
+		font-size: 13px;
+	}
+	.dh span {
+		color: var(--muted);
+	}
+	.daypop ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		max-height: 260px;
+		overflow: auto;
+	}
+	.daypop li {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 8px 4px;
+		border-top: 1px solid var(--line);
+	}
+	.dm,
+	.da {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		justify-content: space-between;
+		min-width: 0;
+	}
+	.dm .edit-link {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 13.5px;
+		font-weight: 500;
+	}
+	.da :global(.tag) {
+		margin-right: auto;
+		font-size: 12px;
+		color: var(--muted);
+	}
+	.da .icon-btn {
+		width: 28px;
+		height: 28px;
+	}
+	.daypop li.none {
+		color: var(--muted);
+		font-size: 13px;
 	}
 </style>

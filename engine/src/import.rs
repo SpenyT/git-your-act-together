@@ -1,11 +1,17 @@
 //! Validates the JSON an AI chatbot produced from a syllabus.
 //! Valid items come back normalized; bad ones become human-readable errors,
 //! so the preview can show both and let the user import what's good.
+//!
+//! Version 2 adds, per item: `ref` (a name other items can point at), `branch` (a lane of work
+//! inside the course), `after` (refs it waits for, in any course) and `subtasks` (pieces whose
+//! hours add up to the item's). Version 1 files (none of those) are still accepted.
 
 use crate::parse_date;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::HashMap;
 
 const KINDS: [&str; 5] = ["exam", "assignment", "reading", "project", "other"];
+const MAX_SUBTASKS: usize = 60;
 
 #[derive(Deserialize)]
 struct RawDoc {
@@ -21,15 +27,49 @@ struct RawCourse {
     items: Vec<RawItem>,
 }
 
+/// "after": "lab3" and "after": ["lab3", "lab4"] both mean what they say.
+fn one_or_many<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Either {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match Either::deserialize(d)? {
+        Either::One(s) => vec![s],
+        Either::Many(v) => v,
+    })
+}
+
 #[derive(Deserialize)]
 struct RawItem {
     kind: String,
     title: String,
     due: String,
-    est_hours: f64,
+    /// Required unless there are subtasks (then it's their sum and this is ignored).
+    #[serde(default)]
+    est_hours: Option<f64>,
     difficulty: f64,
     #[serde(default)]
     notes: Option<String>,
+    #[serde(default, rename = "ref")]
+    name: Option<String>,
+    #[serde(default)]
+    branch: Option<String>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    after: Vec<String>,
+    #[serde(default)]
+    subtasks: Vec<RawSubtask>,
+}
+
+#[derive(Deserialize)]
+struct RawSubtask {
+    title: String,
+    est_hours: f64,
+    #[serde(default)]
+    due: Option<String>,
+    #[serde(default)]
+    difficulty: Option<f64>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -40,20 +80,40 @@ pub struct Course {
 }
 
 #[derive(Serialize, Debug, PartialEq)]
+pub struct Subtask {
+    pub title: String,
+    /// Local "YYYY-MM-DDTHH:MM"; the parent's when not given.
+    pub due: String,
+    pub est_minutes: u32,
+    pub difficulty: u8,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
 pub struct Item {
     pub kind: String,
     pub title: String,
     /// Local "YYYY-MM-DDTHH:MM"; 23:59 when the source gave only a date.
     pub due: String,
+    /// With subtasks: their total.
     pub est_minutes: u32,
     pub difficulty: u8,
     pub notes: Option<String>,
+    /// Lowercase name other items point at with `after`.
+    #[serde(rename = "ref")]
+    pub name: Option<String>,
+    pub branch: Option<String>,
+    /// Refs of the items this waits for (all of them exist in this document).
+    pub after: Vec<String>,
+    pub subtasks: Vec<Subtask>,
 }
 
 #[derive(Serialize, Debug, Default)]
 pub struct ImportResult {
     pub courses: Vec<Course>,
+    /// Things that stopped an item or piece from being imported.
     pub errors: Vec<String>,
+    /// Things that were fixed or dropped on the way, with the rest imported.
+    pub warnings: Vec<String>,
 }
 
 pub fn validate(text: &str) -> ImportResult {
@@ -70,8 +130,8 @@ pub fn validate(text: &str) -> ImportResult {
             return out;
         }
     };
-    if doc.version != 1 {
-        out.errors.push(format!("Unsupported version {} (expected 1).", doc.version));
+    if !(1..=2).contains(&doc.version) {
+        out.errors.push(format!("Unsupported version {} (expected 2, or 1).", doc.version));
         return out;
     }
     if doc.courses.is_empty() {
@@ -86,7 +146,7 @@ pub fn validate(text: &str) -> ImportResult {
         }
         let mut items = vec![];
         for (ii, it) in c.items.into_iter().enumerate() {
-            match check_item(it) {
+            match check_item(it, &mut out.errors, &mut out.warnings, &code, ii + 1) {
                 Ok(item) => items.push(item),
                 Err(e) => out.errors.push(format!("{code}, item {}: {e}", ii + 1)),
             }
@@ -97,10 +157,67 @@ pub fn validate(text: &str) -> ImportResult {
         };
         out.courses.push(Course { code, name, items });
     }
+    resolve_refs(&mut out);
     out
 }
 
-fn check_item(it: RawItem) -> Result<Item, String> {
+/// Makes every `after` point at a real, unique ref, and drops waits that form loops.
+fn resolve_refs(out: &mut ImportResult) {
+    // where each ref lives: (course, item)
+    let mut at: HashMap<String, (usize, usize)> = HashMap::new();
+    for (ci, c) in out.courses.iter_mut().enumerate() {
+        for (ii, it) in c.items.iter_mut().enumerate() {
+            let Some(name) = it.name.clone() else { continue };
+            if at.contains_key(&name) {
+                out.warnings.push(format!("{}: the ref “{name}” is used twice; the second one was ignored.", it.title));
+                it.name = None;
+            } else {
+                at.insert(name, (ci, ii));
+            }
+        }
+    }
+    for c in out.courses.iter_mut() {
+        for it in c.items.iter_mut() {
+            let title = it.title.clone();
+            let own = it.name.clone();
+            it.after.retain(|r| {
+                let ok = at.contains_key(r) && Some(r) != own.as_ref();
+                if !ok {
+                    out.warnings.push(format!("{title}: waits for “{r}”, which isn't in the list, so that wait was dropped."));
+                }
+                ok
+            });
+            it.after.dedup();
+        }
+    }
+
+    // loops: peel items that wait on nothing / that nothing waits on; the rest are in loops
+    let keys: Vec<(usize, usize)> = out.courses.iter().enumerate().flat_map(|(ci, c)| (0..c.items.len()).map(move |ii| (ci, ii))).collect();
+    let index: HashMap<(usize, usize), usize> = keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
+    let deps: Vec<Vec<usize>> = keys
+        .iter()
+        .map(|&(ci, ii)| out.courses[ci].items[ii].after.iter().filter_map(|r| at.get(r)).map(|k| index[k]).collect())
+        .collect();
+    let looped = crate::schedule::in_loops(&deps);
+    for (n, &(ci, ii)) in keys.iter().enumerate() {
+        if !looped[n] {
+            continue;
+        }
+        let it = &mut out.courses[ci].items[ii];
+        let keep: Vec<String> = it
+            .after
+            .iter()
+            .filter(|r| !at.get(*r).is_some_and(|k| looped[index[k]]))
+            .cloned()
+            .collect();
+        if keep.len() != it.after.len() {
+            out.warnings.push(format!("{}: its waits formed a loop, so they were dropped.", it.title));
+            it.after = keep;
+        }
+    }
+}
+
+fn check_item(it: RawItem, errors: &mut Vec<String>, warnings: &mut Vec<String>, code: &str, n: usize) -> Result<Item, String> {
     let title = it.title.trim().to_string();
     if title.is_empty() {
         return Err("missing title".into());
@@ -114,16 +231,64 @@ fn check_item(it: RawItem) -> Result<Item, String> {
     let due = normalize_due(it.due.trim()).ok_or_else(|| {
         label(format!("due must look like 2026-10-14 or 2026-10-14T18:00, got {:?}", it.due))
     })?;
-    let est_minutes = (it.est_hours * 60.0).round();
-    if !(1.0..=60_000.0).contains(&est_minutes) {
-        return Err(label(format!("est_hours must be between 0.02 and 1000, got {}", it.est_hours)));
-    }
     if it.difficulty.fract() != 0.0 || !(1.0..=5.0).contains(&it.difficulty) {
         return Err(label(format!("difficulty must be a whole number 1–5, got {}", it.difficulty)));
     }
+    let difficulty = it.difficulty as u8;
     let notes = it.notes.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+    let name = it.name.map(|r| r.trim().to_lowercase()).filter(|r| !r.is_empty());
+    let branch = it.branch.map(|b| b.trim().chars().take(40).collect::<String>()).filter(|b| !b.is_empty());
+    let after: Vec<String> = it.after.iter().map(|r| r.trim().to_lowercase()).filter(|r| !r.is_empty()).collect();
 
-    Ok(Item { kind, title, due, est_minutes: est_minutes as u32, difficulty: it.difficulty as u8, notes })
+    let mut subtasks = vec![];
+    if it.subtasks.len() > MAX_SUBTASKS {
+        warnings.push(format!("{code}, item {n} ({title}): only the first {MAX_SUBTASKS} subtasks were kept."));
+    }
+    for (si, s) in it.subtasks.into_iter().take(MAX_SUBTASKS).enumerate() {
+        match check_subtask(s, &due, difficulty) {
+            Ok(s) => {
+                if s.due > due {
+                    warnings.push(format!("{code}, item {n} ({title}): “{}” is due after its parent.", s.title));
+                }
+                subtasks.push(s)
+            }
+            Err(e) => errors.push(format!("{code}, item {n} ({title}), subtask {}: {e}", si + 1)),
+        }
+    }
+
+    let est_minutes = if subtasks.is_empty() {
+        let hours = it.est_hours.ok_or_else(|| label("est_hours is required when there are no subtasks".into()))?;
+        let m = (hours * 60.0).round();
+        if !(1.0..=60_000.0).contains(&m) {
+            return Err(label(format!("est_hours must be between 0.02 and 1000, got {hours}")));
+        }
+        m as u32
+    } else {
+        subtasks.iter().map(|s| s.est_minutes).sum()
+    };
+
+    Ok(Item { kind, title, due, est_minutes, difficulty, notes, name, branch, after, subtasks })
+}
+
+fn check_subtask(s: RawSubtask, parent_due: &str, parent_difficulty: u8) -> Result<Subtask, String> {
+    let title = s.title.trim().to_string();
+    if title.is_empty() {
+        return Err("missing title".into());
+    }
+    let due = match s.due.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+        Some(d) => normalize_due(d).ok_or_else(|| format!("({title}) due must look like 2026-10-14 or 2026-10-14T18:00, got {d:?}"))?,
+        None => parent_due.to_string(),
+    };
+    let m = (s.est_hours * 60.0).round();
+    if !(1.0..=12_000.0).contains(&m) {
+        return Err(format!("({title}) est_hours must be between 0.02 and 200, got {}", s.est_hours));
+    }
+    let difficulty = match s.difficulty {
+        None => parent_difficulty,
+        Some(d) if d.fract() == 0.0 && (1.0..=5.0).contains(&d) => d as u8,
+        Some(d) => return Err(format!("({title}) difficulty must be a whole number 1–5, got {d}")),
+    };
+    Ok(Subtask { title, due, est_minutes: m as u32, difficulty })
 }
 
 fn normalize_due(s: &str) -> Option<String> {
@@ -152,7 +317,7 @@ mod tests {
         let fenced = format!("Sure! Here's your plan:\n```json\n{GOOD}\n```\nGood luck!");
         for text in [GOOD, fenced.as_str()] {
             let r = validate(text);
-            assert!(r.errors.is_empty(), "{:?}", r.errors);
+            assert!(r.errors.is_empty() && r.warnings.is_empty(), "{:?}", r.errors);
             let items = &r.courses[0].items;
             assert_eq!(items.len(), 2);
             assert_eq!(items[0].kind, "exam");
@@ -160,6 +325,7 @@ mod tests {
             assert_eq!(items[1].due, "2026-10-20T23:59");
             assert_eq!(items[1].est_minutes, 90);
             assert_eq!(items[1].notes, None);
+            assert!(items[0].subtasks.is_empty() && items[0].after.is_empty() && items[0].branch.is_none());
         }
     }
 
@@ -182,11 +348,59 @@ mod tests {
     fn rejects_garbage() {
         assert!(validate("no json here").errors[0].contains("No JSON"));
         assert!(validate("{ not json }").errors[0].contains("Couldn't read"));
-        assert!(validate(r#"{"version":2,"courses":[]}"#).errors[0].contains("version"));
+        assert!(validate(r#"{"version":3,"courses":[]}"#).errors[0].contains("version"));
         assert!(validate(r#"{"version":1,"courses":[]}"#).errors[0].contains("No courses"));
         for bad in ["2026-10-14T25:00", "2026-10-14T18", "2026-10-14T18:00:00:00", "Oct 14"] {
             assert_eq!(normalize_due(bad), None, "{bad}");
         }
         assert_eq!(normalize_due("2026-10-14 08:05:30").as_deref(), Some("2026-10-14T08:05"));
+    }
+
+    const V2: &str = r#"{"version":2,"courses":[
+      {"code":"MATH 221","name":"Linear Algebra","items":[
+        {"ref":"Midterm","kind":"exam","title":"Midterm 1","due":"2026-10-14T18:00","difficulty":4,"branch":"exams","after":["lab3"],
+         "subtasks":[{"title":"Lecture 1","est_hours":1.5},{"title":"Practice set","est_hours":3,"due":"2026-10-12","difficulty":2}]},
+        {"ref":"lab3","kind":"assignment","title":"Lab 3","due":"2026-10-07","est_hours":3,"difficulty":2}]},
+      {"code":"PHYS 201","name":"Mechanics","items":[
+        {"kind":"project","title":"Report","due":"2026-10-30","est_hours":6,"difficulty":3,"after":"midterm"}]}]}"#;
+
+    #[test]
+    fn version_2_has_subtasks_waits_and_branches() {
+        let r = validate(V2);
+        assert!(r.errors.is_empty() && r.warnings.is_empty(), "{:?} {:?}", r.errors, r.warnings);
+        let mid = &r.courses[0].items[0];
+        assert_eq!(mid.est_minutes, 270, "the parent's hours are the sum of its subtasks");
+        assert_eq!((mid.name.as_deref(), mid.branch.as_deref()), (Some("midterm"), Some("exams")));
+        assert_eq!(mid.after, vec!["lab3".to_string()]);
+        assert_eq!(mid.subtasks[0].due, "2026-10-14T18:00", "a subtask without a date is due with its parent");
+        assert_eq!((mid.subtasks[0].difficulty, mid.subtasks[1].difficulty), (4, 2));
+        assert_eq!(r.courses[1].items[0].after, vec!["midterm".to_string()], "a single string works for after, across courses");
+    }
+
+    #[test]
+    fn bad_subtasks_are_skipped_not_the_item() {
+        let r = validate(&V2.replace(r#""est_hours":1.5"#, r#""est_hours":0"#));
+        assert_eq!(r.courses[0].items[0].subtasks.len(), 1);
+        assert_eq!(r.courses[0].items[0].est_minutes, 180);
+        assert!(r.errors.len() == 1 && r.errors[0].contains("subtask 1"), "{:?}", r.errors);
+        // without subtasks an estimate is required
+        let r = validate(&V2.replace(r#""est_hours":6,"#, ""));
+        assert!(r.errors[0].contains("est_hours is required"), "{:?}", r.errors);
+    }
+
+    #[test]
+    fn unknown_duplicate_and_looping_refs_are_dropped_with_a_warning() {
+        let r = validate(&V2.replace(r#""after":["lab3"]"#, r#""after":["nope"]"#));
+        assert!(r.courses[0].items[0].after.is_empty());
+        assert!(r.warnings[0].contains("nope"), "{:?}", r.warnings);
+
+        let r = validate(&V2.replace(r#""ref":"lab3""#, r#""ref":"midterm""#));
+        assert!(r.warnings.iter().any(|w| w.contains("used twice")), "{:?}", r.warnings);
+
+        // Midterm waits for lab3 and lab3 waits for Midterm
+        let r = validate(&V2.replace(r#""kind":"assignment","title":"Lab 3""#, r#""after":["midterm"],"kind":"assignment","title":"Lab 3""#));
+        assert!(r.warnings.iter().any(|w| w.contains("loop")), "{:?}", r.warnings);
+        // Report still waits for Midterm: it isn't part of the loop
+        assert_eq!(r.courses[1].items[0].after, vec!["midterm".to_string()]);
     }
 }

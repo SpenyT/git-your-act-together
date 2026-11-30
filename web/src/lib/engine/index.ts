@@ -1,5 +1,5 @@
 // Typed wrapper over the Rust/WASM engine (built by `npm run build:wasm` into ./pkg).
-import init, { plan as wasmPlan, validate_import } from './pkg/engine.js';
+import init, { plan as wasmPlan, validate_import, sha1 as wasmSha1, CommitContext } from './pkg/engine.js';
 
 export type Kind = 'exam' | 'assignment' | 'reading' | 'project' | 'other';
 
@@ -9,8 +9,10 @@ export interface PlanInput {
 	/** Minutes available per weekday, index 0 = Sunday */
 	weekly: number[];
 	overrides?: Record<string, number>;
-	items: { id: string; due: string; remaining: number; difficulty: number; kind: Kind }[];
+	items: { id: string; due: string; remaining: number; difficulty: number; kind: Kind; deps?: string[]; unblocked?: boolean }[];
 	pins?: { item_id: string; date: string; minutes: number }[];
+	/** Days an item must not be planned on ("skip for now"). */
+	skips?: { item_id: string; date: string }[];
 }
 
 export interface Plan {
@@ -20,23 +22,86 @@ export interface Plan {
 		used: number;
 		chunks: { item_id: string; minutes: number; pinned: boolean }[];
 	}[];
-	overloaded: { item_id: string; minutes: number }[];
+	/** `waiting`: what it waits on finishes too late to leave room; `capacity`: not enough free hours. */
+	overloaded: { item_id: string; minutes: number; reason: 'capacity' | 'waiting' }[];
+	/** Items that wait on each other in a loop (their waits are ignored). */
+	cyclic: string[];
+}
+
+export interface ImportSubtask {
+	title: string;
+	/** Local "YYYY-MM-DDTHH:MM"; the parent's when the reply gave none. */
+	due: string;
+	est_minutes: number;
+	difficulty: number;
+}
+
+export interface ImportItem {
+	kind: Kind;
+	title: string;
+	due: string;
+	/** With subtasks: their total. */
+	est_minutes: number;
+	difficulty: number;
+	notes: string | null;
+	/** Lowercase name other items point at. */
+	ref: string | null;
+	/** A lane of work inside the course. */
+	branch: string | null;
+	/** Refs of items this waits for (they exist in the same reply). */
+	after: string[];
+	subtasks: ImportSubtask[];
 }
 
 export interface ImportResult {
-	courses: {
-		code: string;
-		name: string;
-		items: {
-			kind: Kind;
-			title: string;
-			due: string;
-			est_minutes: number;
-			difficulty: number;
-			notes: string | null;
-		}[];
-	}[];
+	courses: { code: string; name: string; items: ImportItem[] }[];
+	/** Things that stopped an item or piece from being imported. */
 	errors: string[];
+	/** Things that were fixed or dropped on the way, with the rest imported. */
+	warnings: string[];
+}
+
+/** What the commit line knows about the student's data (see engine/src/commit.rs). */
+export interface CommitContextInput {
+	today: string;
+	head: { course: string | null; branch: string | null };
+	courses: { id: string; code: string }[];
+	branches: { id: string; course_id: string; name: string }[];
+	items: { id: string; title: string; course_id: string; parent_id: string | null; branch_id: string | null; due: string; kind: string; hash: string }[];
+	deps: [string, string][];
+	/** Lowercase, accent-free words in the app's language and English. */
+	names: { weekdays: string[][]; months: string[][]; relative: Record<string, number>; kinds: Record<string, string[]> };
+}
+
+export interface CommitDiag {
+	level: 'error' | 'warning' | 'hint';
+	code: string;
+	/** UTF-16 offsets into the typed line. */
+	start: number;
+	end: number;
+	args: Record<string, string>;
+}
+
+export interface CommitParse {
+	action: 'empty' | 'commit' | 'checkout' | 'branch' | 'merge';
+	title: string;
+	/** Effective values: what was typed, else the default that will be used. */
+	minutes: number;
+	due: string;
+	course_id: string | null;
+	kind: string;
+	difficulty: number;
+	parent_id: string | null;
+	branch_id: string | null;
+	/** A branch that will be created. */
+	new_branch: string | null;
+	/** Items it waits on (commit) or the source of a merge. */
+	after: string[];
+	/** merge: the item that will wait. */
+	item_id: string | null;
+	/** Which of minutes / due / course / kind / difficulty / parent / branch were typed. */
+	explicit: string[];
+	diagnostics: CommitDiag[];
 }
 
 let ready: Promise<unknown> | undefined;
@@ -44,4 +109,12 @@ let ready: Promise<unknown> | undefined;
 export const initEngine = () => (ready ??= init());
 
 export const plan = (input: PlanInput): Plan => JSON.parse(wasmPlan(JSON.stringify(input)));
-export const validateImport = (text: string): ImportResult => JSON.parse(validate_import(text));
+/** A commit-line reader for this data. Call free() when the data changes or the page goes away. */
+export function commitContext(input: CommitContextInput) {
+	const ctx = new CommitContext(JSON.stringify(input));
+	return { parse: (text: string): CommitParse => JSON.parse(ctx.parse(text)), free: () => ctx.free() };
+}
+
+/** 40-hex SHA-1, synchronous: commit hashes are made the moment a change is. */
+export const sha1 = (text: string): string => wasmSha1(text);
+export const validateImport =(text: string): ImportResult => JSON.parse(validate_import(text));

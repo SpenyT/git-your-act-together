@@ -4,7 +4,7 @@
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { validateImport, type Kind } from '#lib/engine/index.js';
-	import { importPrompt, newCourses, toReviewRows, type ReviewRow } from '#lib/import.js';
+	import { importPrompt, newCourses, rowMinutes, toReviewRows, toSave, type ReviewRow } from '#lib/import.js';
 	import { courseColor } from '#lib/color.js';
 	import { fmtMinutes } from '#lib/date.js';
 	import Icon from '#lib/components/Icon.svelte';
@@ -40,7 +40,8 @@
 		rows = r ? untrack(() => toReviewRows(r, data.courses, data.items)) : [];
 	});
 	const chosen = $derived(rows.filter((r) => r.include));
-	const totalMin = $derived(chosen.reduce((s, r) => s + r.hours * 60, 0));
+	const totalMin = $derived(chosen.reduce((s, r) => s + rowMinutes(r), 0));
+	const titleOfRef = (ref: string) => rows.find((r) => r.ref === ref)?.title ?? ref;
 	const groups = $derived.by(() => {
 		const m = new Map<string, { code: string; name: string; existing: boolean; color: string | null; rows: ReviewRow[] }>();
 		for (const r of rows) {
@@ -76,17 +77,17 @@
 				if (data.error) return;
 			}
 			const picked = chosen;
-			await data.addItems(
-				picked.map((r) => ({
-					course_id: ids.get(norm(r.code))!,
-					kind: r.kind,
-					title: r.title.trim(),
-					due_at: new Date(`${r.date}T${r.time || '23:59'}`).toISOString(),
-					est_minutes: Math.max(1, Math.round(r.hours * 60)),
-					difficulty: r.difficulty,
-					notes: r.notes
-				}))
-			);
+			// branches are made on the way (a branch that exists is reused), items follow, then the waits
+			const lanes = new Map<string, string>();
+			const branchId = (code: string, name: string) => {
+				const key = `${norm(code)}|${norm(name)}`;
+				if (!lanes.has(key)) lanes.set(key, data.addBranch(ids.get(norm(code))!, name));
+				return lanes.get(key)!;
+			};
+			const { items, waits } = toSave(rows, (code) => ids.get(norm(code))!, branchId);
+			await data.addItems(items);
+			if (data.error) return;
+			await data.addDeps(waits);
 			if (data.error) return;
 			done = { items: picked.length, courses: new Set(picked.map((r) => norm(r.code))).size };
 			text = '';
@@ -163,6 +164,12 @@
 					<ul>{#each result.errors as e (e)}<li>{e}</li>{/each}</ul>
 				</div>
 			{/if}
+			{#if result?.warnings.length}
+				<div class="notes" role="status">
+					<p><b>{m.imp_warnings()}</b></p>
+					<ul>{#each result.warnings as w (w)}<li>{w}</li>{/each}</ul>
+				</div>
+			{/if}
 
 			{#each groups as g (g.code)}
 				<div class="group">
@@ -182,15 +189,33 @@
 							</select>
 							<input class="input" type="date" bind:value={r.date} required={r.include} aria-label={m.item_due_date()} />
 							<input class="input" type="time" bind:value={r.time} aria-label={m.imp_due_time()} />
-							<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label={m.imp_hours_needed()} /></span>
+							{#if r.subtasks.length}
+								<span class="hrs"><input class="input" value={Math.round((rowMinutes(r) / 60) * 100) / 100} readonly title={m.imp_hours_sum()} aria-label={m.imp_hours_sum()} /></span>
+							{:else}
+								<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label={m.imp_hours_needed()} /></span>
+							{/if}
 							<select class="input" bind:value={r.difficulty} aria-label={m.imp_col_difficulty()}>
 								{#each LEVELS as l, i (l)}<option value={i + 1}>{l}</option>{/each}
 							</select>
-							{#if r.duplicate || r.notes}
+							{#if r.duplicate || r.notes || r.branch || r.after.length}
 								<p class="extra">
 									{#if r.duplicate}<span class="dup">{m.imp_duplicate()}</span>{/if}
+									{#if r.branch}<span class="br">{m.imp_branch({ name: r.branch })}</span>{/if}
+									{#each r.after as a (a)}<span class="br">{m.imp_after({ title: titleOfRef(a) })}</span>{/each}
 									{#if r.notes}<span class="note">{r.notes}</span>{/if}
 								</p>
+							{/if}
+							{#if r.subtasks.length}
+								<ul class="subs" aria-label={m.imp_subtasks({ count: r.subtasks.length })}>
+									{#each r.subtasks as sub, si (sub.key)}
+										<li>
+											<input class="input" bind:value={sub.title} required={r.include} maxlength="120" aria-label={m.imp_sub_title()} />
+											<input class="input" type="date" bind:value={sub.date} required={r.include} aria-label={m.imp_sub_due()} />
+											<span class="hrs"><input class="input" type="number" bind:value={sub.hours} min="0.25" max="200" step="0.25" required={r.include} inputmode="decimal" aria-label={m.imp_sub_hours()} /></span>
+											<button type="button" class="btn btn-ghost icon-btn" aria-label={m.imp_sub_remove({ title: sub.title })} onclick={() => r.subtasks.splice(si, 1)}><Icon name="x" size={14} /></button>
+										</li>
+									{/each}
+								</ul>
 							{/if}
 						</div>
 					{/each}
@@ -366,6 +391,22 @@
 		color: var(--muted);
 	}
 
+	.notes {
+		margin: 0 0 14px;
+		padding: 10px 14px;
+		border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+		border-radius: 10px;
+		font-size: 13px;
+	}
+	.notes p {
+		margin: 0;
+	}
+	.notes ul {
+		margin: 6px 0 0;
+		padding-left: 18px;
+		color: var(--muted);
+	}
+
 	.group + .group {
 		margin-top: 18px;
 	}
@@ -482,6 +523,34 @@
 	.dup {
 		color: var(--warn);
 		font-weight: 500;
+	}
+	.br {
+		color: var(--accent-text);
+	}
+	/* a row's subtasks, indented under it */
+	.subs {
+		grid-column: 2 / -1;
+		list-style: none;
+		margin: 0;
+		padding: 0 0 0 12px;
+		border-left: 2px solid var(--line);
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.subs li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 140px 84px 34px;
+		gap: 8px;
+		align-items: center;
+	}
+	@media (max-width: 600px) {
+		.subs li {
+			grid-template-columns: minmax(0, 1fr) 84px 34px;
+		}
+		.subs li > :first-child {
+			grid-column: 1 / -1;
+		}
 	}
 
 	footer {

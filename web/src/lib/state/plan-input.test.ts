@@ -14,6 +14,9 @@ const item = (id: string, over: Partial<Row<'items'>> = {}): Row<'items'> => ({
 	difficulty: 3,
 	notes: null,
 	done_at: null,
+	parent_id: null,
+	branch_id: null,
+	unblocked: false,
 	created_at: '',
 	...over
 });
@@ -47,7 +50,7 @@ test('remaining = estimate minus logged; finished and done items drop out', () =
 		'2026-10-01'
 	);
 	expect(input.items).toEqual([
-		{ id: 'a', due: '2026-10-14', remaining: 60, difficulty: 3, kind: 'assignment' }
+		{ id: 'a', due: '2026-10-14', remaining: 60, difficulty: 3, kind: 'assignment', deps: [], unblocked: false }
 	]);
 });
 
@@ -92,4 +95,48 @@ test("time logged today comes off today's capacity, never below zero", () => {
 		buildPlanInput(rows({ items: [item('a')], logs: minutes.map((m) => ({ ...log('a', m), date: today })) }), today);
 	expect(withLogs([30, 15]).overrides?.[today]).toBe(DEFAULT_DAILY_MINUTES - 45);
 	expect(withLogs([200]).overrides?.[today]).toBe(0);
+});
+
+test('a parent with subtasks is planned through its subtasks, which inherit its kind and waits', () => {
+	const dep = (item_id: string, depends_on: string): Row<'item_deps'> => ({ user_id: 'u', item_id, depends_on, created_at: '' });
+	const input = buildPlanInput(
+		rows({
+			items: [
+				item('midterm', { kind: 'exam', est_minutes: 180 }),
+				item('lec1', { parent_id: 'midterm', est_minutes: 60 }),
+				item('lec2', { parent_id: 'midterm', est_minutes: 120 }),
+				item('lab', { est_minutes: 90 }),
+				item('report', { est_minutes: 60 })
+			],
+			// the midterm waits on the lab; the report waits on the whole midterm
+			deps: [dep('midterm', 'lab'), dep('report', 'midterm')]
+		}),
+		'2026-10-01'
+	);
+	const byId = Object.fromEntries(input.items.map((i) => [i.id, i]));
+	expect(Object.keys(byId).sort()).toEqual(['lab', 'lec1', 'lec2', 'report']);
+	expect(byId.lec1.kind).toBe('exam');
+	expect(byId.lec2.kind).toBe('exam');
+	expect(byId.lec1.deps).toEqual(['lab']);
+	expect(byId.report.deps?.sort()).toEqual(['lec1', 'lec2']);
+	expect(byId.lab.deps).toEqual([]);
+});
+
+test('finished subtasks, unblocked parents and skips carry through', () => {
+	const input = buildPlanInput(
+		rows({
+			items: [
+				item('p', { unblocked: true }),
+				item('s1', { parent_id: 'p', done_at: '2026-10-01T00:00:00Z' }),
+				item('s2', { parent_id: 'p' })
+			],
+			skips: [
+				{ user_id: 'u', item_id: 's2', date: '2026-10-02' },
+				{ user_id: 'u', item_id: 's1', date: '2026-10-02' } // finished: dropped
+			]
+		}),
+		'2026-10-01'
+	);
+	expect(input.items.map((i) => [i.id, i.unblocked])).toEqual([['s2', true]]);
+	expect(input.skips).toEqual([{ item_id: 's2', date: '2026-10-02' }]);
 });

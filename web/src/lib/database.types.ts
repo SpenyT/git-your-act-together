@@ -57,6 +57,26 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"branches": {
+                  Row: {
+                    "course_id": string,"created_at": string,"id": string,"name": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "course_id": string,"created_at"?: string,"id"?: string,"name": string,"user_id"?: string
+                  }
+                  Update: {
+                    "course_id"?: string,"created_at"?: string,"id"?: string,"name"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "branches_course_id_user_id_fkey"
+      columns: ["course_id","user_id"]
+isOneToOne: false
+      referencedRelation: "courses"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 },"calendars": {
                   Row: {
                     "created_at": string,"enabled": boolean,"id": string,"name": string,"provider": string | null,"synced_at": string | null,"url": string | null,"url_sealed": string | null,"user_id": string
@@ -70,6 +90,26 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"commits": {
+                  Row: {
+                    "at": string,"hash": string,"id": string,"item_id": string | null,"message": string,"parent_hash": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"hash": string,"id"?: string,"item_id"?: string | null,"message": string,"parent_hash"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "at"?: string,"hash"?: string,"id"?: string,"item_id"?: string | null,"message"?: string,"parent_hash"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "commits_item_id_user_id_fkey"
+      columns: ["item_id","user_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","user_id"]
+    }
                   ]
                 },"courses": {
                   Row: {
@@ -99,16 +139,42 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"items": {
+                },"item_deps": {
                   Row: {
-                    "course_id": string,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string,"est_minutes": number,"id": string,"kind": Database["public"]['Enums']["item_kind"],"notes": string | null,"title": string,"user_id": string
+                    "created_at": string,"depends_on": string,"item_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "course_id": string,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at": string,"est_minutes": number,"id"?: string,"kind": Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title": string,"user_id"?: string
+                    "created_at"?: string,"depends_on": string,"item_id": string,"user_id"?: string
                   }
                   Update: {
-                    "course_id"?: string,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string,"est_minutes"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title"?: string,"user_id"?: string
+                    "created_at"?: string,"depends_on"?: string,"item_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "item_deps_item_id_user_id_fkey"
+      columns: ["item_id","user_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","user_id"]
+    },{
+      foreignKeyName: "item_deps_depends_on_user_id_fkey"
+      columns: ["depends_on","user_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
+                },"items": {
+                  Row: {
+                    "course_id": string,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string,"est_minutes": number,"id": string,"kind": Database["public"]['Enums']["item_kind"],"notes": string | null,"title": string,"user_id": string,"parent_id": string | null,"branch_id": string | null,"unblocked": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "course_id": string,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at": string,"est_minutes": number,"id"?: string,"kind": Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title": string,"user_id"?: string,"parent_id"?: string | null,"branch_id"?: string | null,"unblocked"?: boolean
+                  }
+                  Update: {
+                    "course_id"?: string,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string,"est_minutes"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title"?: string,"user_id"?: string,"parent_id"?: string | null,"branch_id"?: string | null,"unblocked"?: boolean
                   }
                   Relationships: [
                     {
@@ -153,6 +219,26 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "pins_item_id_user_id_fkey"
+      columns: ["item_id","user_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
+                },"skips": {
+                  Row: {
+                    "date": string,"item_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "date": string,"item_id": string,"user_id"?: string
+                  }
+                  Update: {
+                    "date"?: string,"item_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "skips_item_id_user_id_fkey"
       columns: ["item_id","user_id"]
 isOneToOne: false
       referencedRelation: "items"

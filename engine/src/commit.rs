@@ -1,0 +1,1049 @@
+//! The commit line: parses what the student types into an item (or a git-style command) and
+//! says what's wrong with it while they type. Two dialects share one parser:
+//!
+//!   easy:  "Lecture 7" 1h30 fri 19 MATH221 exam in "Midterm 2" after "Lecture 6" #labs !4
+//!   git:   git commit -m "Lecture 7" -e 1h30 -d fri 19 -c MATH221 -k exam -p "Midterm 2" -a "Lecture 6" -b labs -D 4
+//!          git checkout math221/labs | git checkout -b labs | git branch labs | git merge "Lab 5" "Project"
+//!
+//! Quotes keep a phrase together. Diagnostics carry codes and spans (UTF-16 offsets, so the
+//! page can underline them); the page turns codes into translated sentences.
+
+use crate::{civil_from_days, fmt_date, parse_date, weekday};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+// ---- What the page tells us about the student's data -------------------------------------------
+
+#[derive(Deserialize, Default)]
+pub struct Head {
+    pub course: Option<String>,
+    pub branch: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct CourseIn {
+    pub id: String,
+    pub code: String,
+}
+
+#[derive(Deserialize)]
+pub struct BranchIn {
+    pub id: String,
+    pub course_id: String,
+    pub name: String,
+}
+
+#[derive(Deserialize)]
+pub struct ItemIn {
+    pub id: String,
+    pub title: String,
+    pub course_id: String,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    #[serde(default)]
+    pub branch_id: Option<String>,
+    /// Local "YYYY-MM-DD".
+    pub due: String,
+    pub kind: String,
+    /// Hash of the commit that created it ("" if unknown).
+    #[serde(default)]
+    pub hash: String,
+}
+
+/// Words the page's language uses, lowercased and without accents, so Rust stays locale-free.
+#[derive(Deserialize, Default)]
+pub struct Names {
+    /// Index 0 = Sunday; each entry lists the accepted full names (app language, English).
+    #[serde(default)]
+    pub weekdays: Vec<Vec<String>>,
+    /// Index 0 = January.
+    #[serde(default)]
+    pub months: Vec<Vec<String>>,
+    /// "today" → 0, "tomorrow" → 1, "demain" → 1 …
+    #[serde(default)]
+    pub relative: HashMap<String, i64>,
+    /// "exam" → ["exam", "examen"] …
+    #[serde(default)]
+    pub kinds: HashMap<String, Vec<String>>,
+}
+
+#[derive(Deserialize)]
+pub struct Context {
+    pub today: String,
+    #[serde(default)]
+    pub head: Head,
+    #[serde(default)]
+    pub courses: Vec<CourseIn>,
+    #[serde(default)]
+    pub branches: Vec<BranchIn>,
+    #[serde(default)]
+    pub items: Vec<ItemIn>,
+    /// (item, depends_on)
+    #[serde(default)]
+    pub deps: Vec<(String, String)>,
+    #[serde(default)]
+    pub names: Names,
+}
+
+// ---- What we tell the page ---------------------------------------------------------------------
+
+#[derive(Serialize, Debug, PartialEq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Error,
+    Warning,
+    Hint,
+}
+
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct Diag {
+    pub level: Level,
+    pub code: &'static str,
+    /// UTF-16 offsets into the typed line.
+    pub start: usize,
+    pub end: usize,
+    pub args: HashMap<&'static str, String>,
+}
+
+#[derive(Serialize, Debug, Default, PartialEq)]
+pub struct Parsed {
+    /// "empty" | "commit" | "checkout" | "branch" | "merge"
+    pub action: &'static str,
+    pub title: String,
+    /// Effective values: what was typed, else the default that will be used.
+    pub minutes: u32,
+    pub due: String,
+    pub course_id: Option<String>,
+    pub kind: String,
+    pub difficulty: u8,
+    pub parent_id: Option<String>,
+    pub branch_id: Option<String>,
+    /// A branch that doesn't exist yet and will be created.
+    pub new_branch: Option<String>,
+    /// Items it waits on (commit), or the source of a merge.
+    pub after: Vec<String>,
+    /// merge: the item that will wait.
+    pub item_id: Option<String>,
+    /// Which of minutes / due / course / kind / difficulty / parent / branch were typed.
+    pub explicit: Vec<&'static str>,
+    pub diagnostics: Vec<Diag>,
+}
+
+impl Parsed {
+    pub fn has_error(&self) -> bool {
+        self.diagnostics.iter().any(|d| d.level == Level::Error)
+    }
+}
+
+// ---- Text helpers ------------------------------------------------------------------------------
+
+/// Lowercase and drop accents (French and friends), so "Février" matches "fevrier".
+pub fn norm(s: &str) -> String {
+    s.chars()
+        .flat_map(|c| c.to_lowercase())
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+            'ç' => 'c',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ñ' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ý' | 'ÿ' => 'y',
+            '’' => '\'',
+            c => c,
+        })
+        .collect()
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        let mut prev = row[0];
+        row[0] = i;
+        for j in 1..=b.len() {
+            let cur = row[j];
+            row[j] = (prev + usize::from(a[i - 1] != b[j - 1])).min(row[j] + 1).min(row[j - 1] + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()]
+}
+
+/// The closest candidate within a couple of typos, for "did you mean".
+fn closest<'a>(word: &str, candidates: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let w = norm(word);
+    let limit = if w.chars().count() <= 4 { 1 } else { 2 };
+    candidates
+        .into_iter()
+        .map(|c| (edit_distance(&w, &norm(c)), c))
+        .filter(|(d, _)| *d <= limit)
+        .min_by_key(|(d, c)| (*d, c.len()))
+        .map(|(_, c)| c.to_string())
+}
+
+struct Tok {
+    text: String,
+    quoted: bool,
+    start: usize,
+    end: usize,
+}
+
+fn is_quote(c: char) -> bool {
+    matches!(c, '"' | '“' | '”')
+}
+
+/// Splits on spaces; "quoted" or “quoted” text is one token. Also returns the span of an
+/// unterminated quote.
+fn tokenize(s: &str) -> (Vec<Tok>, Option<(usize, usize)>) {
+    let chars: Vec<char> = s.chars().collect();
+    let mut toks = vec![];
+    let mut unterminated = None;
+    let (mut i, mut pos) = (0, 0); // char index, UTF-16 offset
+    while i < chars.len() {
+        let c = chars[i];
+        if c.is_whitespace() {
+            pos += c.len_utf16();
+            i += 1;
+        } else if is_quote(c) {
+            let start = pos;
+            pos += c.len_utf16();
+            i += 1;
+            let mut text = String::new();
+            let mut closed = false;
+            while i < chars.len() {
+                let d = chars[i];
+                pos += d.len_utf16();
+                i += 1;
+                if is_quote(d) {
+                    closed = true;
+                    break;
+                }
+                text.push(d);
+            }
+            if !closed {
+                unterminated = Some((start, pos));
+            }
+            if !text.trim().is_empty() {
+                toks.push(Tok { text: text.trim().to_string(), quoted: true, start, end: pos });
+            }
+        } else {
+            let start = pos;
+            let mut text = String::new();
+            while i < chars.len() && !chars[i].is_whitespace() {
+                pos += chars[i].len_utf16();
+                text.push(chars[i]);
+                i += 1;
+            }
+            toks.push(Tok { text, quoted: false, start, end: pos });
+        }
+    }
+    (toks, unterminated)
+}
+
+fn is_flag(t: &Tok) -> bool {
+    !t.quoted && t.text.starts_with('-') && t.text.chars().nth(1).is_some_and(|c| c.is_alphabetic() || c == '-')
+}
+
+const FLAGS: [(&str, char); 18] = [
+    ("-m", 'm'),
+    ("--message", 'm'),
+    ("-c", 'c'),
+    ("--course", 'c'),
+    ("-d", 'd'),
+    ("--due", 'd'),
+    ("-e", 'e'),
+    ("--estimate", 'e'),
+    ("--time", 'e'),
+    ("-k", 'k'),
+    ("--kind", 'k'),
+    ("-D", 'D'),
+    ("--difficulty", 'D'),
+    ("--diff", 'D'),
+    ("-p", 'p'),
+    ("--parent", 'p'),
+    ("-a", 'a'),
+    ("--after", 'a'),
+];
+const COMMANDS: [&str; 4] = ["commit", "checkout", "branch", "merge"];
+
+/// `-b` is "branch" for a commit and "create" for checkout, so it's handled apart.
+fn flag(text: &str) -> Option<char> {
+    if text == "-b" || text == "--branch" {
+        return Some('b');
+    }
+    FLAGS.iter().find(|(f, _)| *f == text).map(|(_, c)| *c)
+}
+
+/// "2h", "1.5h", "2h30", "90m", "45min" → minutes. A bare number counts as hours.
+fn duration(w: &str) -> Option<u32> {
+    let w = w.to_lowercase().replace(',', ".");
+    let minutes = |x: f64| (x * 60.0).round() as u32;
+    if let Some((h, rest)) = w.split_once('h') {
+        let h: f64 = h.parse().ok()?;
+        let extra = match rest.trim_end_matches(['m', 'n', 'i']) {
+            "" => 0,
+            r => r.parse::<u32>().ok().filter(|m| *m < 60)?,
+        };
+        return Some(minutes(h) + extra);
+    }
+    if let Some(m) = w.strip_suffix("min").or_else(|| w.strip_suffix('m')) {
+        return m.parse().ok();
+    }
+    w.parse::<f64>().ok().filter(|_| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit() || c == '.')).map(minutes)
+}
+
+/// A bare duration in the easy dialect needs its unit, so "Midterm 2" isn't two minutes.
+fn unit_duration(w: &str) -> Option<u32> {
+    let l = w.to_lowercase();
+    (l.contains('h') || l.ends_with('m') || l.ends_with("min")).then(|| duration(w)).flatten()
+}
+
+// ---- The parser --------------------------------------------------------------------------------
+
+#[derive(Default, Clone, Copy)]
+struct DateParts {
+    weekday: Option<usize>,
+    month: Option<usize>,
+    day: Option<u32>,
+}
+
+impl Context {
+    fn name_of(&self, w: &str) -> Option<(Option<usize>, Option<usize>)> {
+        let w = norm(w);
+        if w.chars().count() < 3 || !w.chars().all(char::is_alphabetic) {
+            return None;
+        }
+        let hit = |lists: &[Vec<String>]| lists.iter().position(|names| names.iter().any(|n| norm(n).starts_with(&w)));
+        hit(&self.names.weekdays).map(|d| (Some(d), None)).or_else(|| hit(&self.names.months).map(|m| (None, Some(m))))
+    }
+
+    fn day_number(w: &str) -> Option<u32> {
+        let t = w.trim_end_matches(|c: char| c.is_alphabetic());
+        let suffix = &w[t.len()..];
+        let ok = suffix.is_empty() || matches!(suffix.to_lowercase().as_str(), "st" | "nd" | "rd" | "th" | "er" | "e");
+        t.parse().ok().filter(|d| ok && (1..=31).contains(d))
+    }
+
+    /// A date expression starting at tokens[i]; returns what it says and how many tokens it used.
+    fn date_at(&self, toks: &[Tok], i: usize) -> Option<(DateParts, Option<i64>, usize)> {
+        let t = toks.get(i).filter(|t| !t.quoted && !is_flag(t))?;
+        let w = norm(&t.text);
+        if let Some(&rel) = self.names.relative.get(&w) {
+            return Some((DateParts::default(), Some(rel), 1));
+        }
+        if let Some(z) = parse_date(&t.text) {
+            // an exact date carries its year, so it's an offset from today, not a pattern
+            return Some((DateParts::default(), Some(z - parse_date(&self.today).unwrap_or(z)), 1));
+        }
+        let next = toks.get(i + 1).filter(|n| !n.quoted && !is_flag(n));
+        if let Some((wd, mo)) = self.name_of(&t.text) {
+            let day = next.and_then(|n| Self::day_number(&n.text));
+            return Some((DateParts { weekday: wd, month: mo, day }, None, 1 + usize::from(day.is_some())));
+        }
+        if let (Some(day), Some((None, Some(mo)))) = (Self::day_number(&t.text), next.and_then(|n| self.name_of(&n.text))) {
+            return Some((DateParts { weekday: None, month: Some(mo), day: Some(day) }, None, 2));
+        }
+        None
+    }
+
+    /// The next date on or after today that fits every part ("fri" alone means the next Friday).
+    fn resolve(&self, p: DateParts) -> Option<String> {
+        let today = parse_date(&self.today)?;
+        let start = i64::from(p.day.is_none() && p.month.is_none());
+        (start..400).map(|i| today + i).find(|&z| {
+            let (_, m, d) = civil_from_days(z);
+            p.weekday.is_none_or(|w| w == weekday(z)) && p.day.is_none_or(|x| x == d) && p.month.is_none_or(|x| x + 1 == m as usize)
+        }).map(fmt_date)
+    }
+
+    fn course(&self, text: &str) -> Option<&CourseIn> {
+        let key = |s: &str| norm(s).replace(char::is_whitespace, "");
+        self.courses.iter().find(|c| key(&c.code) == key(text))
+    }
+
+    /// An item by quoted title or commit hash prefix: HEAD's course first, then everything.
+    fn find_ref(&self, text: &str) -> Result<&ItemIn, (&'static str, String)> {
+        let t = norm(text);
+        let hex = t.len() >= 4 && t.len() <= 40 && t.chars().all(|c| c.is_ascii_hexdigit());
+        if hex {
+            let by_hash: Vec<&ItemIn> = self.items.iter().filter(|i| !i.hash.is_empty() && i.hash.starts_with(&t)).collect();
+            match by_hash.as_slice() {
+                [one] => return Ok(one),
+                [] => {}
+                many => return Err(("ambiguous_ref", self.candidates(many))),
+            }
+        }
+        let head = self.head.course.as_deref();
+        let pools: [Vec<&ItemIn>; 2] = [
+            self.items.iter().filter(|i| Some(i.course_id.as_str()) == head).collect(),
+            self.items.iter().collect(),
+        ];
+        for pool in &pools {
+            let exact: Vec<&ItemIn> = pool.iter().copied().filter(|i| norm(&i.title) == t).collect();
+            match exact.as_slice() {
+                [one] => return Ok(one),
+                [] => {}
+                many => return Err(("ambiguous_ref", self.candidates(many))),
+            }
+        }
+        let starts: Vec<&ItemIn> = self.items.iter().filter(|i| norm(&i.title).starts_with(&t)).collect();
+        match starts.as_slice() {
+            [one] if t.chars().count() >= 3 => Ok(one),
+            [_, ..] if t.chars().count() >= 3 => Err(("ambiguous_ref", self.candidates(&starts))),
+            _ => Err(("unknown_ref", closest(text, self.items.iter().map(|i| i.title.as_str())).unwrap_or_default())),
+        }
+    }
+
+    fn candidates(&self, items: &[&ItemIn]) -> String {
+        let name = |i: &ItemIn| {
+            let code = self.courses.iter().find(|c| c.id == i.course_id).map_or("", |c| c.code.as_str());
+            format!("{} ({} {})", i.title, code, i.hash.get(..7).unwrap_or(""))
+        };
+        items.iter().take(4).map(|i| name(i)).collect::<Vec<_>>().join(", ")
+    }
+
+    /// Does `from` (transitively) wait on `target`?
+    fn waits_on(&self, from: &str, target: &str) -> bool {
+        let mut seen = HashSet::new();
+        let mut stack = vec![from];
+        while let Some(x) = stack.pop() {
+            if x == target {
+                return true;
+            }
+            if seen.insert(x) {
+                stack.extend(self.deps.iter().filter(|(i, _)| i == x).map(|(_, d)| d.as_str()));
+            }
+        }
+        false
+    }
+
+    fn branch_in(&self, course: &str, name: &str) -> Option<&BranchIn> {
+        self.branches.iter().find(|b| b.course_id == course && norm(&b.name) == norm(name))
+    }
+
+    pub fn parse(&self, text: &str) -> Parsed {
+        let mut out = Parsed { action: "empty", ..Default::default() };
+        let (toks, unterminated) = tokenize(text);
+        let mut diags: Vec<Diag> = vec![];
+        let mut add = |level: Level, code: &'static str, start: usize, end: usize, args: &[(&'static str, String)]| {
+            diags.push(Diag { level, code, start, end, args: args.iter().cloned().collect() });
+        };
+        if let Some((s, e)) = unterminated {
+            add(Level::Error, "unterminated_quote", s, e, &[]);
+        }
+        if toks.is_empty() {
+            out.diagnostics = diags;
+            return out;
+        }
+
+        // Command: `git <command> …`, or a bare line that is a commit.
+        let mut i = 0;
+        let git = !toks[0].quoted && toks[0].text.eq_ignore_ascii_case("git");
+        let mut action = "commit";
+        if git {
+            i = 1;
+            match toks.get(1) {
+                Some(t) if !t.quoted && !is_flag(t) => {
+                    let w = t.text.to_lowercase();
+                    if COMMANDS.contains(&w.as_str()) {
+                        action = COMMANDS.iter().find(|c| **c == w).copied().unwrap_or("commit");
+                        i = 2;
+                    } else {
+                        let sug = closest(&w, COMMANDS).unwrap_or_default();
+                        add(Level::Error, "unknown_command", t.start, t.end, &[("word", t.text.clone()), ("suggestion", sug)]);
+                        // nothing else on the line means anything until the command is right
+                        out.diagnostics = diags;
+                        return out;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let today = parse_date(&self.today).unwrap_or(0);
+        let (mut titles, mut minutes, mut kind, mut difficulty) = (Vec::<String>::new(), 0u32, None::<String>, None::<u8>);
+        let (mut course, mut parent, mut branch_name) = (None::<&CourseIn>, None::<&ItemIn>, None::<(String, usize, usize)>);
+        let mut after: Vec<&ItemIn> = vec![];
+        let mut due: Option<(String, usize, usize)> = None;
+        let mut rest: Vec<&Tok> = vec![]; // positional arguments for checkout / branch / merge
+        let mut parts = DateParts::default();
+        let mut dated = false;
+        let mut create = false; // checkout -b
+
+        // Parse a ref token into an item, reporting why not.
+        macro_rules! item_ref {
+            ($t:expr) => {
+                match self.find_ref(&$t.text) {
+                    Ok(it) => Some(it),
+                    Err((code, extra)) => {
+                        let key = if code == "ambiguous_ref" { "candidates" } else { "suggestion" };
+                        add(Level::Error, code, $t.start, $t.end, &[("text", $t.text.clone()), (key, extra)]);
+                        None
+                    }
+                }
+            };
+        }
+
+        while i < toks.len() {
+            let t = &toks[i];
+            let w = norm(&t.text);
+
+            if is_flag(t) {
+                let Some(f) = flag(&t.text) else {
+                    let sug = if t.text.starts_with("--") { closest(&t.text, FLAGS.iter().map(|(f, _)| *f).chain(["--branch"])) } else { None };
+                    add(Level::Error, "unknown_flag", t.start, t.end, &[("flag", t.text.clone()), ("suggestion", sug.unwrap_or_default())]);
+                    i += 1;
+                    continue;
+                };
+                if action == "checkout" && f == 'b' {
+                    create = true;
+                    i += 1;
+                    continue;
+                }
+                if f == 'd' {
+                    match self.date_at(&toks, i + 1) {
+                        Some((p, rel, n)) => {
+                            let (s, e) = (toks[i + 1].start, toks[i + n].end);
+                            if let Some(r) = rel {
+                                due = Some((fmt_date(today + r), s, e));
+                            } else {
+                                parts = p;
+                                dated = true;
+                                due = Some((String::new(), s, e));
+                            }
+                            i += 1 + n;
+                        }
+                        None => {
+                            match toks.get(i + 1).filter(|n| !is_flag(n)) {
+                                Some(n) => add(Level::Error, "bad_date", n.start, n.end, &[("text", n.text.clone())]),
+                                None => add(Level::Error, "missing_value", t.start, t.end, &[("flag", t.text.clone())]),
+                            }
+                            i += 1;
+                        }
+                    }
+                    continue;
+                }
+                let Some(v) = toks.get(i + 1).filter(|v| !is_flag(v)) else {
+                    add(Level::Error, "missing_value", t.start, t.end, &[("flag", t.text.clone())]);
+                    i += 1;
+                    continue;
+                };
+                match f {
+                    'm' => titles.push(v.text.clone()),
+                    'c' => match self.course(&v.text) {
+                        Some(c) => course = Some(c),
+                        None => {
+                            let sug = closest(&v.text, self.courses.iter().map(|c| c.code.as_str())).unwrap_or_default();
+                            add(Level::Error, "unknown_course", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]);
+                        }
+                    },
+                    'e' => match duration(&v.text) {
+                        Some(m) if m > 0 => minutes += m,
+                        _ => add(Level::Error, "bad_duration", v.start, v.end, &[("text", v.text.clone())]),
+                    },
+                    'k' => match self.kind_of(&v.text) {
+                        Some(k) => kind = Some(k),
+                        None => {
+                            let all: Vec<&str> = self.names.kinds.keys().map(String::as_str).collect();
+                            let sug = closest(&v.text, all).unwrap_or_default();
+                            add(Level::Error, "bad_kind", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]);
+                        }
+                    },
+                    'D' => match v.text.parse::<u8>() {
+                        Ok(d) if (1..=5).contains(&d) => difficulty = Some(d),
+                        _ => add(Level::Error, "bad_difficulty", v.start, v.end, &[("text", v.text.clone())]),
+                    },
+                    'p' => {
+                        if let Some(it) = item_ref!(v) {
+                            parent = Some(it);
+                        }
+                    }
+                    'a' => {
+                        if let Some(it) = item_ref!(v) {
+                            after.push(it);
+                        }
+                    }
+                    _ => branch_name = Some((v.text.clone(), v.start, v.end)),
+                }
+                i += 2;
+                continue;
+            }
+
+            if action != "commit" {
+                rest.push(t);
+                i += 1;
+                continue;
+            }
+            if t.quoted {
+                titles.push(t.text.clone());
+                i += 1;
+                continue;
+            }
+
+            // Easy dialect words.
+            let next = toks.get(i + 1);
+            let refish = |n: &Tok| n.quoted || (n.text.len() >= 4 && n.text.chars().all(|c| c.is_ascii_hexdigit()) && self.items.iter().any(|it| !it.hash.is_empty() && it.hash.starts_with(&n.text.to_lowercase())));
+            if matches!(w.as_str(), "in" | "after") && next.is_some_and(refish) {
+                let n = next.unwrap();
+                if let Some(it) = item_ref!(n) {
+                    if w == "in" {
+                        parent = Some(it);
+                    } else {
+                        after.push(it);
+                    }
+                }
+                i += 2;
+                continue;
+            }
+            if let Some(name) = t.text.strip_prefix('#').filter(|n| !n.is_empty()) {
+                branch_name = Some((name.to_string(), t.start, t.end));
+                i += 1;
+                continue;
+            }
+            if let Some(d) = t.text.strip_prefix('!') {
+                match d.parse::<u8>() {
+                    Ok(d) if (1..=5).contains(&d) => difficulty = Some(d),
+                    _ => add(Level::Error, "bad_difficulty", t.start, t.end, &[("text", t.text.clone())]),
+                }
+                i += 1;
+                continue;
+            }
+            // course codes may contain a space: "MATH 221"
+            let joined = next.filter(|n| !n.quoted).and_then(|n| self.course(&format!("{}{}", t.text, n.text)));
+            if let Some(c) = joined {
+                course = Some(c);
+                i += 2;
+                continue;
+            }
+            if let Some(c) = self.course(&t.text) {
+                course = Some(c);
+                i += 1;
+                continue;
+            }
+            if let Some(m) = unit_duration(&t.text) {
+                minutes += m;
+                i += 1;
+                continue;
+            }
+            if let Some((p, rel, n)) = self.date_at(&toks, i) {
+                let (s, e) = (t.start, toks[i + n - 1].end);
+                if let Some(r) = rel {
+                    due = Some((fmt_date(today + r), s, e));
+                } else {
+                    parts = p;
+                    dated = true;
+                    due = Some((String::new(), s, e));
+                }
+                i += n;
+                continue;
+            }
+            if let Some(k) = self.kind_of(&t.text).filter(|k| k != "other") {
+                kind = Some(k);
+                i += 1;
+                continue;
+            }
+            titles.push(t.text.clone());
+            i += 1;
+        }
+
+        let span_all = (toks[0].start, toks[toks.len() - 1].end);
+        out.action = action;
+
+        match action {
+            "checkout" | "branch" => {
+                let Some(target) = rest.first() else {
+                    if !create || branch_name.is_none() {
+                        add(Level::Error, "missing_value", span_all.0, span_all.1, &[("flag", action.to_string())]);
+                    }
+                    out.diagnostics = diags;
+                    return out;
+                };
+                let (c_part, b_part) = match target.text.split_once('/') {
+                    Some((c, b)) => (c, Some(b)),
+                    None => (target.text.as_str(), None),
+                };
+                // `git checkout labs` means a branch of the current course when there's no such course.
+                let head_course = self.head.course.as_deref();
+                let (c, b) = match (self.course(c_part), b_part) {
+                    (Some(c), b) => (Some(c), b),
+                    (None, None) if action == "checkout" && !create => (head_course.and_then(|h| self.courses.iter().find(|c| c.id == h)), Some(c_part)),
+                    (None, _) => (None, b_part.or(Some(c_part))),
+                };
+                let Some(c) = c.or(course).or_else(|| head_course.and_then(|h| self.courses.iter().find(|c| c.id == h))) else {
+                    let sug = closest(c_part, self.courses.iter().map(|c| c.code.as_str())).unwrap_or_default();
+                    add(Level::Error, "unknown_course", target.start, target.end, &[("text", c_part.to_string()), ("suggestion", sug)]);
+                    out.diagnostics = diags;
+                    return out;
+                };
+                out.course_id = Some(c.id.clone());
+                let name = b.map(str::to_string).or(branch_name.map(|b| b.0));
+                if let Some(name) = name {
+                    match self.branch_in(&c.id, &name) {
+                        Some(br) if action == "branch" => add(Level::Error, "branch_exists", target.start, target.end, &[("name", br.name.clone())]),
+                        Some(br) => out.branch_id = Some(br.id.clone()),
+                        None if action == "branch" || create => {
+                            out.new_branch = Some(name.clone());
+                            add(Level::Hint, "new_branch", target.start, target.end, &[("name", name)]);
+                        }
+                        None => {
+                            let sug = closest(&name, self.branches.iter().filter(|b| b.course_id == c.id).map(|b| b.name.as_str())).unwrap_or_default();
+                            add(Level::Error, "unknown_branch", target.start, target.end, &[("text", name), ("suggestion", sug)]);
+                        }
+                    }
+                }
+            }
+            "merge" => match rest.as_slice() {
+                [a, b] => {
+                    let (src, dst) = (item_ref!(a), item_ref!(b));
+                    if let (Some(src), Some(dst)) = (src, dst) {
+                        if src.id == dst.id {
+                            add(Level::Error, "self_ref", a.start, b.end, &[("title", src.title.clone())]);
+                        } else if self.waits_on(&src.id, &dst.id) {
+                            add(Level::Error, "cycle", a.start, b.end, &[("title", dst.title.clone()), ("other", src.title.clone())]);
+                        } else {
+                            out.after = vec![src.id.clone()];
+                            out.item_id = Some(dst.id.clone());
+                            if self.deps.iter().any(|(i, d)| *i == dst.id && *d == src.id) {
+                                add(Level::Warning, "already_merged", a.start, b.end, &[("title", dst.title.clone()), ("other", src.title.clone())]);
+                            }
+                        }
+                    }
+                }
+                _ => add(Level::Error, "merge_needs_two", span_all.0, span_all.1, &[]),
+            },
+            _ => {
+                self.finish_commit(&mut out, &mut diags, CommitFields {
+                    titles, minutes, kind, difficulty, course, parent, branch_name, after, due, parts, dated, today, span: span_all,
+                });
+            }
+        }
+        out.diagnostics = diags;
+        out
+    }
+
+    fn kind_of(&self, text: &str) -> Option<String> {
+        let w = norm(text);
+        self.names.kinds.iter().find(|(k, words)| **k == w || words.iter().any(|x| norm(x) == w)).map(|(k, _)| k.clone())
+    }
+
+    fn finish_commit(&self, out: &mut Parsed, diags: &mut Vec<Diag>, f: CommitFields) {
+        let mut add = |level: Level, code: &'static str, (start, end): (usize, usize), args: &[(&'static str, String)]| {
+            diags.push(Diag { level, code, start, end, args: args.iter().cloned().collect() });
+        };
+        let span = f.span;
+        out.title = f.titles.join(" ");
+        if out.title.is_empty() {
+            add(Level::Error, "missing_title", span, &[]);
+        }
+        let mut explicit = vec![];
+
+        // Course: typed, else the parent's, else HEAD's, else the only one there is.
+        let head_course = self.head.course.as_deref().and_then(|h| self.courses.iter().find(|c| c.id == h));
+        let course = match (f.course, f.parent) {
+            (Some(c), _) => {
+                explicit.push("course");
+                Some(c.id.clone())
+            }
+            (None, Some(p)) => Some(p.course_id.clone()),
+            _ => head_course.map(|c| c.id.clone()).or_else(|| self.courses.first().map(|c| c.id.clone())),
+        };
+        if course.is_none() {
+            add(Level::Hint, "no_course", span, &[]);
+        }
+        out.course_id = course.clone();
+
+        if let Some(p) = f.parent {
+            explicit.push("parent");
+            out.parent_id = Some(p.id.clone());
+            if p.parent_id.is_some() {
+                add(Level::Error, "parent_is_subtask", span, &[("title", p.title.clone())]);
+            }
+            if let Some(c) = f.course {
+                if c.id != p.course_id {
+                    add(Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
+                }
+            }
+        }
+
+        // Due: typed, else the parent's, else a week from today.
+        let today = f.today;
+        let mut due_date = None;
+        if let Some((fixed, s, e)) = &f.due {
+            explicit.push("due");
+            due_date = if fixed.is_empty() { None } else { Some(fixed.clone()) };
+            if f.dated && fixed.is_empty() {
+                due_date = self.resolve(f.parts);
+                if due_date.is_none() {
+                    add(Level::Error, "bad_date", (*s, *e), &[("text", String::new())]);
+                }
+            }
+            if let Some(d) = &due_date {
+                if parse_date(d).is_some_and(|z| z < today) {
+                    add(Level::Error, "date_past", (*s, *e), &[("date", d.clone())]);
+                }
+            }
+        }
+        let default_due = f.parent.map_or_else(|| fmt_date(today + 7), |p| p.due.clone());
+        out.due = due_date.clone().unwrap_or(default_due);
+
+        out.minutes = if f.minutes > 0 { f.minutes } else { 120 };
+        if f.minutes > 0 {
+            explicit.push("minutes");
+        }
+        if f.minutes > 60_000 {
+            add(Level::Error, "bad_duration", span, &[("text", format!("{}m", f.minutes))]);
+        }
+        out.kind = f.kind.clone().or_else(|| f.parent.map(|p| p.kind.clone())).unwrap_or_else(|| "assignment".into());
+        if f.kind.is_some() {
+            explicit.push("kind");
+        }
+        out.difficulty = f.difficulty.unwrap_or(3);
+        if f.difficulty.is_some() {
+            explicit.push("difficulty");
+        }
+
+        // Branch: typed (created if new), else the parent's, else HEAD's when on this course.
+        match (&f.branch_name, &course) {
+            (Some((name, s, e)), Some(c)) => {
+                explicit.push("branch");
+                match self.branch_in(c, name) {
+                    Some(b) => out.branch_id = Some(b.id.clone()),
+                    None => {
+                        out.new_branch = Some(name.clone());
+                        add(Level::Hint, "new_branch", (*s, *e), &[("name", name.clone())]);
+                    }
+                }
+            }
+            (None, Some(c)) => {
+                out.branch_id = f.parent.and_then(|p| p.branch_id.clone()).or_else(|| {
+                    (self.head.course.as_deref() == Some(c.as_str())).then(|| self.head.branch.clone()).flatten()
+                });
+            }
+            _ => {}
+        }
+
+        // Waits.
+        out.after = f.after.iter().map(|a| a.id.clone()).collect();
+        for a in &f.after {
+            if a.due > out.due {
+                add(Level::Warning, "dep_due_later", span, &[("title", a.title.clone()), ("due", a.due.clone())]);
+            }
+        }
+        if let Some(p) = f.parent {
+            if p.due < out.due {
+                add(Level::Warning, "subtask_after_parent", span, &[("title", p.title.clone()), ("due", p.due.clone())]);
+            }
+        }
+        if let Some(c) = &course {
+            if self.items.iter().any(|i| &i.course_id == c && norm(&i.title) == norm(&out.title) && !out.title.is_empty()) {
+                add(Level::Warning, "duplicate_title", span, &[("title", out.title.clone())]);
+            }
+        }
+        out.explicit = explicit;
+    }
+}
+
+struct CommitFields<'a> {
+    titles: Vec<String>,
+    minutes: u32,
+    kind: Option<String>,
+    difficulty: Option<u8>,
+    course: Option<&'a CourseIn>,
+    parent: Option<&'a ItemIn>,
+    branch_name: Option<(String, usize, usize)>,
+    after: Vec<&'a ItemIn>,
+    due: Option<(String, usize, usize)>,
+    parts: DateParts,
+    dated: bool,
+    today: i64,
+    span: (usize, usize),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx() -> Context {
+        let week = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+        let fr = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+        let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+        let it = |id: &str, title: &str, course: &str, due: &str, hash: &str| ItemIn {
+            id: id.into(), title: title.into(), course_id: course.into(), parent_id: None, branch_id: None, due: due.into(), kind: "assignment".into(), hash: hash.into(),
+        };
+        Context {
+            today: "2026-11-30".into(), // Monday
+            head: Head::default(),
+            courses: vec![CourseIn { id: "m".into(), code: "MATH 221".into() }, CourseIn { id: "p".into(), code: "PHIL101".into() }],
+            branches: vec![BranchIn { id: "b1".into(), course_id: "m".into(), name: "labs".into() }],
+            items: vec![
+                it("mid", "Midterm 2", "m", "2026-12-10", "a41f2c0e11"),
+                it("l5", "Lab 5", "m", "2026-12-03", "3c9d5e1f22"),
+                it("proj", "Project", "m", "2026-12-18", "0f88a12d33"),
+                it("essay", "Essay", "p", "2026-12-12", "9e1b7c4a44"),
+            ],
+            deps: vec![],
+            names: Names {
+                weekdays: week.iter().zip(fr).map(|(e, f)| vec![e.to_string(), f.to_string()]).collect(),
+                months: months.iter().map(|m| vec![m.to_string()]).collect(),
+                relative: [("today", 0), ("tomorrow", 1), ("demain", 1)].into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+                kinds: [("exam", vec!["exam", "examen"]), ("assignment", vec!["assignment"]), ("reading", vec!["reading"]), ("project", vec!["project"]), ("other", vec!["other"])]
+                    .into_iter().map(|(k, v)| (k.to_string(), v.into_iter().map(String::from).collect())).collect(),
+            },
+        }
+    }
+
+    fn codes(p: &Parsed) -> Vec<&'static str> {
+        p.diagnostics.iter().map(|d| d.code).collect()
+    }
+
+    #[test]
+    fn easy_line() {
+        let p = ctx().parse("\"Client report\" 6h fri 18 MATH221 exam");
+        assert_eq!((p.action, p.title.as_str(), p.minutes, p.due.as_str()), ("commit", "Client report", 360, "2026-12-18"));
+        assert_eq!((p.course_id.as_deref(), p.kind.as_str()), (Some("m"), "exam"));
+        for e in ["course", "due", "minutes", "kind"] {
+            assert!(p.explicit.contains(&e), "{e} was typed");
+        }
+        assert!(!p.explicit.contains(&"difficulty"));
+        assert!(!p.has_error(), "{:?}", p.diagnostics);
+    }
+
+    #[test]
+    fn git_line_means_the_same() {
+        let easy = ctx().parse("\"Lab 6\" 3h fri 19 PHIL101 exam !4 #labs");
+        let git = ctx().parse("git commit -m \"Lab 6\" -e 3h -d fri 19 -c PHIL101 -k exam -D 4 -b labs");
+        assert!(!git.has_error(), "{:?}", git.diagnostics);
+        assert_eq!(
+            (&easy.title, easy.minutes, &easy.due, &easy.course_id, &easy.kind, easy.difficulty, &easy.new_branch),
+            (&git.title, git.minutes, &git.due, &git.course_id, &git.kind, git.difficulty, &git.new_branch)
+        );
+    }
+
+    #[test]
+    fn durations_dates_and_words_that_only_look_like_dates() {
+        let c = ctx();
+        assert_eq!(c.parse("x 2h 30m").minutes, 150);
+        assert_eq!(c.parse("x 1.5h").minutes, 90);
+        assert_eq!(c.parse("x 2h30").minutes, 150);
+        assert_eq!(c.parse("x 45min").minutes, 45);
+        assert_eq!(c.parse("x fri").due, "2026-12-04");
+        assert_eq!(c.parse("x mon").due, "2026-12-07", "a bare weekday never means today");
+        assert_eq!(c.parse("x dec 19").due, "2026-12-19");
+        assert_eq!(c.parse("x 3 jan").due, "2027-01-03");
+        assert_eq!(c.parse("x tomorrow").due, "2026-12-01");
+        assert_eq!(c.parse("x ven 4").due, "2026-12-04", "French names work");
+        assert_eq!(c.parse("x 2026-12-24").due, "2026-12-24");
+        let p = c.parse("Midterm 2 Marketing plan");
+        assert_eq!(p.title, "Midterm 2 Marketing plan");
+        assert!(p.explicit.is_empty());
+        assert_eq!(c.parse("\"Sun lab\" 1h").title, "Sun lab");
+    }
+
+    #[test]
+    fn defaults_are_reported_not_hidden() {
+        let p = ctx().parse("Read chapter 4");
+        assert_eq!((p.minutes, p.due.as_str(), p.kind.as_str(), p.difficulty), (120, "2026-12-07", "assignment", 3));
+        assert_eq!(p.course_id.as_deref(), Some("m"), "falls back to the first course");
+    }
+
+    #[test]
+    fn subtasks_inherit_from_their_parent() {
+        let p = ctx().parse("\"Lecture 7\" 1h30 in \"Midterm 2\" after \"Lab 5\"");
+        assert_eq!(p.parent_id.as_deref(), Some("mid"));
+        assert_eq!(p.after, vec!["l5".to_string()]);
+        assert_eq!(p.due, "2026-12-10", "due date comes from the parent");
+        assert_eq!(p.course_id.as_deref(), Some("m"));
+        assert!(!p.has_error(), "{:?}", p.diagnostics);
+        // by hash prefix, in git dialect
+        let g = ctx().parse("git commit -m \"Lecture 8\" -p a41f -a 3c9d5e");
+        assert_eq!((g.parent_id.as_deref(), g.after.clone()), (Some("mid"), vec!["l5".to_string()]));
+        // "in" is only a keyword before a reference
+        assert_eq!(ctx().parse("Review in class").title, "Review in class");
+    }
+
+    #[test]
+    fn says_what_is_wrong() {
+        let c = ctx();
+        assert_eq!(codes(&c.parse("\"Lab 6")), vec!["unterminated_quote"]);
+        assert_eq!(codes(&c.parse("git comit -m x")), vec!["unknown_command"]);
+        assert_eq!(c.parse("git comit -m x").diagnostics[0].args["suggestion"], "commit");
+        assert!(codes(&c.parse("git commit -x foo")).contains(&"unknown_flag"));
+        assert_eq!(c.parse("git commit --mesage x").diagnostics[0].args["suggestion"], "--message");
+        assert_eq!(codes(&c.parse("git commit -m")), vec!["missing_value", "missing_title"]);
+        assert!(codes(&c.parse("git commit -m x -e abc")).contains(&"bad_duration"));
+        assert!(codes(&c.parse("git commit -m x -D 9")).contains(&"bad_difficulty"));
+        assert!(codes(&c.parse("git commit -m x -k exm")).contains(&"bad_kind"));
+        assert!(codes(&c.parse("git commit -m x -d soon")).contains(&"bad_date"));
+        assert!(codes(&c.parse("x 2026-01-01")).contains(&"date_past"));
+        assert_eq!(c.parse("git commit -m x -c MATH22").diagnostics[0].args["suggestion"], "MATH 221");
+        assert!(codes(&c.parse("")).is_empty());
+        assert_eq!(codes(&c.parse("1h fri")), vec!["missing_title"]);
+        assert_eq!(c.parse("x in \"Midterm 3\"").diagnostics[0].args["suggestion"], "Midterm 2");
+    }
+
+    #[test]
+    fn warns_about_awkward_but_valid_lines() {
+        let c = ctx();
+        assert!(codes(&c.parse("\"Lecture\" in \"Midterm 2\" dec 20")).contains(&"subtask_after_parent"));
+        assert!(codes(&c.parse("\"Study\" dec 5 after \"Project\"")).contains(&"dep_due_later"));
+        assert!(codes(&c.parse("\"Lab 5\" MATH221")).contains(&"duplicate_title"));
+        let p = c.parse("x #newlane MATH221");
+        assert_eq!(p.new_branch.as_deref(), Some("newlane"));
+        assert_eq!(codes(&p), vec!["new_branch"]);
+        assert!(!p.has_error());
+    }
+
+    #[test]
+    fn subtasks_stay_one_level() {
+        let mut c = ctx();
+        c.items[1].parent_id = Some("mid".into());
+        assert!(codes(&c.parse("x in \"Lab 5\"")).contains(&"parent_is_subtask"));
+        assert!(codes(&c.parse("x in \"Essay\" MATH221")).contains(&"parent_other_course"));
+    }
+
+    #[test]
+    fn ambiguous_titles_list_candidates() {
+        let mut c = ctx();
+        c.items.push(ItemIn { id: "l5b".into(), title: "Lab 5".into(), course_id: "p".into(), parent_id: None, branch_id: None, due: "2026-12-04".into(), kind: "assignment".into(), hash: "77aa00bb11".into() });
+        let p = c.parse("x after \"Lab 5\"");
+        assert_eq!(p.diagnostics[0].code, "ambiguous_ref");
+        assert!(p.diagnostics[0].args["candidates"].contains("3c9d5e1") && p.diagnostics[0].args["candidates"].contains("77aa00b"));
+        // with HEAD on a course, that course wins
+        c.head.course = Some("p".into());
+        assert_eq!(c.parse("x after \"Lab 5\"").after, vec!["l5b".to_string()]);
+    }
+
+    #[test]
+    fn checkout_branch_and_merge() {
+        let mut c = ctx();
+        let p = c.parse("git checkout math221/labs");
+        assert_eq!((p.action, p.course_id.as_deref(), p.branch_id.as_deref()), ("checkout", Some("m"), Some("b1")));
+        let p = c.parse("git checkout -b math221/finals");
+        assert_eq!((p.course_id.as_deref(), p.new_branch.as_deref()), (Some("m"), Some("finals")));
+        assert!(codes(&c.parse("git checkout math221/nope")).contains(&"unknown_branch"));
+        assert!(codes(&c.parse("git checkout CALC1")).contains(&"unknown_course"));
+        c.head.course = Some("m".into());
+        assert_eq!(c.parse("git checkout labs").branch_id.as_deref(), Some("b1"));
+        assert!(codes(&c.parse("git branch labs")).contains(&"branch_exists"));
+        assert_eq!(c.parse("git branch exam-prep").new_branch.as_deref(), Some("exam-prep"));
+
+        let p = c.parse("git merge \"Lab 5\" \"Project\"");
+        assert_eq!((p.action, p.item_id.as_deref(), p.after.clone()), ("merge", Some("proj"), vec!["l5".to_string()]));
+        c.deps.push(("l5".into(), "proj".into())); // Lab 5 already waits on Project
+        assert!(codes(&c.parse("git merge \"Lab 5\" \"Project\"")).contains(&"cycle"));
+        assert!(codes(&c.parse("git merge \"Lab 5\" \"Lab 5\"")).contains(&"self_ref"));
+        assert_eq!(codes(&c.parse("git merge \"Lab 5\"")), vec!["merge_needs_two"]);
+    }
+
+    #[test]
+    fn spans_are_utf16_offsets() {
+        let p = ctx().parse("“Café” 2h xyz git");
+        assert!(p.diagnostics.is_empty());
+        let p = ctx().parse("é -x");
+        assert_eq!((p.diagnostics[0].start, p.diagnostics[0].end), (2, 4));
+        let p = ctx().parse("😀 -x"); // an emoji is two UTF-16 units
+        assert_eq!((p.diagnostics[0].start, p.diagnostics[0].end), (3, 5));
+    }
+}

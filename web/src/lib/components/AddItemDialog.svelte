@@ -11,6 +11,7 @@
 	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()];
 	const NEW = '__new';
+	const NEW_BRANCH = '__new_branch';
 
 	let dialog: HTMLDialogElement;
 	let title = $state('');
@@ -24,12 +25,37 @@
 	let difficulty = $state(3);
 	let notes = $state('');
 	let saving = $state(false);
+	// git-shaped extras: a branch (lane of work), what it waits on, and its subtasks
+	let branchId = $state('');
+	let branchName = $state('');
+	let waits = $state<string[]>([]);
+	let subTitle = $state('');
+	let subHours = $state(1);
 
 	const creating = $derived(courseId === NEW);
 	// One sheet for both: empty to add, filled in to edit an existing item.
 	const item = $derived(ui.editing ? data.itemById.get(ui.editing) : undefined);
 	const open = $derived(ui.adding || !!item);
 	const logged = $derived(item ? (data.loggedByItem.get(item.id) ?? 0) : 0);
+	const kids = $derived(item ? data.items.filter((i) => i.parent_id === item.id) : []);
+	const isSubtask = $derived(!!item?.parent_id);
+	const branches = $derived(creating ? [] : data.branches.filter((b) => b.course_id === courseId));
+	/** What this item waits on: saved for an existing item, picked so far for a new one. */
+	const waitingOn = $derived(item ? data.deps.filter((d) => d.item_id === item.id).map((d) => d.depends_on) : waits);
+	/** What it could still wait on: open items, not itself or its own pieces, and nothing that would make a loop. */
+	const canWaitOn = $derived(
+		data.items.filter(
+			(i) =>
+				!i.done_at &&
+				!waitingOn.includes(i.id) &&
+				i.id !== item?.id &&
+				i.id !== item?.parent_id &&
+				i.parent_id !== item?.id &&
+				!(item && data.waitsOn(i.id, item.id))
+		)
+	);
+	const waitTitle = (id: string) => data.itemById.get(id)?.title ?? '';
+	const kidMinutes = (id: string) => data.itemById.get(id)?.est_minutes ?? 0;
 
 	function close() {
 		ui.adding = false;
@@ -38,6 +64,10 @@
 
 	function reset() {
 		code = name = '';
+		branchName = subTitle = '';
+		subHours = 1;
+		waits = [];
+		branchId = item?.branch_id ?? '';
 		logHours = 1;
 		finishes = false;
 		if (item) {
@@ -111,6 +141,21 @@
 		notify(m.item_deleted_toast({ title: t }));
 	}
 
+	function addSubtask() {
+		if (!item || !subTitle.trim() || !(subHours > 0)) return;
+		data.addSubtask(item.id, subTitle, Math.round(subHours * 60));
+		subTitle = '';
+	}
+	function wait(id: string) {
+		if (!id) return;
+		if (item) void data.addDep(item.id, id);
+		else waits = [...waits, id];
+	}
+	function stopWaiting(id: string) {
+		if (item) void data.removeDep(item.id, id);
+		else waits = waits.filter((w) => w !== id);
+	}
+
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		saving = true;
@@ -123,17 +168,25 @@
 				if (!existing) await data.addCourses([{ id: cid, code: code.trim(), name: name.trim() || code.trim() }]);
 				if (data.error) return;
 			}
+			const branch =
+				branchId === NEW_BRANCH ? (branchName.trim() ? data.addBranch(cid, branchName) : null) : branches.some((b) => b.id === branchId) ? branchId : null;
 			const fields = {
 				course_id: cid,
 				kind,
 				title: title.trim(),
 				due_at: new Date(`${due}T${time || '23:59'}`).toISOString(),
-				est_minutes: Math.round(hours * 60),
+				// with subtasks the hours are theirs: the parent's total is kept in step by the store
+				est_minutes: item && kids.length ? item.est_minutes : Math.round(hours * 60),
 				difficulty,
-				notes: notes.trim() || null
+				notes: notes.trim() || null,
+				branch_id: branch
 			};
 			if (item) void data.updateItem(item.id, fields);
-			else void data.addItems([fields]);
+			else {
+				const id = crypto.randomUUID();
+				void data.addItems([{ ...fields, id }]);
+				for (const w of waits) void data.addDep(id, w);
+			}
 			close();
 		} finally {
 			saving = false;
@@ -195,6 +248,25 @@
 			{/if}
 		</div>
 
+		{#if !creating}
+			<div class="two">
+				<label class="field" class:wide={branchId !== NEW_BRANCH}>
+					<span class="label">{m.item_branch()}</span>
+					<select class="input" bind:value={branchId}>
+						<option value="">{m.item_branch_main()}</option>
+						{#each branches as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+						<option value={NEW_BRANCH}>{m.item_branch_new()}</option>
+					</select>
+				</label>
+				{#if branchId === NEW_BRANCH}
+					<label class="field">
+						<span class="label">{m.item_branch_name()}</span>
+						<input class="input" bind:value={branchName} required maxlength="40" autocomplete="off" />
+					</label>
+				{/if}
+			</div>
+		{/if}
+
 		<fieldset class="field">
 			<legend class="label">{m.item_kind()}</legend>
 			<div class="seg">
@@ -218,7 +290,12 @@
 		<div class="two">
 			<label class="field">
 				<span class="label">{m.item_hours()}</span>
-				<input class="input" type="number" bind:value={hours} required min="0.5" max="200" step="0.5" inputmode="decimal" />
+				{#if kids.length}
+					<input class="input" value={Math.round(((item?.est_minutes ?? 0) / 60) * 100) / 100} readonly aria-describedby="sum-h" />
+					<span id="sum-h" class="hint-text">{m.item_hours_sum()}</span>
+				{:else}
+					<input class="input" type="number" bind:value={hours} required min="0.5" max="200" step="0.5" inputmode="decimal" />
+				{/if}
 			</label>
 			<fieldset class="field">
 				<legend class="label">{m.item_difficulty({ level: LEVELS[difficulty - 1] })}</legend>
@@ -229,6 +306,75 @@
 				</div>
 			</fieldset>
 		</div>
+
+		<fieldset class="field">
+			<legend class="label">{m.item_waits()}</legend>
+			{#if waitingOn.length}
+				<ul class="chips">
+					{#each waitingOn as w (w)}
+						<li>
+							<span>{waitTitle(w)}</span>
+							<button type="button" class="x" aria-label={m.item_waits_remove({ title: waitTitle(w) })} onclick={() => stopWaiting(w)}><Icon name="x" size={12} /></button>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="hint-text">{m.item_waits_none()}</p>
+			{/if}
+			{#if canWaitOn.length}
+				<select
+					class="input"
+					value=""
+					aria-label={m.item_waits_add()}
+					onchange={(e) => {
+						wait(e.currentTarget.value);
+						e.currentTarget.value = '';
+					}}
+				>
+					<option value="" disabled>{m.item_waits_add()}</option>
+					{#each canWaitOn as c (c.id)}<option value={c.id}>{c.title} ({data.courseById.get(c.course_id)?.code})</option>{/each}
+				</select>
+			{/if}
+			{#if item && waitingOn.length}
+				<label class="fin"><input type="checkbox" checked={item.unblocked} onchange={(e) => data.bringAlong(item.id, e.currentTarget.checked)} />{m.item_bring_along()}</label>
+				<p class="hint-text">{m.item_bring_along_help()}</p>
+			{/if}
+		</fieldset>
+
+		{#if item && !isSubtask}
+			<fieldset class="field">
+				<legend class="label">{m.item_subtasks()}</legend>
+				<p class="hint-text">{m.item_subtasks_help()}</p>
+				{#if kids.length}
+					<ul class="subs">
+						{#each kids as k (k.id)}
+							<li>
+								<span class="st">{k.title}</span>
+								<span class="num">{fmtMinutes(kidMinutes(k.id))}</span>
+								<button type="button" class="btn btn-ghost icon-btn" aria-label={m.item_subtask_remove({ title: k.title })} onclick={() => data.deleteItem(k.id)}><Icon name="x" size={14} /></button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				<div class="sub-add">
+					<input
+						class="input"
+						bind:value={subTitle}
+						placeholder={m.item_subtask_placeholder()}
+						aria-label={m.item_subtask_title()}
+						maxlength="120"
+						autocomplete="off"
+						onkeydown={(e) => {
+							if (e.key !== 'Enter') return;
+							e.preventDefault();
+							addSubtask();
+						}}
+					/>
+					<span class="hrs"><input class="input" type="number" bind:value={subHours} min="0.25" max="200" step="0.25" inputmode="decimal" aria-label={m.item_subtask_hours()} /></span>
+					<button type="button" class="btn" onclick={addSubtask} disabled={!subTitle.trim() || !(subHours > 0)}>{m.item_subtask_add()}</button>
+				</div>
+			</fieldset>
+		{/if}
 
 		<label class="field">
 			<span class="label">{m.item_notes()} <em>{m.item_optional()}</em></span>
@@ -504,6 +650,72 @@
 		margin: 0;
 		font-size: 12px;
 		color: var(--muted);
+	}
+	.chips,
+	.subs {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.chips li {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 100%;
+		padding: 3px 4px 3px 10px;
+		border: 1px solid var(--line-strong);
+		border-radius: 999px;
+		background: var(--bg);
+		font-size: 13px;
+	}
+	.chips li span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.x {
+		display: inline-flex;
+		padding: 4px;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.x:hover {
+		background: var(--hover);
+		color: var(--text);
+	}
+	.subs {
+		flex-direction: column;
+		gap: 0;
+	}
+	.subs li {
+		display: grid;
+		grid-template-columns: 1fr auto auto;
+		align-items: center;
+		gap: 8px;
+		min-height: 38px;
+		border-top: 1px solid var(--line);
+	}
+	.st {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.sub-add {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+	}
+	.sub-add > .input {
+		flex: 1;
+		min-width: 0;
 	}
 	.item-acts {
 		display: flex;

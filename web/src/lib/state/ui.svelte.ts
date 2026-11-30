@@ -8,6 +8,7 @@ import type { Kind } from '../engine/index.js';
  * - notice: a short confirmation with an optional undo, shown by the app shell.
  * - now: the clock, ticking each second while the study timer runs.
  * - prefill: what the commit bar already understood, for the sheet when it opens empty.
+ * - head: the course (and branch) new commits default to, like git's HEAD. Kept per device.
  */
 export const ui = $state<{
 	adding: boolean;
@@ -16,7 +17,26 @@ export const ui = $state<{
 	intro: boolean;
 	notice: { text: string; undo?: () => void } | null;
 	now: number;
-}>({ adding: false, editing: null, intro: true, notice: null, now: Date.now() });
+	head: { course: string | null; branch: string | null };
+}>({ adding: false, editing: null, intro: true, notice: null, now: Date.now(), head: readHead() });
+
+function readHead(): { course: string | null; branch: string | null } {
+	try {
+		const h = JSON.parse(localStorage.getItem('head') ?? '');
+		return { course: typeof h.course === 'string' ? h.course : null, branch: typeof h.branch === 'string' ? h.branch : null };
+	} catch {
+		return { course: null, branch: null }; // no storage, or nothing saved yet
+	}
+}
+/** Point HEAD at a course (and branch). */
+export function setHead(course: string | null, branch: string | null = null) {
+	ui.head = { course, branch };
+	try {
+		localStorage.setItem('head', JSON.stringify(ui.head));
+	} catch {
+		// private window: HEAD just doesn't survive a reload
+	}
+}
 
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 /** Show a notice for a few seconds (replacing any current one). */

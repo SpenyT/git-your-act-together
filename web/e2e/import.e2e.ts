@@ -1,0 +1,58 @@
+import { test, expect, dayFromToday } from './fixtures.js';
+
+// A v2 reply: an exam split into subtasks that waits for a lab, in a branch, and a report in
+// another course that waits for the exam.
+const reply = JSON.stringify({
+	version: 2,
+	courses: [
+		{
+			code: 'MATH 221',
+			name: 'Linear Algebra',
+			items: [
+				{
+					ref: 'mid',
+					kind: 'exam',
+					title: 'Midterm 1',
+					due: `${dayFromToday(30)}T18:00`,
+					difficulty: 4,
+					branch: 'exams',
+					after: ['lab'],
+					subtasks: [
+						{ title: 'Lecture 1', est_hours: 1.5 },
+						{ title: 'Practice set', est_hours: 3, due: dayFromToday(26) }
+					]
+				},
+				{ ref: 'lab', kind: 'assignment', title: 'Lab 2', due: dayFromToday(20), est_hours: 3, difficulty: 2 }
+			]
+		},
+		{ code: 'PHYS 201', name: 'Mechanics', items: [{ kind: 'project', title: 'Report', due: dayFromToday(45), est_hours: 6, difficulty: 3, after: 'mid' }] }
+	]
+});
+
+test('a v2 syllabus reply imports subtasks, waits and branches as one reviewed batch', async ({ signedIn: page }) => {
+	await page.goto('/import');
+	await expect(page.getByText('"version": 2')).toBeVisible(); // the prompt asks for the new shape
+	await page.locator('textarea.reply').fill(reply);
+
+	// the review shows the subtasks nested, the exam's hours added up, and the waits
+	await expect(page.getByLabel('Subtask name')).toHaveCount(2);
+	await expect(page.getByLabel('Added up from the subtasks')).toHaveValue('4.5');
+	await expect(page.getByText('after Lab 2')).toBeVisible();
+	await expect(page.getByText('after Midterm 1')).toBeVisible();
+	await expect(page.getByText('branch exams')).toBeVisible();
+
+	// editing a subtask's hours changes the total
+	await page.getByLabel('Subtask hours').first().fill('2');
+	await expect(page.getByLabel('Added up from the subtasks')).toHaveValue('5');
+
+	await page.locator('form.review button.btn-primary').click();
+	await expect(page.getByRole('status').getByText(/3 items|Added 3/)).toBeVisible();
+
+	// everything arrived, and survives a reload: one commit for the items, one for the waits
+	await page.goto('/');
+	const log = page.getByRole('complementary', { name: 'git log' });
+	await expect(log).toContainText('add: 5 items');
+	await expect(log).toContainText('merge: 2 dependencies');
+	await page.reload();
+	await expect(log).toContainText('merge: 2 dependencies');
+});

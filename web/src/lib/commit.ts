@@ -1,114 +1,94 @@
-// The commit bar's parser. Reads a line like a git command line: words split on spaces,
-// "double quotes" (straight or curly) keep a phrase together and always go to the title.
-//   "Client report" 6h fri 19 MATH221 exam
-// Unquoted words are a duration (6h, 1.5h, 2h30, 45m), a date (fri, fri 19, 19 dec, dec 19,
-// tomorrow), a course code, or a kind; anything else is part of the title.
-import { getLocale } from './paraglide/runtime.js';
-import { addDays, parseDay } from './date.js';
+// The commit line, page side. The parsing and the "what's wrong" checks live in the Rust engine
+// (engine/src/commit.rs); this builds what the engine needs to know about the student's data,
+// and turns its diagnostics into translated sentences and underline segments.
+import type { CommitContextInput, CommitDiag } from './engine/index.js';
+import { getLocale } from './i18n.js';
 import { kindLabel } from './labels.js';
-import type { Kind } from './engine/index.js';
+import { m } from './paraglide/messages.js';
+import { localDate } from './date.js';
+import type { Row } from './supabase.js';
 
-export type Parsed = { title: string; minutes?: number; due?: string; courseId?: string; kind?: Kind };
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
+const unique = (xs: string[]) => [...new Set(xs)];
 
-const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project']; // not "other": too common a word
-const RELATIVE: Record<string, number> = { today: 0, tomorrow: 1, tmrw: 1, demain: 1 };
-const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\.$/, '');
-
-/** Splits on spaces; "quoted" or “quoted” text stays one phrase. */
-export function tokenize(text: string): { word: string; quoted: boolean }[] {
-	return [...text.matchAll(/["“”]([^"“”]*)["“”]?|(\S+)/g)]
-		.map(([, q, w]) => (q !== undefined ? { word: q.trim(), quoted: true } : { word: w, quoted: false }))
-		.filter((t) => t.word);
+/** Weekday, month, "tomorrow" and kind words in the app's language and English. */
+export function commitNames(): CommitContextInput['names'] {
+	const langs = unique([getLocale(), 'en']);
+	const names = (d: Date, o: Intl.DateTimeFormatOptions) => unique(langs.map((l) => fold(d.toLocaleDateString(l, o))));
+	return {
+		// 2026-11-29 is a Sunday
+		weekdays: Array.from({ length: 7 }, (_, wd) => names(new Date(2026, 10, 29 + wd), { weekday: 'long' })),
+		months: Array.from({ length: 12 }, (_, mo) => names(new Date(2026, mo, 1), { month: 'long' })),
+		relative: { today: 0, tomorrow: 1, tmrw: 1, [fold(m.date_today())]: 0, [fold(m.date_tomorrow())]: 1 },
+		kinds: Object.fromEntries(KINDS.map((k) => [k, unique([k, fold(kindLabel(k))])]))
+	};
 }
 
-function duration(w: string): number | undefined {
-	const h = /^(\d+(?:[.,]\d+)?)h(?:(\d{1,2})m?)?$/.exec(w);
-	if (h) return Math.round(parseFloat(h[1].replace(',', '.')) * 60) + (Number(h[2]) || 0);
-	const m = /^(\d+)m(?:in)?$/.exec(w);
-	return m ? Number(m[1]) : undefined;
+interface Source {
+	today: string;
+	courses: Row<'courses'>[];
+	branches: Row<'branches'>[];
+	items: Row<'items'>[];
+	deps: Row<'item_deps'>[];
+	/** Newest first. */
+	commits: Row<'commits'>[];
 }
 
-/** Weekday or month a word starts (3+ letters), in the app's language first, then English. */
-function name(w: string, locales: string[]): { weekday?: number; month?: number } | undefined {
-	if (w.length < 3 || !/^\p{L}+$/u.test(w)) return;
-	for (const l of locales) {
-		for (let wd = 0; wd < 7; wd++) if (norm(parseDay(addDays('2026-11-29', wd)).toLocaleDateString(l, { weekday: 'long' })).startsWith(w)) return { weekday: wd };
-		for (let mo = 0; mo < 12; mo++) if (norm(new Date(2026, mo, 1).toLocaleDateString(l, { month: 'long' })).startsWith(w)) return { month: mo };
+/** Everything the engine needs to read a line against this student's courses, items and HEAD. */
+export function buildContext(d: Source, head: { course: string | null; branch: string | null }): CommitContextInput {
+	// the oldest commit naming an item is the one that created it
+	const hash = new Map<string, string>();
+	for (const c of d.commits) if (c.item_id) hash.set(c.item_id, c.hash);
+	const courseIds = new Set(d.courses.map((c) => c.id));
+	return {
+		today: d.today,
+		head: { course: head.course && courseIds.has(head.course) ? head.course : null, branch: head.branch },
+		courses: d.courses.map((c) => ({ id: c.id, code: c.code })),
+		branches: d.branches.map((b) => ({ id: b.id, course_id: b.course_id, name: b.name })),
+		items: d.items.map((i) => ({
+			id: i.id,
+			title: i.title,
+			course_id: i.course_id,
+			parent_id: i.parent_id,
+			branch_id: i.branch_id,
+			due: localDate(i.due_at),
+			kind: i.kind,
+			hash: hash.get(i.id) ?? ''
+		})),
+		deps: d.deps.map((x) => [x.item_id, x.depends_on]),
+		names: commitNames()
+	};
+}
+
+const sentences = m as unknown as Record<string, ((args: Record<string, string>) => string) | undefined>;
+
+/** A diagnostic as a sentence in the app's language: `lint_<code>`, or `lint_<code>_sug` when there's a suggestion. */
+export function lintMessage(d: Pick<CommitDiag, 'code' | 'args'>): string {
+	const key = d.code === 'bad_date' && !d.args.text ? 'lint_bad_date_none' : `lint_${d.code}`;
+	const write = (d.args.suggestion ? sentences[`${key}_sug`] : undefined) ?? sentences[key];
+	return write?.(d.args) ?? d.code;
+}
+
+export interface Segment {
+	text: string;
+	level: 'error' | 'warning' | null;
+}
+
+/** The typed line cut into runs to underline: the worst diagnostic wins where spans overlap. Hints aren't underlined. */
+export function segments(text: string, diags: Pick<CommitDiag, 'level' | 'start' | 'end'>[]): Segment[] {
+	const rank = { hint: 0, warning: 1, error: 2 } as const;
+	const worst: number[] = Array(text.length).fill(-1);
+	for (const d of diags) {
+		if (d.level === 'hint') continue;
+		for (let i = Math.max(0, d.start); i < Math.min(text.length, d.end); i++) worst[i] = Math.max(worst[i], rank[d.level]);
 	}
-}
-
-/** The next date on or after today that fits every given part ("fri" alone means the next Friday). */
-function resolve(today: string, p: { weekday?: number; month?: number; day?: number }): string | undefined {
-	const start = p.day === undefined && p.month === undefined ? 1 : 0;
-	for (let i = start; i < 400; i++) {
-		const s = addDays(today, i);
-		const d = parseDay(s);
-		if ((p.weekday ?? d.getDay()) === d.getDay() && (p.day ?? d.getDate()) === d.getDate() && (p.month ?? d.getMonth()) === d.getMonth()) return s;
+	const out: Segment[] = [];
+	for (let i = 0; i < text.length; i++) {
+		const level = worst[i] < 0 ? null : worst[i] === 2 ? 'error' : 'warning';
+		const last = out.at(-1);
+		if (last && last.level === level) last.text += text[i];
+		else out.push({ text: text[i], level });
 	}
-}
-
-export function parseCommit(
-	text: string,
-	today: string,
-	courses: { id: string; code: string }[],
-	locales: string[] = [getLocale(), 'en']
-): Parsed {
-	const tokens = tokenize(text);
-	const words = tokens.map((t) => (t.quoted ? '' : norm(t.word)));
-	const names = words.map((w) => name(w, locales));
-	const code = (s: string) => s.replace(/\s+/g, '').toLowerCase();
-	const title: string[] = [];
-	const out: Parsed = { title: '' };
-	const date: { weekday?: number; month?: number; day?: number } = {};
-	let dated = false;
-	let minutes = 0;
-
-	for (let i = 0; i < tokens.length; i++) {
-		const { word, quoted } = tokens[i];
-		const w = words[i];
-		if (quoted) {
-			title.push(word);
-			continue;
-		}
-		// course codes may contain a space: "MATH 221"
-		const course =
-			(i + 1 < tokens.length && !tokens[i + 1].quoted && courses.find((c) => code(c.code) === code(word + tokens[i + 1].word))) ||
-			courses.find((c) => code(c.code) === code(word));
-		if (course) {
-			out.courseId = course.id;
-			if (code(course.code) !== code(word)) i++;
-			continue;
-		}
-		const dur = duration(w);
-		if (dur) {
-			minutes += dur;
-			continue;
-		}
-		if (w in RELATIVE) {
-			out.due = addDays(today, RELATIVE[w]);
-			continue;
-		}
-		if (names[i]) {
-			Object.assign(date, names[i]);
-			dated = true;
-			continue;
-		}
-		// a bare number is a day only next to a date word: "fri 19", "dec 19", "19 dec" (so "Midterm 2" stays a title)
-		const n = /^(\d{1,2})(?:st|nd|rd|th|er|e)?$/.exec(w);
-		if (n && +n[1] >= 1 && +n[1] <= 31 && (names[i - 1] || names[i + 1]?.month !== undefined)) {
-			date.day = +n[1];
-			dated = true;
-			continue;
-		}
-		const kind = KINDS.find((k) => w === k || w === norm(kindLabel(k)));
-		if (kind) {
-			out.kind = kind;
-			continue;
-		}
-		title.push(word);
-	}
-	out.title = title.join(' ');
-	if (minutes) out.minutes = minutes;
-	if (dated) out.due = resolve(today, date) ?? out.due;
 	return out;
 }
