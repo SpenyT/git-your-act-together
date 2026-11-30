@@ -106,12 +106,14 @@ The **Connect Google Calendar** button uses the same OAuth client as Google sign
    ```sh
    npx supabase secrets set GOOGLE_CLIENT_ID=<client id> GOOGLE_CLIENT_SECRET=<client secret> --project-ref <ref>
    ```
-4. **Submit for verification** under **Google Auth Platform → Verification Center**. Google wants:
-   - why each scope is needed: "to subtract the student's busy time from the study hours we plan; we read free/busy only, never events"
-   - a short screen recording of connecting, from the button through the consent screen to busy time showing in the app
-   - the privacy policy's Limited Use statement, which `/privacy` already has
+4. **Check the Verification Center** under **Google Auth Platform**. Google lists both scopes as non-sensitive, so no scope review is needed: once the branding is verified (step 3 of Google sign-in), connecting shows no "unverified app" warning and has no user cap.
 
-**Until Google approves the scopes, connecting shows a "Google hasn't verified this app" warning** (people can click *Advanced → Go to…* to continue), and only the first 100 people can connect. Sign-in with Google isn't affected. Links pasted into "Or subscribe by address" keep working for everyone either way.
+If Google ever reclassifies a scope as sensitive, the Verification Center asks for:
+- why each scope is needed: "to subtract the student's busy time from the study hours we plan; we read free/busy only, never events"
+- a short screen recording of connecting, from the button through the consent screen to busy time showing in the app
+- the privacy policy's Limited Use statement, which `/privacy` already has
+
+Until then, connecting would show a "Google hasn't verified this app" warning (*Advanced → Go to…* continues) and only the first 100 people could connect. Sign-in with Google isn't affected, and links pasted into "Or subscribe by address" work for everyone either way.
 
 ### 6. Mail to privacy@
 The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.
