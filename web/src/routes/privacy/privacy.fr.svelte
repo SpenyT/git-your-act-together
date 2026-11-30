@@ -12,7 +12,7 @@
 <h2>Ce que nous conservons</h2>
 <ul>
 	<li>
-		<b>Votre compte :</b> votre adresse courriel. Si vous vous connectez avec Google, aussi le nom et la photo de profil que
+		<b>Votre compte :</b> votre adresse e-mail. Si vous vous connectez avec Google, aussi le nom et la photo de profil que
 		Google partage.
 	</li>
 	<li>
@@ -26,13 +26,13 @@
 	</li>
 	<li>
 		<b>Un journal de sécurité :</b> la création ou la suppression d’un compte, et l’ajout ou le retrait d’un calendrier.
-		Chaque entrée désigne le compte uniquement par un code à sens unique, jamais par votre courriel ou l’identifiant de votre
+		Chaque entrée désigne le compte uniquement par un code à sens unique, jamais par votre e-mail ou l’identifiant de votre
 		compte. Les entrées sont supprimées après 90 jours.
 	</li>
 </ul>
 <p>
 	L’importation de plans de cours et d’horaires passe par l’assistant IA de votre choix (comme ChatGPT ou Claude). Vous
-	partagez vous-même votre plan de cours ou votre horaire avec ce service, selon ses propres conditions de confidentialité.
+	partagez vous-même votre syllabus ou votre horaire avec ce service, selon ses propres conditions de confidentialité.
 	Cette application ne reçoit que la réponse que vous recollez et n’enregistre que ce que vous choisissez d’ajouter.
 </p>
 
@@ -40,12 +40,12 @@
 <ul>
 	<li>Aucune publicité, aucune vente ni location de vos données.</li>
 	<li>
-		Aucun témoin (cookie) de suivi. Les visites sont comptées avec Cloudflare Web Analytics, qui n’utilise aucun témoin et ne
+		Aucun cookie de suivi. Les visites sont comptées avec Cloudflare Web Analytics, qui n’utilise aucun cookie et ne
 		vous identifie pas. Votre navigateur conserve votre connexion, votre choix de thème clair ou sombre et votre langue, rien
 		d’autre.
 	</li>
 	<li>
-		Les journaux d’erreurs indiquent ce qui a échoué et quand, jamais qui vous êtes, votre courriel ou les adresses de vos
+		Les journaux d’erreurs indiquent ce qui a échoué et quand, jamais qui vous êtes, votre e-mail ou les adresses de vos
 		calendriers.
 	</li>
 	<li>
@@ -60,16 +60,16 @@
 	<li>
 		<b>Cloudflare</b> diffuse le site Web. Comme tout hébergeur, il traite votre adresse IP et les détails des requêtes pour
 		afficher les pages. Sur la page de connexion, Cloudflare Turnstile vérifie que vous êtes une personne, pour que personne ne
-		puisse envoyer des courriels de connexion en masse.
+		puisse envoyer des e-mails de connexion en masse.
 	</li>
-	<li><b>Resend</b> envoie les courriels de connexion; il reçoit donc votre adresse courriel quand vous demandez un lien.</li>
+	<li><b>Resend</b> envoie les e-mails de connexion ; il reçoit donc votre adresse e-mail quand vous demandez un lien.</li>
 	<li><b>Google</b> gère la connexion si vous choisissez « Continuer avec Google ».</li>
 </ul>
 
 <h2>Conservation et suppression de vos données</h2>
 <p>
 	Vos données restent jusqu’à ce que vous les supprimiez. Pour supprimer votre compte et tout ce qu’il contient, allez dans
-	<b>Paramètres → Supprimer le compte</b>. Elles sont retirées de la base de données immédiatement; toute copie dans les
+	<b>Paramètres → Supprimer le compte</b>. Elles sont retirées de la base de données immédiatement ; toute copie dans les
 	sauvegardes de l’hébergeur expire selon son propre calendrier. Le journal de sécurité garde ses entrées codées jusqu’à leur
 	expiration après 90 jours. Vous pouvez aussi supprimer un cours, un élément, un calendrier ou du temps d’étude en tout temps.
 </p>

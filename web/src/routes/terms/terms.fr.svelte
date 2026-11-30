@@ -17,7 +17,7 @@
 <h2>Votre compte</h2>
 <ul>
 	<li>Une personne par compte. Ne le partagez pas.</li>
-	<li>Protégez votre connexion : votre courriel, et votre compte Google si vous l’utilisez.</li>
+	<li>Protégez votre connexion : votre e-mail, et votre compte Google si vous l’utilisez.</li>
 	<li>
 		Vous devez avoir l’âge d’utiliser seul des services en ligne là où vous vivez, ou avoir la permission d’un parent ou
 		d’un tuteur.
@@ -64,4 +64,4 @@
 <p>Ces conditions sont régies par les lois du Québec et du Canada.</p>
 
 <h2>Contact</h2>
-<p>Des questions? Écrivez à <a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>.</p>
+<p>Des questions ? Écrivez à <a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>.</p>

@@ -29,8 +29,9 @@ text follows the language chosen at runtime.
   word order differs between languages.
 - **Plurals** use the inlang variant form (see `date_days_ago`): a `one` and a `*` (other) case,
   selected by `count`.
-- **French** addresses the user as « vous », uses Quebec terms (courriel, témoin), and puts a
-  non-breaking space (U+00A0) before `: ; ? !` and inside « ».
+- **French** is standard French, not Québécois: « vous », e-mail, cookie, syllabus, partiel,
+  and a non-breaking space (U+00A0) before `: ; ? !` and inside « ». No anglicisms like
+  « commiter »; Git's own verbs are « valider » and « pousser ».
 - **Dates and numbers** are not messages: format them with `toLocaleDateString(getLocale(), …)`
   or the helpers in `src/lib/date.ts`.
 - **Long documents** (privacy policy, terms) are whole components per language
