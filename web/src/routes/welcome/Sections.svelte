@@ -3,6 +3,7 @@
 	// Everything below the landing hero. Visuals are looping illustrations with sample data.
 	// Privacy claims here must match /privacy and the security setup (see DEPLOY.md): keep them in sync.
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import { live, reveal } from '#lib/reveal.js';
 	import { getLocale } from '#lib/i18n.js';
 	import { addDays, dayMonth, fmtMinutes, parseDay, shortWeekday } from '#lib/date.js';
 
@@ -31,18 +32,18 @@
 
 <!-- How it works -->
 <section class="wrap block" id="how">
-	<h2>{m.how_h2()}</h2>
+	<h2 use:reveal>{m.how_h2()}</h2>
 	<ol class="steps">
-		<li>
-			<div class="vis mono" aria-hidden="true">
+		<li use:reveal={0}>
+			<div class="vis mono" aria-hidden="true" use:live>
 				<div class="mini-in"><span class="ty2" style:--n={m.how_typed().length}>{m.how_typed()}</span></div>
 				<div class="chips"><span>{m.how_chip_exam()}</span><span>{m.how_chip_hard()}</span><span>{m.how_chip_date()}</span></div>
 			</div>
 			<h3><span class="n">1</span>{m.how_1_h()}</h3>
 			<p>{m.how_1()}</p>
 		</li>
-		<li>
-			<div class="vis mono" aria-hidden="true">
+		<li use:reveal={1}>
+			<div class="vis mono" aria-hidden="true" use:live>
 				<div class="hours">
 					{#each [0, 1, 2, 3, 4, 5, 6].map((i) => parseDay(addDays(MONDAY, i)).toLocaleDateString(getLocale(), { weekday: 'narrow' })) as d, i (i)}
 						<div class:off={i > 4}><i style:height={i > 4 ? '0%' : `${[70, 70, 55, 70, 40][i]}%`}></i><span>{d}</span></div>
@@ -52,8 +53,8 @@
 			<h3><span class="n">2</span>{m.how_2_h()}</h3>
 			<p>{m.how_2()}</p>
 		</li>
-		<li>
-			<div class="vis mono" aria-hidden="true">
+		<li use:reveal={2}>
+			<div class="vis mono" aria-hidden="true" use:live>
 				<div class="today">
 					<div class="tr done"><b></b>{m.how_task_1()}<em>{fmtMinutes(70)}</em></div>
 					<div class="tr tick"><b></b>{m.how_task_2()}<em>{fmtMinutes(60)}</em></div>
@@ -69,11 +70,11 @@
 <!-- Feature rows -->
 <section class="wrap block feats" id="features">
 	<article class="feat">
-		<div class="txt">
+		<div class="txt" use:reveal>
 			<h2>{m.feat_warn_h()} <em>{m.feat_warn_em()}</em></h2>
 			<p>{m.feat_warn()}</p>
 		</div>
-		<div class="panel mono" aria-hidden="true">
+		<div class="panel mono" aria-hidden="true" use:reveal={1} use:live>
 			<div class="alert">
 				<div class="bad">{m.feat_warn_bad()}<span class="fix">{m.feat_warn_fix()}</span></div>
 				<div class="good">{m.feat_warn_good()}</div>
@@ -93,11 +94,11 @@
 	</article>
 
 	<article class="feat flip">
-		<div class="txt">
+		<div class="txt" use:reveal>
 			<h2>{m.feat_move_h()} <em>{m.feat_move_em()}</em></h2>
 			<p>{m.feat_move()}</p>
 		</div>
-		<div class="panel mono" aria-hidden="true">
+		<div class="panel mono" aria-hidden="true" use:reveal={1} use:live>
 			<div class="days">
 				{#each [0, 1, 2, 3, 4, 5].map((i) => shortWeekday(addDays(MONDAY, i))) as d, i (i)}
 					<div class="day">
@@ -117,11 +118,11 @@
 	</article>
 
 	<article class="feat">
-		<div class="txt">
+		<div class="txt" use:reveal>
 			<h2>{m.feat_timer_h()} <em>{m.feat_timer_em()}</em></h2>
 			<p>{m.feat_timer()}</p>
 		</div>
-		<div class="panel mono timer" aria-hidden="true">
+		<div class="panel mono timer" aria-hidden="true" use:reveal={1} use:live>
 			<div class="tring">
 				<svg viewBox="0 0 200 200"><circle class="trk" cx="100" cy="100" r="88" /><circle class="arc" cx="100" cy="100" r="88" /></svg>
 				<div class="mid"><span>{m.feat_timer_round()}</span><b>24:13</b><small>{m.how_task_2()}</small></div>
@@ -135,11 +136,11 @@
 	</article>
 
 	<article class="feat flip">
-		<div class="txt">
+		<div class="txt" use:reveal>
 			<h2>{m.feat_import_h()} <em>{m.feat_import_em()}</em></h2>
 			<p>{m.feat_import()}</p>
 		</div>
-		<div class="panel mono import">
+		<div class="panel mono import" use:reveal={1} use:live>
 			<div class="doc" aria-hidden="true">
 				<b>{m.feat_import_doc()}</b>
 				{#each [[m.feat_import_r1(), '2026-09-19'], [m.feat_import_r2(), '2026-09-26'], [m.feat_import_r3(), '2026-10-08'], [m.feat_import_r4(), '2026-10-17']].map(([t, day]) => [t, dayMonth(day)]) as [t, d], i (t)}
@@ -159,10 +160,10 @@
 
 <!-- Everything else -->
 <section class="wrap block">
-	<h2 class="center">{m.more_h2()}</h2>
+	<h2 class="center" use:reveal>{m.more_h2()}</h2>
 	<ul class="more">
-		{#each more as it (it.title)}
-			<li>
+		{#each more as it, i (it.title)}
+			<li use:reveal={i % 3}>
 				<span class="ic"><Icon name={it.icon} size={18} /></span>
 				<div><b>{it.title()}</b><p>{it.text()}</p></div>
 			</li>
@@ -174,37 +175,37 @@
 <section class="privacy" id="privacy">
 	<div class="wrap pgrid">
 		<div class="ptxt">
-			<h2>{m.priv_h2()} <em>{m.priv_em()}</em></h2>
-			<p class="plede">{m.priv_lede()}</p>
+			<h2 use:reveal>{m.priv_h2()} <em>{m.priv_em()}</em></h2>
+			<p class="plede" use:reveal={1}>{m.priv_lede()}</p>
 			<ul class="pl">
-				<li>
+				<li use:reveal={0}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
 					<div><b>{m.priv_enc_t()}</b>{m.priv_enc()}</div>
 				</li>
-				<li>
+				<li use:reveal={1}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" /><path d="M9 12l2 2 4-4" /></svg>
 					<div><b>{m.priv_only_t()}</b>{m.priv_only()}</div>
 				</li>
-				<li>
+				<li use:reveal={2}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2.5" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
 					<div><b>{m.priv_cal_t()}</b>{m.priv_cal()}</div>
 				</li>
-				<li>
+				<li use:reveal={3}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8 6 8-6" /><rect x="3" y="5" width="18" height="14" rx="2.5" /></svg>
 					<div><b>{m.priv_pw_t()}</b>{m.priv_pw()}</div>
 				</li>
-				<li>
+				<li use:reveal={4}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></svg>
 					<div><b>{m.priv_ads_t()}</b>{m.priv_ads()}</div>
 				</li>
-				<li>
+				<li use:reveal={5}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>
 					<div><b>{m.priv_del_t()}</b>{m.priv_del()}</div>
 				</li>
 			</ul>
-			<a class="plink" href="/privacy">{m.priv_read()} <Icon name="arrow" size={14} /></a>
+			<a class="plink" href="/privacy" use:reveal={6}>{m.priv_read()} <Icon name="arrow" size={14} /></a>
 		</div>
-		<div class="vault mono" aria-hidden="true">
+		<div class="vault mono" aria-hidden="true" use:reveal={2} use:live>
 			<div class="vh">{m.vault_head()}</div>
 			<div class="vr"><span>{m.vault_name()}</span><span>{m.vault_name_v()}</span></div>
 			<div class="vr"><span>{m.vault_address()}</span><span class="sealed">{m.vault_sealed()}</span></div>
@@ -220,10 +221,10 @@
 
 <!-- FAQ -->
 <section class="wrap block narrow" id="faq">
-	<h2 class="center">{m.faq_h2()}</h2>
+	<h2 class="center" use:reveal>{m.faq_h2()}</h2>
 	<div class="faq">
-		{#each faq as f (f.q)}
-			<details>
+		{#each faq as f, i (f.q)}
+			<details use:reveal={i}>
 				<summary>{f.q}<Icon name="plus" size={16} /></summary>
 				<p>{f.a}</p>
 			</details>
@@ -233,9 +234,9 @@
 
 <!-- Close -->
 <section class="wrap close">
-	<h2>{m.close_h2()} <em>{m.close_em()}</em> {m.close_h2_end()}</h2>
-	<p>{m.close_p()}</p>
-	<a class="btn btn-primary go" href="/login">{m.land_cta()}</a>
+	<h2 use:reveal>{m.close_h2()} <em>{m.close_em()}</em> {m.close_h2_end()}</h2>
+	<p use:reveal={1}>{m.close_p()}</p>
+	<a class="btn btn-primary go" href="/login" use:reveal={2}>{m.land_cta()}</a>
 </section>
 
 <style>
@@ -945,6 +946,53 @@
 		height: 46px;
 		padding: 0 22px;
 		font-size: 15px;
+	}
+
+	/* ---- scroll reveal (lib/reveal.ts): hidden only once the page runs in a browser ---- */
+	:global([data-rv]) {
+		transition:
+			opacity 0.75s var(--ease-out-expo) var(--d, 0ms),
+			transform 0.75s var(--ease-out-expo) var(--d, 0ms);
+		will-change: opacity, transform;
+	}
+	:global([data-rv='']) {
+		opacity: 0;
+		transform: translateY(20px);
+	}
+	.steps li:global([data-rv='']) {
+		transform: translateY(28px);
+	}
+	.more li:global([data-rv='']) {
+		transform: translateY(14px) scale(0.97);
+	}
+	.pl li:global([data-rv='']) {
+		transform: translateX(-12px);
+	}
+	.vault:global([data-rv='']) {
+		transform: translateY(24px) scale(0.97);
+	}
+	.go:global([data-rv='']) {
+		transform: translateY(12px) scale(0.94);
+	}
+	@media (min-width: 901px) {
+		/* text and picture arrive from their own sides and settle into place */
+		.feat .txt:global([data-rv='']) {
+			transform: translateX(-28px);
+		}
+		.feat.flip .txt:global([data-rv='']) {
+			transform: translateX(28px);
+		}
+		.feat .panel:global([data-rv='']) {
+			transform: translateX(28px) scale(0.97);
+		}
+		.feat.flip .panel:global([data-rv='']) {
+			transform: translateX(-28px) scale(0.97);
+		}
+	}
+	/* an illustration loops only while it is on screen, and starts over when it comes back */
+	:global([data-live='off']),
+	:global([data-live='off']) * {
+		animation-play-state: paused !important;
 	}
 
 	/* ---- motion: each visual loops its own moment; without motion they show the end state ---- */

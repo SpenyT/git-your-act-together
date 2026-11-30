@@ -2,6 +2,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Sections from './Sections.svelte';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
+	import { anchors } from '#lib/reveal.js';
 	// Landing page for signed-out visitors (the (app) guard sends a bare "/" here).
 	// The demo on the right is a looping illustration with sample data, not the live planner.
 
@@ -40,6 +41,13 @@
 		}
 	]).replace(/</g, '\\u003c');
 
+	// The scroll cue is still until you reach for it: hover nudges the arrow, a click drips it once.
+	let drip = $state(false);
+	function nudge() {
+		drip = true;
+		setTimeout(() => (drip = false), 600);
+	}
+
 	const swatch = { blue: '#6e8bff', pink: '#f08bd0', cyan: '#5fd4e0', amber: '#f5b54a' };
 </script>
 
@@ -51,7 +59,7 @@
 	{@html `<script type="application/ld+json">${structuredData}</script>`}
 </svelte:head>
 
-<div class="page">
+<div class="page" use:anchors>
 	<nav class="wrap top">
 		<a class="brand" href="/welcome">
 			<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" /><path d="M6.5 12.5l3.5 3.5 7.5-8" /></svg>
@@ -163,7 +171,7 @@
 			</div>
 		</section>
 
-		<a class="cue" href="#how" aria-label={m.land_scroll()} title={m.land_scroll()}>
+		<a class="cue" class:drip href="#how" aria-label={m.land_scroll()} title={m.land_scroll()} onclick={nudge}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
 		</a>
 	</main>
@@ -296,29 +304,25 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
+	.cue svg {
+		transition: transform 0.25s var(--ease-out-expo);
+	}
+	.cue:hover svg {
+		transform: translateY(3px);
+	}
 	@media (prefers-reduced-motion: no-preference) {
-		.cue svg {
-			animation: drip 2.2s cubic-bezier(0.45, 0, 0.25, 1) infinite;
-		}
-		.cue:hover svg {
-			animation-duration: 1.2s;
+		.cue.drip svg {
+			animation: drip 0.55s var(--ease-out-expo);
 		}
 	}
 	@keyframes drip {
-		0% {
-			opacity: 0;
-			transform: translateY(-12px);
-		}
-		35% {
-			opacity: 1;
-		}
-		70% {
-			opacity: 1;
-			transform: translateY(3px);
-		}
-		100% {
+		45% {
 			opacity: 0;
 			transform: translateY(14px);
+		}
+		46% {
+			opacity: 0;
+			transform: translateY(-14px);
 		}
 	}
 	h1 {
@@ -673,21 +677,19 @@
 			transform: scale(0.93);
 		}
 	}
-	/* Opacity and position only: the row keeps its space (dimmed, like a staged entry), so the left
-	   column never changes height and nothing beside it moves. */
+	/* The new entry is always in the list; only its highlight arrives, so the card never shifts,
+	   shows a half-faded row, or leaves a gap. */
 	@keyframes logrow {
 		0%,
 		22% {
-			opacity: 0.28;
-			transform: translateY(-6px);
+			background-color: transparent;
 		}
 		28%,
 		94% {
-			opacity: 1;
-			transform: none;
+			background-color: var(--accent-wash);
 		}
 		100% {
-			opacity: 0.28;
+			background-color: transparent;
 		}
 	}
 	@keyframes up {
