@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { importKey, open, seal } from '../../../supabase/functions/fetch-ics/seal.js';
+import { importKey, open, seal } from '../../../supabase/functions/_shared/seal.js';
 
 const key = () => importKey(btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))));
 const url = 'https://calendar.google.com/calendar/ical/x/private-secret/basic.ics';

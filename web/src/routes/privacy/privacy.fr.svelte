@@ -36,6 +36,25 @@
 	Cette application ne reçoit que la réponse que vous recollez et n’enregistre que ce que vous choisissez d’ajouter.
 </p>
 
+<h2>Google Agenda</h2>
+<p>
+	Si vous choisissez <b>Connecter Google Agenda</b>, Google vous demande d’autoriser cette application à voir deux choses&nbsp;:
+	les moments où vous êtes occupé dans vos agendas (pas le contenu des événements) et le nom de vos agendas.
+	L’application enregistre le nom de chaque agenda et ses minutes occupées par jour, comme pour tout calendrier importé.
+	Elle ne voit ni ne conserve jamais les titres, descriptions, invités ou lieux des événements.
+</p>
+<p>
+	Pour garder votre temps occupé à jour, l’application conserve, chiffré, l’accès que Google accorde, de sorte que seul le
+	serveur de l’application peut l’utiliser. Il ne sert à rien d’autre. Retirer votre dernier agenda Google dans
+	l’application, ou supprimer votre compte, rend l’accès à Google. Vous pouvez aussi le retirer vous-même en tout temps
+	dans votre compte Google, sous <b>Sécurité → Vos connexions à des applications tierces</b>.
+</p>
+<p>
+	L’utilisation et le transfert par Git your act together des informations reçues des API de Google respectent la
+	<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+	y compris les exigences d’utilisation limitée (Limited Use).
+</p>
+
 <h2>Ce que nous ne faisons pas</h2>
 <ul>
 	<li>Aucune publicité, aucune vente ni location de vos données.</li>

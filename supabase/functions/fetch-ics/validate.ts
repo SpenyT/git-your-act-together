@@ -17,7 +17,20 @@ export function checkCalendarUrl(input: string): { ok: true; url: URL } | { ok: 
 	if (url.port && url.port !== '443') return { ok: false, reason: 'Only standard https addresses are supported.' };
 	const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
 	if (isPrivateHost(host)) return { ok: false, reason: 'That address points at a private network.' };
+	const wrong = webPageLink(host, url.pathname);
+	if (wrong) return { ok: false, reason: wrong };
 	return { ok: true, url };
+}
+
+/** Links people often copy by mistake: a calendar's web page instead of its .ics address. */
+function webPageLink(host: string, path: string): string | null {
+	if (host === 'calendar.google.com' && !path.startsWith('/calendar/ical/'))
+		return "That's a link to Google Calendar's website, not the calendar itself. Use Connect Google Calendar instead, or copy “Secret address in iCal format” from Settings → your calendar → Integrate calendar.";
+	if (/^outlook\.(live|office|office365)\.com$/.test(host) && path.endsWith('.html'))
+		return "That's Outlook's web page link. In Outlook's calendar settings, under Shared calendars → Publish a calendar, copy the ICS link instead.";
+	if (host === 'icloud.com' || host === 'www.icloud.com')
+		return "That's a link to the iCloud website. In the Calendar app, turn on Public Calendar for that calendar and copy the webcal:// address it shows.";
+	return null;
 }
 
 function isPrivateHost(host: string): boolean {

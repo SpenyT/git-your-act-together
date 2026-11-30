@@ -19,6 +19,10 @@
 	<li>Une personne par compte. Ne le partagez pas.</li>
 	<li>Protégez votre connexion&nbsp;: votre e-mail, et votre compte Google si vous l’utilisez.</li>
 	<li>
+		La connexion à Google Agenda est facultative. Elle permet à l’application de lire vos moments occupés, comme le décrit
+		la <a href="/privacy">politique de confidentialité</a>, et vous pouvez la déconnecter en tout temps.
+	</li>
+	<li>
 		Vous devez avoir l’âge d’utiliser seul des services en ligne là où vous vivez, ou avoir la permission d’un parent ou
 		d’un tuteur.
 	</li>

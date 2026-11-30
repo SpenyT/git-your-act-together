@@ -33,6 +33,18 @@ test('anything that could reach a private network, or is not https, is refused',
 		expect(ok(bad), bad).toBeNull();
 });
 
+test('web page links copied by mistake get a hint pointing at the right address', () => {
+	const reason = (u: string) => {
+		const r = checkCalendarUrl(u);
+		return r.ok ? '' : r.reason;
+	};
+	expect(reason('https://calendar.google.com/calendar/u/0?cid=YWJjQGdtYWlsLmNvbQ')).toMatch(/Connect Google Calendar/);
+	expect(reason('https://calendar.google.com/calendar/embed?src=abc%40gmail.com')).toMatch(/iCal format/);
+	expect(reason('https://outlook.live.com/owa/calendar/00000000/abc/calendar.html')).toMatch(/ICS link/);
+	expect(reason('https://www.icloud.com/calendar/')).toMatch(/webcal/);
+	expect(reason('https://outlook.live.com/owa/calendar/00000000/abc/calendar.ics')).toBe('');
+});
+
 test('what a hostname resolves to is checked too: private, local and reserved IPs are refused', () => {
 	for (const ip of ['10.1.2.3', '127.0.0.1', '169.254.169.254', '172.31.0.1', '192.168.0.1', '100.64.0.1', '0.0.0.0', '::1', 'fc00::1', 'FE80::1', 'ff02::1', '::ffff:10.0.0.1', '64:ff9b::a00:1'])
 		expect(isPrivateIp(ip), ip).toBe(true);

@@ -17,6 +17,10 @@
 <ul>
 	<li>One person per account. Don't share it.</li>
 	<li>Keep your sign-in secure: your email, and your Google account if you use it.</li>
+	<li>
+		Connecting Google Calendar is optional. It lets the app read when you're busy, as the
+		<a href="/privacy">privacy policy</a> describes, and you can disconnect it at any time.
+	</li>
 	<li>You must be old enough to use online services on your own where you live, or have a parent's or guardian's permission.</li>
 </ul>
 

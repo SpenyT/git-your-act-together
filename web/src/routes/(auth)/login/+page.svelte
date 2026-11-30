@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { supabase } from '#lib/supabase.js';
+	import { googleClientId as clientId, loadGis } from '#lib/gis.js';
 	import { getLocale } from '#lib/i18n.js';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 
@@ -14,7 +15,6 @@
 
 	// With a client ID, Google's own button signs in on this page, so Google's popup names
 	// gityouracttogether.com instead of the Supabase project URL that the redirect flow shows.
-	const clientId: string | undefined = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 	// With a site key, Cloudflare Turnstile checks for a person before Supabase sends a sign-in
 	// email or accepts a Google token, so no one can script mail to strangers. It stays invisible
@@ -53,17 +53,10 @@
 
 	function googleButton(node: HTMLElement) {
 		const nonce = crypto.randomUUID(); // Supabase gets it raw; Google gets its SHA-256
-		const script = document.createElement('script');
-		script.src = 'https://accounts.google.com/gsi/client';
-		script.onerror = () => {
-			google = 'error';
-			message = m.login_google_unreachable();
-		};
-		script.onload = async () => {
+		loadGis().then(async (accounts) => {
 			const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce));
 			const hashed = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-			// @ts-expect-error: loaded by the script above, no types installed
-			const gis = window.google.accounts.id;
+			const gis = accounts.id;
 			gis.initialize({
 				client_id: clientId,
 				nonce: hashed,
@@ -83,9 +76,10 @@
 				}
 			});
 			gis.renderButton(node, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'rectangular', width: node.clientWidth, locale: getLocale() });
-		};
-		document.head.append(script);
-		return { destroy: () => script.remove() };
+		}, (e: Error) => {
+			google = 'error';
+			message = e.message;
+		});
 	}
 
 	// Fallback without a client ID (local dev, e2e): Supabase's redirect flow, which comes back
