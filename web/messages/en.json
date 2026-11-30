@@ -723,6 +723,7 @@
 	"demo_log_fits": "fits",
 	"demo_log_set_hours": "set: weekdays 2h 30m",
 	"demo_log_limit": "limit",
+	"demo_log_add_older": "add: Problem set 3 · Fri 5",
 	"demo_midterm": "Midterm 2",
 	"demo_report": "Client report",
 	"demo_portfolio": "Portfolio",

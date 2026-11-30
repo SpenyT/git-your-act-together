@@ -86,9 +86,16 @@
 
 			<div class="log mono" aria-hidden="true">
 				<div class="lh">{m.demo_history()}</div>
-				<div class="c new"><span class="sha">a41f2c0</span><span class="msg">{m.demo_log_add_report()}</span><span class="dd">{m.demo_log_add_report_d()}</span></div>
-				<div class="c"><span class="sha">3c9d5e1</span><span class="msg">{m.demo_log_add_midterm()}</span><span class="dd">{m.demo_log_fits()}</span></div>
-				<div class="c"><span class="sha">0f88a12</span><span class="msg">{m.demo_log_set_hours()}</span><span class="dd dim">{m.demo_log_limit()}</span></div>
+				<!-- Three rows show. Before the commit the list sits one row up (the oldest entry is in view);
+				     on Commit the new entry slides in at the top and pushes the oldest out the bottom. -->
+				<div class="rows">
+					<div class="list">
+						<div class="c new"><span class="sha">a41f2c0</span><span class="msg">{m.demo_log_add_report()}</span><span class="dd">{m.demo_log_add_report_d()}</span></div>
+						<div class="c"><span class="sha">3c9d5e1</span><span class="msg">{m.demo_log_add_midterm()}</span><span class="dd">{m.demo_log_fits()}</span></div>
+						<div class="c"><span class="sha">0f88a12</span><span class="msg">{m.demo_log_set_hours()}</span><span class="dd dim">{m.demo_log_limit()}</span></div>
+						<div class="c"><span class="sha">7be03d4</span><span class="msg">{m.demo_log_add_older()}</span><span class="dd">{m.demo_log_fits()}</span></div>
+					</div>
+				</div>
 			</div>
 		</section>
 
@@ -373,10 +380,19 @@
 		border-bottom: 1px solid var(--line);
 		color: var(--faint);
 	}
+	/* a fixed three-row window onto a four-row list, so the card never changes height */
+	.rows {
+		--row: 38px;
+		height: calc(var(--row) * 3 - 1px); /* the last visible row's separator falls outside */
+		overflow: hidden;
+	}
 	.c {
 		display: flex;
+		align-items: center;
 		gap: 10px;
-		padding: 9px 14px;
+		height: var(--row);
+		padding: 0 14px;
+		box-sizing: border-box;
 		border-bottom: 1px solid var(--line);
 		white-space: nowrap;
 	}
@@ -384,9 +400,6 @@
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-	.c:last-child {
-		border-bottom: 0;
 	}
 	.sha,
 	.dd {
@@ -636,6 +649,9 @@
 		.press {
 			animation: press 10s infinite;
 		}
+		.list {
+			animation: push 10s infinite;
+		}
 		.c.new {
 			animation: logrow 10s var(--ease-out-expo) infinite;
 		}
@@ -677,15 +693,31 @@
 			transform: scale(0.93);
 		}
 	}
-	/* The new entry is always in the list; only its highlight arrives, so the card never shifts,
-	   shows a half-faded row, or leaves a gap. */
+	/* Press Commit (about 22% into the loop): the list drops one row, so the new entry slides in at
+	   the top and the oldest leaves at the bottom; near the end it lifts back for the next lap. */
+	@keyframes push {
+		0%,
+		21% {
+			transform: translateY(calc(var(--row) * -1));
+			animation-timing-function: var(--ease-out-expo);
+		}
+		30%,
+		93% {
+			transform: none;
+			animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+		}
+		100% {
+			transform: translateY(calc(var(--row) * -1));
+		}
+	}
+	/* the new entry's highlight arrives with it */
 	@keyframes logrow {
 		0%,
 		22% {
 			background-color: transparent;
 		}
-		28%,
-		94% {
+		30%,
+		93% {
 			background-color: var(--accent-wash);
 		}
 		100% {
