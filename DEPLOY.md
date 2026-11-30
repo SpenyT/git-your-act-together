@@ -115,6 +115,15 @@ If Google ever reclassifies a scope as sensitive, the Verification Center asks f
 
 Until then, connecting would show a "Google hasn't verified this app" warning (*Advanced → Go to…* continues) and only the first 100 people could connect. Sign-in with Google isn't affected, and links pasted into "Or subscribe by address" work for everyone either way.
 
+### 9. Optional end-to-end encryption
+Nothing to set up: no secret, no setting. The migration `20261207000000_vault.sql` adds the `vault` table and deploys with the rest. Students are asked once on their next sign-in whether to protect their study text with a passphrase; skipping changes nothing for them.
+
+What to know when running it:
+- **The server holds only wrapped keys.** `vault` stores the student's data key encrypted by their passphrase and by their recovery key. Neither can be reset from here. A student who loses both can only use **Reset encrypted data** on the unlock screen, which deletes their courses, items, calendars and change log.
+- **Encrypted text starts with `e1.`.** In the table editor, an encrypted `items.title` reads `e1.…`. The length limits are looser only for values starting `e1.`, so plain text keeps its old limits.
+- **The passphrase is stretched with Argon2id in the WASM engine** (`engine/src/kdf.rs`, 19 MiB, 2 passes). The cost is stored per vault, so it can be raised later without locking anyone out.
+- **Calendar links and Google access are not end-to-end.** They stay sealed with `CALENDAR_KEY`, because the functions must read them. The privacy page says so.
+
 ### 6. Mail to privacy@
 The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.
 1. In Cloudflare, open **Email → Email Routing**, enable it, and add your own inbox under **Destination addresses**. Then click the link in the verification email it sends.

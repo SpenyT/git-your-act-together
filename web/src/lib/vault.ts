@@ -1,0 +1,231 @@
+// End-to-end encryption of the student's own text (course names, item titles and notes, ...).
+// One random data key per account encrypts every field (AES-256-GCM, native Web Crypto). That key
+// is only ever stored *wrapped*, twice: by the passphrase (stretched with Argon2id in the WASM
+// engine) and by a random recovery key. Either one unlocks it, and the server holds neither.
+// Pure Web Crypto with the KDF passed in, so it is unit-tested in Node without WASM.
+
+type Bytes = Uint8Array<ArrayBuffer>;
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+/** Encrypted values start with this, so plain and encrypted text can sit side by side. */
+export const MARK = 'e1.';
+/** What a field shows when it can't be decrypted (wrong key, tampered). */
+export const UNREADABLE = '🔒';
+export const MIN_PASSPHRASE = 12;
+
+/** The text columns that are encrypted. Everything else (dates, minutes, colours) stays readable. */
+export const FIELDS = {
+	courses: ['code', 'name'],
+	items: ['title', 'notes'],
+	branches: ['name'],
+	calendars: ['name'],
+	commits: ['message']
+} as const;
+export type Table = keyof typeof FIELDS;
+
+/** Argon2id cost: memory in KiB, passes, lanes (the OWASP minimum). Stored with the vault so it can be raised later. */
+export type KdfParams = { m: number; t: number; p: number };
+export const KDF_PARAMS: KdfParams = { m: 19456, t: 2, p: 1 };
+export type Kdf = (passphrase: string, salt: Bytes, params: KdfParams) => Promise<Bytes>;
+
+/** What the `vault` table stores: the data key wrapped by each way in, and how the passphrase is stretched. */
+export interface VaultKeys {
+	kdf: 'argon2id';
+	kdf_params: KdfParams;
+	kdf_salt: string;
+	wrapped_by_passphrase: string;
+	wrapped_by_recovery: string;
+}
+
+// --- encoding ---------------------------------------------------------------------------------
+
+function toB64u(bytes: Bytes): string {
+	let s = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); // chunked: long notes overflow a single spread
+	return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+const fromB64u = (s: string): Bytes => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function encrypt(key: CryptoKey, aad: string, plain: Bytes): Promise<string> {
+	const iv = crypto.getRandomValues(new Uint8Array(12));
+	const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(aad) }, key, plain));
+	const out = new Uint8Array(iv.length + ct.length);
+	out.set(iv);
+	out.set(ct, iv.length);
+	return toB64u(out);
+}
+
+async function decrypt(key: CryptoKey, aad: string, b64: string): Promise<Bytes> {
+	const bytes = fromB64u(b64);
+	return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: enc.encode(aad) }, key, bytes.slice(12)));
+}
+
+const aesKey = (raw: Bytes) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+
+// --- fields -----------------------------------------------------------------------------------
+
+export const isSealed = (v: unknown): v is string => typeof v === 'string' && v.startsWith(MARK);
+
+/** Encrypts one value. The user and column are bound in, so a value can't be moved to another column or account. */
+export async function sealField(key: CryptoKey, userId: string, column: string, value: string): Promise<string> {
+	return MARK + (await encrypt(key, `${userId}|${column}`, enc.encode(value)));
+}
+
+/** Decrypts one value; anything not marked as encrypted passes through unchanged. Throws if it was tampered with. */
+export async function openField(key: CryptoKey, userId: string, column: string, value: string): Promise<string> {
+	if (!isSealed(value)) return value;
+	return dec.decode(await decrypt(key, `${userId}|${column}`, value.slice(MARK.length)));
+}
+
+/** A copy of the row (or partial patch) with its text columns encrypted. Other columns and nulls are untouched. */
+export async function sealRow<T extends object>(key: CryptoKey, userId: string, table: Table, row: T): Promise<T> {
+	const out = { ...(row as Record<string, unknown>) };
+	for (const f of FIELDS[table]) {
+		const v = out[f];
+		if (typeof v === 'string' && !isSealed(v)) out[f] = await sealField(key, userId, `${table}.${f}`, v);
+	}
+	return out as T;
+}
+
+/** A copy of the row with its text columns decrypted. A value that can't be read becomes {@link UNREADABLE}. */
+export async function openRow<T extends object>(key: CryptoKey, userId: string, table: Table, row: T): Promise<T> {
+	const out = { ...(row as Record<string, unknown>) };
+	for (const f of FIELDS[table]) {
+		const v = out[f];
+		if (isSealed(v)) out[f] = await openField(key, userId, `${table}.${f}`, v).catch(() => UNREADABLE);
+	}
+	return out as T;
+}
+
+// --- recovery key -----------------------------------------------------------------------------
+
+// 32 symbols without 0, 1, I and O, so a handwritten or printed key can't be misread.
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** 160 random bits as `ABCD-EFGH-...` (8 groups of 4). */
+export function newRecoveryKey(): { secret: Bytes; text: string } {
+	const secret = crypto.getRandomValues(new Uint8Array(20));
+	let bits = 0;
+	let acc = 0;
+	let chars = '';
+	for (const b of secret) {
+		acc = (acc << 8) | b;
+		bits += 8;
+		while (bits >= 5) chars += ALPHABET[(acc >> (bits -= 5)) & 31];
+		acc &= (1 << bits) - 1;
+	}
+	return { secret, text: chars.match(/.{4}/g)!.join('-') };
+}
+
+/** The 20 secret bytes behind a typed recovery key; ignores case, dashes and spaces. Throws if it isn't one. */
+export function parseRecoveryKey(text: string): Bytes {
+	const chars = text.toUpperCase().replace(/[\s-]/g, '');
+	if (chars.length !== 32 || [...chars].some((c) => !ALPHABET.includes(c))) throw new Error('That is not a recovery key.');
+	const out = new Uint8Array(20);
+	let bits = 0;
+	let acc = 0;
+	let n = 0;
+	for (const c of chars) {
+		acc = (acc << 5) | ALPHABET.indexOf(c);
+		bits += 5;
+		if (bits >= 8) out[n++] = (acc >> (bits -= 8)) & 255;
+		acc &= (1 << bits) - 1;
+	}
+	return out;
+}
+
+// --- the vault --------------------------------------------------------------------------------
+
+async function passphraseKey(passphrase: string, salt: Bytes, params: KdfParams, kdf: Kdf) {
+	return aesKey(await kdf(passphrase.normalize('NFKC'), salt, params));
+}
+
+async function recoveryKey(secret: Bytes, userId: string) {
+	const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+	return crypto.subtle.deriveKey(
+		{ name: 'HKDF', hash: 'SHA-256', salt: enc.encode(userId), info: enc.encode('vault recovery v1') },
+		base,
+		{ name: 'AES-GCM', length: 256 },
+		false,
+		['encrypt', 'decrypt']
+	);
+}
+
+const aadPass = (userId: string) => `${userId}|vault.passphrase`;
+const aadRecovery = (userId: string) => `${userId}|vault.recovery`;
+
+/** The way back in the student gives: their passphrase, or their recovery key. */
+export type Secret = { passphrase: string } | { recovery: string };
+
+async function unwrapRaw(userId: string, keys: VaultKeys, secret: Secret, kdf: Kdf): Promise<Bytes> {
+	if ('passphrase' in secret) {
+		try {
+			const kek = await passphraseKey(secret.passphrase, fromB64u(keys.kdf_salt), keys.kdf_params, kdf);
+			return await decrypt(kek, aadPass(userId), keys.wrapped_by_passphrase);
+		} catch {
+			throw new Error('Wrong passphrase.');
+		}
+	}
+	const kek = await recoveryKey(parseRecoveryKey(secret.recovery), userId); // throws "not a recovery key" for a malformed one
+	try {
+		return await decrypt(kek, aadRecovery(userId), keys.wrapped_by_recovery);
+	} catch {
+		throw new Error('Wrong recovery key.');
+	}
+}
+
+async function wrap(userId: string, raw: Bytes, passphrase: string, recovery: Bytes, kdf: Kdf): Promise<VaultKeys> {
+	const salt = crypto.getRandomValues(new Uint8Array(16));
+	const params = KDF_PARAMS;
+	const byPass = await encrypt(await passphraseKey(passphrase, salt, params, kdf), aadPass(userId), raw);
+	const byRecovery = await encrypt(await recoveryKey(recovery, userId), aadRecovery(userId), raw);
+	return { kdf: 'argon2id', kdf_params: params, kdf_salt: toB64u(salt), wrapped_by_passphrase: byPass, wrapped_by_recovery: byRecovery };
+}
+
+/** A new vault: a fresh data key wrapped by `passphrase` and by a new recovery key (shown once). */
+export async function createVault(userId: string, passphrase: string, kdf: Kdf) {
+	const raw = crypto.getRandomValues(new Uint8Array(32));
+	const recovery = newRecoveryKey();
+	const keys = await wrap(userId, raw, passphrase, recovery.secret, kdf);
+	const dataKey = await aesKey(raw);
+	raw.fill(0);
+	return { keys, dataKey, recoveryKey: recovery.text };
+}
+
+/** The data key, for use in this browser (not extractable). Throws "Wrong passphrase." or "Wrong recovery key." */
+export async function unlock(userId: string, keys: VaultKeys, secret: Secret, kdf: Kdf): Promise<CryptoKey> {
+	const raw = await unwrapRaw(userId, keys, secret, kdf);
+	const key = await aesKey(raw);
+	raw.fill(0);
+	return key;
+}
+
+/** Re-wraps the same data key under a new passphrase (the recovery key is kept). `current` proves who is asking. */
+export async function changePassphrase(userId: string, keys: VaultKeys, current: Secret, next: string, kdf: Kdf): Promise<VaultKeys> {
+	const raw = await unwrapRaw(userId, keys, current, kdf);
+	const salt = crypto.getRandomValues(new Uint8Array(16));
+	const wrapped = await encrypt(await passphraseKey(next, salt, KDF_PARAMS, kdf), aadPass(userId), raw);
+	raw.fill(0);
+	return { ...keys, kdf_params: KDF_PARAMS, kdf_salt: toB64u(salt), wrapped_by_passphrase: wrapped };
+}
+
+/** A new recovery key (the old one stops working). Returns the updated keys and the key to show once. */
+export async function replaceRecovery(userId: string, keys: VaultKeys, current: Secret, kdf: Kdf) {
+	const raw = await unwrapRaw(userId, keys, current, kdf);
+	const recovery = newRecoveryKey();
+	const wrapped = await encrypt(await recoveryKey(recovery.secret, userId), aadRecovery(userId), raw);
+	raw.fill(0);
+	return { keys: { ...keys, wrapped_by_recovery: wrapped }, recoveryKey: recovery.text };
+}
+
+// --- passphrase strength ----------------------------------------------------------------------
+
+/** 0 (too short) to 4 (strong): length first, with a nudge for mixing character types. `ponytail: swap in zxcvbn if weak passphrases show up.` */
+export function strength(passphrase: string): 0 | 1 | 2 | 3 | 4 {
+	if (passphrase.length < MIN_PASSPHRASE) return 0;
+	const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/].filter((r) => r.test(passphrase)).length;
+	const words = passphrase.trim().split(/\s+/).length;
+	const score = (passphrase.length >= 16 ? 1 : 0) + (passphrase.length >= 24 ? 1 : 0) + (kinds >= 3 || words >= 4 ? 1 : 0);
+	return (1 + score) as 1 | 2 | 3 | 4;
+}

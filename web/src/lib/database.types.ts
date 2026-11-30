@@ -265,6 +265,18 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"vault": {
+                  Row: {
+                    "asked_at": string,"kdf": string | null,"kdf_params": Json | null,"kdf_salt": string | null,"user_id": string,"wrapped_by_passphrase": string | null,"wrapped_by_recovery": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "asked_at"?: string,"kdf"?: string | null,"kdf_params"?: Json | null,"kdf_salt"?: string | null,"user_id"?: string,"wrapped_by_passphrase"?: string | null,"wrapped_by_recovery"?: string | null
+                  }
+                  Update: {
+                    "asked_at"?: string,"kdf"?: string | null,"kdf_params"?: Json | null,"kdf_salt"?: string | null,"user_id"?: string,"wrapped_by_passphrase"?: string | null,"wrapped_by_recovery"?: string | null
+                  }
+                  Relationships: []
                 }
           }
           Views: {

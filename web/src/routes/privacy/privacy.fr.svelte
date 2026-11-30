@@ -1,6 +1,6 @@
 <!-- Traduction française de privacy.en.svelte; garder les deux versions alignées. -->
 <h1>Politique de confidentialité</h1>
-<p class="meta">Dernière mise à jour&nbsp;: 29 novembre 2026</p>
+<p class="meta">Dernière mise à jour&nbsp;: 30 novembre 2026</p>
 
 <p>
 	Git your act together est un planificateur d’études. Cette page explique ce que l’application conserve à votre sujet,
@@ -53,6 +53,26 @@
 	L’utilisation et le transfert par Git your act together des informations reçues des API de Google respectent la
 	<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
 	y compris les exigences d’utilisation limitée (Limited Use).
+</p>
+
+<h2>Chiffrement (facultatif)</h2>
+<p>
+	À votre première connexion, vous pouvez choisir de protéger vos données d’étude avec une phrase secrète. Si vous le
+	faites, les codes et noms de vos cours, les titres et notes de vos éléments, les noms de vos voies et de vos
+	calendriers ainsi que les messages du journal des changements sont chiffrés sur votre appareil avant d’être
+	enregistrés, de sorte que l’hébergeur de la base de données et les personnes qui font fonctionner cette application ne
+	peuvent pas les lire. Vous pouvez l’activer ou le désactiver en tout temps dans <b>Réglages → Chiffrement</b>.
+</p>
+<p>
+	Les dates, les heures, les couleurs, la difficulté et les minutes occupées ne sont pas chiffrées, car la planification
+	en a besoin. Les adresses d’abonnement aux calendriers et l’accès à Google Agenda sont conservés chiffrés avec une clé
+	détenue par le serveur de l’application, et non par vous, parce que le serveur doit s’en servir pour récupérer votre
+	calendrier.
+</p>
+<p>
+	Lorsque vous l’activez, vous recevez une clé de récupération. Si vous perdez à la fois votre phrase secrète et votre clé
+	de récupération, personne ne peut récupérer vos données chiffrées, nous non plus. Vous pouvez alors les supprimer et
+	repartir à zéro, et votre compte reste.
 </p>
 
 <h2>Ce que nous ne faisons pas</h2>

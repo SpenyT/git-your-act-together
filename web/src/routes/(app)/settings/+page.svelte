@@ -10,6 +10,8 @@
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
+	import EncryptionCard from '#lib/components/EncryptionCard.svelte';
+	import { vault } from '#lib/state/vault.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
 
@@ -65,6 +67,7 @@
 			return;
 		}
 		data.unsubscribe();
+		await vault.forget();
 		await supabase.auth.signOut({ scope: 'local' }); // the session no longer exists on the server
 		goto('/login?deleted=1');
 	}
@@ -172,6 +175,11 @@
 		{:else}
 			<p class="help">{m.set_courses_help()}</p>
 		{/if}
+	</section>
+
+	<section class="card" aria-labelledby="vault-h">
+		<div class="card-h"><h2 id="vault-h">{m.set_vault_title()}</h2></div>
+		<EncryptionCard />
 	</section>
 
 	<section class="card danger" aria-labelledby="delete-h">
