@@ -1,3 +1,4 @@
+import { m } from './paraglide/messages.js';
 // Calendar subscriptions: fetch a calendar's .ics address through the fetch-ics Edge Function
 // (browsers can't fetch them directly), turn it into busy time, and keep it fresh.
 // The address is a secret, so only the function's sealed copy is stored (see _shared/seal.ts);
@@ -13,7 +14,7 @@ export type Source = { url: string } | { sealed: string };
 
 /** The calendar text and the sealed address to save, or an Error with a message fit to show. */
 export const fetchCalendar = (source: Source) =>
-	callFunction<{ ics: string; sealed: string }>('fetch-ics', source, "Couldn't fetch that calendar.");
+	callFunction<{ ics: string; sealed: string }>('fetch-ics', source, m.calendar_err_fetch());
 
 /** How a saved link subscription is refreshed: its sealed address, or a legacy plain one (sealed on refresh). */
 export const sourceOf = (c: Row<'calendars'>): Source | null =>
@@ -25,7 +26,7 @@ export async function subscribe(source: Source, replaceId?: string) {
 	const { ics, sealed } = await fetchCalendar(source);
 	const r = parseBusy(ics, data.today);
 	const prev = replaceId ? data.calendars.find((c) => c.id === replaceId) : undefined;
-	const name = prev?.name ?? r.name ?? ('url' in source ? new URL(source.url.replace(/^webcals?:/i, 'https:')).hostname : 'Calendar');
+	const name = prev?.name ?? r.name ?? ('url' in source ? new URL(source.url.replace(/^webcals?:/i, 'https:')).hostname : m.calendar_default_name());
 	// subscribing again to a calendar already there replaces it rather than adding a copy
 	const same = replaceId ?? data.calendars.find((c) => sourceOf(c) && c.name === name)?.id;
 	void data.saveCalendar({ name, url_sealed: sealed }, r.byDate, same);

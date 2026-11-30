@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
 	import { fmtMinutes } from '#lib/date.js';
@@ -13,11 +14,11 @@
 	<div class="alert" role="status">
 		<span class="icon"><Icon name="alert" size={16} /></span>
 		<p>
-			{short.length === 1 ? "1 deadline won't fit:" : `${short.length} deadlines won't fit, including`}
-			<b>{data.courseById.get(first.course_id)?.code} {first.title}</b> is
-			<span class="num">{fmtMinutes(short[0].minutes)}</span> short.
+			{m.alert_lead({ count: short.length })}
+			<b>{data.courseById.get(first.course_id)?.code} {first.title}</b>
+			<span class="num">{m.alert_short_by({ time: fmtMinutes(short[0].minutes) })}</span>
 		</p>
-		<a class="btn" href="/settings">Add work time<Icon name="arrow" size={14} /></a>
+		<a class="btn" href="/settings">{m.alert_add_time()}<Icon name="arrow" size={14} /></a>
 	</div>
 {/if}
 

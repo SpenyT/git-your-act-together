@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getLocale } from '#lib/i18n.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
@@ -26,11 +28,11 @@
 
 <section class="card" aria-labelledby="week-h">
 	<div class="card-h">
-		<h2 id="week-h">This week</h2>
-		<span class="meta"><Num value={done} format={fmtMinutes} /> done · {fmtMinutes(left)} to go</span>
+		<h2 id="week-h">{m.week_title()}</h2>
+		<span class="meta"><Num value={done} format={fmtMinutes} /> {m.week_done_suffix({ time: fmtMinutes(left) })}</span>
 	</div>
 
-	<div class="chart" class:intro={ui.intro} role="img" aria-label="Work time per day this week: {fmtMinutes(done)} done, {fmtMinutes(left)} still planned">
+	<div class="chart" class:intro={ui.intro} role="img" aria-label={m.week_chart({ done: fmtMinutes(done), left: fmtMinutes(left) })}>
 		<div class="grid" aria-hidden="true">
 			<span style="bottom: 100%">{fmtMinutes(top)}</span>
 			<span style="bottom: 50%">{fmtMinutes(top / 2)}</span>
@@ -41,7 +43,7 @@
 				class:today={d.date === today}
 				class:past={d.date < today}
 				style="--i: {i}"
-				title="{shortWeekday(d.date)} {dayMonth(d.date)} · {fmtMinutes(d.done)} done · {fmtMinutes(d.planned)} planned · {fmtMinutes(d.capacity)} available"
+				title={m.week_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, done: fmtMinutes(d.done), planned: fmtMinutes(d.planned), available: fmtMinutes(d.capacity) })}
 			>
 				<div class="plot">
 					{#if d.capacity}<i class="cap" style="height: {h(d.capacity)}"></i>{/if}
@@ -50,15 +52,15 @@
 						<i class="plan" style="height: {h(d.planned)}"></i>
 					</div>
 				</div>
-				<span class="lbl">{parseDay(d.date).toLocaleDateString(undefined, { weekday: 'narrow' })}<b class="num">{parseDay(d.date).getDate()}</b></span>
+				<span class="lbl">{parseDay(d.date).toLocaleDateString(getLocale(), { weekday: 'narrow' })}<b class="num">{parseDay(d.date).getDate()}</b></span>
 			</div>
 		{/each}
 	</div>
 
 	<p class="legend" aria-hidden="true">
-		<span><i class="k done"></i>Done</span>
-		<span><i class="k plan"></i>Planned</span>
-		<span><i class="k cap"></i>Available</span>
+		<span><i class="k done"></i>{m.week_legend_done()}</span>
+		<span><i class="k plan"></i>{m.week_legend_planned()}</span>
+		<span><i class="k cap"></i>{m.week_legend_available()}</span>
 	</p>
 </section>
 

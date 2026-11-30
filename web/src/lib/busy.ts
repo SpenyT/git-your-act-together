@@ -1,3 +1,4 @@
+import { m } from './paraglide/messages.js';
 // Busy time from an .ics calendar: busy minutes per local day within a window.
 // ical.js does the hard parts of RFC 5545 (recurrence rules, exceptions, timezones).
 import ICAL from 'ical.js';
@@ -28,9 +29,9 @@ export function parseBusy(text: string, from: string, days = BUSY_DAYS): BusyRes
 	try {
 		root = new ICAL.Component(ICAL.parse(text));
 	} catch {
-		throw new Error("That file isn't a calendar (.ics) file.");
+		throw new Error(m.import_err_not_ics());
 	}
-	if (root.name !== 'vcalendar') throw new Error("That file isn't a calendar (.ics) file.");
+	if (root.name !== 'vcalendar') throw new Error(m.import_err_not_ics());
 	for (const tz of root.getAllSubcomponents('vtimezone')) ICAL.TimezoneService.register(new ICAL.Timezone(tz));
 
 	const windowStart = parseDay(from);

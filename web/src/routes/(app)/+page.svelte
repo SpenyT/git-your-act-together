@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { getLocale } from '#lib/i18n.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { parseDay } from '#lib/date.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
+	import CommitBar from '#lib/components/CommitBar.svelte';
 	import AlertBar from '#lib/components/dashboard/AlertBar.svelte';
 	import TodayCard from '#lib/components/dashboard/TodayCard.svelte';
 	import WeekHours from '#lib/components/dashboard/WeekHours.svelte';
@@ -9,19 +12,21 @@
 	import CourseProgress from '#lib/components/dashboard/CourseProgress.svelte';
 	import WorkloadAhead from '#lib/components/dashboard/WorkloadAhead.svelte';
 
-	const date = $derived(parseDay(data.today).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }));
+	const date = $derived(parseDay(data.today).toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' }));
 </script>
 
-<svelte:head><title>Today · Git your act together</title></svelte:head>
+<svelte:head><title>{m.dash_title()}</title></svelte:head>
 
 <div class="page">
 	<header class="ph">
 		<div>
-			<h1>Today</h1>
+			<h1>{m.nav_today()}</h1>
 			<p class="date">{date}</p>
 		</div>
 		<FilterChips />
 	</header>
+
+	<CommitBar />
 
 	<AlertBar />
 

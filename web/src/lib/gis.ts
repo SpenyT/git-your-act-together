@@ -1,6 +1,8 @@
 // Google Identity Services: Google's own sign-in button and the Google Calendar popup.
 // Loaded once, only on the pages that need it.
 
+import { m } from './paraglide/messages.js';
+
 /** The client ID of the app's Google OAuth client, or undefined without one (local dev, e2e). */
 export const googleClientId: string | undefined = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
@@ -15,7 +17,7 @@ export function loadGis() {
 		script.onerror = () => {
 			loading = undefined; // let a later attempt retry
 			script.remove();
-			reject(new Error("couldn't reach Google."));
+			reject(new Error(m.login_google_unreachable()));
 		};
 		document.head.append(script);
 	});

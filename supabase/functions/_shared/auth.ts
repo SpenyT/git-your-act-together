@@ -15,7 +15,7 @@ export async function calendarKey(): Promise<CryptoKey | null> {
 
 // Only the app itself may call the functions from a browser: production, its Pages previews,
 // and local development.
-const ALLOWED_ORIGIN = /^(https:\/\/gityouracttogether\.com|https:\/\/[a-z0-9-]+\.gityouracttogether\.pages\.dev|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+const ALLOWED_ORIGIN = /^(https:\/\/(www\.)?gityouracttogether\.com|https:\/\/[a-z0-9-]+\.gityouracttogether\.pages\.dev|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 
 export function cors(req: Request): Record<string, string> {
 	const origin = req.headers.get('origin') ?? '';

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { courseColor } from '#lib/color.js';
@@ -7,8 +8,8 @@
 </script>
 
 {#if data.courses.length > 1}
-	<div class="filters" role="group" aria-label="Show courses">
-		<button class="f" aria-pressed={!active.length} onclick={() => filters.set([])}>All</button>
+	<div class="filters" role="group" aria-label={m.filter_label()}>
+		<button class="f" aria-pressed={!active.length} onclick={() => filters.set([])}>{m.filter_all()}</button>
 		{#each data.courses as c (c.id)}
 			<button class="f" aria-pressed={active.includes(c.id)} onclick={() => filters.toggle(c.id)} title={c.name}>
 				<i style="background: {courseColor(c.color)}"></i>{c.code}

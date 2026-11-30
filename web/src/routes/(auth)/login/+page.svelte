@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { supabase } from '#lib/supabase.js';
 	import { googleClientId as clientId, loadGis } from '#lib/gis.js';
+	import { getLocale } from '#lib/i18n.js';
+	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 
 	let email = $state('');
 	let status = $state<'idle' | 'sending' | 'sent' | 'error'>('idle');
@@ -19,7 +22,7 @@
 	const siteKey: string | undefined = import.meta.env.VITE_TURNSTILE_SITE_KEY;
 	let captcha = $state<string | undefined>();
 	let resetCaptcha = () => {};
-	const notHuman = 'still checking this is a person. Try again in a second.';
+	const notHuman = m.login_not_human();
 	/** The captcha token for one sign-in attempt (each works once), or null if it isn't ready. */
 	function takeCaptcha(): { captchaToken?: string } | null {
 		if (!siteKey) return {};
@@ -72,7 +75,7 @@
 					} else goto('/');
 				}
 			});
-			gis.renderButton(node, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'rectangular', width: node.clientWidth });
+			gis.renderButton(node, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'rectangular', width: node.clientWidth, locale: getLocale() });
 		}, (e: Error) => {
 			google = 'error';
 			message = e.message;
@@ -95,7 +98,7 @@
 		const check = takeCaptcha();
 		if (!check) {
 			status = 'error';
-			message = `Not sent: ${notHuman}`;
+			message = m.login_not_sent({ reason: notHuman });
 			return;
 		}
 		status = 'sending';
@@ -105,19 +108,24 @@
 	}
 </script>
 
-<svelte:head><title>Sign in · Git your act together</title></svelte:head>
+<svelte:head>
+	<title>{m.login_title()}</title>
+	<meta name="robots" content="noindex" />
+</svelte:head>
 
 <main class="login">
 	<div class="panel">
-		<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" /><path d="M6.5 12.5l3.5 3.5 7.5-8" /></svg>
+		<a class="home" href="/welcome" aria-label={m.common_app_name()}
+			><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" /><path d="M6.5 12.5l3.5 3.5 7.5-8" /></svg></a
+		>
 		{#if status === 'sent'}
-			<h1>Check your email</h1>
-			<p class="lede" role="status">We sent a sign-in link to <b>{email}</b>. Open it on this device.</p>
-			<button class="btn btn-ghost" onclick={() => (status = 'idle')}>Use a different email</button>
+			<h1>{m.login_check_email()}</h1>
+			<p class="lede" role="status">{m.login_sent({ email })}</p>
+			<button class="btn btn-ghost" onclick={() => (status = 'idle')}>{m.login_other_email()}</button>
 		{:else}
-			<h1>Git your act together</h1>
-			<p class="lede">Your deadlines in. A plan for every day out.</p>
-			{#if page.url.searchParams.has('deleted')}<p class="gone" role="status">Your account and all of its data were deleted.</p>{/if}
+			<h1>{m.common_app_name()}</h1>
+			<p class="lede">{m.common_tagline()}</p>
+			{#if page.url.searchParams.has('deleted')}<p class="gone" role="status">{m.login_deleted()}</p>{/if}
 			{#if clientId}
 				<div class="gis" use:googleButton></div>
 			{:else}
@@ -128,23 +136,24 @@
 						<path fill="#FBBC05" d="M5.84 14.1A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.44.34-2.1V7.06H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.94l3.66-2.84z" />
 						<path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
 					</svg>
-					{google === 'going' ? 'Opening Google…' : 'Continue with Google'}
+					{google === 'going' ? m.login_google_opening() : m.login_google()}
 				</button>
 			{/if}
-			{#if google === 'error'}<p class="err" role="alert">Google sign-in isn't available right now: {message}</p>{/if}
-			<p class="or" aria-hidden="true"><span>or with email</span></p>
+			{#if google === 'error'}<p class="err" role="alert">{m.login_google_unavailable({ reason: message })}</p>{/if}
+			<p class="or" aria-hidden="true"><span>{m.login_or_email()}</span></p>
 			<form onsubmit={submit}>
-				<label class="label" for="email">Email</label>
-				<input id="email" class="input" type="email" required autocomplete="email" bind:value={email} placeholder="you@university.ca" />
+				<label class="label" for="email">{m.login_email()}</label>
+				<input id="email" class="input" type="email" required autocomplete="email" bind:value={email} placeholder={m.login_email_placeholder()} />
 				<button class="btn btn-primary go" disabled={status === 'sending'}>
-					{status === 'sending' ? 'Sending link…' : 'Continue with email'}
+					{status === 'sending' ? m.login_email_sending() : m.login_email_send()}
 				</button>
 				{#if status === 'error'}<p class="err" role="alert">{message}</p>{/if}
 			</form>
 			{#if siteKey}<div use:turnstile></div>{/if}
-			<p class="fine">No password. Email sign-in sends you a one-time link.</p>
+			<p class="fine">{m.login_no_password()}</p>
 		{/if}
-		<p class="fine"><a href="/privacy">Privacy policy</a> · <a href="/terms">Terms</a></p>
+		<p class="fine"><a href="/privacy">{m.common_privacy_policy()}</a> · <a href="/terms">{m.common_terms()}</a></p>
+		<div class="lang"><LanguagePicker compact /></div>
 	</div>
 </main>
 
@@ -167,6 +176,11 @@
 			opacity: 0;
 			transform: translateY(10px);
 		}
+	}
+	.home {
+		display: flex;
+		width: fit-content;
+		border-radius: 9px;
 	}
 	.mark {
 		width: 36px;
@@ -233,6 +247,9 @@
 		margin: 18px 0 0;
 		font-size: 12.5px;
 		color: var(--faint);
+	}
+	.lang {
+		margin: 10px 0 0 -10px;
 	}
 	.fine a {
 		color: inherit;

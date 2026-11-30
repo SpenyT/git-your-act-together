@@ -1,3 +1,4 @@
+import { m } from './paraglide/messages.js';
 // Class schedule import: the copyable AI prompt, validation of the pasted reply, and expanding
 // weekly classes into busy minutes per day (the same shape as an imported .ics calendar).
 // Pure functions; the component owns state and saving.
@@ -67,23 +68,23 @@ export function parseSchedule(reply: string): Schedule {
 	try {
 		raw = JSON.parse(reply.slice(a, b + 1));
 	} catch {
-		throw new Error("That reply doesn't contain the JSON block. Copy the AI's whole answer and paste it again.");
+		throw new Error(m.import_err_no_json());
 	}
 	const r = raw as { term_start?: unknown; term_end?: unknown; classes?: unknown };
-	if (!Array.isArray(r?.classes) || !r.classes.length) throw new Error('The reply has no classes in it.');
+	if (!Array.isArray(r?.classes) || !r.classes.length) throw new Error(m.import_err_no_classes());
 
 	const problems: string[] = [];
 	const classes: ClassBlock[] = [];
 	r.classes.forEach((c: Record<string, unknown>, i) => {
-		const where = `Class ${i + 1}${typeof c?.code === 'string' ? ` (${c.code})` : ''}`;
+		const where = m.import_err_class({ n: i + 1 }) + (typeof c?.code === 'string' ? ` (${c.code})` : '');
 		const code = text(c?.code);
 		const day = typeof c?.day === 'string' ? DAYS.indexOf(c.day.trim().slice(0, 3).toLowerCase()) : -1;
 		const start = time(c?.start);
 		const end = time(c?.end);
-		if (!code) return problems.push(`${where}: missing course code.`);
-		if (day < 0) return problems.push(`${where}: day should be Mon to Sun.`);
-		if (start === null || end === null) return problems.push(`${where}: start and end should be times like 08:45.`);
-		if (end <= start) return problems.push(`${where}: ends before it starts.`);
+		if (!code) return problems.push(m.import_err_missing_code({ where }));
+		if (day < 0) return problems.push(m.import_err_bad_day({ where }));
+		if (start === null || end === null) return problems.push(m.import_err_bad_time({ where }));
+		if (end <= start) return problems.push(m.import_err_ends_early({ where }));
 		classes.push({
 			code,
 			name: text(c.name),
@@ -95,7 +96,7 @@ export function parseSchedule(reply: string): Schedule {
 			first_date: date(c.first_date)
 		});
 	});
-	if (problems.length) throw new Error(problems.slice(0, 3).join(' ') + (problems.length > 3 ? ` (+${problems.length - 3} more)` : ''));
+	if (problems.length) throw new Error(problems.slice(0, 3).join(' ') + (problems.length > 3 ? ' ' + m.import_err_more({ count: problems.length - 3 }) : ''));
 	return { term_start: date(r.term_start), term_end: date(r.term_end), classes };
 }
 

@@ -1,3 +1,6 @@
+import { m } from './paraglide/messages.js';
+import { getLocale } from './paraglide/runtime.js';
+
 // Calendar-day helpers. Days are local "YYYY-MM-DD" strings, the format the engine works in.
 
 /** Local calendar date as "YYYY-MM-DD". */
@@ -25,27 +28,27 @@ export function daysBetween(a: string, b: string): number {
 	return Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / 864e5);
 }
 
-const fmt = (s: string, o: Intl.DateTimeFormatOptions) => parseDay(s).toLocaleDateString(undefined, o);
+const fmt = (s: string, o: Intl.DateTimeFormatOptions) => parseDay(s).toLocaleDateString(getLocale(), o);
 export const shortWeekday = (s: string) => fmt(s, { weekday: 'short' });
 export const longWeekday = (s: string) => fmt(s, { weekday: 'long' });
 export const dayMonth = (s: string) => fmt(s, { day: 'numeric', month: 'short' });
 export const monthName = (s: string) => fmt(s, { month: 'short' });
 
 /** 90 → "1h 30", 120 → "2h", 45 → "45m". The space is non-breaking so a duration never splits across lines. */
-export function fmtMinutes(m: number): string {
-	m = Math.round(m); // tweened values arrive fractional
-	const h = Math.floor(m / 60);
-	const r = m % 60;
-	if (h && r) return `${h}h ${String(r).padStart(2, '0')}`;
-	return h ? `${h}h` : `${r}m`;
+export function fmtMinutes(minutes: number): string {
+	const total = Math.round(minutes); // tweened values arrive fractional
+	const h = Math.floor(total / 60);
+	const r = total % 60;
+	if (h && r) return m.duration_hm({ h, m: String(r).padStart(2, '0') });
+	return h ? m.duration_h({ h }) : m.duration_m({ m: r });
 }
 
 /** "today", "tomorrow", "Thu" within a week, else "Thu 11 Dec". */
 export function relativeDay(target: string, today: string): string {
 	const n = daysBetween(today, target);
-	if (n < 0) return n === -1 ? 'yesterday' : `${-n} days ago`;
-	if (n === 0) return 'today';
-	if (n === 1) return 'tomorrow';
+	if (n < 0) return n === -1 ? m.date_yesterday() : m.date_days_ago({ count: -n });
+	if (n === 0) return m.date_today();
+	if (n === 1) return m.date_tomorrow();
 	if (n < 7) return shortWeekday(target);
 	return `${shortWeekday(target)} ${dayMonth(target)}`;
 }

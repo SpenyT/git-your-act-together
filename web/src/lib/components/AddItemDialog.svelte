@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { kindLabel } from '#lib/labels.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { notify, ui } from '#lib/state/ui.svelte.js';
@@ -7,7 +9,7 @@
 	import Icon from './Icon.svelte';
 
 	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
-	const LEVELS = ['Light', 'Easy', 'Medium', 'Hard', 'Hardest'];
+	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()];
 	const NEW = '__new';
 
 	let dialog: HTMLDialogElement;
@@ -50,12 +52,15 @@
 			difficulty = item.difficulty;
 			return;
 		}
-		title = notes = '';
-		courseId = data.courses[0]?.id ?? NEW;
-		kind = 'assignment';
-		due = addDays(data.today, 7);
+		const p = ui.prefill;
+		ui.prefill = null;
+		title = p?.title ?? '';
+		notes = '';
+		courseId = p?.courseId ?? data.courses[0]?.id ?? NEW;
+		kind = p?.kind ?? 'assignment';
+		due = p?.due ?? addDays(data.today, 7);
 		time = '23:59';
-		hours = 2;
+		hours = p?.minutes ? Math.round((p.minutes / 60) * 2) / 2 || 0.5 : 2;
 		difficulty = 3;
 	}
 
@@ -71,7 +76,7 @@
 		const { id, title: t } = item;
 		void data.updateItem(id, { done_at: new Date().toISOString() });
 		close();
-		notify(`Marked “${t}” done`, () => data.updateItem(id, { done_at: null }));
+		notify(m.item_marked_done_toast({ title: t }), () => data.updateItem(id, { done_at: null }));
 	}
 	// Log real study time: more than planned gets you ahead (the plan shrinks), and
 	// "this finishes it" closes the item even if it took less than estimated.
@@ -85,7 +90,7 @@
 		if (finishes) void data.updateItem(id, { done_at: new Date().toISOString() });
 		const done = finishes;
 		close();
-		notify(`Logged ${fmtMinutes(minutes)} on “${t}”${done ? ' and marked it done' : ''}`, () => {
+		notify((done ? m.item_logged_done_toast : m.item_logged_toast)({ time: fmtMinutes(minutes), title: t }), () => {
 			void data.unlog(logId);
 			if (done) void data.updateItem(id, { done_at: null });
 		});
@@ -98,12 +103,12 @@
 	}
 	function remove() {
 		if (!item) return;
-		const n = logged ? ` and the ${fmtMinutes(logged)} logged on it` : '';
-		if (!confirm(`Delete “${item.title}”${n}? This can't be undone.`)) return;
+		const question = logged ? m.item_delete_confirm_logged({ title: item.title, time: fmtMinutes(logged) }) : m.item_delete_confirm({ title: item.title });
+		if (!confirm(question)) return;
 		const t = item.title;
 		void data.deleteItem(item.id);
 		close();
-		notify(`Deleted “${t}”`);
+		notify(m.item_deleted_toast({ title: t }));
 	}
 
 	async function submit(e: SubmitEvent) {
@@ -145,78 +150,78 @@
 >
 	<form onsubmit={submit}>
 		<header>
-			<h2 id="add-h">{item ? 'Edit item' : 'New item'}</h2>
-			<button type="button" class="btn btn-ghost icon-btn" aria-label="Close" onclick={close}><Icon name="x" size={16} /></button>
+			<h2 id="add-h">{item ? m.item_edit() : m.item_new()}</h2>
+			<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={close}><Icon name="x" size={16} /></button>
 		</header>
 		{#if item}
 			<p class="progress num">
-				{#if item.done_at}Marked done.{:else}{fmtMinutes(logged)} of {fmtMinutes(item.est_minutes)} logged{/if}
+				{#if item.done_at}{m.item_marked_done()}{:else}{m.item_logged_of({ logged: fmtMinutes(logged), total: fmtMinutes(item.est_minutes) })}{/if}
 			</p>
 			{#if !item.done_at}
 				<!-- a nested form would be invalid, so this is a group with its own button -->
-				<div class="log" role="group" aria-label="Log work time">
-					<span class="label">Log work time</span>
+				<div class="log" role="group" aria-label={m.item_log_time()}>
+					<span class="label">{m.item_log_time()}</span>
 					<div class="log-row">
 						<span class="hrs"
-							><input class="input" type="number" bind:value={logHours} min="0.25" max="24" step="0.25" inputmode="decimal" aria-label="Hours worked" /></span
+							><input class="input" type="number" bind:value={logHours} min="0.25" max="24" step="0.25" inputmode="decimal" aria-label={m.item_hours_worked()} /></span
 						>
-						<label class="fin"><input type="checkbox" bind:checked={finishes} />This finishes it</label>
-						<button type="button" class="btn" onclick={logTime} disabled={!(logHours > 0)}>Log</button>
+						<label class="fin"><input type="checkbox" bind:checked={finishes} />{m.item_finishes()}</label>
+						<button type="button" class="btn" onclick={logTime} disabled={!(logHours > 0)}>{m.item_log()}</button>
 					</div>
-					<p class="hint-text">Worked more than planned? The extra comes off what's left. Finished early? Tick “This finishes it”.</p>
+					<p class="hint-text">{m.item_log_hint()}</p>
 				</div>
 			{/if}
 		{/if}
 
-		<input class="title" bind:value={title} required maxlength="120" placeholder="What is it? Midterm 2, Lab 6, Chapter 9…" autocomplete="off" aria-label="Title" />
+		<input class="title" bind:value={title} required maxlength="120" placeholder={m.item_title_placeholder()} autocomplete="off" aria-label={m.item_title()} />
 
 		<div class="two">
 			<label class="field" class:wide={!creating}>
-				<span class="label">Course</span>
+				<span class="label">{m.item_course()}</span>
 				<select class="input" bind:value={courseId}>
 					{#each data.courses as c (c.id)}<option value={c.id}>{c.code} · {c.name}</option>{/each}
-					<option value={NEW}>+ New course</option>
+					<option value={NEW}>{m.item_new_course()}</option>
 				</select>
 			</label>
 			{#if creating}
 				<label class="field">
-					<span class="label">Course code</span>
+					<span class="label">{m.item_course_code()}</span>
 					<input class="input" bind:value={code} required maxlength="24" placeholder="MATH 221" autocomplete="off" />
 				</label>
 				<label class="field wide">
-					<span class="label">Course name <em>(optional)</em></span>
-					<input class="input" bind:value={name} maxlength="80" placeholder="Linear Algebra" autocomplete="off" />
+					<span class="label">{m.item_course_name()} <em>{m.item_optional()}</em></span>
+					<input class="input" bind:value={name} maxlength="80" placeholder={m.item_course_name_placeholder()} autocomplete="off" />
 				</label>
 			{/if}
 		</div>
 
 		<fieldset class="field">
-			<legend class="label">Kind</legend>
+			<legend class="label">{m.item_kind()}</legend>
 			<div class="seg">
 				{#each KINDS as k (k)}
-					<label><input type="radio" name="kind" value={k} bind:group={kind} /><span>{k}</span></label>
+					<label><input type="radio" name="kind" value={k} bind:group={kind} /><span>{kindLabel(k)}</span></label>
 				{/each}
 			</div>
 		</fieldset>
 
 		<div class="two">
 			<label class="field">
-				<span class="label">{kind === 'exam' ? 'Exam date' : 'Due date'}</span>
+				<span class="label">{kind === 'exam' ? m.item_exam_date() : m.item_due_date()}</span>
 				<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} />
 			</label>
 			<label class="field">
-				<span class="label">Time</span>
+				<span class="label">{m.item_time()}</span>
 				<input class="input" type="time" bind:value={time} />
 			</label>
 		</div>
 
 		<div class="two">
 			<label class="field">
-				<span class="label">Time needed (hours)</span>
+				<span class="label">{m.item_hours()}</span>
 				<input class="input" type="number" bind:value={hours} required min="0.5" max="200" step="0.5" inputmode="decimal" />
 			</label>
 			<fieldset class="field">
-				<legend class="label">Difficulty · {LEVELS[difficulty - 1]}</legend>
+				<legend class="label">{m.item_difficulty({ level: LEVELS[difficulty - 1] })}</legend>
 				<div class="levels">
 					{#each LEVELS as l, i (l)}
 						<label title={l}><input type="radio" name="difficulty" value={i + 1} bind:group={difficulty} aria-label={l} /><i class:on={i < difficulty}></i></label>
@@ -226,26 +231,26 @@
 		</div>
 
 		<label class="field">
-			<span class="label">Notes <em>(optional)</em></span>
-			<textarea class="input" bind:value={notes} rows="2" maxlength="500" placeholder="Chapters 1–4, bring a calculator"></textarea>
+			<span class="label">{m.item_notes()} <em>{m.item_optional()}</em></span>
+			<textarea class="input" bind:value={notes} rows="2" maxlength="500" placeholder={m.item_notes_placeholder()}></textarea>
 		</label>
 
 		<footer>
 			{#if item}
 				<div class="item-acts">
 					{#if item.done_at}
-						<button type="button" class="btn btn-ghost" onclick={reopen}>Reopen</button>
+						<button type="button" class="btn btn-ghost" onclick={reopen}>{m.item_reopen()}</button>
 					{:else}
-						<button type="button" class="btn btn-ghost" onclick={markDone}><Icon name="check" size={15} />Mark done</button>
+						<button type="button" class="btn btn-ghost" onclick={markDone}><Icon name="check" size={15} />{m.item_mark_done()}</button>
 					{/if}
-					<button type="button" class="btn btn-ghost danger" onclick={remove}><Icon name="trash" size={15} />Delete</button>
+					<button type="button" class="btn btn-ghost danger" onclick={remove}><Icon name="trash" size={15} />{m.common_delete()}</button>
 				</div>
 			{:else}
-				<a class="btn btn-ghost hint" href="/import" onclick={close}><Icon name="import" size={15} />Import a whole syllabus</a>
+				<a class="btn btn-ghost hint" href="/import" onclick={close}><Icon name="import" size={15} />{m.item_import_syllabus()}</a>
 			{/if}
-			<button type="button" class="btn" onclick={close}>Cancel</button>
+			<button type="button" class="btn" onclick={close}>{m.common_cancel()}</button>
 			<button class="btn btn-primary" disabled={saving}>
-				{item ? (saving ? 'Saving…' : 'Save') : saving ? 'Adding…' : 'Add to plan'}
+				{item ? (saving ? m.item_saving() : m.common_save()) : saving ? m.item_adding() : m.item_add()}
 			</button>
 		</footer>
 	</form>

@@ -2,6 +2,7 @@
 // Function. Google's popup asks for availability and the calendar list only, never event
 // details. Each Google calendar becomes its own row; the main one starts ticked, and the
 // student ticks the others that should count.
+import { m } from './paraglide/messages.js';
 import { callFunction, type Row } from './supabase.js';
 import { data } from './state/data.svelte.js';
 import { googleClientId, loadGis } from './gis.js';
@@ -31,9 +32,9 @@ export async function prepareGoogle() {
 		callback: (r: { code?: string; error?: string }) =>
 			r.code
 				? waiting?.resolve(r.code)
-				: waiting?.reject(new Error(r.error === 'access_denied' ? 'Connecting was cancelled.' : "Google didn't connect. Try again.")),
+				: waiting?.reject(new Error(r.error === 'access_denied' ? m.gcal_cancelled() : m.gcal_not_connected())),
 		error_callback: (e: { type?: string }) =>
-			waiting?.reject(new Error(e.type === 'popup_closed' ? 'Connecting was cancelled.' : "Couldn't open Google's window. Allow popups for this site."))
+			waiting?.reject(new Error(e.type === 'popup_closed' ? m.gcal_cancelled() : m.gcal_popup()))
 	});
 }
 
@@ -44,7 +45,7 @@ async function minutes(busy: Busy) {
 
 /** Open Google's popup and add (or update) a row per calendar. Call it straight from a click. */
 export async function connectGoogle() {
-	if (!codeClient) throw new Error('Google is still loading. Try again in a second.');
+	if (!codeClient) throw new Error(m.gcal_loading());
 	const code = new Promise<string>((resolve, reject) => (waiting = { resolve, reject }));
 	codeClient.requestCode();
 	const { calendars } = await callFunction<{ calendars: { name: string; primary: boolean; sealed: string; busy: Busy }[] }>(

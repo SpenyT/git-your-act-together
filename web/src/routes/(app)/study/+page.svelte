@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
@@ -61,12 +62,12 @@
 	}
 
 	const status = $derived.by(() => {
-		if (!focus) return s.phase === 'long' ? 'Long break' : 'Break';
-		if (isIdle(s)) return s.round ? 'Break over' : 'Ready';
-		return s.started_at ? 'Focus' : 'Paused';
+		if (!focus) return s.phase === 'long' ? m.timer_status_long_break() : m.timer_status_break();
+		if (isIdle(s)) return s.round ? m.timer_status_break_over() : m.timer_status_ready();
+		return s.started_at ? m.timer_status_focus() : m.timer_status_paused();
 	});
 	const roundText = $derived(
-		focus && !open && s.long_every > 1 ? `Round ${(s.round % s.long_every) + 1} of ${s.long_every}` : ''
+		focus && !open && s.long_every > 1 ? m.timer_round({ n: (s.round % s.long_every) + 1, total: s.long_every }) : ''
 	);
 
 	// Method: a preset, or custom lengths.
@@ -80,31 +81,31 @@
 </script>
 
 <svelte:head>
-	<title>{s.started_at ? `${clock(shown)} ${status} · ` : 'Git It On · '}Git your act together</title>
+	<title>{s.started_at ? m.timer_running_title({ clock: clock(shown), status }) : m.timer_page_title()}</title>
 </svelte:head>
 
 <div class="page">
-	<h1>Git It On</h1>
+	<h1>{m.nav_timer()}</h1>
 
 	<section class="card timer" class:break={!focus} aria-labelledby="timer-h">
-		<h2 id="timer-h" class="sr-only">Timer</h2>
+		<h2 id="timer-h" class="sr-only">{m.timer_heading()}</h2>
 
 		<label class="field what">
-			<span class="label">Working on</span>
+			<span class="label">{m.timer_working_on()}</span>
 			<select
 				class="input"
 				value={itemId}
 				disabled={locked}
 				onchange={(e) => data.setStudy({ patch: { item_id: e.currentTarget.value || null } })}
 			>
-				{#if !openItems.length}<option value="">Nothing to work on yet</option>{/if}
+				{#if !openItems.length}<option value="">{m.timer_nothing()}</option>{/if}
 				{#if planned.length}
-					<optgroup label="Planned today">
+					<optgroup label={m.timer_planned_today()}>
 						{#each planned as i (i.id)}<option value={i.id}>{i.title}</option>{/each}
 					</optgroup>
 				{/if}
 				{#if later.length}
-					<optgroup label={planned.length ? 'Everything else' : 'Your items'}>
+					<optgroup label={planned.length ? m.timer_everything_else() : m.timer_your_items()}>
 						{#each later as i (i.id)}<option value={i.id}>{i.title}</option>{/each}
 					</optgroup>
 				{/if}
@@ -113,7 +114,7 @@
 		{#if item}
 			<p class="meta-row">
 				<CourseTag course={data.courseById.get(item.course_id)} />
-				<span class="num">{plannedMin ? `${fmtMinutes(plannedMin)} planned today` : 'Not planned today'}{loggedMin ? ` · ${fmtMinutes(loggedMin)} done` : ''}</span>
+				<span class="num">{plannedMin ? m.timer_planned_min({ time: fmtMinutes(plannedMin) }) : m.timer_not_planned()}{loggedMin ? m.timer_done_suffix({ time: fmtMinutes(loggedMin) }) : ''}</span>
 			</p>
 		{/if}
 
@@ -124,43 +125,43 @@
 			</svg>
 			<div class="face">
 				<p class="status">{status}</p>
-				<p class="time num" role="timer" aria-label="{status}, {clock(shown)} {s.count_up || open ? 'spent' : 'left'}">{clock(shown)}</p>
-				<p class="round">{roundText || (open && focus ? 'Stopwatch' : '')}</p>
+				<p class="time num" role="timer" aria-label={(s.count_up || open ? m.timer_clock_spent : m.timer_clock_left)({ status, clock: clock(shown) })}>{clock(shown)}</p>
+				<p class="round">{roundText || (open && focus ? m.timer_stopwatch() : '')}</p>
 			</div>
 		</div>
 
 		<div class="actions">
 			{#if isIdle(s)}
-				<button class="btn btn-primary big" disabled={!itemId} onclick={begin}><Icon name="play" size={16} />Start focus</button>
+				<button class="btn btn-primary big" disabled={!itemId} onclick={begin}><Icon name="play" size={16} />{m.timer_start()}</button>
 			{:else}
 				{#if s.started_at}
-					<button class="btn btn-primary big" onclick={() => act(pause)}><Icon name="pause" size={16} />Pause</button>
+					<button class="btn btn-primary big" onclick={() => act(pause)}><Icon name="pause" size={16} />{m.timer_pause()}</button>
 				{:else}
-					<button class="btn btn-primary big" onclick={() => act(start)}><Icon name="play" size={16} />Resume</button>
+					<button class="btn btn-primary big" onclick={() => act(start)}><Icon name="play" size={16} />{m.timer_resume()}</button>
 				{/if}
 				{#if focus}
-					<button class="btn" onclick={() => act(breakNow)}>Break now</button>
+					<button class="btn" onclick={() => act(breakNow)}>{m.timer_break_now()}</button>
 				{:else}
-					<button class="btn" onclick={() => act(skipBreak)}>Skip break</button>
+					<button class="btn" onclick={() => act(skipBreak)}>{m.timer_skip_break()}</button>
 				{/if}
-				<button class="btn btn-ghost" onclick={() => act(finish)}>{focus ? 'Finish' : 'End session'}</button>
+				<button class="btn btn-ghost" onclick={() => act(finish)}>{focus ? m.timer_finish() : m.timer_end_session()}</button>
 			{/if}
 		</div>
 		{#if !itemId && openItems.length === 0}
-			<p class="hint">Add a deadline first. Focus time is logged against it.</p>
+			<p class="hint">{m.timer_hint_add()}</p>
 		{:else if focus && !isIdle(s)}
-			<p class="hint">Break now and Finish log the time you studied. A full run logs itself.</p>
+			<p class="hint">{m.timer_hint_running()}</p>
 		{/if}
 
 		<fieldset class="seg show" disabled={open}>
-			<legend class="sr-only">Clock shows</legend>
-			<label><input type="radio" name="show" checked={!s.count_up && !open} onchange={() => data.setStudy({ patch: { count_up: false } })} /><span>Time left</span></label>
-			<label><input type="radio" name="show" checked={s.count_up || open} onchange={() => data.setStudy({ patch: { count_up: true } })} /><span>Time spent</span></label>
+			<legend class="sr-only">{m.timer_clock_shows()}</legend>
+			<label><input type="radio" name="show" checked={!s.count_up && !open} onchange={() => data.setStudy({ patch: { count_up: false } })} /><span>{m.timer_time_left()}</span></label>
+			<label><input type="radio" name="show" checked={s.count_up || open} onchange={() => data.setStudy({ patch: { count_up: true } })} /><span>{m.timer_time_spent()}</span></label>
 		</fieldset>
 	</section>
 
 	<section class="card" aria-labelledby="method-h">
-		<div class="card-h"><h2 id="method-h">Method</h2><span class="meta">{preset?.name ?? 'Custom'}</span></div>
+		<div class="card-h"><h2 id="method-h">{m.timer_method()}</h2><span class="meta">{preset?.name ?? m.timer_custom()}</span></div>
 		<div class="methods">
 			{#each PRESETS as p (p.name)}
 				<label class="method">
@@ -170,25 +171,25 @@
 			{/each}
 			<label class="method">
 				<input type="radio" name="method" checked={!preset} onchange={() => (customPicked = true)} />
-				<span><b>Custom</b><small>Your own lengths</small></span>
+				<span><b>{m.timer_custom()}</b><small>{m.timer_custom_hint()}</small></span>
 			</label>
 		</div>
 		{#if !preset}
 			<div class="custom">
 				<label class="field">
-					<span class="label">Focus (min, 0 = no limit)</span>
+					<span class="label">{m.timer_focus_min()}</span>
 					<input class="input num" type="number" min="0" max="600" value={s.focus_min} inputmode="numeric" onchange={(e) => num(e, 'focus_min', 0, 600)} />
 				</label>
 				<label class="field">
-					<span class="label">Break (min)</span>
+					<span class="label">{m.timer_break_min()}</span>
 					<input class="input num" type="number" min="1" max="120" value={s.short_min} inputmode="numeric" onchange={(e) => num(e, 'short_min', 1, 120)} />
 				</label>
 				<label class="field">
-					<span class="label">Long break (min)</span>
+					<span class="label">{m.timer_long_break_min()}</span>
 					<input class="input num" type="number" min="1" max="120" value={s.long_min} inputmode="numeric" onchange={(e) => num(e, 'long_min', 1, 120)} />
 				</label>
 				<label class="field">
-					<span class="label">Long break every</span>
+					<span class="label">{m.timer_long_every()}</span>
 					<input class="input num" type="number" min="1" max="12" value={s.long_every} inputmode="numeric" onchange={(e) => num(e, 'long_every', 1, 12)} />
 				</label>
 			</div>
@@ -196,10 +197,10 @@
 	</section>
 
 	<section class="card" aria-labelledby="ring-h">
-		<div class="card-h"><h2 id="ring-h">Ringer</h2></div>
-		<p class="help">Plays when a focus run or a break ends. Pick one to hear it.</p>
+		<div class="card-h"><h2 id="ring-h">{m.timer_ringer()}</h2></div>
+		<p class="help">{m.timer_ringer_help()}</p>
 		<fieldset class="seg">
-			<legend class="sr-only">Ringer</legend>
+			<legend class="sr-only">{m.timer_ringer()}</legend>
 			{#each RINGERS as r (r.id)}
 				<label>
 					<input type="radio" name="ring" checked={s.sound === r.id} onchange={() => (data.setStudy({ patch: { sound: r.id } }), ring(r.id))} />

@@ -12,11 +12,11 @@ test('day arithmetic crosses months, years and DST', () => {
 
 test('minutes and relative days read like people talk', () => {
 	expect([fmtMinutes(90), fmtMinutes(120), fmtMinutes(45), fmtMinutes(65), fmtMinutes(89.6)]).toEqual([
-		'1h 30',
+		'1h\u00a030',
 		'2h',
 		'45m',
-		'1h 05',
-		'1h 30'
+		'1h\u00a005',
+		'1h\u00a030'
 	]);
 	expect(relativeDay('2026-11-29', '2026-11-29')).toBe('today');
 	expect(relativeDay('2026-11-30', '2026-11-29')).toBe('tomorrow');

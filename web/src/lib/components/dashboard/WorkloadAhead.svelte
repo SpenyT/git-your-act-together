@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { fmtPercent } from '#lib/i18n.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
@@ -25,8 +27,8 @@
 
 <section class="card" aria-labelledby="load-h">
 	<div class="card-h">
-		<h2 id="load-h">Next 4 weeks</h2>
-		<span class="meta"><Num value={planned} format={fmtMinutes} /> of work ahead</span>
+		<h2 id="load-h">{m.load_title()}</h2>
+		<span class="meta"><Num value={planned} format={fmtMinutes} /> {m.load_ahead()}</span>
 	</div>
 
 	<div class="weeks" class:intro={ui.intro}>
@@ -35,7 +37,7 @@
 				class="wk {tone(w)}"
 				style="--i: {i}"
 				role="img"
-				aria-label="{i === 0 ? 'Next 7 days' : `7 days from ${dayMonth(w.start)}`}: {fmtMinutes(w.planned)} planned of {fmtMinutes(w.capacity)} available{w.short ? `, ${fmtMinutes(w.short)} won't fit` : ''}"
+				aria-label={m.load_week_label({ when: i === 0 ? m.load_next7() : m.load_7_from({ date: dayMonth(w.start) }), planned: fmtMinutes(w.planned), available: fmtMinutes(w.capacity), short: w.short ? m.track_runway_short({ time: fmtMinutes(w.short) }) : '' })}
 			>
 				<div class="plot">
 					<i class="cap" style="height: {h(w.capacity)}"></i>
@@ -44,8 +46,8 @@
 						{#if w.short}<i class="short" style="height: {h(w.short)}"></i>{/if}
 					</div>
 				</div>
-				<p class="pct num">{load(w)}%{#if w.short}<span class="sh">{fmtMinutes(w.short)} short</span>{/if}</p>
-				<p class="lbl">{i === 0 ? 'Next 7 days' : `From ${dayMonth(w.start)}`}</p>
+				<p class="pct num">{fmtPercent(load(w))}{#if w.short}<span class="sh">{m.load_short({ time: fmtMinutes(w.short) })}</span>{/if}</p>
+				<p class="lbl">{i === 0 ? m.load_next7() : m.load_from({ date: dayMonth(w.start) })}</p>
 			</div>
 		{/each}
 	</div>

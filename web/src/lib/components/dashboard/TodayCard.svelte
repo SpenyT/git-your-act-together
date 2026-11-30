@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { flip } from 'svelte/animate';
 	import { crossfade, fade } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
@@ -42,7 +43,7 @@
 		if (!item) return { text: '', urgent: false };
 		const when = relativeDay(localDate(item.due_at), today);
 		return {
-			text: item.kind === 'exam' ? `Exam ${when}` : `Due ${when}`,
+			text: (item.kind === 'exam' ? m.due_exam : m.due_due)({ when }),
 			urgent: daysBetween(today, lastWorkDay(item, today)) <= 1
 		};
 	}
@@ -51,14 +52,14 @@
 
 <section class="card today" aria-labelledby="today-h">
 	<div class="card-h">
-		<h2 id="today-h">Today's plan</h2>
-		<span class="meta"><Num value={doneMin} format={fmtMinutes} /> of {fmtMinutes(plannedMin + doneMin)} done</span>
+		<h2 id="today-h">{m.today_title()}</h2>
+		<span class="meta"><Num value={doneMin} format={fmtMinutes} /> {m.today_done_of({ total: fmtMinutes(plannedMin + doneMin) })}</span>
 	</div>
 
 	<div
 		class="meter"
 		role="meter"
-		aria-label="Today's work time"
+		aria-label={m.today_meter()}
 		aria-valuemin={0}
 		aria-valuemax={capacity}
 		aria-valuenow={doneMin}
@@ -68,26 +69,26 @@
 	</div>
 	<p class="cap num">
 		{#if capacity}
-			{fmtMinutes(capacity)} available · {free ? `${fmtMinutes(free)} free` : 'fully planned'}
+			{m.today_available({ time: fmtMinutes(capacity) })} · {free ? m.today_free({ time: fmtMinutes(free) }) : m.today_fully_planned()}
 		{:else}
-			Day off. Nothing is planned today.
+			{m.today_day_off()}
 		{/if}
 	</p>
 
 	{#if !data.items.length}
 		<div class="empty">
-			<p>Nothing planned yet.</p>
-			<p class="sub">Add an exam or assignment and the days get planned for you.</p>
-			<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />Add your first deadline</button>
+			<p>{m.today_empty()}</p>
+			<p class="sub">{m.today_empty_sub()}</p>
+			<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.today_add_first()}</button>
 		</div>
 	{:else}
-		<ul class="list" aria-label="To do today">
+		<ul class="list" aria-label={m.today_list()}>
 			{#each open as c (c.item_id + (c.pinned ? ':pin' : ''))}
 				{@const item = itemOf(c.item_id)}
 				{@const d = due(item)}
 				<li class="row" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: c.item_id }} out:send={{ key: c.item_id }}>
 					<label class="check">
-						<input type="checkbox" aria-label="Mark {item?.title} done ({fmtMinutes(c.minutes)})" onchange={() => data.logWork(c.item_id, c.minutes)} />
+						<input type="checkbox" aria-label={m.today_mark_done({ title: item?.title ?? '', time: fmtMinutes(c.minutes) })} onchange={() => data.logWork(c.item_id, c.minutes)} />
 						<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
 					</label>
 					<div class="main">
@@ -95,26 +96,26 @@
 						<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
 					</div>
 					<span class="min num">{fmtMinutes(c.minutes)}</span>
-					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label="Work on {item?.title}" title="Work on it with the timer"><Icon name="play" size={15} /></a>
+					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label={m.today_work_on({ title: item?.title ?? '' })} title={m.today_work_on_title()}><Icon name="play" size={15} /></a>
 				</li>
 			{/each}
 		</ul>
 
 		{#if !open.length}
 			<p class="quiet">
-				{#if done.length}All done for today.{:else if filters.ids.length}Nothing for these courses today.{:else}Nothing planned today.{/if}
-				{#if next}<span class="sub">Next: {shortWeekday(next.date)}, {fmtMinutes(next.used)} planned.</span>{/if}
+				{#if done.length}{m.today_all_done()}{:else if filters.ids.length}{m.today_nothing_filtered()}{:else}{m.today_nothing()}{/if}
+				{#if next}<span class="sub">{m.today_next({ day: shortWeekday(next.date), time: fmtMinutes(next.used) })}</span>{/if}
 			</p>
 		{/if}
 
 		{#if done.length}
-			<p class="group">Done</p>
-			<ul class="list" aria-label="Done today">
+			<p class="group">{m.today_done_group()}</p>
+			<ul class="list" aria-label={m.today_done_list()}>
 				{#each done as l (l.id)}
 					{@const item = itemOf(l.item_id)}
 					<li class="row done" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: l.item_id }} out:send={{ key: l.item_id }}>
 						<label class="check">
-							<input type="checkbox" checked aria-label="Undo {item?.title} ({fmtMinutes(l.minutes)})" onchange={() => data.unlog(l.id)} />
+							<input type="checkbox" checked aria-label={m.today_undo({ title: item?.title ?? '', time: fmtMinutes(l.minutes) })} onchange={() => data.unlog(l.id)} />
 							<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
 						</label>
 						<div class="main">
