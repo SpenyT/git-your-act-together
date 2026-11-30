@@ -61,7 +61,7 @@
 		location.reload(); // a clean start: the unlock screen, with nothing decrypted left in memory
 	}
 
-	/** Everything the student wrote, as plain JSON, to keep before a big change. */
+	/** Everything the user wrote, as plain JSON, to keep before a big change. */
 	function backup() {
 		const { courses, items, branches, calendars, commits, logs, availability, overrides } = data;
 		const json = JSON.stringify({ exported_at: new Date().toISOString(), courses, items, branches, calendars, commits, logs, availability, overrides }, null, 2);

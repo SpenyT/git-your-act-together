@@ -1,4 +1,4 @@
-// End-to-end encryption of the student's own text (course names, item titles and notes, ...).
+// Optional end-to-end encryption of a user's own text (course names, item titles and notes, ...).
 // One random data key per account encrypts every field (AES-256-GCM, native Web Crypto). That key
 // is only ever stored *wrapped*, twice: by the passphrase (stretched with Argon2id in the WASM
 // engine) and by a random recovery key. Either one unlocks it, and the server holds neither.
@@ -155,7 +155,7 @@ async function recoveryKey(secret: Bytes, userId: string) {
 const aadPass = (userId: string) => `${userId}|vault.passphrase`;
 const aadRecovery = (userId: string) => `${userId}|vault.recovery`;
 
-/** The way back in the student gives: their passphrase, or their recovery key. */
+/** The way back in the user gives: their passphrase, or their recovery key. */
 export type Secret = { passphrase: string } | { recovery: string };
 
 async function unwrapRaw(userId: string, keys: VaultKeys, secret: Secret, kdf: Kdf): Promise<Bytes> {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Shown instead of the app until the student has answered the encryption question (first
+	// Shown instead of the app until the user has answered the encryption question (first
 	// sign-in) or unlocked their data (encryption is on and this browser doesn't have the key).
 	import { goto } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';

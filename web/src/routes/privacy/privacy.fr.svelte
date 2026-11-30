@@ -57,11 +57,12 @@
 
 <h2>Chiffrement (facultatif)</h2>
 <p>
-	À votre première connexion, vous pouvez choisir de protéger vos données d’étude avec une phrase secrète. Si vous le
-	faites, les codes et noms de vos cours, les titres et notes de vos éléments, les noms de vos voies et de vos
+	Vos données sont déjà protégées&nbsp;: elles transitent en HTTPS et sont stockées derrière des règles d’accès qui ne
+	laissent que votre compte les lire. Pour ceux qui en veulent plus, il existe une couche supplémentaire. À votre première
+	connexion, vous pouvez choisir d’ajouter une phrase secrète. Si vous le faites, les codes et noms de vos cours, les titres et notes de vos éléments, les noms de vos voies et de vos
 	calendriers ainsi que les messages du journal des changements sont chiffrés sur votre appareil avant d’être
 	enregistrés, de sorte que l’hébergeur de la base de données et les personnes qui font fonctionner cette application ne
-	peuvent pas les lire. Vous pouvez l’activer ou le désactiver en tout temps dans <b>Réglages → Chiffrement</b>.
+	peuvent pas les lire. Chacun peut l’activer ou le désactiver en tout temps dans <b>Réglages → Chiffrement</b>.
 </p>
 <p>
 	Les dates, les heures, les couleurs, la difficulté et les minutes occupées ne sont pas chiffrées, car la planification

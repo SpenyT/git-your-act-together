@@ -8,7 +8,7 @@ const titles = async (db: SupabaseClient) => (await db.from('items').select('tit
 
 /** Turn encryption on from the first-sign-in question. Returns the recovery key. */
 async function turnOn(page: Page) {
-	await page.getByRole('button', { name: 'Protect with a passphrase' }).click();
+	await page.getByRole('button', { name: 'Add a passphrase' }).click();
 	await page.getByLabel('Passphrase', { exact: true }).fill(PASS);
 	await page.getByLabel('Type it again').fill(PASS);
 	await page.getByRole('button', { name: 'Create' }).click();
@@ -99,7 +99,7 @@ test('losing both the passphrase and the recovery key can be reset, keeping the 
 	await expect(other.getByRole('button', { name: 'Delete my encrypted data' })).toBeDisabled(); // until RESET is typed
 	await other.getByLabel('Type RESET to confirm.').fill('RESET');
 	await other.getByRole('button', { name: 'Delete my encrypted data' }).click();
-	await expect(other.getByRole('heading', { name: 'Protect your study data?' })).toBeVisible();
+	await expect(other.getByRole('heading', { name: 'Add an extra layer of protection?' })).toBeVisible();
 	expect((await db.from('items').select('id')).data).toEqual([]);
 	expect((await db.auth.getUser()).data.user).not.toBeNull(); // the account is still there
 });

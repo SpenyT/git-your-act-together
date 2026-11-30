@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Turning encryption on: choose a passphrase, then save the recovery key (shown once), then
-	// the student's existing text is encrypted in place. Used by the first-sign-in screen and Settings.
+	// the user's existing text is encrypted in place. Used by the first-sign-in screen and Settings.
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault, vaultMessage } from '#lib/state/vault.svelte.js';

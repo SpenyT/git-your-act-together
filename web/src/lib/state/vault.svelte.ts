@@ -72,7 +72,7 @@ const check = (r: { error: { message: string } | null }) => {
 
 /**
  * Optional end-to-end encryption (see vault.ts). `status`:
- * - `ask`: the student hasn't been asked yet. `off`: asked, and chose not to (or turned it off).
+ * - `ask`: the user hasn't been asked yet. `off`: asked, and chose not to (or turned it off).
  * - `locked`: encryption is on but this browser has no key yet. `on`: unlocked, so text is encrypted on the way out.
  */
 class Vault {
@@ -82,7 +82,7 @@ class Vault {
 	private keys: VaultKeys | null = null;
 	private userId = '';
 
-	/** True while the app must show the ask or unlock screen instead of the student's data. */
+	/** True while the app must show the ask or unlock screen instead of the user's data. */
 	get gated() {
 		return this.status === 'ask' || this.status === 'locked';
 	}
@@ -178,7 +178,7 @@ class Vault {
 	}
 
 	/**
-	 * For a student who lost both the passphrase and the recovery key: delete what can no longer
+	 * For a user who lost both the passphrase and the recovery key: delete what can no longer
 	 * be read (courses with their items, calendars, the change log) and the vault, and start over.
 	 * The account stays.
 	 */

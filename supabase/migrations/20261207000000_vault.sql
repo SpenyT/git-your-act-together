@@ -1,10 +1,10 @@
--- Optional end-to-end encryption of the student's own text (see web/src/lib/vault.ts).
+-- Optional extra layer: end-to-end encryption of a user's own text (see web/src/lib/vault.ts).
 -- The browser encrypts course names, item titles and notes, branch names, calendar names and
 -- commit messages before they get here, as 'e1.<base64>'. This table only holds the data key
--- *wrapped* by the student's passphrase and by their recovery key: the server can't open either.
+-- *wrapped* by the user's passphrase and by their recovery key: the server can't open either.
 
 -- A row means "asked". With the wrapped columns set, encryption is on; with them null, the
--- student chose to skip (or turned it off), and nothing is encrypted.
+-- user chose to skip (or turned it off), and nothing is encrypted.
 create table vault (
   user_id uuid primary key default auth.uid() references auth.users on delete cascade,
   asked_at timestamptz not null default now(),

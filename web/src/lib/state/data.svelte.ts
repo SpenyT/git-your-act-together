@@ -150,13 +150,13 @@ class AppData {
 		void import('../subscribe.js').then((m) => m.refreshStale()); // calendar subscriptions, in the background
 	}
 
-	/** True while `convert` rewrites the student's text on the server. */
+	/** True while `convert` rewrites the user's text on the server. */
 	converting = $state(false);
 
 	/**
 	 * Rewrites every text column on the server: `seal` encrypts what is still plain (turning
 	 * encryption on, or finishing it); `open` decrypts it all back (turning it off). Each page of
-	 * rows is read and written inside the save queue, so a student's own edits can't be overwritten
+	 * rows is read and written inside the save queue, so a user's own edits can't be overwritten
 	 * by an older copy. Returns how many rows couldn't be decrypted and were left alone (`open` only).
 	 * ponytail: commits older than the 200 shown are only reached when this runs, not on every load.
 	 */

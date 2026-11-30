@@ -51,10 +51,11 @@
 
 <h2>Encryption (optional)</h2>
 <p>
-	When you first sign in, you can choose to protect your study data with a passphrase. If you do, your course codes and
-	names, item titles and notes, lane and calendar names, and change-log messages are encrypted on your device before they
-	are saved, so the database host and the people who run this app can't read them. You can turn it on or off at any time
-	in <b>Settings → Encryption</b>.
+	Your data is already protected: it travels over HTTPS and is stored behind access rules that let only your account read
+	it. For people who want more, there is an extra layer. When you first sign in, you can choose to add a passphrase. If you
+	do, your course codes and names, item titles and notes, lane and calendar names, and change-log messages are encrypted on
+	your device before they are saved, so the database host and the people who run this app can't read them. Anyone can turn
+	it on or off at any time in <b>Settings → Encryption</b>.
 </p>
 <p>
 	Dates, hours, colours, difficulty and busy minutes are not encrypted, because planning needs them. Calendar
