@@ -143,6 +143,12 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* the course code keeps its width, so it is the title that gives way (with an ellipsis); a tag
+	   allowed to shrink would spill its text over the title */
+	.sel :global(.tag),
+	.menu button :global(.tag) {
+		flex: none;
+	}
 	.chev {
 		position: absolute;
 		right: 10px;
