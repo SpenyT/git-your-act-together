@@ -114,11 +114,16 @@
 	}
 </script>
 
-<svelte:head><title>{m.login_title()}</title></svelte:head>
+<svelte:head>
+	<title>{m.login_title()}</title>
+	<meta name="robots" content="noindex" />
+</svelte:head>
 
 <main class="login">
 	<div class="panel">
-		<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" /><path d="M6.5 12.5l3.5 3.5 7.5-8" /></svg>
+		<a class="home" href="/welcome" aria-label={m.common_app_name()}
+			><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" /><path d="M6.5 12.5l3.5 3.5 7.5-8" /></svg></a
+		>
 		{#if status === 'sent'}
 			<h1>{m.login_check_email()}</h1>
 			<p class="lede" role="status">{m.login_sent({ email })}</p>
@@ -177,6 +182,11 @@
 			opacity: 0;
 			transform: translateY(10px);
 		}
+	}
+	.home {
+		display: flex;
+		width: fit-content;
+		border-radius: 9px;
 	}
 	.mark {
 		width: 36px;

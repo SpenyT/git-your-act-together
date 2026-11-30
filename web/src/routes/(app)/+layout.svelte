@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { onNavigate } from '$app/navigation';
+	import { goto, onNavigate } from '$app/navigation';
+	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
@@ -10,7 +11,13 @@
 	import { clock, elapsed, expire, phaseMs, remaining } from '#lib/timer.js';
 	import { ring } from '#lib/sound.js';
 
-	let { children } = $props();
+	let { children, data: pageData } = $props();
+	const email = $derived(pageData.session?.user.email ?? '');
+
+	async function signOut() {
+		await data.signOut();
+		goto('/login');
+	}
 
 	// `phone: false`: left out of the phone tab bar (Import is also reachable from the add sheet).
 	const NAV: { href: string; label: () => string; icon: IconName; phone?: false }[] = [
@@ -108,16 +115,14 @@
 				</a>
 			{/each}
 		</nav>
-		<button class="btn btn-ghost theme-row" onclick={toggleTheme}>
-			{@render themeIcon()}{theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode()}
+		<button class="btn btn-ghost account-row" popovertarget="account">
+			<Icon name="user" size={16} /><span class="who">{email || m.nav_account()}</span>
 		</button>
 	</aside>
 
 	<header class="top">
 		{@render brand()}
-		<button class="btn btn-ghost icon-btn" aria-label={theme.current === 'dark' ? m.nav_to_light() : m.nav_to_dark()} onclick={toggleTheme}>
-			{@render themeIcon()}
-		</button>
+		<button class="btn btn-ghost icon-btn" aria-label={m.nav_account()} popovertarget="account"><Icon name="user" size={18} /></button>
 		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.nav_new()}</button>
 	</header>
 
@@ -157,6 +162,14 @@
 	{/if}
 
 	<AddItemDialog />
+
+	<div id="account" class="account" popover aria-label={m.nav_account()}>
+		{#if email}<p class="email">{email}</p>{/if}
+		<button class="btn btn-ghost" onclick={toggleTheme}>{@render themeIcon()}{theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode()}</button>
+		<LanguagePicker />
+		<a class="btn btn-ghost" href="/settings" onclick={() => document.getElementById('account')?.hidePopover()}><Icon name="settings" size={16} />{m.nav_settings()}</a>
+		<button class="btn btn-ghost" onclick={signOut}><Icon name="logout" size={16} />{m.set_sign_out()}</button>
+	</div>
 </div>
 
 <style>
@@ -245,6 +258,43 @@
 	}
 	.tabs a[aria-current='page'] :global(svg) {
 		color: var(--accent-text);
+	}
+
+	/* account menu: a native popover, top right on phones, above the sidebar row on desktop */
+	.account {
+		position: fixed;
+		inset: calc(56px + 6px) 12px auto auto;
+		margin: 0;
+		width: 240px;
+		padding: 6px;
+		border: 1px solid var(--line-strong);
+		border-radius: 12px;
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-pop);
+		flex-direction: column;
+		gap: 2px;
+	}
+	.account:popover-open {
+		display: flex;
+	}
+	.account .btn {
+		justify-content: flex-start;
+	}
+	.account :global(.pick) {
+		border-color: transparent;
+	}
+	.email {
+		margin: 4px 10px 6px;
+		font-size: 12.5px;
+		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.who {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.live {
@@ -361,9 +411,13 @@
 		.side nav a[aria-current='page'] :global(svg) {
 			color: var(--accent-text);
 		}
-		.theme-row {
+		.account-row {
 			margin-top: auto;
 			justify-content: flex-start;
+		}
+		.account {
+			inset: auto auto 64px 14px;
+			width: 208px;
 		}
 		main {
 			padding-bottom: 48px;

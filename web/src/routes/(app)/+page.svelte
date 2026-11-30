@@ -4,6 +4,7 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { parseDay } from '#lib/date.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
+	import CommitBar from '#lib/components/CommitBar.svelte';
 	import AlertBar from '#lib/components/dashboard/AlertBar.svelte';
 	import TodayCard from '#lib/components/dashboard/TodayCard.svelte';
 	import WeekHours from '#lib/components/dashboard/WeekHours.svelte';
@@ -24,6 +25,8 @@
 		</div>
 		<FilterChips />
 	</header>
+
+	<CommitBar />
 
 	<AlertBar />
 

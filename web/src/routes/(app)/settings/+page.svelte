@@ -21,6 +21,12 @@
 	let draft = $state<Record<number, number>>({});
 	const shown = (wd: number) => draft[wd] ?? minutesFor(wd);
 	const weekTotal = $derived(ORDER.reduce((s, wd) => s + shown(wd), 0));
+	// "Every day" sets all seven at once; it reads Custom as soon as one day differs.
+	const STEPS = Array.from({ length: 21 }, (_, i) => i * 30);
+	const everyDay = $derived(ORDER.every((wd) => shown(wd) === shown(ORDER[0])) ? String(shown(ORDER[0])) : '');
+	function setEveryDay(v: string) {
+		if (v !== '') for (const wd of ORDER) void data.setAvailability(wd, +v);
+	}
 
 	// One-off changes
 	let date = $state('');
@@ -40,8 +46,7 @@
 	}
 
 	async function signOut() {
-		data.unsubscribe();
-		await supabase.auth.signOut();
+		await data.signOut();
 		goto('/login');
 	}
 
@@ -75,6 +80,13 @@
 			<span class="meta">{m.set_a_week({ time: fmtMinutes(weekTotal) })}</span>
 		</div>
 		<p class="help">{m.set_weekly_help()}</p>
+		<label class="every">
+			<span class="label">{m.set_every_day()}</span>
+			<select class="input" value={everyDay} onchange={(e) => setEveryDay(e.currentTarget.value)}>
+				<option value="" disabled>{m.set_custom()}</option>
+				{#each STEPS as s (s)}<option value={String(s)}>{s ? fmtMinutes(s) : m.set_off()}</option>{/each}
+			</select>
+		</label>
 		<ul class="week">
 			{#each ORDER as wd (wd)}
 				<li>
@@ -193,6 +205,17 @@
 		max-width: 62ch;
 	}
 
+	.every {
+		display: grid;
+		grid-template-columns: 96px minmax(0, 180px);
+		gap: 14px;
+		align-items: center;
+		margin-bottom: 10px;
+	}
+	.every .label {
+		font-weight: 500;
+		color: var(--text);
+	}
 	.week {
 		list-style: none;
 		margin: 0;

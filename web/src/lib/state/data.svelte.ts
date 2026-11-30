@@ -15,7 +15,7 @@ type Item = Row<'items'>;
 export type ItemInput = Pick<
 	Item,
 	'course_id' | 'kind' | 'title' | 'due_at' | 'est_minutes' | 'difficulty'
-> & { notes?: string | null };
+> & { notes?: string | null; id?: string };
 
 /**
  * All of the signed-in user's data, loaded once. Writes update the UI first and
@@ -209,7 +209,7 @@ class AppData {
 			...i,
 			title: i.title.slice(0, 300), // the database's limits
 			notes: i.notes?.slice(0, 10000) ?? null,
-			id: crypto.randomUUID(),
+			id: i.id ?? crypto.randomUUID(),
 			user_id: this.userId,
 			done_at: null,
 			created_at: new Date().toISOString()
@@ -225,6 +225,11 @@ class AppData {
 			() => (this.items = this.items.map((i) => (i.id === id ? { ...i, ...patch } : i))),
 			() => supabase.from('items').update(patch).eq('id', id)
 		);
+	}
+
+	async signOut() {
+		this.unsubscribe();
+		await supabase.auth.signOut();
 	}
 
 	deleteItem(id: string) {

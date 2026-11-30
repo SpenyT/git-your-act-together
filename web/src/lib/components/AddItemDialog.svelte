@@ -52,12 +52,15 @@
 			difficulty = item.difficulty;
 			return;
 		}
-		title = notes = '';
-		courseId = data.courses[0]?.id ?? NEW;
-		kind = 'assignment';
-		due = addDays(data.today, 7);
+		const p = ui.prefill;
+		ui.prefill = null;
+		title = p?.title ?? '';
+		notes = '';
+		courseId = p?.courseId ?? data.courses[0]?.id ?? NEW;
+		kind = p?.kind ?? 'assignment';
+		due = p?.due ?? addDays(data.today, 7);
 		time = '23:59';
-		hours = 2;
+		hours = p?.minutes ? Math.round((p.minutes / 60) * 2) / 2 || 0.5 : 2;
 		difficulty = 3;
 	}
 
