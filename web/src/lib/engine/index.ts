@@ -1,5 +1,5 @@
 // Typed wrapper over the Rust/WASM engine (built by `npm run build:wasm` into ./pkg).
-import init, { plan as wasmPlan, validate_import, sha1 as wasmSha1, CommitContext } from './pkg/engine.js';
+import init, { plan as wasmPlan, validate_import, sha1 as wasmSha1, derive_key, CommitContext } from './pkg/engine.js';
 
 export type Kind = 'exam' | 'assignment' | 'reading' | 'project' | 'other';
 
@@ -119,4 +119,6 @@ export function commitContext(input: CommitContextInput) {
 
 /** 40-hex SHA-1, synchronous: commit hashes are made the moment a change is. */
 export const sha1 = (text: string): string => wasmSha1(text);
+/** A 32-byte key from a passphrase (Argon2id). Slow on purpose: about a second. */
+export const deriveKey = (passphrase: string, salt: Uint8Array, m: number, t: number, p: number): Uint8Array => derive_key(passphrase, salt, m, t, p);
 export const validateImport =(text: string): ImportResult => JSON.parse(validate_import(text));

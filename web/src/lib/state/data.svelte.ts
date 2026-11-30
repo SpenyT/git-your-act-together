@@ -3,6 +3,10 @@ import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput } from './plan-input.js';
 import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
+import { FIELDS, isSealed, openRow, sealRow, UNREADABLE, type Table } from '../vault.js';
+import { vault } from './vault.svelte.js';
+
+type Rec = Record<string, unknown>;
 
 /**
  * Course inks (Graphite), assigned in order so neighbours are easy to tell apart. Muted-vivid so
@@ -91,26 +95,111 @@ class AppData {
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
+
+		// The text columns are decrypted here, so everything past this point (state, planner, pages) sees plain text.
+		const text: Record<Table, Rec[]> = {
+			courses: res[0].data ?? [],
+			items: res[1].data ?? [],
+			calendars: res[6].data ?? [],
+			branches: res[9].data ?? [],
+			commits: res[12].data ?? []
+		};
+		const tables = Object.keys(text) as Table[];
+		const key = vault.key;
+		const isPlain = (t: Table, r: Rec) => FIELDS[t].some((f) => typeof r[f] === 'string' && !isSealed(r[f]));
+		if (!key && tables.some((t) => text[t].some((r) => FIELDS[t].some((f) => isSealed(r[f]))))) {
+			void vault.recheck(); // encryption was turned on elsewhere: the layout asks for the passphrase
+			return;
+		}
+		let unfinished = false; // some text is still plain on the server while encryption is on
+		if (key) {
+			for (const t of tables) {
+				unfinished ||= text[t].some((r) => isPlain(t, r));
+				text[t] = await Promise.all(text[t].map((r) => openRow(key, userId, t, r)));
+			}
+		}
+
 		if (!force && (this.writes !== writesAtStart || this.pending)) {
 			this.refresh();
 			return;
 		}
 		[this.courses, this.items, this.logs, this.availability, this.overrides, this.pins] = [
-			res[0].data ?? [],
-			res[1].data ?? [],
+			text.courses as Row<'courses'>[],
+			text.items as Row<'items'>[],
 			res[2].data ?? [],
 			res[3].data ?? [],
 			res[4].data ?? [],
 			res[5].data ?? []
 		];
-		this.calendars = res[6].data ?? [];
+		this.calendars = text.calendars as Row<'calendars'>[];
 		this.busyBlocks = res[7].data ?? [];
 		this.study = (res[8].data as Study | null) ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() };
-		this.branches = res[9].data ?? [];
+		this.branches = text.branches as Row<'branches'>[];
 		this.deps = res[10].data ?? [];
 		this.skips = res[11].data ?? [];
-		this.commits = res[12].data ?? [];
+		this.commits = text.commits as Row<'commits'>[];
 		this.today = localDate();
+		// an older tab or device wrote plain text after encryption was turned on: finish the job
+		if (unfinished && !this.converting) void this.convert('seal').catch(() => undefined);
+	}
+
+	/** Load everything and start live sync and background calendar refresh. */
+	async start(userId: string) {
+		await this.load(userId);
+		this.subscribe(); // live sync with other open devices and tabs
+		void import('../subscribe.js').then((m) => m.refreshStale()); // calendar subscriptions, in the background
+	}
+
+	/** True while `convert` rewrites the user's text on the server. */
+	converting = $state(false);
+
+	/**
+	 * Rewrites every text column on the server: `seal` encrypts what is still plain (turning
+	 * encryption on, or finishing it); `open` decrypts it all back (turning it off). Each page of
+	 * rows is read and written inside the save queue, so a user's own edits can't be overwritten
+	 * by an older copy. Returns how many rows couldn't be decrypted and were left alone (`open` only).
+	 * ponytail: commits older than the 200 shown are only reached when this runs, not on every load.
+	 */
+	async convert(mode: 'seal' | 'open'): Promise<number> {
+		const key = vault.key;
+		if (!key || this.converting) return 0;
+		this.converting = true;
+		let unreadable = 0;
+		try {
+			for (const table of Object.keys(FIELDS) as Table[]) {
+				for (let from = 0, more = true; more; from += 1000) {
+					await this.save(
+						() => {},
+						async () => {
+							// PostgREST returns at most 1000 rows, so go a page at a time
+							const page = await supabase.from(table).select('*').order('id').range(from, from + 999);
+							if (page.error) return page;
+							const rows = page.data as unknown as Rec[];
+							more = rows.length === 1000;
+							const out: Rec[] = [];
+							for (const r of rows) {
+								if (mode === 'seal') {
+									if (FIELDS[table].some((f) => typeof r[f] === 'string' && !isSealed(r[f]))) out.push(await sealRow(key, this.userId, table, r));
+								} else if (FIELDS[table].some((f) => isSealed(r[f]))) {
+									const o = await openRow(key, this.userId, table, r);
+									if (FIELDS[table].some((f) => o[f] === UNREADABLE)) unreadable++;
+									else out.push(o);
+								}
+							}
+							for (let i = 0; i < out.length; i += 200) {
+								const w = await supabase.from(table).upsert(out.slice(i, i + 200) as never);
+								if (w.error) return w;
+							}
+							return { error: null };
+						}
+					);
+					if (this.error) throw new Error(this.error);
+				}
+			}
+		} finally {
+			this.converting = false;
+		}
+		return unreadable;
 	}
 
 	/**
@@ -123,12 +212,22 @@ class AppData {
 		return {
 			id: crypto.randomUUID(),
 			user_id: this.userId,
-			hash: sha1(`${parent ?? ''}\n${message}\n${at}`),
+			// with encryption on, an unstored random salt keeps the hash from confirming a guessed message
+			hash: sha1(`${parent ?? ''}\n${message}\n${at}${vault.key ? `\n${crypto.randomUUID()}` : ''}`),
 			parent_hash: parent,
 			message: message.slice(0, 300),
 			item_id: item,
 			at
 		};
+	}
+
+	/** A row (or a partial patch) as the server should store it: with encryption on, its text columns are encrypted. */
+	private async out<T extends object>(table: Table, row: T): Promise<T> {
+		return vault.key ? sealRow(vault.key, this.userId, table, row) : row;
+	}
+
+	private async outAll<T extends object>(table: Table, rows: T[]): Promise<T[]> {
+		return Promise.all(rows.map((r) => this.out(table, r)));
 	}
 
 	/** `log` records the change in the commit log, saved right after the change itself. */
@@ -147,7 +246,7 @@ class AppData {
 			this.commits = [row, ...this.commits].slice(0, 200);
 			step = async () => {
 				const r = await send();
-				return r.error ? r : supabase.from('commits').insert(row);
+				return r.error ? r : supabase.from('commits').insert(await this.out('commits', row));
 			};
 		}
 		// Saves reach the server one at a time, in the order they were made, so a row is never
@@ -233,7 +332,7 @@ class AppData {
 		}));
 		return this.save(
 			() => (this.courses = [...this.courses, ...rows]),
-			() => supabase.from('courses').insert(rows)
+			async () => supabase.from('courses').insert(await this.outAll('courses', rows))
 		);
 	}
 
@@ -277,7 +376,7 @@ class AppData {
 		}));
 		return this.save(
 			() => (this.items = [...this.items, ...rows]),
-			() => supabase.from('items').insert(rows),
+			async () => supabase.from('items').insert(await this.outAll('items', rows)),
 			rows.length ? { message: `add: ${rows.length === 1 ? rows[0].title : `${rows.length} items`}`, item: rows.length === 1 ? rows[0].id : null } : undefined
 		);
 	}
@@ -291,7 +390,7 @@ class AppData {
 		return this.save(
 			() => (this.items = this.items.map((i) => (i.id === id ? { ...i, ...patch } : i.id === it?.parent_id && total ? { ...i, est_minutes: total } : i))),
 			async () => {
-				const r = await supabase.from('items').update(patch).eq('id', id);
+				const r = await supabase.from('items').update(await this.out('items', patch)).eq('id', id);
 				return r.error || !total || !it?.parent_id ? r : supabase.from('items').update({ est_minutes: total }).eq('id', it.parent_id);
 			},
 			{ message: `${verb}: ${title}`, item: id }
@@ -327,7 +426,7 @@ class AppData {
 		void this.save(
 			() => (this.items = [...this.items.map((i) => (i.id === parentId ? { ...i, est_minutes: total } : i)), child]),
 			async () => {
-				const r = await supabase.from('items').insert(child);
+				const r = await supabase.from('items').insert(await this.out('items', child));
 				return r.error ? r : supabase.from('items').update({ est_minutes: total }).eq('id', parentId);
 			},
 			{ message: `add: ${child.title} in ${parent.title}`, item: child.id }
@@ -359,7 +458,7 @@ class AppData {
 		const code = this.courseById.get(courseId)?.code ?? '';
 		void this.save(
 			() => (this.branches = [...this.branches, row]),
-			() => supabase.from('branches').insert(row),
+			async () => supabase.from('branches').insert(await this.out('branches', row)),
 			{ message: `branch: ${code}/${clean}` }
 		);
 		return row.id;
@@ -427,6 +526,7 @@ class AppData {
 
 	async signOut() {
 		this.unsubscribe();
+		await vault.forget(); // this browser forgets the key
 		await supabase.auth.signOut();
 	}
 
@@ -510,7 +610,7 @@ class AppData {
 				this.busyBlocks = [...this.busyBlocks.filter((b) => b.calendar_id !== id), ...blocks];
 			},
 			async () => {
-				const c = await supabase.from('calendars').upsert(row);
+				const c = await supabase.from('calendars').upsert(await this.out('calendars', row));
 				if (c.error) return c;
 				const d = await supabase.from('busy_blocks').delete().eq('calendar_id', id);
 				if (d.error) return d;

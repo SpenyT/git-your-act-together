@@ -4,6 +4,8 @@
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
 	import { data } from '#lib/state/data.svelte.js';
+	import { vault } from '#lib/state/vault.svelte.js';
+	import VaultGate from '#lib/components/VaultGate.svelte';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
@@ -13,6 +15,17 @@
 
 	let { children, data: pageData } = $props();
 	const email = $derived(pageData.session?.user.email ?? '');
+
+	// The encryption question (first sign-in) or unlock screen covers the app until it's answered.
+	// It stays up through setup, which shows the recovery key after the vault already counts as unlocked.
+	let showGate = $state(vault.gated);
+	$effect(() => {
+		if (vault.gated) showGate = true;
+	});
+	async function ready() {
+		showGate = false;
+		await data.start(pageData.session.user.id);
+	}
 
 	async function signOut() {
 		await data.signOut();
@@ -101,7 +114,9 @@
 	<Icon name={theme.current === 'dark' ? 'sun' : 'moon'} size={16} />
 {/snippet}
 
-<div class="shell">
+{#if showGate}<VaultGate onready={ready} />{/if}
+
+<div class="shell" inert={showGate}>
 	<aside class="side" aria-label={m.nav_app()}>
 		{@render brand()}
 		<button class="btn btn-primary add-wide" onclick={() => (ui.adding = true)}>

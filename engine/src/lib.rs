@@ -3,6 +3,7 @@
 
 pub mod commit;
 pub mod import;
+pub mod kdf;
 pub mod schedule;
 pub mod sha1;
 
@@ -42,6 +43,14 @@ impl CommitContext {
 #[wasm_bindgen]
 pub fn sha1(text: &str) -> String {
     sha1::sha1_hex(text.as_bytes())
+}
+
+/// A 32-byte key from a passphrase (Argon2id). See kdf.rs.
+#[wasm_bindgen]
+pub fn derive_key(passphrase: &str, salt: &[u8], m_kib: u32, t: u32, p: u32) -> Result<Vec<u8>, JsError> {
+    kdf::derive(passphrase.as_bytes(), salt, m_kib, t, p)
+        .map(|k| k.to_vec())
+        .map_err(|e| JsError::new(&e))
 }
 
 pub(crate) fn parse_date(s: &str) -> Option<i64> {

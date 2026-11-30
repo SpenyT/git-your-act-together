@@ -1,6 +1,6 @@
 <!-- English original. Translations live beside it (privacy.fr.svelte); keep them in step. -->
 <h1>Privacy policy</h1>
-<p class="meta">Last updated 29 November 2026</p>
+<p class="meta">Last updated 30 November 2026</p>
 
 <p>
 	Git your act together is a study planner. This page explains what it stores about you, who helps run it, and how to
@@ -47,6 +47,24 @@
 	Git your act together's use and transfer of information received from Google APIs adheres to the
 	<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
 	including the Limited Use requirements.
+</p>
+
+<h2>Encryption (optional)</h2>
+<p>
+	Your data is already protected: it travels over HTTPS and is stored behind access rules that let only your account read
+	it. For people who want more, there is an extra layer. When you first sign in, you can choose to add a passphrase. If you
+	do, your course codes and names, item titles and notes, lane and calendar names, and change-log messages are encrypted on
+	your device before they are saved, so the database host and the people who run this app can't read them. Anyone can turn
+	it on or off at any time in <b>Settings → Encryption</b>.
+</p>
+<p>
+	Dates, hours, colours, difficulty and busy minutes are not encrypted, because planning needs them. Calendar
+	subscription addresses and Google Calendar access are stored encrypted with a key held by the app's server, not by you,
+	because the server has to use them to fetch your calendar.
+</p>
+<p>
+	When you turn it on you get a recovery key. If you lose both your passphrase and your recovery key, your encrypted data
+	can't be recovered by anyone, including us. You can then delete it and start over, and your account stays.
 </p>
 
 <h2>What we don't do</h2>
