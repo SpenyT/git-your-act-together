@@ -52,10 +52,13 @@
 		kids: number;
 		sub: boolean;
 		branch: string;
+		/** Minutes planned for today: what has to be worked on now. */
+		todayMin: number;
+		/** 2 overdue, 1 work planned today, 0 neither: the first thing the chart sorts by. */
+		press: number;
 	}
 
 	const isOpen = (i: Row<'items'>) => !i.done_at && (data.loggedByItem.get(i.id) ?? 0) < i.est_minutes;
-	const byDue = (a: Row<'items'>, b: Row<'items'>) => a.due_at.localeCompare(b.due_at) || a.title.localeCompare(b.title);
 	const branchOf = (i: Row<'items'>) => data.branches.find((b) => b.id === i.branch_id)?.name ?? '';
 
 	function line(item: Row<'items'>, sub: boolean): Line {
@@ -73,6 +76,7 @@
 		const due = localDate(item.due_at);
 		const dueIdx = daysBetween(today, due);
 		const end = Math.max(0, dueIdx);
+		const todayMin = st.find((s) => s.i === 0)?.minutes ?? 0;
 		return {
 			item,
 			due,
@@ -83,28 +87,71 @@
 			short: kids.length ? kids.reduce((s, k) => s + (short.get(k.id) ?? 0), 0) : (short.get(item.id) ?? 0),
 			kids: kids.length,
 			sub,
-			branch: branchOf(item)
+			branch: branchOf(item),
+			todayMin,
+			press: dueIdx < 0 ? 2 : todayMin > 0 ? 1 : 0
 		};
+	}
+
+	/** Most pressing first (overdue, then work due today), then the soonest deadline. */
+	const urgent = (a: Line, b: Line) => b.press - a.press || a.dueIdx - b.dueIdx || a.item.title.localeCompare(b.item.title);
+
+	// ---- Courses fold down to their one dominating branch: the most pressing top-level item ----
+	const KEY = 'tl-collapsed';
+	function saved(): Set<string> {
+		try {
+			return new Set<string>(JSON.parse(localStorage.getItem(KEY) ?? '[]'));
+		} catch {
+			return new Set();
+		}
+	}
+	let collapsed = $state(saved());
+	function toggle(id: string) {
+		const next = new Set(collapsed);
+		if (!next.delete(id)) next.add(id);
+		collapsed = next;
+		try {
+			localStorage.setItem(KEY, JSON.stringify([...next]));
+		} catch {
+			/* private mode: the fold just will not persist */
+		}
 	}
 
 	const rows = $derived(
 		data.courses
 			.filter((c) => filters.visible(c.id))
 			.map((course) => {
-				// main first, then each branch; by deadline within one
+				// most pressing first, then the soonest deadline; a parent's subtasks follow it the same way
 				const tops = data.items
 					.filter((i) => i.course_id === course.id && !i.parent_id && (isOpen(i) || data.items.some((k) => k.parent_id === i.id && isOpen(k))))
-					.sort((a, b) => branchOf(a).localeCompare(branchOf(b)) || byDue(a, b));
+					.map((top) => line(top, false))
+					.sort(urgent);
 				const lines = tops.flatMap((top) => [
-					line(top, false),
-					...data.items.filter((k) => k.parent_id === top.id && isOpen(k)).sort(byDue).map((k) => line(k, true))
+					top,
+					...data.items
+						.filter((k) => k.parent_id === top.item.id && isOpen(k))
+						.map((k) => line(k, true))
+						.sort(urgent)
 				]);
-				return { course, color: courseColor(course.color), items: lines };
+				const folded = collapsed.has(course.id);
+				const shown = folded ? lines.slice(0, 1) : lines; // the first line is the dominating branch
+				return {
+					course,
+					color: courseColor(course.color),
+					items: lines,
+					shown,
+					folded,
+					hidden: lines.length - shown.length,
+					press: Math.max(0, ...tops.map((t) => t.press)),
+					todayMin: tops.reduce((s, t) => s + t.todayMin, 0),
+					nextDue: Math.min(...tops.map((t) => t.dueIdx))
+				};
 			})
 			.filter((r) => r.items.length)
+			.sort((a, b) => b.press - a.press || a.nextDue - b.nextDue || a.course.code.localeCompare(b.course.code))
 	);
 
-	const span = $derived(Math.max(MIN_DAYS, ...rows.flatMap((r) => r.items.map((i) => i.end + 4))));
+	const span = $derived(Math.max(MIN_DAYS, ...rows.flatMap((r) => r.shown.map((i) => i.end + 4))));
 	const dates = $derived(Array.from({ length: span }, (_, i) => addDays(today, i)));
 	const isWeekend = (d: string) => [0, 6].includes(parseDay(d).getDay());
 	/** Days with no study time: routes skip them, so say why. */
@@ -129,7 +176,7 @@
 				const r = t.getBoundingClientRect();
 				at.set(t.dataset.line!, { left: r.left - box.left, y: r.top - box.top + r.height / 2 });
 			}
-			const lines = new Map(rows.flatMap((r) => r.items.map((l) => [l.item.id, { l, color: r.color }] as const)));
+			const lines = new Map(rows.flatMap((r) => r.shown.map((l) => [l.item.id, { l, color: r.color }] as const)));
 			const out: typeof edges = [];
 			for (const d of data.deps) {
 				const [a, b] = [lines.get(d.depends_on), lines.get(d.item_id)];
@@ -224,6 +271,9 @@
 				<svg class="edges" aria-hidden="true">
 					{#each edges as e (e.key)}<path d={e.d} stroke={e.color} />{/each}
 				</svg>
+				<div class="daygrid" aria-hidden="true">
+					{#each dates as d, i (d)}<i class:now={i === 0}></i>{/each}
+				</div>
 				<div class="corner"></div>
 				<div class="scale" aria-hidden="true">
 					{#each dates as d, i (d)}
@@ -236,9 +286,22 @@
 				</div>
 
 				{#each rows as r, ri (r.course.id)}
-					<div class="course-label"><CourseTag course={r.course} name /></div>
+					<div class="course-label">
+						<button
+							type="button"
+							class="course-toggle"
+							aria-expanded={!r.folded}
+							aria-label={(r.folded ? m.tl_expand : m.tl_collapse)({ course: r.course.code })}
+							onclick={() => toggle(r.course.id)}
+						>
+							<span class="chev" class:open={!r.folded}><Icon name="right" size={14} /></span>
+							<CourseTag course={r.course} name />
+							{#if r.todayMin}<span class="today num">{m.tl_today_time({ time: fmtMinutes(r.todayMin) })}</span>{/if}
+							{#if r.hidden}<span class="more num">{m.tl_more_hidden({ count: r.hidden })}</span>{/if}
+						</button>
+					</div>
 					<div class="course-gap"></div>
-					{#each r.items as it, ii (it.item.id)}
+					{#each r.shown as it, ii (it.item.id)}
 						<div class="label" class:sub={it.sub}>
 							<p class="t">
 								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
@@ -374,9 +437,25 @@
 		display: grid;
 		grid-template-columns: calc(var(--day) * var(--days));
 		width: max-content;
-		background:
-			linear-gradient(to right, var(--accent-wash) 0 var(--day), transparent var(--day)),
-			repeating-linear-gradient(to right, transparent 0 calc(var(--day) - 1px), var(--line) calc(var(--day) - 1px) var(--day));
+	}
+	/* One bordered cell per day, as real boxes: a border always paints at least one device pixel,
+	   where a 1px gradient stripe at a fractional display scale drops some days' lines. */
+	.daygrid {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: var(--label);
+		width: calc(var(--day) * var(--days));
+		display: grid;
+		grid-template-columns: repeat(var(--days), var(--day));
+		pointer-events: none;
+	}
+	.daygrid i {
+		box-sizing: border-box;
+		border-right: 1px solid var(--line);
+	}
+	.daygrid i.now {
+		background: var(--accent-wash);
 	}
 	.tl .corner,
 	.tl .course-gap {
@@ -452,6 +531,56 @@
 		color: var(--text);
 		font-size: 12.5px;
 		font-weight: 600;
+	}
+	/* the course header is a button: click to fold the course down to its dominating branch */
+	.course-toggle {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.course-toggle:focus-visible {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 4px;
+		border-radius: 4px;
+	}
+	.chev {
+		display: grid;
+		flex: none;
+		color: var(--faint);
+		transition:
+			rotate 0.2s var(--ease-out-expo),
+			color 0.15s ease-out;
+	}
+	.chev.open {
+		rotate: 90deg;
+	}
+	.course-toggle:hover .chev {
+		color: var(--text);
+	}
+	.today {
+		flex: none;
+		padding: 0 7px;
+		border-radius: 8px;
+		background: var(--accent-wash);
+		color: var(--accent-text);
+		font-size: 11.5px;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.more {
+		flex: none;
+		font-size: 11.5px;
+		color: var(--faint);
+		white-space: nowrap;
 	}
 	.t {
 		margin: 0;
@@ -611,7 +740,6 @@
 			--day: 42px;
 			--label: 240px;
 			grid-template-columns: var(--label) calc(var(--day) * var(--days));
-			background: none;
 		}
 		.tl .corner,
 		.tl .course-gap {
@@ -638,12 +766,6 @@
 		}
 		.tl .course-label {
 			padding: 16px 12px 4px 16px;
-		}
-		.tl .track,
-		.tl .course-gap {
-			background:
-				linear-gradient(to right, var(--accent-wash) 0 var(--day), transparent var(--day)),
-				repeating-linear-gradient(to right, transparent 0 calc(var(--day) - 1px), var(--line) calc(var(--day) - 1px) var(--day));
 		}
 		.tl .track {
 			min-height: 50px;
