@@ -207,6 +207,7 @@
 			<h2 id="add-h">{item ? m.item_edit() : m.item_new()}</h2>
 			<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={close}><Icon name="x" size={16} /></button>
 		</header>
+		<div class="body">
 		{#if item}
 			<p class="progress num">
 				{#if item.done_at}{m.item_marked_done()}{:else}{m.item_logged_of({ logged: fmtMinutes(logged), total: fmtMinutes(item.est_minutes) })}{/if}
@@ -376,6 +377,7 @@
 			<span class="label">{m.item_notes()} <em>{m.item_optional()}</em></span>
 			<textarea class="input" bind:value={notes} rows="2" maxlength="500" placeholder={m.item_notes_placeholder()}></textarea>
 		</label>
+		</div>
 
 		<footer>
 			{#if item}
@@ -405,6 +407,7 @@
 		max-height: min(92dvh, 860px);
 		margin: auto auto 0;
 		padding: 0;
+		overflow: hidden;
 		border: 1px solid var(--line-strong);
 		border-bottom: 0;
 		border-radius: 16px 16px 0 0;
@@ -413,6 +416,9 @@
 		box-shadow: var(--shadow-pop);
 	}
 	.sheet[open] {
+		/* only while open: a display on the closed dialog would override the browser hiding it */
+		display: flex;
+		flex-direction: column;
 		animation: up 0.45s var(--ease-out-expo);
 	}
 	.sheet::backdrop {
@@ -421,6 +427,8 @@
 	}
 	@media (min-width: 720px) {
 		.sheet {
+			/* 12vh above it, and room below, so the footer is never off screen */
+			max-height: min(calc(100dvh - 12vh - 24px), 860px);
 			margin: 12vh auto auto;
 			border-bottom: 1px solid var(--line-strong);
 			border-radius: 14px;
@@ -448,16 +456,35 @@
 	}
 
 	form {
-		padding: 16px 18px calc(16px + env(safe-area-inset-bottom));
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		flex: 1;
+		min-height: 0;
 	}
 	header {
+		flex: none;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		margin: -2px -6px -4px 0;
+		padding: 12px 12px 10px 18px;
+		border-bottom: 1px solid var(--line);
+	}
+	/* the only part that scrolls; soft shadows at its edges show when there's more above or below */
+	.body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: 14px 18px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		background:
+			linear-gradient(var(--surface) 30%, transparent) top / 100% 28px no-repeat local,
+			linear-gradient(transparent, var(--surface) 70%) bottom / 100% 28px no-repeat local,
+			radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.3), transparent) top / 100% 12px no-repeat scroll,
+			radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.3), transparent) bottom / 100% 12px no-repeat scroll,
+			var(--surface);
 	}
 	h2 {
 		margin: 0;
@@ -584,11 +611,13 @@
 	}
 
 	footer {
+		flex: none;
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		padding-top: 12px;
+		padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
 		border-top: 1px solid var(--line);
+		background: var(--surface);
 	}
 	.progress {
 		margin: -8px 0 0;
