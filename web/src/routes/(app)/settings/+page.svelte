@@ -11,6 +11,7 @@
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Select from '#lib/components/Select.svelte';
 
 	// Monday-first week; 2026-11-29 is a Sunday, so addDays(SUNDAY, wd) lands on weekday wd.
 	const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -82,10 +83,12 @@
 		<p class="help">{m.set_weekly_help()}</p>
 		<label class="every">
 			<span class="label">{m.set_every_day()}</span>
-			<select class="input" value={everyDay} onchange={(e) => setEveryDay(e.currentTarget.value)}>
-				<option value="" disabled>{m.set_custom()}</option>
-				{#each STEPS as s (s)}<option value={String(s)}>{s ? fmtMinutes(s) : m.set_off()}</option>{/each}
-			</select>
+			<Select
+				value={everyDay}
+				onchange={setEveryDay}
+				ariaLabel={m.set_every_day()}
+				options={[{ value: '', label: m.set_custom(), disabled: true }, ...STEPS.map((s) => ({ value: String(s), label: s ? fmtMinutes(s) : m.set_off() }))]}
+			/>
 		</label>
 		<ul class="week">
 			{#each ORDER as wd (wd)}
@@ -121,10 +124,11 @@
 			</label>
 			<label class="field">
 				<span class="label">{m.set_that_day()}</span>
-				<select class="input" bind:value={mode}>
-					<option value="off">{m.set_unavailable()}</option>
-					<option value="hours">{m.set_different_hours()}</option>
-				</select>
+				<Select
+					bind:value={mode}
+					ariaLabel={m.set_that_day()}
+					options={[{ value: 'off', label: m.set_unavailable() }, { value: 'hours', label: m.set_different_hours() }]}
+				/>
 			</label>
 			{#if mode === 'hours'}
 				<label class="field small">

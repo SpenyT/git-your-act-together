@@ -281,8 +281,14 @@
 	.account .btn {
 		justify-content: flex-start;
 	}
+	/* the language row lines up with the buttons around it (same padding, border and hover) */
 	.account :global(.pick) {
+		width: 100%;
+		padding: 0 14px;
 		border-color: transparent;
+	}
+	.account :global(.pick:hover) {
+		background: var(--hover);
 	}
 	.email {
 		margin: 4px 10px 6px;

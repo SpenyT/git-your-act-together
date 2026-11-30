@@ -7,6 +7,7 @@
 	import { addDays, fmtMinutes, localDate } from '#lib/date.js';
 	import type { Kind } from '#lib/engine/index.js';
 	import Icon from './Icon.svelte';
+	import Select from './Select.svelte';
 
 	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()];
@@ -231,10 +232,11 @@
 		<div class="two">
 			<label class="field" class:wide={!creating}>
 				<span class="label">{m.item_course()}</span>
-				<select class="input" bind:value={courseId}>
-					{#each data.courses as c (c.id)}<option value={c.id}>{c.code} · {c.name}</option>{/each}
-					<option value={NEW}>{m.item_new_course()}</option>
-				</select>
+				<Select
+					bind:value={courseId}
+					ariaLabel={m.item_course()}
+					options={[...data.courses.map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]}
+				/>
 			</label>
 			{#if creating}
 				<label class="field">
@@ -252,11 +254,11 @@
 			<div class="two">
 				<label class="field" class:wide={branchId !== NEW_BRANCH}>
 					<span class="label">{m.item_branch()}</span>
-					<select class="input" bind:value={branchId}>
-						<option value="">{m.item_branch_main()}</option>
-						{#each branches as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
-						<option value={NEW_BRANCH}>{m.item_branch_new()}</option>
-					</select>
+					<Select
+						bind:value={branchId}
+						ariaLabel={m.item_branch()}
+						options={[{ value: '', label: m.item_branch_main() }, ...branches.map((b) => ({ value: b.id, label: b.name })), { value: NEW_BRANCH, label: m.item_branch_new() }]}
+					/>
 				</label>
 				{#if branchId === NEW_BRANCH}
 					<label class="field">
@@ -322,18 +324,12 @@
 				<p class="hint-text">{m.item_waits_none()}</p>
 			{/if}
 			{#if canWaitOn.length}
-				<select
-					class="input"
+				<Select
 					value=""
-					aria-label={m.item_waits_add()}
-					onchange={(e) => {
-						wait(e.currentTarget.value);
-						e.currentTarget.value = '';
-					}}
-				>
-					<option value="" disabled>{m.item_waits_add()}</option>
-					{#each canWaitOn as c (c.id)}<option value={c.id}>{c.title} ({data.courseById.get(c.course_id)?.code})</option>{/each}
-				</select>
+					ariaLabel={m.item_waits_add()}
+					onchange={wait}
+					options={[{ value: '', label: m.item_waits_add(), disabled: true }, ...canWaitOn.map((c) => ({ value: c.id, label: c.title, course: data.courseById.get(c.course_id) }))]}
+				/>
 			{/if}
 			{#if item && waitingOn.length}
 				<label class="fin"><input type="checkbox" checked={item.unblocked} onchange={(e) => data.bringAlong(item.id, e.currentTarget.checked)} />{m.item_bring_along()}</label>

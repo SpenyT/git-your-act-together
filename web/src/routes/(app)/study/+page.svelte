@@ -23,6 +23,7 @@
 	} from '#lib/timer.js';
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Select from '#lib/components/Select.svelte';
 
 	const s = $derived(data.study);
 	const now = $derived(s.started_at ? ui.now : Date.now()); // the layout ticks ui.now while running
@@ -42,6 +43,17 @@
 	const later = $derived(openItems.filter((i) => !todays.some((c) => c.item_id === i.id)));
 	// The item stays put once a focus run has time on it, so the minutes go where they were spent.
 	const locked = $derived(focus && !isIdle(s));
+	// The picker lists each item under the course it belongs to, as the course tag then the title.
+	const itemOptions = $derived([
+		...(openItems.length ? [] : [{ value: '', label: m.timer_nothing() }]),
+		...planned.map((i) => ({ value: i.id, label: i.title, course: data.courseById.get(i.course_id), group: m.timer_planned_today() })),
+		...later.map((i) => ({
+			value: i.id,
+			label: i.title,
+			course: data.courseById.get(i.course_id),
+			group: planned.length ? m.timer_everything_else() : m.timer_your_items()
+		}))
+	]);
 	$effect(() => {
 		const want = page.url.searchParams.get('item');
 		untrack(() => {
@@ -92,24 +104,13 @@
 
 		<label class="field what">
 			<span class="label">{m.timer_working_on()}</span>
-			<select
-				class="input"
+			<Select
 				value={itemId}
 				disabled={locked}
-				onchange={(e) => data.setStudy({ patch: { item_id: e.currentTarget.value || null } })}
-			>
-				{#if !openItems.length}<option value="">{m.timer_nothing()}</option>{/if}
-				{#if planned.length}
-					<optgroup label={m.timer_planned_today()}>
-						{#each planned as i (i.id)}<option value={i.id}>{i.title}</option>{/each}
-					</optgroup>
-				{/if}
-				{#if later.length}
-					<optgroup label={planned.length ? m.timer_everything_else() : m.timer_your_items()}>
-						{#each later as i (i.id)}<option value={i.id}>{i.title}</option>{/each}
-					</optgroup>
-				{/if}
-			</select>
+				ariaLabel={m.timer_working_on()}
+				options={itemOptions}
+				onchange={(v) => data.setStudy({ patch: { item_id: v || null } })}
+			/>
 		</label>
 		{#if item}
 			<p class="meta-row">

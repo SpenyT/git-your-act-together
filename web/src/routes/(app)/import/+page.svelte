@@ -8,9 +8,12 @@
 	import { courseColor } from '#lib/color.js';
 	import { fmtMinutes } from '#lib/date.js';
 	import Icon from '#lib/components/Icon.svelte';
+	import Select from '#lib/components/Select.svelte';
 
 	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
-	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()].map((l, i) => `${i + 1} · ${l}`);
+	const kindOptions = $derived(KINDS.map((k) => ({ value: k, label: kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1) })));
+	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()].map((l, i) => `${i + 1} · ${l}`);
+	const levelOptions = LEVELS.map((label, i) => ({ value: i + 1, label }));
 	const norm = (s: string) => s.trim().toLowerCase();
 
 	// 1. The prompt
@@ -184,9 +187,7 @@
 						<div class="r" class:off={!r.include}>
 							<label class="inc"><input type="checkbox" bind:checked={r.include} aria-label={m.imp_include({ title: r.title })} /></label>
 							<input class="input t" bind:value={r.title} required={r.include} maxlength="120" aria-label={m.imp_col_title()} />
-							<select class="input" bind:value={r.kind} aria-label={m.imp_col_kind()}>
-								{#each KINDS as k (k)}<option value={k}>{kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1)}</option>{/each}
-							</select>
+							<Select bind:value={r.kind} ariaLabel={m.imp_col_kind()} options={kindOptions} />
 							<input class="input" type="date" bind:value={r.date} required={r.include} aria-label={m.item_due_date()} />
 							<input class="input" type="time" bind:value={r.time} aria-label={m.imp_due_time()} />
 							{#if r.subtasks.length}
@@ -194,9 +195,7 @@
 							{:else}
 								<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label={m.imp_hours_needed()} /></span>
 							{/if}
-							<select class="input" bind:value={r.difficulty} aria-label={m.imp_col_difficulty()}>
-								{#each LEVELS as l, i (l)}<option value={i + 1}>{l}</option>{/each}
-							</select>
+							<Select bind:value={r.difficulty} ariaLabel={m.imp_col_difficulty()} options={levelOptions} />
 							{#if r.duplicate || r.notes || r.branch || r.after.length}
 								<p class="extra">
 									{#if r.duplicate}<span class="dup">{m.imp_duplicate()}</span>{/if}
@@ -484,11 +483,11 @@
 		padding: 6px 10px;
 		font-size: 14px;
 	}
-	.r select.input {
-		padding-right: 28px;
-		background-position:
-			calc(100% - 15px) 52%,
-			calc(100% - 10px) 52%;
+	/* the dropdowns live in a child component, so reach them with :global */
+	.r :global(button.input) {
+		min-height: 34px;
+		padding: 6px 28px 6px 10px;
+		font-size: 14px;
 	}
 	/* the unit, since phones have no column headers */
 	.hrs {

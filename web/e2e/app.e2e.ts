@@ -243,7 +243,7 @@ test('a focus run on the study timer logs itself when it ends, and survives a re
 
 	await page.getByRole('link', { name: 'Work on Problem set 3' }).click();
 	await expect(page.getByRole('heading', { name: 'Git On It', level: 1 })).toBeVisible();
-	await expect(page.getByLabel('Working on')).toHaveValue(/.+/);
+	await expect(page.getByRole('button', { name: 'Working on' })).toContainText(/.+/);
 	await page.getByRole('button', { name: 'Start focus' }).click();
 	await expect(page.getByRole('timer')).toHaveText('25:00');
 
