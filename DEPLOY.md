@@ -33,18 +33,18 @@ See the `deploy` job in `.github/workflows/ci.yml`. It stays off until the repo 
    ```
 5. Set up URLs under **Authentication → URL Configuration**:
    - Site URL: `https://gityouracttogether.com`
-   - Redirect URLs: `https://gityouracttogether.com`, `https://*.gityouracttogether.pages.dev`, `http://localhost:5173`
+   - Redirect URLs: `https://gityouracttogether.com`, `https://www.gityouracttogether.com`, `https://*.gityouracttogether.pages.dev`, `http://localhost:5173`
 
 ### 2. Cloudflare Pages
 1. Go to **Workers & Pages → Create → Pages → Upload assets**, name the project `gityouracttogether`, and upload any folder. The first CI deploy replaces it.
 2. Open the project → **Custom domains**, and add `gityouracttogether.com` and `www.gityouracttogether.com`. The domain is already on Cloudflare, so DNS sets itself up.
-3. Redirect `www` to the apex: **Rules → Redirect Rules**. Match `www.gityouracttogether.com`, send to `https://gityouracttogether.com` with a 301, and keep the path.
+3. Both `gityouracttogether.com` and `www.gityouracttogether.com` serve the site (some share previews only work with `www`), so no redirect between them. Each one must be listed wherever an origin is allowed: Google's JavaScript origins, Supabase's redirect URLs, and `ALLOWED_ORIGIN` in `supabase/functions/_shared/auth.ts`.
 4. Create an API token under **My Profile → API Tokens → Create Token → Custom**. Give it the permission *Account → Cloudflare Pages → Edit*.
 5. Note your **Account ID**. It's in the right sidebar of the domain's overview page.
 
 ### 3. Google sign-in
 1. In Google Cloud Console, open **APIs & Services → Credentials → Create OAuth client ID** and choose **Web application**.
-   - Authorized JavaScript origin: `https://gityouracttogether.com`
+   - Authorized JavaScript origins: `https://gityouracttogether.com` and `https://www.gityouracttogether.com`
    - Authorized redirect URI: `https://<ref>.supabase.co/auth/v1/callback`
 2. Under **Google Auth Platform → Branding**, set the app name `Git your act together`, logo, support email, home page `https://gityouracttogether.com`, privacy `/privacy` and terms `/terms`, and add `gityouracttogether.com` as an authorized domain. **Publish app**, then verify the domain in Search Console and submit the branding for verification. It only asks for email and profile, so review is quick.
 3. In Supabase, go to **Authentication → Sign In / Providers → Google**, turn it on, and paste the client ID and secret.
