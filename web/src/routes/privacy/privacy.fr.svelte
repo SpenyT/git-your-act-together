@@ -1,10 +1,10 @@
 <!-- Traduction française de privacy.en.svelte; garder les deux versions alignées. -->
 <h1>Politique de confidentialité</h1>
-<p class="meta">Dernière mise à jour : 29 novembre 2026</p>
+<p class="meta">Dernière mise à jour&nbsp;: 29 novembre 2026</p>
 
 <p>
 	Git your act together est un planificateur d’études. Cette page explique ce que l’application conserve à votre sujet,
-	qui aide à la faire fonctionner et comment tout supprimer. En bref : elle ne garde que ce dont elle a besoin pour
+	qui aide à la faire fonctionner et comment tout supprimer. En bref&nbsp;: elle ne garde que ce dont elle a besoin pour
 	planifier vos études, elle ne vend ni ne partage jamais vos données à des fins publicitaires, et vous pouvez supprimer
 	votre compte en tout temps.
 </p>
@@ -12,20 +12,20 @@
 <h2>Ce que nous conservons</h2>
 <ul>
 	<li>
-		<b>Votre compte :</b> votre adresse e-mail. Si vous vous connectez avec Google, aussi le nom et la photo de profil que
+		<b>Votre compte&nbsp;:</b> votre adresse e-mail. Si vous vous connectez avec Google, aussi le nom et la photo de profil que
 		Google partage.
 	</li>
 	<li>
-		<b>Ce que vous ajoutez :</b> vos cours, vos échéances et leurs notes, le temps que vous avez étudié, vos heures
+		<b>Ce que vous ajoutez&nbsp;:</b> vos cours, vos échéances et leurs notes, le temps que vous avez étudié, vos heures
 		hebdomadaires et vos congés, les séances que vous avez déplacées et les réglages de votre minuteur.
 	</li>
 	<li>
-		<b>Calendriers et horaires de cours importés :</b> seulement le nombre de minutes occupées chaque jour, le nom du
+		<b>Calendriers et horaires de cours importés&nbsp;:</b> seulement le nombre de minutes occupées chaque jour, le nom du
 		calendrier et, pour un abonnement, son adresse, stockée chiffrée. Les titres, heures, lieux et détails des événements ne
 		sont jamais conservés.
 	</li>
 	<li>
-		<b>Un journal de sécurité :</b> la création ou la suppression d’un compte, et l’ajout ou le retrait d’un calendrier.
+		<b>Un journal de sécurité&nbsp;:</b> la création ou la suppression d’un compte, et l’ajout ou le retrait d’un calendrier.
 		Chaque entrée désigne le compte uniquement par un code à sens unique, jamais par votre e-mail ou l’identifiant de votre
 		compte. Les entrées sont supprimées après 90 jours.
 	</li>
@@ -62,14 +62,14 @@
 		afficher les pages. Sur la page de connexion, Cloudflare Turnstile vérifie que vous êtes une personne, pour que personne ne
 		puisse envoyer des e-mails de connexion en masse.
 	</li>
-	<li><b>Resend</b> envoie les e-mails de connexion ; il reçoit donc votre adresse e-mail quand vous demandez un lien.</li>
-	<li><b>Google</b> gère la connexion si vous choisissez « Continuer avec Google ».</li>
+	<li><b>Resend</b> envoie les e-mails de connexion&nbsp;; il reçoit donc votre adresse e-mail quand vous demandez un lien.</li>
+	<li><b>Google</b> gère la connexion si vous choisissez «&nbsp;Continuer avec Google&nbsp;».</li>
 </ul>
 
 <h2>Conservation et suppression de vos données</h2>
 <p>
 	Vos données restent jusqu’à ce que vous les supprimiez. Pour supprimer votre compte et tout ce qu’il contient, allez dans
-	<b>Paramètres → Supprimer le compte</b>. Elles sont retirées de la base de données immédiatement ; toute copie dans les
+	<b>Paramètres → Supprimer le compte</b>. Elles sont retirées de la base de données immédiatement&nbsp;; toute copie dans les
 	sauvegardes de l’hébergeur expire selon son propre calendrier. Le journal de sécurité garde ses entrées codées jusqu’à leur
 	expiration après 90 jours. Vous pouvez aussi supprimer un cours, un élément, un calendrier ou du temps d’étude en tout temps.
 </p>

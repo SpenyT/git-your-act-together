@@ -1,6 +1,6 @@
 <!-- Traduction française de terms.en.svelte; garder les deux versions alignées. -->
 <h1>Conditions d’utilisation</h1>
-<p class="meta">Dernière mise à jour : 29 novembre 2026</p>
+<p class="meta">Dernière mise à jour&nbsp;: 29 novembre 2026</p>
 
 <p>
 	Voici les règles d’utilisation de Git your act together. En l’utilisant, vous les acceptez. Elles sont écrites pour être
@@ -17,7 +17,7 @@
 <h2>Votre compte</h2>
 <ul>
 	<li>Une personne par compte. Ne le partagez pas.</li>
-	<li>Protégez votre connexion : votre e-mail, et votre compte Google si vous l’utilisez.</li>
+	<li>Protégez votre connexion&nbsp;: votre e-mail, et votre compte Google si vous l’utilisez.</li>
 	<li>
 		Vous devez avoir l’âge d’utiliser seul des services en ligne là où vous vivez, ou avoir la permission d’un parent ou
 		d’un tuteur.
@@ -64,4 +64,4 @@
 <p>Ces conditions sont régies par les lois du Québec et du Canada.</p>
 
 <h2>Contact</h2>
-<p>Des questions ? Écrivez à <a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>.</p>
+<p>Des questions&nbsp;? Écrivez à <a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>.</p>
