@@ -1,3 +1,9 @@
+<script module lang="ts">
+	// The lines committed in this tab (newest last), for ↑ in the bar. Memory only: with encryption on,
+	// writing titles to this device's storage would leave them readable.
+	const history: string[] = [];
+</script>
+
 <script lang="ts">
 	// The commit line: type a deadline like a git command, see what's wrong with it as you type, and
 	// watch the change log beside it. The reading and the checks run in the Rust engine (lib/commit.ts
@@ -105,7 +111,24 @@
 	}
 
 	function onkeydown(e: KeyboardEvent) {
-		if (!menu) return;
+		if (!menu) {
+			const browsing = at >= 0;
+			if (e.key === 'ArrowUp' && history.length && (browsing || !text || cursor === 0)) {
+				e.preventDefault();
+				recall(browsing ? Math.max(0, at - 1) : history.length - 1);
+			} else if (e.key === 'ArrowDown' && browsing) {
+				e.preventDefault();
+				recall(at + 1 < history.length ? at + 1 : -1);
+			} else if (e.key === 'Escape' && browsing) {
+				recall(-1);
+			}
+			return;
+		}
+		if (e.key === 'ArrowRight' && ghost) {
+			e.preventDefault();
+			void accept(active);
+			return;
+		}
 		const n = shown.length;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
@@ -119,7 +142,31 @@
 			dismissed = true;
 		}
 	}
+	// the rest of the chosen suggestion, drawn faintly after what is typed (Tab or → takes it)
+	const ghost = $derived.by(() => {
+		const s = menu && comp ? comp.items[active] : undefined;
+		const typedWord = comp ? text.slice(comp.start, comp.end) : '';
+		if (!s || !typedWord || cursor !== text.length || !s.insert.toLowerCase().startsWith(typedWord.toLowerCase())) return '';
+		return s.insert.slice(typedWord.length);
+	});
+
+	// ↑ / ↓ in the bar walk back through what was committed; the line being written is kept to come back to
+	let at = -1;
+	let draft = '';
+	function recall(to: number) {
+		if (at < 0) draft = text;
+		at = to;
+		text = at < 0 ? draft : history[at];
+		cursor = text.length;
+		dismissed = true;
+		void tick().then(() => {
+			input?.setSelectionRange(cursor, cursor);
+			follow();
+		});
+	}
+
 	const edited = () => {
+		at = -1;
 		cursor = input?.selectionStart ?? text.length;
 		active = 0;
 		arrowed = false;
@@ -239,6 +286,9 @@
 			void data.addDep(p.item_id, p.after[0]);
 			notify(m.commit_toast_merge({ sha: sha(p.item_id), from: title(p.after[0]), to: title(p.item_id) }));
 		}
+		if (text.trim() && history.at(-1) !== text) history.push(text);
+		if (history.length > 20) history.shift();
+		at = -1;
 		text = '';
 		cursor = 0;
 		scroll = 0;
@@ -258,7 +308,7 @@
 				<span class="sr">{m.commit_label()}</span>
 				{#if headLabel}<span class="head">({headLabel})</span>{/if}<span class="prompt" aria-hidden="true">$</span>
 				<span class="editor">
-					<span class="mirror" aria-hidden="true" style:transform="translateX({-scroll}px)">{#each runs as r, i (i)}<span class={r.level}>{r.text}</span>{/each}</span>
+					<span class="mirror" aria-hidden="true" style:transform="translateX({-scroll}px)">{#each runs as r, i (i)}<span class={r.level}>{r.text}</span>{/each}{#if ghost}<span class="ghost">{ghost}</span>{/if}</span>
 					<input
 						bind:this={input}
 						bind:value={text}
@@ -443,6 +493,9 @@
 	}
 	.mirror .warning {
 		text-decoration-color: var(--warn);
+	}
+	.mirror .ghost {
+		color: var(--faint);
 	}
 	input {
 		position: relative;

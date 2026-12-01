@@ -199,3 +199,38 @@ test('a title being typed gets no menu', async ({ signedIn: page }) => {
 	await expect(menu(page)).toHaveCount(0);
 	await expect(line(page)).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('the rest of the chosen suggestion shows faintly after the cursor, and → takes it', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab" 1h fri');
+	await expect(page.locator('.mirror .ghost')).toHaveText('day ');
+	await line(page).press('ArrowRight');
+	await expect(line(page)).toHaveValue('"Lab" 1h friday ');
+	await expect(page.locator('.mirror .ghost')).toHaveCount(0);
+});
+
+test('↑ in the bar brings back what was committed, and ↓ returns to the line being written', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab 1" 1h');
+	await line(page).press('Enter');
+	await line(page).fill('"Lab 2" 1h');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' }).getByText('add: Lab 2')).toBeVisible();
+	await expect(line(page)).toHaveValue('');
+
+	await line(page).press('ArrowUp');
+	await expect(line(page)).toHaveValue('"Lab 2" 1h');
+	await line(page).press('ArrowUp');
+	await expect(line(page)).toHaveValue('"Lab 1" 1h');
+	await line(page).press('ArrowDown');
+	await line(page).press('ArrowDown');
+	await expect(line(page)).toHaveValue('');
+
+	// a half-written line comes back after browsing, and Escape drops what was recalled
+	await line(page).fill('"Half" 2h');
+	await line(page).press('Home');
+	await line(page).press('ArrowUp');
+	await expect(line(page)).toHaveValue('"Lab 2" 1h');
+	await line(page).press('Escape');
+	await expect(line(page)).toHaveValue('"Half" 2h');
+});
