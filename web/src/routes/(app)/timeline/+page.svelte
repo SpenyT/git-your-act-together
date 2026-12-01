@@ -6,6 +6,9 @@
 	import { capacityOn } from '#lib/state/plan-input.js';
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { ui, warn } from '#lib/state/ui.svelte.js';
+	import { slide } from 'svelte/transition';
+	import { expoOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { courseColor } from '#lib/color.js';
 	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
 	import type { Row } from '#lib/supabase.js';
@@ -14,6 +17,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 
 	const MIN_DAYS = 21;
+	// folding a course (or items coming and going) slides their rows open and shut instead of snapping
+	const glide = () => ({ duration: prefersReducedMotion.current ? 0 : 280, easing: expoOut });
 	const today = $derived(data.today);
 
 	interface Station {
@@ -302,7 +307,7 @@
 					</div>
 					<div class="course-gap"></div>
 					{#each r.shown as it, ii (it.item.id)}
-						<div class="label" class:sub={it.sub}>
+						<div class="label" class:sub={it.sub} transition:slide|local={glide()}>
 							<p class="t">
 								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
 								{#if it.branch && !it.sub}<span class="br">#{it.branch}</span>{/if}
@@ -316,6 +321,7 @@
 						</div>
 						<div
 							class="track"
+							transition:slide|local={glide()}
 							class:sub={it.sub}
 							data-line={it.item.id}
 							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --row: {ri * 3 + ii}"
@@ -551,7 +557,10 @@
 		white-space: nowrap;
 	}
 	.more {
-		flex: none;
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		font-size: 11.5px;
 		color: var(--faint);
 		white-space: nowrap;

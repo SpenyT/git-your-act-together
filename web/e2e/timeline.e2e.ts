@@ -60,3 +60,60 @@ test('a refused move says so as a warning, not as a confirmation', async ({ sign
 	await expect(warning).toBeVisible();
 	await expect(page.getByRole('status').filter({ hasText: 'after the deadline' })).toHaveCount(0);
 });
+
+// A course with several lines to fold and unfold.
+async function courseWithLines(page: import('@playwright/test').Page) {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Midterm 2" exam 6h');
+	await line(page).press('Enter');
+	await line(page).fill('"Lecture 7" 1h in "Midterm 2"');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lecture 7');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await expect(page.locator('.label.sub', { hasText: 'Lecture 7' })).toBeVisible();
+}
+
+test('folding a course slides its rows shut instead of snapping, and opening slides them back', async ({ signedIn: page }) => {
+	await courseWithLines(page);
+	await page.waitForTimeout(1800); // the entrance motion is over
+	const grid = page.locator('.tl');
+	const sample = () =>
+		grid.evaluate(
+			(el) =>
+				new Promise<number[]>((done) => {
+					const out: number[] = [];
+					const t0 = performance.now();
+					const tick = () => {
+						out.push(Math.round(el.getBoundingClientRect().height));
+						if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+						else done(out);
+					};
+					tick();
+				})
+		);
+	for (const [button, shrinks] of [['Collapse TEST 101', true], ['Expand TEST 101', false]] as const) {
+		const heights = sample();
+		await page.getByRole('button', { name: button }).click();
+		const h = await heights;
+		expect(new Set(h).size, `${button}: it passed through in-between heights`).toBeGreaterThan(3);
+		expect(shrinks ? h[h.length - 1] < h[0] : h[h.length - 1] > h[0]).toBe(true);
+	}
+});
+
+// On a narrow screen the course's name, "today" pill and "+N more" used to be painted over each other.
+test('the course header never paints one part over another on a narrow screen', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 260, height: 700 });
+	await courseWithLines(page);
+	await page.getByRole('button', { name: 'Collapse TEST 101' }).click(); // hides some lines: "+N more"
+	const head = page.locator('.course-toggle');
+	await expect(head.locator('.more')).toBeVisible();
+	const box = async (sel: string) => (await head.locator(sel).first().boundingBox())!;
+	const [tag, today, more] = [await box('.tag'), await box('.today'), await box('.more')];
+	expect(tag.x + tag.width).toBeLessThanOrEqual(today.x + 0.5);
+	expect(today.x + today.width).toBeLessThanOrEqual(more.x + 0.5);
+	// and the code itself is whole: the name is what gave way
+	await expect(head.locator('.tag .code')).toHaveText('TEST 101');
+	const code = (await head.locator('.tag .code').boundingBox())!;
+	expect(code.width).toBeGreaterThan(40);
+	expect(code.x + code.width).toBeLessThanOrEqual(today.x + 0.5); // the text itself ends before the pill starts
+});
