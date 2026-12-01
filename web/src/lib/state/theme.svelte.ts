@@ -3,10 +3,13 @@ export type Theme = 'dark' | 'light';
 /** The theme app.html already applied before first paint. */
 export const theme = $state({ current: (document.documentElement.dataset.theme as Theme) ?? 'dark' });
 
+/** How long the theme bubble takes, both ways: one number so the two directions cannot drift apart. */
+const BUBBLE_MS = 600;
+
 /**
  * Switch light/dark with a circular bubble at the bottom-left corner: to light it grows from that
  * corner until it covers the page; to dark the light page shrinks back into that corner, leaving the
- * dark one. Both run the same 550ms and the same curve (quick at first, then slowing down), so the
+ * dark one. Both run the same BUBBLE_MS and the same curve (quick at first, then slowing down), so the
  * two directions feel alike (plain swap without View Transitions or with reduced motion).
  */
 export function toggleTheme() {
@@ -38,7 +41,7 @@ export function toggleTheme() {
 			? // the new (light) page grows out of the corner
 				root.animate(
 					{ clipPath: [`circle(0px at ${at})`, `circle(${r}px at ${at})`] },
-					{ duration: 550, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-new(root)' }
+					{ duration: BUBBLE_MS, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-new(root)' }
 				)
 			: // the old (light) page shrinks back toward the corner, on the same timing as the other way.
 				// Its centre is a little past the corner, off screen: the curve's slow ending (a small bright
@@ -48,7 +51,7 @@ export function toggleTheme() {
 					{ clipPath: [`circle(${Math.hypot(innerWidth + past, innerHeight + past)}px at ${beyond})`, `circle(0px at ${beyond})`] },
 					// it holds its last frame (fully shrunk): without that the light page is drawn whole again
 					// for the frame between the end of the animation and the end of the transition
-					{ duration: 550, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-old(root)', fill: 'forwards' }
+					{ duration: BUBBLE_MS, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-old(root)', fill: 'forwards' }
 				)
 	});
 	// a held last frame would stay on the page and clip the next transition's snapshot, so let it go
