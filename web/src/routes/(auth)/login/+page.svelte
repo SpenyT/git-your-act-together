@@ -286,6 +286,10 @@
 		align-items: center;
 		justify-content: center;
 		gap: 14px;
+		/* the wait is a card the size of the form it replaces, so nothing jumps */
+		border: 1px solid var(--line-strong);
+		border-radius: 12px;
+		background: var(--surface);
 		color: var(--muted);
 		text-align: center;
 		animation: fade 0.3s ease-out both;
