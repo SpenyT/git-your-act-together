@@ -379,6 +379,10 @@ input[type='date'].input:invalid::-webkit-datetime-edit {
 .theming main {
 	view-transition-name: none !important;
 }
+/* to dark the old page is the one that moves, so it has to be on top of the new one */
+.theming-dark::view-transition-old(root) {
+	z-index: 2;
+}
 
 @media (prefers-reduced-motion: reduce) {
 	*,
