@@ -16,6 +16,22 @@ type Rec = Record<string, unknown>;
 const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
 
 type Item = Row<'items'>;
+
+/** What deleting an item takes with it, kept so the delete can be undone (see `snapshot` and `restore`). */
+export interface ItemSnapshot {
+	/** The item, then its subtasks. */
+	items: Item[];
+	logs: Row<'logs'>[];
+	pins: Row<'pins'>[];
+	skips: Row<'skips'>[];
+	deps: Row<'item_deps'>[];
+	/** Its parent's hours as they were, since they are the sum of its subtasks. */
+	parent?: { id: string; est_minutes: number };
+}
+
+/** A save step that found nothing to do. */
+const OK = { error: null };
+
 export type ItemInput = Pick<
 	Item,
 	'course_id' | 'kind' | 'title' | 'due_at' | 'est_minutes' | 'difficulty'
@@ -546,6 +562,60 @@ class AppData {
 				return r.error || !parentId ? r : supabase.from('items').update({ est_minutes: total }).eq('id', parentId);
 			},
 			{ message: `delete: ${it?.title ?? ''}` }
+		);
+	}
+
+	/**
+	 * An item and everything deleting it takes with it (its subtasks, their work log, pins, skipped
+	 * days and waits, and its parent's total), taken before the delete so `restore` can undo it.
+	 */
+	snapshot(id: string): ItemSnapshot | undefined {
+		const it = this.itemById.get(id);
+		if (!it) return;
+		const gone = new Set([id, ...this.items.filter((i) => i.parent_id === id).map((i) => i.id)]);
+		const parent = it.parent_id ? this.itemById.get(it.parent_id) : undefined;
+		return {
+			items: this.items.filter((i) => gone.has(i.id)).sort((a, b) => Number(!!a.parent_id) - Number(!!b.parent_id)), // parents first
+			logs: this.logs.filter((l) => gone.has(l.item_id)),
+			pins: this.pins.filter((p) => gone.has(p.item_id)),
+			skips: this.skips.filter((s) => gone.has(s.item_id)),
+			deps: this.deps.filter((d) => gone.has(d.item_id) || gone.has(d.depends_on)),
+			parent: parent && { id: parent.id, est_minutes: parent.est_minutes }
+		};
+	}
+
+	/** Put back what `snapshot` took, in the order the database needs (items before what points at them). */
+	restore(s: ItemSnapshot) {
+		const first = s.items[0];
+		if (!first || this.itemById.has(first.id)) return; // nothing to restore, or already back
+		const here = (id: string) => s.items.some((i) => i.id === id) || this.itemById.has(id);
+		// a wait on something that has since been deleted can't come back
+		const deps = s.deps.filter((d) => here(d.item_id) && here(d.depends_on));
+		return this.save(
+			() => {
+				this.items = [...this.items.map((i) => (i.id === s.parent?.id ? { ...i, est_minutes: s.parent.est_minutes } : i)), ...s.items];
+				this.logs = [...this.logs, ...s.logs];
+				this.pins = [...this.pins, ...s.pins];
+				this.skips = [...this.skips, ...s.skips];
+				this.deps = [...this.deps, ...deps];
+			},
+			async () => {
+				// only items carry text that is encrypted; the rest are numbers, dates and ids
+				const steps = [
+					async () => supabase.from('items').insert(await this.outAll('items', s.items)),
+					async () => (s.logs.length ? supabase.from('logs').insert(s.logs) : OK),
+					async () => (s.pins.length ? supabase.from('pins').insert(s.pins) : OK),
+					async () => (s.skips.length ? supabase.from('skips').insert(s.skips) : OK),
+					async () => (deps.length ? supabase.from('item_deps').insert(deps) : OK),
+					async () => (s.parent ? supabase.from('items').update({ est_minutes: s.parent.est_minutes }).eq('id', s.parent.id) : OK)
+				];
+				for (const step of steps) {
+					const r = await step();
+					if (r.error) return r;
+				}
+				return OK;
+			},
+			{ message: `restore: ${first.title}`, item: first.id }
 		);
 	}
 

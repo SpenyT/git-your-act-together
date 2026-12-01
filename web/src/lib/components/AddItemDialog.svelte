@@ -137,9 +137,10 @@
 		const question = logged ? m.item_delete_confirm_logged({ title: item.title, time: fmtMinutes(logged) }) : m.item_delete_confirm({ title: item.title });
 		if (!confirm(question)) return;
 		const t = item.title;
+		const undo = data.snapshot(item.id);
 		void data.deleteItem(item.id);
 		close();
-		notify(m.item_deleted_toast({ title: t }));
+		notify(m.item_deleted_toast({ title: t }), undo && (() => data.restore(undo)));
 	}
 
 	function addSubtask() {
