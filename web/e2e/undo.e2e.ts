@@ -1,7 +1,7 @@
 import { test, expect, addFirstItem } from './fixtures.js';
 import { watchSaves } from './saves.js';
 
-const line = (page: import('@playwright/test').Page) => page.getByRole('textbox', { name: /Commit a deadline/ });
+const line = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: /Commit a deadline/ });
 
 test('deleting an item can be undone, with its subtasks and what they wait on', async ({ signedIn: page }) => {
 	const saved = watchSaves(page);

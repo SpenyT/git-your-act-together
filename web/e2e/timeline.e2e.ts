@@ -1,6 +1,6 @@
 import { test, expect, addFirstItem } from './fixtures.js';
 
-const line = (page: import('@playwright/test').Page) => page.getByRole('textbox', { name: /Commit a deadline/ });
+const line = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: /Commit a deadline/ });
 
 test('the timeline draws waits as curves, opens a day from a node, and moves work to a later day', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');

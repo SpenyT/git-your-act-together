@@ -3,6 +3,8 @@ import { ui } from '#lib/state/ui.svelte.js';
 /**
  * Animate a block's height when its content makes it grow or shrink, so what sits under it glides
  * instead of snapping. The block is measured after the change, then animated from the old height.
+ * It is not clipped: a menu hanging out of the block (the commit line's suggestions) stays visible,
+ * and the blocks under it paint over any content that is ahead of the animation.
  * Off under reduced motion, on the first screen of a session (the entrance has its own motion),
  * and when the width changed too (a window resize is not content).
  */
@@ -13,7 +15,7 @@ export function smoothHeight(node: HTMLElement) {
 
 	function run(from: number, to: number) {
 		anim = node.animate(
-			{ height: [`${from}px`, `${to}px`], overflow: ['clip', 'clip'], overflowClipMargin: ['12px', '12px'] },
+			{ height: [`${from}px`, `${to}px`] },
 			{ duration: 360, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
 		);
 		anim.onfinish = anim.oncancel = () => {

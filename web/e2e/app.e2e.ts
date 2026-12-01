@@ -329,7 +329,7 @@ test('security.txt is published, as plain text, with a contact', async ({ reques
 // A long title used to print over its course tag in the day panel (the tag shrank and overflowed).
 test('long deadline names wrap in the calendar panel without covering the course tag', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
-	const line = page.getByRole('textbox', { name: /Commit a deadline/ });
+	const line = page.getByRole('combobox', { name: /Commit a deadline/ });
 	await line.fill(`"Ch. 8.1-8.3, 8.5, 8.7: Confidence intervals (mean, variance, std dev), tolerance and prediction intervals" exam ${dayFromToday(3)}`);
 	await line.press('Enter');
 	await expect(line).toHaveValue('');

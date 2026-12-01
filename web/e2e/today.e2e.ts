@@ -1,7 +1,7 @@
 import { test, expect, addFirstItem } from './fixtures.js';
 import { watchSaves } from './saves.js';
 
-const line = (page: import('@playwright/test').Page) => page.getByRole('textbox', { name: /Commit a deadline/ });
+const line = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: /Commit a deadline/ });
 
 test('work that waits on something is held back until you start it anyway', async ({ signedIn: page }) => {
 	const saved = watchSaves(page);

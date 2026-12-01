@@ -2,13 +2,14 @@
 	// The commit line: type a deadline like a git command, see what's wrong with it as you type, and
 	// watch the change log beside it. The reading and the checks run in the Rust engine (lib/commit.ts
 	// builds what it needs); this file is the terminal around it.
+	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { notify, setHead, ui } from '#lib/state/ui.svelte.js';
 	import { buildPlanInput } from '#lib/state/plan-input.js';
-	import { commitContext, plan as computePlan, type CommitDiag, type CommitParse, type Kind } from '#lib/engine/index.js';
+	import { commitContext, plan as computePlan, type CommitCompletion, type CommitDiag, type CommitParse, type CommitSuggestion, type Kind } from '#lib/engine/index.js';
 	import { buildContext, lintMessage, segments } from '#lib/commit.js';
-	import { fmtMinutes, relativeDay } from '#lib/date.js';
+	import { dayMonth, fmtMinutes, relativeDay, shortWeekday } from '#lib/date.js';
 	import { kindLabel } from '#lib/labels.js';
 	import type { Row } from '#lib/supabase.js';
 	import CourseTag from './CourseTag.svelte';
@@ -18,6 +19,14 @@
 	let input = $state<HTMLInputElement>();
 	let scroll = $state(0);
 	let shake = $state(false);
+	let focused = $state(false);
+	let cursor = $state(0);
+	// the menu of suggestions: Esc hides it until the next keystroke; Enter accepts only after ↑/↓
+	let dismissed = $state(false);
+	let active = $state(0);
+	let arrowed = $state(false);
+	let up = $state(false);
+	let field = $state<HTMLElement>();
 
 	// A reader built from the student's data; rebuilt (and the old one freed) whenever it changes.
 	let reader = $state.raw<ReturnType<typeof commitContext>>();
@@ -33,6 +42,90 @@
 			return null; // read against a reader that was just replaced
 		}
 	});
+
+	const comp = $derived.by((): CommitCompletion | null => {
+		try {
+			return reader && focused ? reader.complete(text, cursor) : null;
+		} catch {
+			return null;
+		}
+	});
+	const shown = $derived(!dismissed && comp ? comp.items : []);
+	const menu = $derived(shown.length > 0);
+	$effect(() => {
+		if (!menu) return;
+		// opens upward when the space below is short (a phone's keyboard)
+		const r = field?.getBoundingClientRect();
+		const room = (window.visualViewport?.height ?? innerHeight) - (r?.bottom ?? 0);
+		up = !!r && room < 280 && r.top > room;
+		document.getElementById(`sg-${active}`)?.scrollIntoView({ block: 'nearest' });
+	});
+
+	/** The faint words next to a suggestion. */
+	function detail(s: CommitSuggestion): string {
+		const key = (k: string) => (m as unknown as Record<string, (() => string) | undefined>)[k]?.() ?? '';
+		const item = s.id ? data.itemById.get(s.id) : undefined;
+		switch (s.kind) {
+			case 'command':
+				return key(`commit_cmd_${s.value}`);
+			case 'option':
+				return key(`commit_opt_${s.value}`);
+			case 'difficulty':
+				return key(`commit_diff_${s.value}`);
+			case 'item':
+				return item ? `${data.courseById.get(item.course_id)?.code ?? ''} · ${relativeDay(item.due_at.slice(0, 10), data.today)}` : '';
+			case 'course':
+				return data.courseById.get(s.id ?? '')?.name ?? '';
+			case 'branch':
+				return data.courseById.get(data.branches.find((b) => b.id === s.id)?.course_id ?? '')?.code ?? '';
+			case 'kind':
+				return s.value ? kindLabel(s.value) : '';
+			case 'date':
+				return s.value ? `${shortWeekday(s.value)} ${dayMonth(s.value)}` : '';
+			default:
+				return '';
+		}
+	}
+	/** What a row calls itself: an option shows what it writes (in, -p, @ …). */
+	const name = (s: CommitSuggestion) => (s.kind === 'option' && !s.label.startsWith('-') ? s.insert.replace(/\s*"$/, '').trim() : s.label);
+
+	async function accept(i: number) {
+		const s = comp?.items[i];
+		if (!s || !comp) return;
+		const at = comp.start + s.insert.length;
+		text = text.slice(0, comp.start) + s.insert + text.slice(comp.end);
+		cursor = at;
+		active = 0;
+		arrowed = false;
+		dismissed = false;
+		await tick();
+		input?.focus();
+		input?.setSelectionRange(at, at);
+		follow();
+	}
+
+	function onkeydown(e: KeyboardEvent) {
+		if (!menu) return;
+		const n = shown.length;
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			active = (active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+			arrowed = true;
+		} else if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'Enter' && arrowed)) {
+			e.preventDefault();
+			void accept(active);
+		} else if (e.key === 'Escape') {
+			e.preventDefault();
+			dismissed = true;
+		}
+	}
+	const edited = () => {
+		cursor = input?.selectionStart ?? text.length;
+		active = 0;
+		arrowed = false;
+		dismissed = false;
+	};
+	const moved = () => (cursor = input?.selectionStart ?? text.length);
 
 	// Would it fit? Plan the student's week with this item added and see if it comes back overloaded.
 	const fit = $derived.by(() => {
@@ -147,16 +240,20 @@
 			notify(m.commit_toast_merge({ sha: sha(p.item_id), from: title(p.after[0]), to: title(p.item_id) }));
 		}
 		text = '';
+		cursor = 0;
 		scroll = 0;
 	}
 
-	const follow = () => (scroll = input?.scrollLeft ?? 0);
+	function follow() {
+		scroll = input?.scrollLeft ?? 0;
+	}
 
 </script>
 
 <div class="commit">
 	<form class="term" onsubmit={submit}>
 		<div class="row">
+			<div class="fieldwrap" bind:this={field}>
 			<label class="field" class:shake class:bad={errors > 0}>
 				<span class="sr">{m.commit_label()}</span>
 				{#if headLabel}<span class="head">({headLabel})</span>{/if}<span class="prompt" aria-hidden="true">$</span>
@@ -165,21 +262,61 @@
 					<input
 						bind:this={input}
 						bind:value={text}
-						placeholder={m.commit_placeholder()}
+						placeholder={focused ? m.commit_hint() : m.commit_placeholder()}
 						autocomplete="off"
 						autocapitalize="sentences"
 						spellcheck="false"
 						enterkeyhint="done"
 						maxlength="300"
+						role="combobox"
+						aria-expanded={menu}
+						aria-controls="commit-sugg"
+						aria-autocomplete="list"
+						aria-activedescendant={menu ? `sg-${active}` : undefined}
 						aria-invalid={errors > 0}
 						aria-describedby="lint"
 						onscroll={follow}
-						oninput={follow}
-						onkeyup={follow}
-						onclick={follow}
+						oninput={() => {
+							follow();
+							edited();
+						}}
+						onkeyup={() => {
+							follow();
+							moved();
+						}}
+						onclick={() => {
+							follow();
+							moved();
+						}}
+						onfocus={() => {
+							focused = true;
+							moved();
+						}}
+						onblur={() => (focused = false)}
+						{onkeydown}
 					/>
 				</span>
 			</label>
+			{#if menu}
+				<ul id="commit-sugg" class="menu" class:up role="listbox" aria-label={m.commit_sugg()}>
+					{#each shown as s, i (s.kind + s.insert)}
+						<li
+							id="sg-{i}"
+							role="option"
+							aria-selected={i === active}
+							class:on={i === active}
+							onpointerdown={(e) => {
+								e.preventDefault(); // keep the focus (and the phone's keyboard) in the line
+								void accept(i);
+							}}
+							onpointermove={() => (active = i)}
+						>
+							<span class="nm">{name(s)}</span><span class="dt">{detail(s)}</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			</div>
 			<button type="button" class="btn btn-ghost icon-btn" aria-label={m.commit_more()} title={m.commit_more()} onclick={more}><Icon name="plus" size={16} /></button>
 			<button class="btn btn-primary" disabled={!p || p.action === 'empty'}>{errors ? m.commit_errors({ count: errors }) : m.commit_button()}</button>
 		</div>
@@ -241,9 +378,12 @@
 		gap: 6px;
 		align-items: center;
 	}
-	.field {
+	.fieldwrap {
+		position: relative;
 		flex: 1;
 		min-width: 0;
+	}
+	.field {
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -339,6 +479,55 @@
 	.btn-primary {
 		height: 40px;
 		white-space: nowrap;
+	}
+
+	.menu {
+		position: absolute;
+		z-index: 30;
+		top: calc(100% + 4px);
+		left: 0;
+		right: 0;
+		max-height: 252px;
+		overflow-y: auto;
+		margin: 0;
+		padding: 4px;
+		list-style: none;
+		border: 1px solid var(--line-strong);
+		border-radius: 10px;
+		background: var(--surface);
+		box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+	}
+	.menu.up {
+		top: auto;
+		bottom: calc(100% + 4px);
+	}
+	.menu li {
+		display: flex;
+		align-items: baseline;
+		gap: 12px;
+		padding: 7px 10px;
+		border-radius: 6px;
+		font-size: 13.5px;
+		cursor: pointer;
+	}
+	.menu li.on {
+		background: var(--hover);
+	}
+	.nm {
+		flex: none;
+		max-width: 60%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text);
+	}
+	.dt {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--faint);
+		font-size: 12.5px;
 	}
 
 	.lint {

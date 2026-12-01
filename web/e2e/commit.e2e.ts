@@ -2,7 +2,7 @@ import { test, expect, addFirstItem } from './fixtures.js';
 import { watchSaves } from './saves.js';
 
 // The commit line on Today, against the real engine and a local Supabase.
-const line = (page: import('@playwright/test').Page) => page.getByRole('textbox', { name: /Commit a deadline/ });
+const line = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: /Commit a deadline/ });
 
 test('commits show up in the log with a hash, and subtasks and waits are saved', async ({ signedIn: page }) => {
 	const saved = watchSaves(page);
@@ -114,4 +114,88 @@ test('a mistyped year is caught before it is committed, and the date field refus
 	const max = await due.getAttribute('max');
 	expect(max, 'the date field has an upper limit').toMatch(/^\d{4}-\d{2}-\d{2}$/);
 	expect(Date.parse(max!) - Date.now()).toBeLessThan(1100 * 864e5);
+});
+
+// ---- the menu of suggestions under the line ----
+
+const menu = (page: import('@playwright/test').Page) => page.getByRole('listbox', { name: 'Suggestions' });
+
+test('a slash lists the commands, narrows as you type, and Tab completes', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).click();
+	await line(page).pressSequentially('/');
+	await expect(line(page)).toHaveAttribute('aria-expanded', 'true');
+	await expect(menu(page).getByRole('option')).toHaveCount(4);
+	await expect(menu(page).getByRole('option').first()).toContainText('Add an item');
+	await line(page).pressSequentially('che');
+	await expect(menu(page).getByRole('option')).toHaveCount(1);
+	await line(page).press('Tab');
+	await expect(line(page)).toHaveValue('/checkout ');
+
+	// the course is the next thing it offers; Tab takes it, and Enter (nothing arrowed) runs the line
+	await expect(menu(page).getByRole('option', { name: /TEST 101/ })).toBeVisible();
+	await line(page).press('Tab');
+	await expect(line(page)).toHaveValue('/checkout TEST101 ');
+	await line(page).press('Enter');
+	await expect(page.locator('.head')).toHaveText('(TEST 101)');
+});
+
+test('a tap on a row completes it, and Escape hides the menu until the next key', async ({ signedIn: page }) => {
+	await line(page).click();
+	await line(page).pressSequentially('/');
+	await menu(page).getByRole('option', { name: /checkout/ }).click();
+	await expect(line(page)).toHaveValue('/checkout ');
+	await expect(line(page)).toBeFocused();
+
+	await line(page).fill('/');
+	await expect(menu(page)).toBeVisible();
+	await line(page).press('Escape');
+	await expect(menu(page)).toBeHidden();
+	await line(page).pressSequentially('c');
+	await expect(menu(page)).toBeVisible();
+});
+
+test('every project it could join is offered after -p, and only the typed course after -c', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Midterm 2" exam 10h dec 20');
+	await line(page).press('Enter');
+	await line(page).fill('"Essay" 1h @PHIL101');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' }).getByText('add: Essay')).toBeVisible();
+
+	await line(page).fill('git commit -m x -p ');
+	await expect(menu(page).getByRole('option')).toHaveCount(3);
+	await expect(menu(page).getByRole('option', { name: /Essay/ })).toContainText('PHIL101');
+	await line(page).fill('git commit -m x -c TEST101 -p ');
+	await expect(menu(page).getByRole('option')).toHaveCount(2);
+	await expect(menu(page).getByRole('option', { name: /Essay/ })).toHaveCount(0);
+
+	// an item is completed in quotes and the line then reads it as the parent
+	await line(page).pressSequentially('mid');
+	await line(page).press('Tab');
+	await expect(line(page)).toHaveValue('git commit -m x -c TEST101 -p "Midterm 2" ');
+	await expect(page.locator('.staged')).toContainText('in Midterm 2');
+});
+
+test('Enter commits the line unless you moved through the menu first', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab" 1h tomorrow');
+	await expect(menu(page)).toBeVisible();
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' }).getByText('add: Lab')).toBeVisible();
+
+	await line(page).fill('"Lab 2" 1h fri');
+	await expect(menu(page).getByRole('option', { name: /friday/ })).toBeVisible();
+	await line(page).press('ArrowDown');
+	await expect(line(page)).toHaveAttribute('aria-activedescendant', 'sg-0');
+	await line(page).press('Enter');
+	await expect(line(page)).toHaveValue('"Lab 2" 1h friday ');
+	await expect(page.getByRole('complementary', { name: 'git log' }).getByText('add: Lab 2')).toHaveCount(0);
+});
+
+test('a title being typed gets no menu', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).pressSequentially('Lab report');
+	await expect(menu(page)).toHaveCount(0);
+	await expect(line(page)).toHaveAttribute('aria-expanded', 'false');
 });
