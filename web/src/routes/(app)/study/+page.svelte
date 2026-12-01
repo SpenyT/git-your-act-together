@@ -96,7 +96,7 @@
 	<title>{s.started_at ? m.timer_running_title({ clock: clock(shown), status }) : m.timer_page_title()}</title>
 </svelte:head>
 
-<div class="page">
+<div class="app-page">
 	<h1>{m.nav_timer()}</h1>
 
 	<section class="card timer" class:break={!focus} aria-labelledby="timer-h">
@@ -213,20 +213,8 @@
 </div>
 
 <style>
-	.page {
-		max-width: 760px;
-		margin: 0 auto;
-		padding: 20px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	h1 {
-		margin: 0;
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: -0.025em;
-		line-height: 1.15;
+	.app-page {
+		--page-w: 760px;
 	}
 	.help {
 		margin: -6px 0 14px;
@@ -432,11 +420,6 @@
 		margin-top: 14px;
 	}
 
-	@media (min-width: 900px) {
-		.page {
-			padding: 28px 32px;
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
 		.arc {
 			transition: none;

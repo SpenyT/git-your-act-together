@@ -102,7 +102,7 @@
 
 <svelte:head><title>{m.imp_title()}</title></svelte:head>
 
-<div class="page">
+<div class="app-page">
 	<header class="ph">
 		<h1>{m.imp_h1()}</h1>
 		<p class="sub">{m.imp_sub()}</p>
@@ -232,19 +232,8 @@
 </div>
 
 <style>
-	.page {
-		max-width: 1120px;
-		margin: 0 auto;
-		padding: 20px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	h1 {
-		margin: 0;
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: -0.025em;
+	.app-page {
+		--page-w: 1120px;
 	}
 	.sub {
 		margin: 2px 0 0;
@@ -562,10 +551,6 @@
 	}
 
 	@media (min-width: 900px) {
-		.page {
-			padding: 28px 32px;
-			gap: 20px;
-		}
 		.steps {
 			grid-template-columns: 1fr 1fr;
 		}

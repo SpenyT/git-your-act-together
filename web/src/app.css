@@ -149,6 +149,44 @@ button:disabled {
 }
 
 /* Panels: the dashboard's one container. */
+/* The shell every signed-in page shares: a centred column with a heading row. A page sets its own
+   width with --page-w (default 1280px). The heading and subtitle follow DESIGN.md's headline style.
+   (Named app-page because the landing page has its own, different, .page.) */
+.app-page {
+	max-width: var(--page-w, 1280px);
+	margin: 0 auto;
+	padding: 20px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+.app-page h1 {
+	margin: 0;
+	font-size: 24px;
+	font-weight: 600;
+	letter-spacing: -0.025em;
+	line-height: 1.15;
+}
+/* the heading and subtitle on the left, filters or actions on the right */
+.page-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 12px 24px;
+}
+.page-head .sub {
+	margin: 2px 0 0;
+	color: var(--muted);
+	max-width: 62ch;
+}
+@media (min-width: 900px) {
+	.app-page {
+		padding: 28px 32px;
+		gap: 20px;
+	}
+}
+
 .card {
 	background: var(--surface);
 	border: 1px solid var(--line);

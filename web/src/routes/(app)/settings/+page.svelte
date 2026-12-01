@@ -75,7 +75,7 @@
 
 <svelte:head><title>{m.set_title()}</title></svelte:head>
 
-<div class="page">
+<div class="app-page">
 	<h1>{m.nav_settings()}</h1>
 
 	<section class="card" aria-labelledby="hours-h">
@@ -197,19 +197,11 @@
 </div>
 
 <style>
-	.page {
-		max-width: 760px;
-		margin: 0 auto;
-		padding: 20px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
+	.app-page {
+		--page-w: 760px;
 	}
-	h1 {
-		margin: 0 0 4px;
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: -0.025em;
+	.app-page h1 {
+		margin-bottom: 4px;
 	}
 	.help {
 		margin: -6px 0 14px;
@@ -348,10 +340,5 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
-	}
-	@media (min-width: 900px) {
-		.page {
-			padding: 28px 32px;
-		}
 	}
 </style>

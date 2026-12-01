@@ -251,8 +251,8 @@
 
 <svelte:head><title>{m.tl_title()}</title></svelte:head>
 
-<div class="page">
-	<header class="ph">
+<div class="app-page">
+	<header class="page-head">
 		<div>
 			<h1>{m.nav_timeline()}</h1>
 			<p class="sub">{m.tl_sub()}</p>
@@ -391,32 +391,6 @@
 </div>
 
 <style>
-	.page {
-		max-width: 1280px;
-		margin: 0 auto;
-		padding: 20px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.ph {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 12px 24px;
-	}
-	h1 {
-		margin: 0;
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: -0.025em;
-	}
-	.sub {
-		margin: 2px 0 0;
-		color: var(--muted);
-		max-width: 62ch;
-	}
 
 	.scroller {
 		padding: 0;
@@ -729,10 +703,6 @@
 	}
 
 	@media (min-width: 900px) {
-		.page {
-			padding: 28px 32px;
-			gap: 20px;
-		}
 		.scroller {
 			margin: 0;
 			border-radius: 12px;

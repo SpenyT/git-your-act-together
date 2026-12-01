@@ -18,8 +18,8 @@
 
 <svelte:head><title>{m.dash_title()}</title></svelte:head>
 
-<div class="page">
-	<header class="ph">
+<div class="app-page">
+	<header class="page-head">
 		<div>
 			<h1>{m.nav_today()}</h1>
 			<p class="date">{date}</p>
@@ -47,28 +47,6 @@
 </div>
 
 <style>
-	.page {
-		max-width: 1280px;
-		margin: 0 auto;
-		padding: 20px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.ph {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 12px 24px;
-	}
-	h1 {
-		margin: 0;
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: -0.025em;
-		line-height: 1.15;
-	}
 	.date {
 		margin: 2px 0 0;
 		color: var(--muted);
@@ -112,10 +90,6 @@
 		order: 8;
 	}
 	@media (min-width: 900px) {
-		.page {
-			padding: 28px 32px;
-			gap: 20px;
-		}
 		.grid {
 			display: grid;
 			grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);

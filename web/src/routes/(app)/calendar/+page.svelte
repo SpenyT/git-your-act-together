@@ -90,8 +90,8 @@
 
 <svelte:head><title>{m.cal_title()}</title></svelte:head>
 
-<div class="page">
-	<header class="ph">
+<div class="app-page">
+	<header class="page-head">
 		<div>
 			<h1>{m.nav_calendar()}</h1>
 			<p class="sub">{m.cal_sub()}</p>
@@ -284,31 +284,8 @@
 </div>
 
 <style>
-	.page {
-		max-width: 1400px;
-		margin: 0 auto;
-		padding: 20px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.ph {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 12px 24px;
-	}
-	h1 {
-		margin: 0;
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: -0.025em;
-	}
-	.sub {
-		margin: 2px 0 0;
-		color: var(--muted);
-		max-width: 62ch;
+	.app-page {
+		--page-w: 1400px;
 	}
 	/* centered on every screen size */
 	.modal {
@@ -672,10 +649,6 @@
 	}
 
 	@media (min-width: 900px) {
-		.page {
-			padding: 28px 32px;
-			gap: 20px;
-		}
 		.layout {
 			grid-template-columns: minmax(0, 1fr) 320px;
 		}
