@@ -30,8 +30,9 @@ export function toggleTheme() {
 	const kind = toLight ? 'theming-light' : 'theming-dark';
 	root.classList.add('theming', kind);
 	const vt = document.startViewTransition(apply);
-	vt.ready.then(() =>
-		toLight
+	let bubble: Animation | undefined;
+	vt.ready.then(() => {
+		bubble = toLight
 			? // the new (light) page grows out of the corner
 				root.animate(
 					{ clipPath: [`circle(0px at ${at})`, `circle(${r}px at ${at})`] },
@@ -40,8 +41,14 @@ export function toggleTheme() {
 			: // the old (light) page shrinks back into it, on the same timing as the other way
 				root.animate(
 					{ clipPath: [`circle(${r}px at ${at})`, `circle(0px at ${at})`] },
-					{ duration: 550, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-old(root)' }
+					// it holds its last frame (fully shrunk): without that the light page is drawn whole again
+					// for the frame between the end of the animation and the end of the transition
+					{ duration: 550, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-old(root)', fill: 'forwards' }
 				)
-	);
-	vt.finished.finally(() => root.classList.remove('theming', kind));
+	});
+	// a held last frame would stay on the page and clip the next transition's snapshot, so let it go
+	vt.finished.finally(() => {
+		bubble?.cancel();
+		root.classList.remove('theming', kind);
+	});
 }
