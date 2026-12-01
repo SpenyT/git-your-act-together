@@ -27,6 +27,8 @@ export function toggleTheme() {
 	const toLight = next === 'light';
 	const at = `${0}px ${innerHeight}px`; // the bottom-left corner
 	const r = Math.hypot(innerWidth, innerHeight);
+	const past = Math.round(r * 0.08); // how far past the corner the shrinking bubble ends
+	const beyond = `${-past}px ${innerHeight + past}px`;
 	const kind = toLight ? 'theming-light' : 'theming-dark';
 	root.classList.add('theming', kind);
 	const vt = document.startViewTransition(apply);
@@ -38,9 +40,12 @@ export function toggleTheme() {
 					{ clipPath: [`circle(0px at ${at})`, `circle(${r}px at ${at})`] },
 					{ duration: 550, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-new(root)' }
 				)
-			: // the old (light) page shrinks back into it, on the same timing as the other way
+			: // the old (light) page shrinks back toward the corner, on the same timing as the other way.
+				// Its centre is a little past the corner, off screen: the curve's slow ending (a small bright
+				// dot creeping into the corner) then happens where it can't be seen, just as the growing
+				// bubble's slow ending happens beyond the far corner.
 				root.animate(
-					{ clipPath: [`circle(${r}px at ${at})`, `circle(0px at ${at})`] },
+					{ clipPath: [`circle(${Math.hypot(innerWidth + past, innerHeight + past)}px at ${beyond})`, `circle(0px at ${beyond})`] },
 					// it holds its last frame (fully shrunk): without that the light page is drawn whole again
 					// for the frame between the end of the animation and the end of the transition
 					{ duration: 550, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-old(root)', fill: 'forwards' }

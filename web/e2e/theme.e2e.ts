@@ -42,8 +42,18 @@ test('switching theme: to light the bubble grows from the bottom-left corner, to
 	await expect.poll(theme).toBe('dark');
 	expect(shrink).toHaveLength(1);
 	expect(shrink[0].pseudo).toBe('::view-transition-old(root)');
-	expect(shrink[0].from).toMatch(/^circle\([\d.]+px at 0px \d+px\)$/);
-	expect(shrink[0].to).toMatch(/^circle\(0px at 0px \d+px\)$/); // it ends in the bottom-left corner
+	// it ends just past the bottom-left corner, off screen, so its slow ending is never a dot left in the corner
+	const end = /^circle\(0px at (-\d+)px (\d+)px\)$/.exec(shrink[0].to);
+	expect(end, shrink[0].to).toBeTruthy();
+	const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
+	const [x, y] = [Number(end![1]), Number(end![2])];
+	expect(-x).toBeGreaterThan(Math.hypot(w, h) * 0.05); // clearly off screen
+	expect(y - h).toBe(-x); // as far below the corner as left of it
+	// and it starts from the same centre, big enough to cover the whole page (out to the top-right corner)
+	const start = /^circle\(([\d.]+)px at (-\d+)px (\d+)px\)$/.exec(shrink[0].from);
+	expect(start, shrink[0].from).toBeTruthy();
+	expect([Number(start![2]), Number(start![3])]).toEqual([x, y]);
+	expect(Number(start![1])).toBeGreaterThanOrEqual(Math.hypot(w - x, y) - 1);
 	// both ways take the same time and the same curve: quick at first, then slowing down
 	expect([shrink[0].duration, shrink[0].easing]).toEqual([grow[0].duration, grow[0].easing]);
 	expect(grow[0].easing).toBe('cubic-bezier(0.16, 1, 0.3, 1)');
