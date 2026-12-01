@@ -197,3 +197,33 @@ test('the review can be edited: all or none, another course, subtasks, waits (no
 	await page.goto('/');
 	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: 7 items');
 });
+
+test('by hand: no AI, add a course and items, make one wait for the other, and save', async ({ signedIn: page }) => {
+	await page.goto('/import');
+	await page.getByText('By hand', { exact: true }).click();
+	await expect(page.getByRole('radio', { name: /By hand/ })).toBeChecked();
+	await expect(page.locator('pre.prompt')).toBeHidden(); // the prompt and the reply box are not needed
+	await expect(page.locator('textarea.reply')).toBeHidden();
+
+	await page.getByLabel('New course code').fill('ART 100');
+	await page.getByLabel('Course name (optional)').fill('Drawing');
+	await page.getByRole('button', { name: 'Add course' }).click();
+	const review = page.locator('form.review');
+	await expect(review.locator('.gh').getByText('Drawing')).toBeVisible();
+	await review.getByLabel('Title', { exact: true }).first().fill('Still life');
+	await review.getByRole('button', { name: 'Add item' }).click();
+	await review.getByLabel('Title', { exact: true }).last().fill('Portrait');
+
+	// the portrait waits for the still life
+	const portrait = review.locator('.r').filter({ has: page.getByRole('checkbox', { name: 'Include Portrait' }) });
+	await portrait.getByRole('button', { name: 'Waits for…' }).click();
+	await page.getByRole('option', { name: /Still life/ }).click();
+	await expect(portrait.getByText('after Still life')).toBeVisible();
+
+	await review.locator('button.btn-primary').click();
+	await expect(page.getByRole('status').getByText(/Added/)).toBeVisible();
+	await page.goto('/');
+	const log = page.getByRole('complementary', { name: 'git log' });
+	await expect(log).toContainText('add: 2 items');
+	await expect(log).toContainText(/merge: 1 dependenc/);
+});

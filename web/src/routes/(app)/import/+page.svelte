@@ -35,6 +35,7 @@
 		{ key: 'notes', label: m.imp_part_notes },
 		{ key: 'mine', label: m.imp_part_mine }
 	];
+	let manual = $state(false); // no AI: the review starts empty and is filled in by hand
 	let scenario = $state<Scenario>('syllabus');
 	// with encryption on, listing the student's titles in a prompt would carry them off the device in plain text
 	let parts = $state<Parts>({ ...PRESETS.syllabus, mine: vault.status !== 'on' });
@@ -42,6 +43,7 @@
 	let target = $state('');
 	let date = $state('');
 	function choose(s: Scenario) {
+		manual = false;
 		scenario = s;
 		parts = { ...PRESETS[s], mine: parts.mine };
 	}
@@ -144,6 +146,18 @@
 		const c = courseOptions.find((x) => x.code === code);
 		if (c) rows.push(newRow(c, addDays(data.today, 7)));
 	};
+	// by hand: a course of yours that isn't in the review yet, or a new one
+	let pickCourse = $state('');
+	let newCode = $state('');
+	let newName = $state('');
+	const notYet = $derived(courseOptions.filter((c) => c.id && !rows.some((r) => norm(r.code) === norm(c.code))));
+	function addNewCourse() {
+		const code = newCode.trim();
+		if (!code) return;
+		const mine = data.courses.find((c) => norm(c.code) === norm(code));
+		rows.push(newRow(mine ? { code: mine.code, name: mine.name, id: mine.id } : { code, name: newName.trim() || code, id: null }, addDays(data.today, 7)));
+		[newCode, newName] = ['', ''];
+	}
 
 	let saving = $state(false);
 	let done = $state<{ items: number; courses: number } | null>(null);
@@ -175,6 +189,7 @@
 			if (data.error) return;
 			done = { items: picked.length, courses: new Set(picked.map((r) => norm(r.code))).size };
 			text = '';
+			if (manual) rows = [];
 		} finally {
 			saving = false;
 		}
@@ -207,12 +222,16 @@
 		<div class="cards" role="radiogroup" aria-labelledby="s0">
 			{#each SCENARIOS as s (s)}
 				<label class="pick">
-					<input type="radio" name="scenario" value={s} checked={scenario === s} onchange={() => choose(s)} />
+					<input type="radio" name="scenario" value={s} checked={!manual && scenario === s} onchange={() => choose(s)} />
 					<b>{names[s].title}</b><span>{names[s].text}</span>
 				</label>
 			{/each}
+			<label class="pick">
+				<input type="radio" name="scenario" value="manual" checked={manual} onchange={() => (manual = true)} />
+				<b>{m.imp_scn_manual()}</b><span>{m.imp_scn_manual_d()}</span>
+			</label>
 		</div>
-		{#if aboutOne}
+		{#if aboutOne && !manual}
 			<div class="about">
 				<label class="f"><span>{m.imp_scn_course()}</span><input class="input" bind:value={course} list="known-codes" maxlength="24" placeholder="MATH 221" autocomplete="off" /></label>
 				<label class="f wide"><span>{targetLabel}</span><input class="input" bind:value={target} maxlength="120" autocomplete="off" /></label>
@@ -220,8 +239,8 @@
 				<datalist id="known-codes">{#each data.courses as c (c.id)}<option value={c.code}></option>{/each}</datalist>
 			</div>
 		{/if}
-		{#if parts.mine && vault.status === 'on'}<p class="note" role="note">{m.imp_mine_note()}</p>{/if}
-		<fieldset class="parts">
+		{#if !manual && parts.mine && vault.status === 'on'}<p class="note" role="note">{m.imp_mine_note()}</p>{/if}
+		<fieldset class="parts" hidden={manual}>
 			<legend>{m.imp_part_h()}</legend>
 			{#each PARTS as p (p.key)}
 				<label class="chk"><input type="checkbox" bind:checked={parts[p.key]} />{p.label()}</label>
@@ -229,7 +248,7 @@
 		</fieldset>
 	</section>
 
-	<div class="steps">
+	<div class="steps" hidden={manual}>
 		<section class="card step" aria-labelledby="s1">
 			<div class="sh"><span class="n">1</span><h2 id="s1">{m.imp_s1()}</h2></div>
 			<p class="help">{m.imp_s1_help()}</p>
@@ -263,12 +282,21 @@
 		</section>
 	</div>
 
-	{#if rows.length}
+	{#if rows.length || manual}
 		<form class="card review" onsubmit={submit} aria-labelledby="s3">
 			<div class="card-h">
 				<div class="sh"><span class="n">3</span><h2 id="s3">{m.imp_s3()}</h2></div>
 				<span class="meta">{m.imp_selected({ chosen: chosen.length, total: rows.length, time: fmtMinutes(totalMin) })}</span>
 			</div>
+
+			{#if manual}
+				<div class="addcourse">
+					<span class="coursepick"><Select bind:value={pickCourse} ariaLabel={m.imp_manual_pick()} options={[{ value: '', label: m.imp_manual_pick(), disabled: true }, ...notYet.map((c) => ({ value: c.code, label: c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code }))]} onchange={(code) => { addItem(code); pickCourse = ''; }} /></span>
+					<input class="input" bind:value={newCode} placeholder="MATH 221" maxlength="24" autocomplete="off" aria-label={m.imp_manual_code()} />
+					<input class="input" bind:value={newName} placeholder={m.imp_manual_name()} maxlength="80" autocomplete="off" aria-label={m.imp_manual_name()} />
+					<button type="button" class="btn" disabled={!newCode.trim()} onclick={addNewCourse}>{m.imp_manual_add()}</button>
+				</div>
+			{/if}
 
 			{#if result?.errors.length}
 				<div class="errs" role="alert">
@@ -348,7 +376,7 @@
 			{/each}
 
 			<footer>
-				<button type="button" class="btn btn-ghost" onclick={() => (text = '')}>{m.imp_clear()}</button>
+				<button type="button" class="btn btn-ghost" onclick={() => ((text = ''), manual && (rows = []))}>{m.imp_clear()}</button>
 				<button class="btn btn-primary" disabled={!chosen.length || saving}>
 					{saving ? m.item_adding() : m.imp_add({ count: chosen.length })}
 				</button>
@@ -407,6 +435,18 @@
 	.pick:has(input:focus-visible) {
 		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;
+	}
+	.addcourse {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 8px;
+	}
+	.addcourse .input {
+		width: 170px;
+		max-width: 100%;
+		min-height: 34px;
 	}
 	.about {
 		display: grid;
