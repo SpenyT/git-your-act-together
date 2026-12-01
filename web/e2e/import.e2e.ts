@@ -150,3 +150,50 @@ test('the prompt lists what you already have, and a reply can add subtasks to on
 	await expect(log).toContainText('add: 3 items');
 	await expect(log).toContainText(/merge: 1 dependenc/);
 });
+
+test('the review can be edited: all or none, another course, subtasks, waits (not loops), rows', async ({ signedIn: page }) => {
+	await page.goto('/import');
+	await page.locator('textarea.reply').fill(reply);
+	const row = (title: string) => page.locator('form.review .r').filter({ has: page.getByRole('checkbox', { name: `Include ${title}` }) });
+
+	// all / none for a course
+	await page.getByRole('button', { name: 'Untick every item of PHYS 201' }).click();
+	await expect(page.getByRole('checkbox', { name: 'Include Report' })).not.toBeChecked();
+	await page.getByRole('button', { name: 'Tick every item of PHYS 201', exact: true }).click();
+	await expect(page.getByRole('checkbox', { name: 'Include Report' })).toBeChecked();
+
+	// a row moves to another course, and the groups follow
+	await row('Report').getByRole('button', { name: 'Course' }).click();
+	await page.getByRole('option', { name: /MATH 221/ }).click();
+	await expect(page.locator('.gh').filter({ hasText: 'PHYS 201' })).toHaveCount(0);
+
+	// a wait that would make a loop is refused: Report waits for the midterm, which waits for Lab 2
+	await row('Lab 2').getByRole('button', { name: 'Waits for…' }).click();
+	await page.getByRole('option', { name: /Report/ }).click();
+	await expect(page.getByRole('alert')).toContainText('That would make a loop');
+	await expect(row('Lab 2').getByText(/after Report/)).toHaveCount(0);
+	// one that does not is added, and can be removed again
+	await row('Report').getByRole('button', { name: 'Waits for…' }).click();
+	await page.getByRole('option', { name: /Lab 2/ }).click();
+	await expect(row('Report').getByText('after Lab 2')).toBeVisible();
+	await row('Report').getByRole('button', { name: 'Stop waiting for Lab 2' }).click();
+	await expect(row('Report').getByText('after Lab 2')).toHaveCount(0);
+
+	// subtasks: add one to Lab 2 (it keeps the hours as the first), and move it
+	await row('Lab 2').getByRole('button', { name: 'Add subtask' }).click();
+	await row('Lab 2').getByLabel('Subtask name').fill('Extra');
+	await expect(row('Lab 2').getByLabel('Added up from the subtasks')).toHaveValue('3');
+
+	// a row is removed with an undo, and an item can be added to a course
+	await row('Report').getByRole('button', { name: 'Remove Report' }).click();
+	await expect(page.getByRole('checkbox', { name: 'Include Report' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(page.getByRole('checkbox', { name: 'Include Report' })).toBeVisible();
+	await page.getByRole('button', { name: 'Add item' }).first().click();
+	await page.locator('form.review').getByLabel('Title', { exact: true }).last().fill('Quiz 3');
+
+	await page.locator('form.review button.btn-primary').click();
+	await expect(page.getByRole('status').getByText(/Added/)).toBeVisible();
+	await page.goto('/');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: 7 items');
+});

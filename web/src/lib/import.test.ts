@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { ImportItem, ImportResult } from './engine/index.js';
 import type { Row } from './supabase.js';
-import { importPrompt, issueMessage, knownOf, mineOf, mineRefs, newCourses, PRESETS, rowMinutes, toReviewRows, toSave } from './import.js';
+import { addSub, addWait, importPrompt, issueMessage, knownOf, mineOf, mineRefs, moveSub, newCourses, newRow, PRESETS, rowMinutes, toReviewRows, toSave } from './import.js';
 
 const math: Row<'courses'> = { id: 'm', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, created_at: '' };
 const existingMidterm: Row<'items'> = {
@@ -231,6 +231,45 @@ test('an entry that adds to an existing item shows it read-only, and saving writ
 	const [l9, problems, report] = items;
 	// subtask waits, and a new item waiting for one of the student's own
 	expect(waits).toEqual([[problems.id, l9.id], [report.id, 'i1']]);
+});
+
+test('waits can be added by hand, but not when they would make a loop', () => {
+	const rows = toReviewRows(v2, [], []);
+	const [mid, lab, report] = rows;
+	// mid already waits for lab, so lab waiting for mid would be a loop, and so would lab waiting for report (which waits for mid)
+	expect(addWait(rows, lab, mid)).toBe('loop');
+	expect(addWait(rows, lab, report)).toBe('loop');
+	expect(lab.after).toEqual([]);
+	// a subtask with no ref gets one the first time something waits for it
+	const practice = mid.subtasks[1];
+	expect(practice.ref).toBeNull();
+	expect(addWait(rows, report, practice)).toBe('ok');
+	expect(practice.ref).toBeTruthy();
+	expect(report.after).toEqual(['mid', practice.ref]);
+	// the student's own items are named by their refs; the same wait twice is one wait
+	expect(addWait(rows, lab, 'xabc123')).toBe('ok');
+	addWait(rows, lab, 'xabc123');
+	expect(lab.after).toEqual(['xabc123']);
+});
+
+test('subtasks can be added and moved, and the first keeps the row’s hours', () => {
+	const lab = toReviewRows(v2, [], [])[1];
+	addSub(lab);
+	expect(rowMinutes(lab)).toBe(180);
+	addSub(lab);
+	lab.subtasks[0].title = 'a';
+	lab.subtasks[1].title = 'b';
+	moveSub(lab, 1, -1);
+	expect(lab.subtasks.map((s) => s.title)).toEqual(['b', 'a']);
+	moveSub(lab, 0, -1); // already first: nothing happens
+	expect(lab.subtasks.map((s) => s.title)).toEqual(['b', 'a']);
+});
+
+test('a new row is an empty item in the course, and is saved with the rest', () => {
+	const row = newRow({ code: 'MATH 221', name: 'Linear Algebra', id: 'm' }, '2026-12-08');
+	row.title = 'Quiz 3';
+	const { items } = toSave([row], () => 'm', () => null);
+	expect(items[0]).toMatchObject({ title: 'Quiz 3', course_id: 'm', est_minutes: 120, difficulty: 3 });
 });
 
 // Every code engine/src/import.rs can raise. A new one must get a sentence in both languages.

@@ -297,6 +297,84 @@ function existingRow(key: string, it: ImportItem, target: Row<'items'>, courses:
 	};
 }
 
+// ---- editing the review: pure helpers over the rows, so they can be tested without a page ----
+
+type Node = ReviewRow | ReviewSub;
+
+/** A name other rows can wait for: the node's own ref, or a new unique one. */
+export function refOf(rows: ReviewRow[], n: Node): string {
+	if (n.ref) return n.ref;
+	const taken = new Set(rows.flatMap((r) => [r.ref, ...r.subtasks.map((s) => s.ref)]));
+	let ref = `k${n.key}`.toLowerCase().replace(/[^a-z0-9]/g, '');
+	while (taken.has(ref)) ref += 'x';
+	n.ref = ref;
+	return ref;
+}
+
+/** Does the row or subtask named `ref` (through what it waits for) end up waiting for `goal`? */
+function reaches(rows: ReviewRow[], ref: string, goal: string): boolean {
+	const after = new Map<string, string[]>();
+	for (const n of rows.flatMap((r) => [r, ...r.subtasks])) if (n.ref) after.set(n.ref, n.after);
+	const seen = new Set<string>();
+	const stack = [ref];
+	while (stack.length) {
+		const x = stack.pop()!;
+		if (x === goal) return true;
+		if (seen.has(x)) continue;
+		seen.add(x);
+		stack.push(...(after.get(x) ?? []));
+	}
+	return false;
+}
+
+/**
+ * Makes `owner` wait for `target` (a row, a subtask, or the ref of one of the student's own items).
+ * Refused with 'loop' when the target already waits, through others, for the owner.
+ */
+export function addWait(rows: ReviewRow[], owner: Node, target: Node | string): 'ok' | 'loop' {
+	const ref = typeof target === 'string' ? target : refOf(rows, target);
+	if (typeof target !== 'string' && owner.ref && reaches(rows, ref, owner.ref)) return 'loop';
+	if (!owner.after.includes(ref)) owner.after.push(ref);
+	return 'ok';
+}
+
+/** Moves a subtask up (-1) or down (1) within its row. */
+export function moveSub(row: ReviewRow, i: number, by: -1 | 1) {
+	const j = i + by;
+	if (j < 0 || j >= row.subtasks.length) return;
+	[row.subtasks[i], row.subtasks[j]] = [row.subtasks[j], row.subtasks[i]];
+}
+
+/** A subtask to fill in: the first one keeps the row's hours, so adding it does not change the total. */
+export function addSub(row: ReviewRow) {
+	row.subtasks.push({ key: `${row.key}+${crypto.randomUUID().slice(0, 8)}`, title: '', date: row.date, time: row.time, hours: row.subtasks.length ? 1 : row.hours, difficulty: row.difficulty, ref: null, after: [] });
+}
+
+/** An empty item to fill in, in a course. */
+export function newRow(course: { code: string; name: string; id: string | null }, date: string): ReviewRow {
+	return {
+		key: `new-${crypto.randomUUID().slice(0, 8)}`,
+		code: course.code,
+		courseName: course.name,
+		existingCourseId: course.id,
+		duplicate: false,
+		include: true,
+		kind: 'assignment',
+		title: '',
+		date,
+		time: '',
+		hours: 2,
+		difficulty: 3,
+		notes: null,
+		ref: null,
+		branch: null,
+		after: [],
+		subtasks: [],
+		existingItemId: null,
+		existingBranchId: null
+	};
+}
+
 /** Courses that ticked rows need but the student doesn't have yet, one per code. */
 export function newCourses(rows: ReviewRow[]): { code: string; name: string }[] {
 	const seen = new Map<string, { code: string; name: string }>();

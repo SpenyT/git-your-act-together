@@ -5,9 +5,11 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault } from '#lib/state/vault.svelte.js';
 	import { validateImport, type Kind } from '#lib/engine/index.js';
-	import { importPrompt, issueMessage, knownOf, mineOf, mineRefs, newCourses, PRESETS, rowMinutes, toReviewRows, toSave, type Parts, type ReviewRow, type Scenario } from '#lib/import.js';
+	import { addSub, addWait, importPrompt, issueMessage, knownOf, mineOf, mineRefs, moveSub, newCourses, newRow, PRESETS, rowMinutes, toReviewRows, toSave, type Parts, type ReviewRow, type ReviewSub, type Scenario } from '#lib/import.js';
 	import { courseColor } from '#lib/color.js';
-	import { fmtMinutes } from '#lib/date.js';
+	import { addDays, fmtMinutes } from '#lib/date.js';
+	import { notify, warn } from '#lib/state/ui.svelte.js';
+	import ReviewWaits from '#lib/components/ReviewWaits.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
 
@@ -97,6 +99,51 @@
 		}
 		return [...m.values()];
 	});
+
+	// ---- editing the review: course, waits, subtasks, rows
+	const courseOptions = $derived.by(() => {
+		const list = new Map<string, { code: string; name: string; id: string | null }>();
+		for (const c of data.courses) if (!c.archived) list.set(norm(c.code), { code: c.code, name: c.name, id: c.id });
+		for (const r of rows) if (!list.has(norm(r.code))) list.set(norm(r.code), { code: r.code, name: r.courseName, id: r.existingCourseId });
+		return [...list.values()];
+	});
+	const courseSelect = $derived(courseOptions.map((c) => ({ value: c.code, label: c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code })));
+	function moveTo(r: ReviewRow, code: string) {
+		const c = courseOptions.find((x) => x.code === code);
+		if (!c) return;
+		[r.courseName, r.existingCourseId, r.duplicate] = [c.name, c.id, false]; // the duplicate check was against the old course
+	}
+
+	/** What `owner` could still wait for: other rows and their subtasks (not its own item or subtasks), and your own items. */
+	function targets(owner: ReviewRow | ReviewSub, parent?: ReviewRow) {
+		const home = parent ?? (owner as ReviewRow);
+		const out: { value: string; label: string; group: string }[] = [];
+		const has = (ref: string | null) => !!ref && owner.after.includes(ref);
+		for (const r of rows) {
+			const mine = r === home;
+			if (!mine && !has(r.ref)) out.push({ value: `r:${r.key}`, label: `${r.code} · ${r.title || m.imp_untitled()}`, group: m.imp_wait_this() });
+			for (const s of r.subtasks) if (s !== owner && !(mine && !parent) && !has(s.ref)) out.push({ value: `s:${s.key}`, label: `↳ ${s.title || m.imp_untitled()}`, group: m.imp_wait_this() });
+		}
+		for (const [ref, i] of refs) if (!has(ref) && i.id !== home.existingItemId) out.push({ value: `k:${ref}`, label: `${data.courseById.get(i.course_id)?.code ?? ''} · ${i.title}`, group: m.imp_wait_mine() });
+		return out;
+	}
+	function addTo(owner: ReviewRow | ReviewSub, value: string) {
+		const id = value.slice(2);
+		const target = value[0] === 'k' ? id : value[0] === 'r' ? rows.find((r) => r.key === id) : rows.flatMap((r) => r.subtasks).find((s) => s.key === id);
+		if (target && addWait(rows, owner, target) === 'loop') warn(m.imp_wait_loop());
+	}
+	const dropWait = (owner: ReviewRow | ReviewSub, ref: string) => owner.after.splice(owner.after.indexOf(ref), 1);
+
+	function removeRow(r: ReviewRow) {
+		const at = rows.indexOf(r);
+		if (at < 0) return;
+		rows.splice(at, 1);
+		notify(m.imp_row_removed({ title: r.title || m.imp_untitled() }), () => rows.splice(Math.min(at, rows.length), 0, r));
+	}
+	const addItem = (code: string) => {
+		const c = courseOptions.find((x) => x.code === code);
+		if (c) rows.push(newRow(c, addDays(data.today, 7)));
+	};
 
 	let saving = $state(false);
 	let done = $state<{ items: number; courses: number } | null>(null);
@@ -241,6 +288,10 @@
 					<p class="gh">
 						<i style="background: {g.color ?? 'var(--line-strong)'}"></i><b>{g.code}</b><span class="gn">{g.name}</span>
 						<span class="badge" class:new={!g.existing}>{g.existing ? m.imp_existing_course() : m.imp_new_course()}</span>
+						<span class="bulk">
+							<button type="button" class="btn btn-ghost small" aria-label={m.imp_all_label({ code: g.code })} onclick={() => g.rows.forEach((r) => (r.include = true))}>{m.imp_all()}</button>
+							<button type="button" class="btn btn-ghost small" aria-label={m.imp_none_label({ code: g.code })} onclick={() => g.rows.forEach((r) => (r.include = false))}>{m.imp_none()}</button>
+						</span>
 					</p>
 					<div class="thead" aria-hidden="true">
 						<span></span><span>{m.imp_col_title()}</span><span>{m.imp_col_kind()}</span><span>{m.imp_col_due()}</span><span>{m.imp_col_time()}</span><span>{m.imp_col_hours()}</span><span>{m.imp_col_difficulty()}</span>
@@ -258,14 +309,21 @@
 								<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label={m.imp_hours_needed()} /></span>
 							{/if}
 							<Select bind:value={r.difficulty} ariaLabel={m.imp_col_difficulty()} options={levelOptions} />{/if}
-							{#if r.duplicate || r.notes || r.branch || r.after.length}
+							{#if r.duplicate || r.notes || r.branch}
 								<p class="extra">
 									{#if r.duplicate}<span class="dup">{m.imp_duplicate()}</span>{/if}
 									{#if r.branch}<span class="br">{m.imp_branch({ name: r.branch })}</span>{/if}
-									{#each r.after as a (a)}<span class="br">{m.imp_after({ title: titleOfRef(a) })}</span>{/each}
 									{#if r.notes}<span class="note">{r.notes}</span>{/if}
 								</p>
 							{/if}
+							<div class="tools">
+								{#if !r.existingItemId}
+									<span class="coursepick"><Select bind:value={r.code} ariaLabel={m.imp_course_of()} options={courseSelect} onchange={(c) => moveTo(r, c)} /></span>
+								{/if}
+								<ReviewWaits after={r.after} options={targets(r)} titleOf={titleOfRef} onadd={(v) => addTo(r, v)} onremove={(a) => dropWait(r, a)} />
+								<button type="button" class="btn btn-ghost small" onclick={() => addSub(r)}><Icon name="plus" size={14} />{m.imp_add_sub()}</button>
+								<button type="button" class="btn btn-ghost small" aria-label={m.imp_row_remove({ title: r.title || m.imp_untitled() })} onclick={() => removeRow(r)}><Icon name="trash" size={14} /></button>
+							</div>
 							{#if r.subtasks.length}
 								<ul class="subs" aria-label={m.imp_subtasks({ count: r.subtasks.length })}>
 									{#each r.subtasks as sub, si (sub.key)}
@@ -273,16 +331,19 @@
 											<input class="input" bind:value={sub.title} required={r.include} maxlength="120" aria-label={m.imp_sub_title()} />
 											<input class="input" type="date" bind:value={sub.date} required={r.include} aria-label={m.imp_sub_due()} />
 											<span class="hrs"><input class="input" type="number" bind:value={sub.hours} min="0.25" max="200" step="0.25" required={r.include} inputmode="decimal" aria-label={m.imp_sub_hours()} /></span>
-											<button type="button" class="btn btn-ghost icon-btn" aria-label={m.imp_sub_remove({ title: sub.title })} onclick={() => r.subtasks.splice(si, 1)}><Icon name="x" size={14} /></button>
-											{#if sub.after.length}
-												<p class="subwait">{#each sub.after as a (a)}<span class="br">{m.imp_after({ title: titleOfRef(a) })}</span>{/each}</p>
-											{/if}
+											<span class="mv">
+												<button type="button" class="btn btn-ghost icon-btn" aria-label={m.imp_sub_up({ title: sub.title })} disabled={si === 0} onclick={() => moveSub(r, si, -1)}>↑</button>
+												<button type="button" class="btn btn-ghost icon-btn" aria-label={m.imp_sub_down({ title: sub.title })} disabled={si === r.subtasks.length - 1} onclick={() => moveSub(r, si, 1)}>↓</button>
+												<button type="button" class="btn btn-ghost icon-btn" aria-label={m.imp_sub_remove({ title: sub.title })} onclick={() => r.subtasks.splice(si, 1)}><Icon name="x" size={14} /></button>
+											</span>
+											<div class="subwait"><ReviewWaits after={sub.after} options={targets(sub, r)} titleOf={titleOfRef} onadd={(v) => addTo(sub, v)} onremove={(a) => dropWait(sub, a)} /></div>
 										</li>
 									{/each}
 								</ul>
 							{/if}
 						</div>
 					{/each}
+					<button type="button" class="btn btn-ghost small additem" onclick={() => addItem(g.code)}><Icon name="plus" size={14} />{m.imp_add_item()}</button>
 				</div>
 			{/each}
 
@@ -690,20 +751,49 @@
 	}
 	.subs li {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 140px 84px 34px;
+		grid-template-columns: minmax(0, 1fr) 140px 84px auto;
 		gap: 8px;
 		align-items: center;
 	}
 	.subwait {
 		grid-column: 1 / -1;
 		margin: 0;
+	}
+	.mv {
+		display: inline-flex;
+	}
+	.bulk {
+		margin-left: auto;
+		display: inline-flex;
+		gap: 2px;
+	}
+	.small {
+		height: 28px;
+		padding: 0 9px;
+		font-size: 12.5px;
+	}
+	.tools {
+		grid-column: 2 / -1;
 		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
+		align-items: center;
+		gap: 6px 10px;
+	}
+	.coursepick {
+		width: 200px;
+		max-width: 100%;
+	}
+	.coursepick :global(button.input) {
+		min-height: 28px;
+		padding: 2px 26px 2px 10px;
+		font-size: 12.5px;
+	}
+	.additem {
+		margin-top: 4px;
 	}
 	@media (max-width: 600px) {
 		.subs li {
-			grid-template-columns: minmax(0, 1fr) 84px 34px;
+			grid-template-columns: minmax(0, 1fr) 84px auto;
 		}
 		.subs li > :first-child {
 			grid-column: 1 / -1;
