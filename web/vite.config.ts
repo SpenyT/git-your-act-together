@@ -36,6 +36,9 @@ export default defineConfig(({ mode }) => {
 				},
 				// Client-only SPA: every route falls back to index.html.
 				adapter: adapter({ fallback: 'index.html' }),
+				// Check every minute for a newer deploy; once there is one, the next click loads the page
+				// fresh instead of asking for code that the new deploy no longer has.
+				version: { pollInterval: 60_000 },
 				// Content-Security-Policy: only our own scripts (SvelteKit hashes its inline bootstrap),
 				// plus Google sign-in, Cloudflare's captcha and cookieless analytics. The rest of the
 				// headers are in static/_headers.
