@@ -93,20 +93,48 @@ export const TIGHT_MINUTES = 60;
 export function forecast(plan: Plan, items: Item[], logs: Log[], today: string): Forecast[] {
 	const logged = loggedByItem(logs);
 	const short = new Map(plan.overloaded.map((o) => [o.item_id, o.minutes]));
+	const planDays = plan.days;
+
+	// One pass over the plan: each item's minutes on each day, and running totals of capacity and
+	// use. Each deadline below is then a lookup, not a scan of every day and chunk per item.
+	const ownByItem = new Map<string, number[]>();
+	const capacityTo = [0];
+	const usedTo = [0];
+	planDays.forEach((d, i) => {
+		capacityTo.push(capacityTo[i] + d.capacity);
+		usedTo.push(usedTo[i] + d.used);
+		for (const c of d.chunks) {
+			let row = ownByItem.get(c.item_id);
+			if (!row) ownByItem.set(c.item_id, (row = new Array<number>(planDays.length).fill(0)));
+			row[i] += c.minutes;
+		}
+	});
+	// Plan days are in date order, so "the days up to a date" is a binary search.
+	const daysThrough = (date: string) => {
+		let [lo, hi] = [0, planDays.length];
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (planDays[mid].date <= date) lo = mid + 1;
+			else hi = mid;
+		}
+		return lo;
+	};
+
 	return items
 		.filter((i) => !i.done_at && (logged.get(i.id) ?? 0) < i.est_minutes)
 		.map((item) => {
 			const lastDay = lastWorkDay(item, today);
-			const window = plan.days.filter((d) => d.date <= lastDay);
-			const capacity = sum(window.map((d) => d.capacity));
-			const used = sum(window.map((d) => d.used));
-			const placed = sum(window.flatMap((d) => d.chunks.filter((c) => c.item_id === item.id).map((c) => c.minutes)));
-			const s = short.get(item.id) ?? 0;
-			const free = Math.max(0, capacity - used);
-			const days = window.map((d) => {
-				const own = sum(d.chunks.filter((c) => c.item_id === item.id).map((c) => c.minutes));
+			const end = daysThrough(lastDay);
+			const mine = ownByItem.get(item.id);
+			const capacity = capacityTo[end];
+			const used = usedTo[end];
+			const days = planDays.slice(0, end).map((d, i) => {
+				const own = mine?.[i] ?? 0;
 				return { date: d.date, capacity: d.capacity, own, others: d.used - own };
 			});
+			const placed = sum(days.map((d) => d.own));
+			const s = short.get(item.id) ?? 0;
+			const free = Math.max(0, capacity - used);
 			return {
 				item,
 				lastDay,

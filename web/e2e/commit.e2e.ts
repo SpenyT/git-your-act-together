@@ -100,3 +100,18 @@ test('with no course and no course code, the line says what is missing and never
 	await line(page).press('Enter');
 	await expect(page.getByRole('dialog', { name: 'New item' })).toBeHidden();
 });
+
+test('a mistyped year is caught before it is committed, and the date field refuses it', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Thesis" 2099-10-14');
+	await expect(page.locator('.lint .error')).toContainText('more than three years away');
+	await expect(page.getByRole('button', { name: /Fix 1 to commit/ })).toBeVisible();
+
+	// the item form has the same limit (the n shortcut ignores keys typed into the line, so use the button)
+	await line(page).fill('');
+	await page.getByRole('button', { name: /New item|^New$/ }).first().click();
+	const due = page.getByRole('dialog', { name: 'New item' }).getByLabel('Due date');
+	const max = await due.getAttribute('max');
+	expect(max, 'the date field has an upper limit').toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	expect(Date.parse(max!) - Date.now()).toBeLessThan(1100 * 864e5);
+});

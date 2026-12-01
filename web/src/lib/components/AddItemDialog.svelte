@@ -4,7 +4,7 @@
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { notify, ui } from '#lib/state/ui.svelte.js';
-	import { addDays, fmtMinutes, localDate } from '#lib/date.js';
+	import { addDays, fmtMinutes, localDate, MAX_DUE_DAYS } from '#lib/date.js';
 	import type { Kind } from '#lib/engine/index.js';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
@@ -282,7 +282,7 @@
 		<div class="two">
 			<label class="field">
 				<span class="label">{kind === 'exam' ? m.item_exam_date() : m.item_due_date()}</span>
-				<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} />
+				<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} max={addDays(data.today, MAX_DUE_DAYS)} />
 			</label>
 			<label class="field">
 				<span class="label">{m.item_time()}</span>

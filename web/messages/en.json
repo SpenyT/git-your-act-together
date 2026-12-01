@@ -125,6 +125,7 @@
 	"lint_bad_date": "Can’t read “{text}” as a date. Try fri, fri 19 or dec 19.",
 	"lint_bad_date_none": "That date doesn’t come up in the next year.",
 	"lint_date_past": "{date} is already past.",
+	"lint_date_far": "{date} is more than three years away. Check the year.",
 	"lint_bad_difficulty": "Difficulty is a number from 1 to 5, not “{text}”.",
 	"lint_bad_kind": "“{text}” isn’t a kind. Use exam, assignment, reading or project.",
 	"lint_bad_kind_sug": "“{text}” isn’t a kind. Did you mean {suggestion}?",

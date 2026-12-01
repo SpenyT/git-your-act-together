@@ -12,6 +12,12 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 /// Smallest block of work placed on a day (minutes).
 const CHUNK: u32 = 30;
 
+/// How many days ahead a plan reaches. A deadline further out is planned as if it fell on the last
+/// day, and a pin past it is ignored. Without a bound, one mistyped year (2099) made a 26,000-day
+/// plan on every change: 1.5 MB of JSON, about 100 times slower than a normal one. A year and a
+/// bit covers any real term.
+pub const MAX_DAYS: i64 = 400;
+
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -183,12 +189,13 @@ pub(crate) fn in_loops(deps: &[Vec<usize>]) -> Vec<bool> {
 pub fn plan(input: &PlanInput) -> Result<Plan, String> {
     let today = date(&input.today)?;
 
-    // Future pins, as (day offset, pin). Past pins are history; logs cover them.
+    // Pins inside the window, as (day offset, pin). Past pins are history (logs cover them); ones
+    // past the window can't be shown, so their minutes stay in the item's plan instead.
     let mut pins = Vec::new();
     let mut pinned_minutes: HashMap<&str, u32> = HashMap::new();
     for p in &input.pins {
         let d = date(&p.date)? - today;
-        if d >= 0 {
+        if (0..MAX_DAYS).contains(&d) {
             *pinned_minutes.entry(&p.item_id).or_default() += p.minutes;
             pins.push((d, p));
         }
@@ -197,8 +204,9 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
     let mut jobs = Vec::with_capacity(input.items.len());
     for it in &input.items {
         let due = date(&it.due)? - today;
-        // Exams: study ends the day before. Overdue work lands today.
-        let end = (if it.kind == Kind::Exam { due - 1 } else { due }).max(0);
+        // Exams: study ends the day before. Overdue work lands today; work due beyond the window
+        // is planned at its edge.
+        let end = (if it.kind == Kind::Exam { due - 1 } else { due }).clamp(0, MAX_DAYS - 1);
         let left = it.remaining.saturating_sub(pinned_minutes.get(it.id.as_str()).copied().unwrap_or(0));
         jobs.push(Job { it, end, left });
     }
@@ -516,5 +524,24 @@ mod tests {
     fn dependencies_on_finished_items_are_ignored() {
         let p = plan(&input(vec![after("b", "2026-12-04", 60, &["gone"])])).unwrap();
         assert!(p.overloaded.is_empty() && placed(&p, "b") == 60);
+    }
+
+    #[test]
+    fn a_far_future_deadline_does_not_blow_up_the_plan() {
+        // One mistyped year used to make a 26,000-day plan (1.5 MB of JSON, ~50 ms) on every change.
+        let mut inp = input(vec![
+            item("typo", "2099-10-14", 600, 3, Kind::Assignment),
+            item("exam", "2210-01-01", 300, 3, Kind::Exam),
+            item("normal", "2026-12-04", 120, 2, Kind::Assignment),
+        ]);
+        inp.pins.push(Pin { item_id: "typo".into(), date: "2099-10-14".into(), minutes: 60 });
+        let p = plan(&inp).unwrap();
+        assert!(p.days.len() <= MAX_DAYS as usize, "the plan is bounded, got {} days", p.days.len());
+        // the far items are planned at the edge of the window, not dropped or reported as not fitting
+        assert!(p.overloaded.is_empty(), "{:?}", p.overloaded);
+        assert_eq!(placed(&p, "typo"), 600 - 0, "a pin past the window is ignored, so all of it is planned");
+        assert_eq!(placed(&p, "exam"), 300);
+        // and the ordinary item is unaffected
+        assert!(last_day(&p, "normal").unwrap() <= 4);
     }
 }

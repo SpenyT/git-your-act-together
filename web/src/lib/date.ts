@@ -1,6 +1,13 @@
 import { m } from './paraglide/messages.js';
 import { getLocale } from './paraglide/runtime.js';
 
+/**
+ * The furthest due date the app accepts: three years out. Anything beyond is nearly always a
+ * mistyped year, and the planner plans such work at the edge of its window anyway. The commit
+ * line applies the same limit (FAR_DAYS in engine/src/commit.rs): keep the two in step.
+ */
+export const MAX_DUE_DAYS = 1096;
+
 // Calendar-day helpers. Days are local "YYYY-MM-DD" strings, the format the engine works in.
 
 /** Local calendar date as "YYYY-MM-DD". */

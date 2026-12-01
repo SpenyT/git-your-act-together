@@ -50,6 +50,10 @@ pub struct ItemIn {
     pub hash: String,
 }
 
+/// A due date further out than this (three years) is taken to be a typo. The page's date field
+/// uses the same limit (`MAX_DUE_DAYS` in web/src/lib/date.ts): keep the two in step.
+const FAR_DAYS: i64 = 1096;
+
 /// Words the page's language uses, lowercased and without accents, so Rust stays locale-free.
 #[derive(Deserialize, Default)]
 pub struct Names {
@@ -845,6 +849,9 @@ impl Context {
             if let Some(d) = &due_date {
                 if parse_date(d).is_some_and(|z| z < today) {
                     add(Level::Error, "date_past", (*s, *e), &[("date", d.clone())]);
+                } else if parse_date(d).is_some_and(|z| z - today > FAR_DAYS) {
+                    // nearly always a mistyped year; the planner would only plan it at the edge of its window
+                    add(Level::Error, "date_far", (*s, *e), &[("date", d.clone())]);
                 }
             }
         }
@@ -1046,6 +1053,9 @@ mod tests {
         assert!(codes(&c.parse("git commit -m x -k exm")).contains(&"bad_kind"));
         assert!(codes(&c.parse("git commit -m x -d soon")).contains(&"bad_date"));
         assert!(codes(&c.parse("x 2026-01-01")).contains(&"date_past"));
+        // a mistyped year is caught before it is committed (today in this test is 2026-11-30)
+        assert!(codes(&c.parse("x 2099-10-14")).contains(&"date_far"));
+        assert!(!codes(&c.parse("x 2028-06-01")).contains(&"date_far"), "under three years out is fine");
         assert_eq!(c.parse("git commit -m x -c MATH22").diagnostics[0].args["suggestion"], "MATH 221");
         assert!(codes(&c.parse("")).is_empty());
         assert_eq!(codes(&c.parse("1h fri")), vec!["missing_title"]);

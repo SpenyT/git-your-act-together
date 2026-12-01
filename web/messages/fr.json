@@ -125,6 +125,7 @@
 	"lint_bad_date": "Impossible de lire «\u00a0{text}\u00a0» comme une date. Essayez ven, ven 19 ou 19 déc.",
 	"lint_bad_date_none": "Cette date n’arrive pas dans l’année qui vient.",
 	"lint_date_past": "{date} est déjà passé.",
+	"lint_date_far": "{date} est dans plus de trois ans. Vérifiez l’année.",
 	"lint_bad_difficulty": "La difficulté est un nombre de 1 à 5, pas «\u00a0{text}\u00a0».",
 	"lint_bad_kind": "«\u00a0{text}\u00a0» n’est pas un type. Utilisez examen, travail, lecture ou projet.",
 	"lint_bad_kind_sug": "«\u00a0{text}\u00a0» n’est pas un type. Vouliez-vous dire {suggestion}\u00a0?",
