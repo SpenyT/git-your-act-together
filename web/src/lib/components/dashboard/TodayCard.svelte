@@ -18,6 +18,17 @@
 	const ms = () => (prefersReducedMotion.current ? 0 : 420);
 	// A ticked task travels to the Done group (and back when unticked); the rest slide into place.
 	const [send, receive] = crossfade({ duration: ms, easing: expoOut, fallback: (n) => fade(n, { duration: ms() / 2 }) });
+	// Like `send`, but the row leaves the layout where it stands, so the card does not keep its height
+	// (and then snap) while the row is still flying to the other group.
+	function leave(node: HTMLElement, params: { key: string }) {
+		const go = send(node, params);
+		return () => {
+			const s = getComputedStyle(node);
+			const { offsetTop: top, offsetLeft: left, offsetWidth: width } = node;
+			Object.assign(node.style, { position: 'absolute', top: `${top - parseFloat(s.marginTop)}px`, left: `${left - parseFloat(s.marginLeft)}px`, width: `${width}px` });
+			return go();
+		};
+	}
 
 	const today = $derived(data.today);
 	const capacity = $derived(capacityOn(data, today));
@@ -107,7 +118,7 @@
 			{#each open as c (c.item_id + (c.pinned ? ':pin' : ''))}
 				{@const item = itemOf(c.item_id)}
 				{@const d = due(item)}
-				<li class="row" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: c.item_id }} out:send={{ key: c.item_id }}>
+				<li class="row" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: c.item_id }} out:leave={{ key: c.item_id }}>
 					<label class="check">
 						<input type="checkbox" aria-label={m.today_mark_done({ title: item?.title ?? '', time: fmtMinutes(c.minutes) })} onchange={() => data.logWork(c.item_id, c.minutes)} />
 						<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
@@ -168,7 +179,7 @@
 			<ul class="list" aria-label={m.today_done_list()}>
 				{#each done as l (l.id)}
 					{@const item = itemOf(l.item_id)}
-					<li class="row done" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: l.item_id }} out:send={{ key: l.item_id }}>
+					<li class="row done" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: l.item_id }} out:leave={{ key: l.item_id }}>
 						<label class="check">
 							<input type="checkbox" checked aria-label={m.today_undo({ title: item?.title ?? '', time: fmtMinutes(l.minutes) })} onchange={() => data.unlog(l.id)} />
 							<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>

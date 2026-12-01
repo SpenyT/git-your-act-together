@@ -208,3 +208,52 @@ export function workloadAhead(plan: Plan, items: Item[], today: string, capacity
 		};
 	});
 }
+
+export interface YearCell {
+	date: string;
+	minutes: number;
+	/** 0 = nothing logged, 1 to 4 = how much. */
+	level: 0 | 1 | 2 | 3 | 4;
+}
+export interface YearActivity {
+	/** Columns of seven days, Monday first; days outside `year` are null. */
+	weeks: (YearCell | null)[][];
+	total: number;
+	days: number;
+	/** Days in a row with study time, ending today (or yesterday if today has none yet). */
+	streak: number;
+}
+
+// ponytail: fixed steps (30 / 60 / 120 minutes) rather than relative to the user's best day.
+const levelOf = (min: number): YearCell['level'] => (min <= 0 ? 0 : min < 30 ? 1 : min < 60 ? 2 : min < 120 ? 3 : 4);
+
+/** Study minutes per day across a calendar year, laid out like a contribution graph. */
+export function yearActivity(logs: Log[], year: number, today: string): YearActivity {
+	const perDay = new Map<string, number>();
+	for (const l of logs) perDay.set(l.date, (perDay.get(l.date) ?? 0) + l.minutes);
+
+	const first = `${year}-01-01`;
+	const weeks: YearActivity['weeks'] = [];
+	let total = 0;
+	let days = 0;
+	for (let start = weekStart(first); start <= `${year}-12-31`; start = addDays(start, 7)) {
+		weeks.push(
+			Array.from({ length: 7 }, (_, i) => {
+				const date = addDays(start, i);
+				if (!date.startsWith(`${year}-`)) return null;
+				const minutes = perDay.get(date) ?? 0;
+				total += minutes;
+				if (minutes > 0) days++;
+				return { date, minutes, level: levelOf(minutes) };
+			})
+		);
+	}
+
+	let streak = 0;
+	let d = (perDay.get(today) ?? 0) > 0 ? today : addDays(today, -1);
+	while ((perDay.get(d) ?? 0) > 0) {
+		streak++;
+		d = addDays(d, -1);
+	}
+	return { weeks, total, days, streak };
+}

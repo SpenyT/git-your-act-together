@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Plan } from './engine/index.js';
 import type { Row } from './supabase.js';
-import { courseProgress, forecast, weekHours, weekStart, workloadAhead } from './metrics.js';
+import { courseProgress, forecast, weekHours, weekStart, workloadAhead, yearActivity } from './metrics.js';
 
 const TODAY = '2026-12-02'; // a Wednesday
 const at = (day: string, hh = 23, mm = 59) => {
@@ -106,4 +106,21 @@ test('workload ahead: rolling 7-day windows from today, shortfall lands in its d
 	const [first, next] = workloadAhead(plan, items, TODAY, () => 60);
 	expect(first).toEqual({ start: '2026-12-02', capacity: 7 * 60, planned: 330, short: 90 });
 	expect(next).toEqual({ start: '2026-12-09', capacity: 7 * 60, planned: 0, short: 0 });
+});
+
+test('yearActivity lays the year out in Monday-first weeks and counts the streak', () => {
+	const logs = [log('a', '2026-12-02', 20), log('b', '2026-12-02', 45), log('a', '2026-12-01', 30), log('a', '2026-11-30', 130), log('a', '2025-12-31', 10)];
+	const y = yearActivity(logs, 2026, TODAY);
+	expect(y.weeks.every((w) => w.length === 7)).toBe(true);
+	// 1 January 2026 is a Thursday: the first column starts Monday 29 December, which is last year
+	expect(y.weeks[0].map((c) => c?.date)).toEqual([undefined, undefined, undefined, '2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04']);
+	const cell = (d: string) => y.weeks.flat().find((c) => c?.date === d);
+	expect(cell('2026-12-02')).toEqual({ date: '2026-12-02', minutes: 65, level: 3 });
+	expect(cell('2026-11-30')?.level).toBe(4);
+	expect(y.total).toBe(65 + 30 + 130);
+	expect(y.days).toBe(3);
+	expect(y.streak).toBe(3);
+	// today empty: the streak still counts through yesterday
+	expect(yearActivity(logs, 2026, '2026-12-03').streak).toBe(3);
+	expect(yearActivity(logs, 2026, '2026-12-04').streak).toBe(0);
 });

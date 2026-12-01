@@ -12,6 +12,8 @@
 	import OnTrack from '#lib/components/dashboard/OnTrack.svelte';
 	import CourseProgress from '#lib/components/dashboard/CourseProgress.svelte';
 	import WorkloadAhead from '#lib/components/dashboard/WorkloadAhead.svelte';
+	import { smoothHeight } from '#lib/animate.js';
+	import YearGrid from '#lib/components/dashboard/YearGrid.svelte';
 
 	const date = $derived(parseDay(data.today).toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' }));
 </script>
@@ -33,15 +35,16 @@
 	<div class="grid">
 		<div class="alertslot"><AlertBar /></div>
 		<div class="col">
-			<div class="k"><CommitBar /></div>
-			<div class="a"><TodayCard /></div>
-			<div class="c"><OnTrack /></div>
+			<div class="k" use:smoothHeight><CommitBar /></div>
+			<div class="a" use:smoothHeight><TodayCard /></div>
+			<div class="c" use:smoothHeight><OnTrack /></div>
 		</div>
 		<div class="col">
-			<div class="l"><CommitLog /></div>
-			<div class="b"><WeekHours /></div>
-			<div class="d"><CourseProgress /></div>
-			<div class="e"><WorkloadAhead /></div>
+			<div class="l" use:smoothHeight><CommitLog /></div>
+			<div class="b" use:smoothHeight><WeekHours /></div>
+			<div class="d" use:smoothHeight><CourseProgress /></div>
+			<div class="e" use:smoothHeight><WorkloadAhead /></div>
+			<div class="y"><YearGrid /></div>
 		</div>
 	</div>
 </div>
@@ -88,6 +91,9 @@
 	}
 	.e {
 		order: 8;
+	}
+	.y {
+		order: 9;
 	}
 	@media (min-width: 900px) {
 		.grid {

@@ -242,6 +242,44 @@
 	"week_legend_done": "Done",
 	"week_legend_planned": "Planned",
 	"week_legend_available": "Available",
+	"year_title": "Study year",
+	"year_meta": [
+		{
+			"declarations": [
+				"input time",
+				"input days",
+				"local daysPlural = days: plural"
+			],
+			"selectors": [
+				"daysPlural"
+			],
+			"match": {
+				"daysPlural=one": "{time} on {days} day",
+				"daysPlural=*": "{time} on {days} days"
+			}
+		}
+	],
+	"year_streak": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count}-day streak",
+				"countPlural=*": "{count}-day streak"
+			}
+		}
+	],
+	"year_prev": "Previous year",
+	"year_next": "Next year",
+	"year_grid": "Study time per day in {year}",
+	"year_day": "{day}: {time}",
+	"year_less": "Less",
+	"year_more": "More",
 	"load_title": "Next 4 weeks",
 	"load_ahead": "of work ahead",
 	"load_next7": "Next 7 days",

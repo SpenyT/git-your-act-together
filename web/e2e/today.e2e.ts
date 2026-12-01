@@ -56,3 +56,42 @@ test('ticking a row moves it to Done and it does not come back today', async ({ 
 	await expect(today.getByRole('list', { name: 'Done today' }).getByText('Warm-up')).toBeVisible();
 	await expect(today.getByRole('checkbox', { name: /Mark Warm-up done/ })).toHaveCount(0);
 });
+
+// The ticked row used to keep its place in the card while it flew to Done, so the card grew by a
+// row and then snapped back. It should only ever move from its old height to its new one.
+test('ticking a row does not make the card grow and snap back', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	const today = page.getByRole('region', { name: "Today's plan" });
+	await expect(today.getByRole('checkbox', { name: /Mark Warm-up done/ })).toBeVisible();
+	await page.waitForTimeout(1800); // the entrance motion is over
+	const card = today.locator('xpath=..');
+	const samples = card.evaluate(
+		(el) =>
+			new Promise<number[]>((done) => {
+				const out: number[] = [];
+				const t0 = performance.now();
+				const tick = () => {
+					out.push(el.getBoundingClientRect().height);
+					if (performance.now() - t0 < 1000) requestAnimationFrame(tick);
+					else done(out);
+				};
+				tick();
+			})
+	);
+	await today.getByRole('checkbox', { name: /Mark Warm-up done/ }).click();
+	const h = await samples;
+	expect(Math.max(...h)).toBeLessThanOrEqual(Math.max(h[0], h[h.length - 1]) + 2);
+	expect(h[0]).not.toBeCloseTo(h[h.length - 1], 0); // it did change, and by gliding
+});
+
+test('the study year shows the time logged today', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	const today = page.getByRole('region', { name: "Today's plan" });
+	const year = page.getByRole('region', { name: 'Study year' });
+	await expect(year.getByRole('img', { name: /^Study time per day in \d{4}$/ })).toBeVisible();
+	await expect(year.getByText(/^0m on 0 days/)).toBeVisible();
+	await today.getByRole('checkbox', { name: /Mark Warm-up done/ }).click();
+	await expect(year).toContainText('on 1 day');
+	await expect(year).toContainText('1-day streak');
+	await expect(year.getByRole('button', { name: 'Next year' })).toBeDisabled();
+});
