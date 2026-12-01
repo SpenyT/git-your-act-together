@@ -1,5 +1,9 @@
 import { ui } from '#lib/state/ui.svelte.js';
 
+// When the window was last resized: that is not content, so it does not animate.
+let resizedAt = -Infinity;
+if (typeof window !== 'undefined') window.addEventListener('resize', () => (resizedAt = performance.now()));
+
 /**
  * Animate a block's height when its content makes it grow or shrink, so what sits under it glides
  * instead of snapping. The block is measured after the change, then animated from the old height.
@@ -7,11 +11,12 @@ import { ui } from '#lib/state/ui.svelte.js';
  * visible, and the blocks under it paint over any content that is ahead of the animation. A card that
  * is itself the animated block (`clip: true`) is clipped, so its edge grows with it.
  * Off under reduced motion, on the first screen of a session (the entrance has its own motion),
- * and when the width changed too (a window resize is not content).
+ * and while the window is being resized (that is not content). A card getting a little narrower
+ * because the page just grew a scrollbar is content, and animates.
  */
 export function smoothHeight(node: HTMLElement, opts: { clip?: boolean } = {}) {
 	const box = () => node.getBoundingClientRect();
-	let { height, width } = box();
+	let height = box().height;
 	let anim: Animation | undefined;
 
 	function run(from: number, to: number) {
@@ -30,11 +35,10 @@ export function smoothHeight(node: HTMLElement, opts: { clip?: boolean } = {}) {
 
 	const ro = new ResizeObserver(() => {
 		if (anim) return; // our own animation resizes the block every frame
-		const now = box();
-		const still = Math.abs(now.width - width) < 1 && Math.abs(now.height - height) >= 2;
-		const calm = !matchMedia('(prefers-reduced-motion: reduce)').matches && !ui.intro;
-		if (still && calm) run(height, now.height);
-		({ height, width } = now);
+		const now = box().height;
+		const calm = !matchMedia('(prefers-reduced-motion: reduce)').matches && !ui.intro && performance.now() - resizedAt > 250;
+		if (Math.abs(now - height) >= 2 && calm) run(height, now);
+		height = now;
 	});
 	ro.observe(node);
 	return {

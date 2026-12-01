@@ -100,8 +100,9 @@ test('turning it on later from Settings encrypts what is already saved', async (
 test('a generated passphrase is shown, needs no retyping, and opens the data from another browser', async ({ unasked: { page }, browser }) => {
 	await page.getByRole('button', { name: 'Add a passphrase' }).click();
 	await page.getByRole('button', { name: 'Generate one' }).click();
+	// the word list loads on demand, so the passphrase appears a moment after the click
+	await expect(page.getByLabel('Passphrase', { exact: true })).toHaveValue(/^[a-z]{3,5}(-[a-z]{3,5}){4}$/); // five words, shown in full
 	const pass = await page.getByLabel('Passphrase', { exact: true }).inputValue();
-	expect(pass).toMatch(/^[a-z]{3,5}(-[a-z]{3,5}){4}$/); // five words, shown in full
 	await expect(page.getByLabel('Type it again')).toHaveCount(0); // it's on screen, so no second typing
 	await expect(page.getByText('Strong')).toBeVisible();
 	await page.getByRole('button', { name: 'Create' }).click();
@@ -170,4 +171,33 @@ test('the encryption card grows and shrinks smoothly when a panel opens and clos
 		expect(new Set(h).size, `${open}: it passed through in-between heights`).toBeGreaterThan(3);
 		expect(grows ? h[h.length - 1] > h[0] : h[h.length - 1] < h[0]).toBe(true);
 	}
+});
+
+// Opening the form makes the page taller, and a scrollbar can appear, which makes the card a little
+// narrower in the same moment. That is not a window resize, so the card still glides.
+test('turn on still animates when the card gets narrower at the same moment (a scrollbar appearing)', async ({ signedIn: page }) => {
+	await page.goto('/settings');
+	const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Encryption' }) });
+	await expect(card.getByRole('button', { name: 'Turn on' })).toBeVisible();
+	await page.waitForTimeout(1800);
+	const heights = card.evaluate(
+		(el) =>
+			new Promise<number[]>((done) => {
+				const out: number[] = [];
+				const t0 = performance.now();
+				const tick = () => {
+					out.push(Math.round(el.getBoundingClientRect().height));
+					if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+					else done(out);
+				};
+				tick();
+			})
+	);
+	await page.evaluate(() => {
+		document.body.style.paddingRight = '15px'; // what a new scrollbar does to the width
+		[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Turn on')?.click();
+	});
+	const h = await heights;
+	expect(new Set(h).size).toBeGreaterThan(3);
+	expect(h[h.length - 1]).toBeGreaterThan(h[0]);
 });

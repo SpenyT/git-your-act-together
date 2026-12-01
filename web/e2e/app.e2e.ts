@@ -340,3 +340,27 @@ test('long deadline names wrap in the calendar panel without covering the course
 	const [tag, title] = await Promise.all([due.locator('.tag').boundingBox(), due.locator('.t').boundingBox()]);
 	expect(tag && title && tag.x + tag.width <= title.x + 1).toBe(true);
 });
+
+test('the calendars card grows smoothly when the schedule importer opens inside it', async ({ signedIn: page }) => {
+	await page.goto('/settings');
+	const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Your calendars' }) });
+	await expect(card.getByText('Import a schedule from a screenshot')).toBeVisible();
+	await page.waitForTimeout(1800); // the entrance motion is over
+	const heights = card.evaluate(
+		(el) =>
+			new Promise<number[]>((done) => {
+				const out: number[] = [];
+				const t0 = performance.now();
+				const tick = () => {
+					out.push(Math.round(el.getBoundingClientRect().height));
+					if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+					else done(out);
+				};
+				tick();
+			})
+	);
+	await card.getByText('Import a schedule from a screenshot').click();
+	const h = await heights;
+	expect(new Set(h).size).toBeGreaterThan(3); // it passed through in-between heights
+	expect(h[h.length - 1]).toBeGreaterThan(h[0]);
+});

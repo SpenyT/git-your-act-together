@@ -97,7 +97,7 @@
 <div class="app-page">
 	<h1>{m.nav_settings()}</h1>
 
-	<section class="card" aria-labelledby="hours-h">
+	<section class="card" aria-labelledby="hours-h" use:smoothHeight={{ clip: true }}>
 		<div class="card-h">
 			<h2 id="hours-h">{m.set_weekly_hours()}</h2>
 			<span class="meta">{m.set_a_week({ time: fmtMinutes(weekTotal) })}</span>
@@ -136,7 +136,7 @@
 		</ul>
 	</section>
 
-	<section class="card" aria-labelledby="off-h">
+	<section class="card" aria-labelledby="off-h" use:smoothHeight={{ clip: true }}>
 		<div class="card-h"><h2 id="off-h">{m.set_days_off()}</h2></div>
 		<p class="help">{m.set_days_off_help()}</p>
 		<form class="override" onsubmit={addOverride}>
@@ -174,12 +174,12 @@
 		{/if}
 	</section>
 
-	<section class="card" aria-labelledby="cal-h">
+	<section class="card" aria-labelledby="cal-h" use:smoothHeight={{ clip: true }}>
 		<div class="card-h"><h2 id="cal-h">{m.cal_your_calendars()}</h2><span class="meta">{data.calendars.length}</span></div>
 		<CalendarSources />
 	</section>
 
-	<section class="card" aria-labelledby="courses-h">
+	<section class="card" aria-labelledby="courses-h" use:smoothHeight={{ clip: true }}>
 		<div class="card-h"><h2 id="courses-h">{m.courses_title()}</h2><span class="meta">{data.courses.length}</span></div>
 		{#if data.courses.length}
 			<ul class="list">
@@ -201,7 +201,7 @@
 		<EncryptionCard />
 	</section>
 
-	<section class="card" aria-labelledby="export-h">
+	<section class="card" aria-labelledby="export-h" use:smoothHeight={{ clip: true }}>
 		<div class="card-h"><h2 id="export-h">{m.set_export_title()}</h2></div>
 		<p class="help">{m.set_export_help()}</p>
 		<button class="btn" disabled={exporting} onclick={exportData}><Icon name="import" size={16} />{exporting ? m.set_exporting() : m.set_export_button()}</button>
