@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	// Class schedule import: copy a prompt, give an AI a screenshot or the timetable page's HTML,
-	// paste the reply, review, save. Classes become a "Class schedule" calendar of busy minutes.
+	// paste the reply, review, save. Classes become a "Schedule" calendar of busy minutes.
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { notify } from '#lib/state/ui.svelte.js';
@@ -10,6 +10,8 @@
 	import Icon from './Icon.svelte';
 
 	const NAME = m.sched_name();
+	/** What this calendar was called before it was shortened, so a re-import still replaces it. */
+	const LEGACY_NAMES = ['Class schedule', 'Horaire de cours'];
 	const DAY = [0, 1, 2, 3, 4, 5, 6].map((d) => shortWeekday(addDays('2026-11-29', d))); // a Sunday
 	const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 	const norm = (s: string) => s.trim().toLowerCase();
@@ -63,7 +65,7 @@
 	function save() {
 		const add = missing.filter((r) => !skipCodes.includes(norm(r.code))).map((r) => ({ code: r.code, name: r.name ?? r.code }));
 		if (add.length) void data.addCourses(add);
-		const same = data.calendars.find((c) => !c.url && !c.url_sealed && c.name === NAME); // re-import replaces
+		const same = data.calendars.find((c) => !c.url && !c.url_sealed && (c.name === NAME || LEGACY_NAMES.includes(c.name))); // re-import replaces
 		void data.saveCalendar({ name: NAME, url_sealed: null }, byDate, same?.id);
 		notify((same ? m.sched_updated : m.sched_imported)({ days: m.days_count({ count: days }) }));
 		reply = '';

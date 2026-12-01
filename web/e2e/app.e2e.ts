@@ -265,7 +265,7 @@ test('a focus run on the study timer logs itself when it ends, and survives a re
 
 test('a class schedule pasted from an AI becomes busy time and adds its courses', async ({ signedIn: page }) => {
 	await page.getByRole('link', { name: 'Settings' }).first().click();
-	await page.getByText('Import a class schedule from a screenshot').click();
+	await page.getByText('Import a schedule from a screenshot').click();
 	const reply = JSON.stringify({
 		term_start: dayFromToday(0),
 		term_end: dayFromToday(27),
@@ -281,8 +281,8 @@ test('a class schedule pasted from an AI becomes busy time and adds its courses'
 	await expect(found.getByText('ENGR 371 TUT · every other week')).toBeVisible();
 	await expect(page.getByText('3h of classes a week · busy time on 8 days')).toBeVisible(); // 4 Mondays + 4 Wednesdays
 
-	await page.getByRole('button', { name: 'Save class schedule' }).click();
-	await expect(page.getByText('Class schedule', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Save schedule' }).click();
+	await expect(page.getByText('Schedule', { exact: true })).toBeVisible();
 	await expect(page.getByText('8 busy days')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete SOEN 384' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete ENGR 371' })).toBeVisible();
