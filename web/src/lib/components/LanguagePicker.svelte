@@ -80,6 +80,12 @@
 		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;
 	}
+	/* in the app it is a button like the ones next to it; the quiet look is for the landing page */
+	.pick:not(.compact) {
+		background: var(--raised);
+		color: var(--text);
+		font-weight: 500;
+	}
 	.compact {
 		border-color: transparent;
 	}
