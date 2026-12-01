@@ -13,7 +13,8 @@ type Rec = Record<string, unknown>;
 
 /** Columns left out: the account id is implied, and calendar addresses are secrets sealed on the server. */
 export function cleanRow(table: string, row: Rec): Rec {
-	const { user_id: _id, ...rest } = row;
+	const rest = { ...row };
+	delete rest.user_id;
 	if (table === 'calendars') {
 		delete rest.url;
 		delete rest.url_sealed;
