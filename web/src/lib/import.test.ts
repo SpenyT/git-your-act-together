@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { ImportItem, ImportResult } from './engine/index.js';
 import type { Row } from './supabase.js';
-import { importPrompt, issueMessage, newCourses, rowMinutes, toReviewRows, toSave } from './import.js';
+import { importPrompt, issueMessage, newCourses, PRESETS, rowMinutes, toReviewRows, toSave } from './import.js';
 
 const math: Row<'courses'> = { id: 'm', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, created_at: '' };
 const existingMidterm: Row<'items'> = {
@@ -70,6 +70,35 @@ test('the prompt names today and asks for the v2 shape with subtasks, waits and 
 	const p = importPrompt('2026-11-29');
 	expect(p).toContain('Today is 2026-11-29');
 	for (const word of ['"version": 2', '"subtasks"', '"after"', '"ref"', '"branch"', 'Leave it out when the item has subtasks']) expect(p).toContain(word);
+});
+
+test('each scenario asks for its own thing, and parts that are off leave the rules and the example', () => {
+	const exam = importPrompt('2026-11-29', { scenario: 'exam', parts: PRESETS.exam, course: 'MATH 221', target: 'Midterm 2', date: '2026-12-10' });
+	expect(exam).toContain('prepare for an exam: "Midterm 2" in MATH 221 on 2026-12-10');
+	expect(exam).toContain('"title": "Midterm 2"');
+	expect(exam).toContain('"due": "2026-12-10T18:00"');
+	expect(exam).toContain('Material:');
+	expect(exam).not.toContain('If I paste several syllabi');
+	expect(exam).not.toContain('"branch"');
+
+	const problems = importPrompt('2026-11-29', { scenario: 'problems', parts: PRESETS.problems });
+	expect(problems).toContain('a subtask for each question');
+	expect(problems).not.toContain('"after"');
+	expect(problems).not.toContain('"ref"');
+
+	const project = importPrompt('2026-11-29', { scenario: 'project', parts: PRESETS.project });
+	expect(project).toContain('each one waits (after) for the one before it');
+	expect(project).toContain('"kind": "project"');
+
+	// the parts are independent of the scenario
+	const bare = importPrompt('2026-11-29', { parts: { subtasks: false, waits: false, branches: false, difficulty: false, notes: false } });
+	for (const word of ['"subtasks"', '"after"', '"ref"', '"branch"', '"difficulty"', '"notes"', 'Leave it out when']) expect(bare).not.toContain(word);
+	expect(bare).toContain('"est_hours": 6');
+});
+
+test('the default prompt is the whole-syllabus one with every part', () => {
+	expect(importPrompt('2026-11-29')).toBe(importPrompt('2026-11-29', { scenario: 'syllabus', parts: PRESETS.syllabus }));
+	expect(importPrompt('2026-11-29')).toContain('Syllabus:');
 });
 
 const v2: ImportResult = {

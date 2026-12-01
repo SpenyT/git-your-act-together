@@ -77,3 +77,35 @@ test('problems with a syllabus reply are explained in the app language', async (
 	await expect(page.locator('.bad')).toContainText('le type doit être exam, assignment, reading, project ou other');
 	await expect(page.locator('.bad')).not.toContainText('kind must be');
 });
+
+test('choosing what you are importing changes the prompt, and its parts can still be switched', async ({ signedIn: page }) => {
+	await page.goto('/import');
+	const prompt = page.locator('pre.prompt');
+	await expect(page.getByRole('radio', { name: /Whole syllabus/ })).toBeChecked();
+	await expect(prompt).toContainText('Syllabus:');
+	await expect(prompt).toContainText('"branch"');
+
+	// a problem set asks for subtasks by question, with no waits or branches until they are switched on
+	await page.getByText('Problem set', { exact: true }).click();
+	await expect(page.getByRole('radio', { name: /Problem set/ })).toBeChecked();
+	await expect(prompt).toContainText('a subtask for each question');
+	await expect(prompt).not.toContainText('"after"');
+	await expect(page.getByRole('checkbox', { name: 'Waits (after)' })).not.toBeChecked();
+	await page.getByRole('checkbox', { name: 'Waits (after)' }).check();
+	await expect(prompt).toContainText('"after"');
+	await page.getByRole('checkbox', { name: 'Subtasks' }).uncheck();
+	await expect(prompt).not.toContainText('"subtasks"');
+
+	// exam prep names the exam in the prompt
+	await page.getByText('Exam prep', { exact: true }).click();
+	await expect(page.getByRole('checkbox', { name: 'Subtasks' })).toBeChecked(); // choosing again resets the parts
+	await page.getByLabel('Course code').fill('MATH 221');
+	await page.getByLabel('Exam title').fill('Midterm 2');
+	await page.getByLabel('Exam date').fill('2026-12-10');
+	await expect(prompt).toContainText('prepare for an exam: "Midterm 2" in MATH 221 on 2026-12-10');
+	await expect(prompt).toContainText('Material:');
+
+	// a reply still lands in the same review, whatever was asked for
+	await page.locator('textarea.reply').fill(reply);
+	await expect(page.getByLabel('Subtask name')).toHaveCount(2);
+});

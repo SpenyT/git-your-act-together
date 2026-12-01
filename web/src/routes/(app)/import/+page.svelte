@@ -4,7 +4,7 @@
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { validateImport, type Kind } from '#lib/engine/index.js';
-	import { importPrompt, issueMessage, newCourses, rowMinutes, toReviewRows, toSave, type ReviewRow } from '#lib/import.js';
+	import { importPrompt, issueMessage, newCourses, PRESETS, rowMinutes, toReviewRows, toSave, type Parts, type ReviewRow, type Scenario } from '#lib/import.js';
 	import { courseColor } from '#lib/color.js';
 	import { fmtMinutes } from '#lib/date.js';
 	import Icon from '#lib/components/Icon.svelte';
@@ -16,8 +16,36 @@
 	const levelOptions = LEVELS.map((label, i) => ({ value: i + 1, label }));
 	const norm = (s: string) => s.trim().toLowerCase();
 
+	// 0. What is being imported: a scenario sets the parts of the prompt, which stay switchable
+	const SCENARIOS: Scenario[] = ['syllabus', 'exam', 'problems', 'project'];
+	const names = $derived<Record<Scenario, { title: string; text: string }>>({
+		syllabus: { title: m.imp_scn_syllabus(), text: m.imp_scn_syllabus_d() },
+		exam: { title: m.imp_scn_exam(), text: m.imp_scn_exam_d() },
+		problems: { title: m.imp_scn_problems(), text: m.imp_scn_problems_d() },
+		project: { title: m.imp_scn_project(), text: m.imp_scn_project_d() }
+	});
+	const PARTS: { key: keyof Parts; label: () => string }[] = [
+		{ key: 'subtasks', label: m.imp_part_subtasks },
+		{ key: 'waits', label: m.imp_part_waits },
+		{ key: 'branches', label: m.imp_part_branches },
+		{ key: 'difficulty', label: m.imp_part_difficulty },
+		{ key: 'notes', label: m.imp_part_notes }
+	];
+	let scenario = $state<Scenario>('syllabus');
+	let parts = $state<Parts>({ ...PRESETS.syllabus });
+	let course = $state('');
+	let target = $state('');
+	let date = $state('');
+	function choose(s: Scenario) {
+		scenario = s;
+		parts = { ...PRESETS[s] };
+	}
+	const aboutOne = $derived(scenario !== 'syllabus');
+	const targetLabel = $derived(scenario === 'exam' ? m.imp_scn_target_exam() : scenario === 'problems' ? m.imp_scn_target_problems() : m.imp_scn_target_project());
+	const dateLabel = $derived(scenario === 'exam' ? m.imp_scn_date_exam() : m.imp_scn_date_problems());
+
 	// 1. The prompt
-	const prompt = $derived(importPrompt(data.today));
+	const prompt = $derived(importPrompt(data.today, { scenario, parts, course: course.trim(), target: target.trim(), date }));
 	let promptEl: HTMLPreElement;
 	let copied = $state(false);
 	async function copy() {
@@ -120,6 +148,33 @@
 			<a class="btn" href="/timeline">{m.imp_open_timeline()}</a>
 		</section>
 	{/if}
+
+	<section class="card scn" aria-labelledby="s0">
+		<div class="sh"><h2 id="s0">{m.imp_scn_h()}</h2></div>
+		<p class="help">{m.imp_scn_help()}</p>
+		<div class="cards" role="radiogroup" aria-labelledby="s0">
+			{#each SCENARIOS as s (s)}
+				<label class="pick">
+					<input type="radio" name="scenario" value={s} checked={scenario === s} onchange={() => choose(s)} />
+					<b>{names[s].title}</b><span>{names[s].text}</span>
+				</label>
+			{/each}
+		</div>
+		{#if aboutOne}
+			<div class="about">
+				<label class="f"><span>{m.imp_scn_course()}</span><input class="input" bind:value={course} list="known-codes" maxlength="24" placeholder="MATH 221" autocomplete="off" /></label>
+				<label class="f wide"><span>{targetLabel}</span><input class="input" bind:value={target} maxlength="120" autocomplete="off" /></label>
+				<label class="f"><span>{dateLabel}</span><input class="input" type="date" bind:value={date} /></label>
+				<datalist id="known-codes">{#each data.courses as c (c.id)}<option value={c.code}></option>{/each}</datalist>
+			</div>
+		{/if}
+		<fieldset class="parts">
+			<legend>{m.imp_part_h()}</legend>
+			{#each PARTS as p (p.key)}
+				<label class="chk"><input type="checkbox" bind:checked={parts[p.key]} />{p.label()}</label>
+			{/each}
+		</fieldset>
+	</section>
 
 	<div class="steps">
 		<section class="card step" aria-labelledby="s1">
@@ -245,6 +300,89 @@
 		max-width: 64ch;
 	}
 
+	.scn {
+		margin-bottom: 16px;
+	}
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+		gap: 10px;
+	}
+	.pick {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 11px 13px;
+		border: 1px solid var(--line-strong);
+		border-radius: 10px;
+		background: var(--raised);
+		cursor: pointer;
+	}
+	.pick input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.pick b {
+		font-size: 13.5px;
+	}
+	.pick span {
+		color: var(--muted);
+		font-size: 12.5px;
+	}
+	.pick:hover {
+		border-color: var(--muted);
+	}
+	.pick:has(input:checked) {
+		border-color: var(--accent-text);
+		box-shadow: inset 0 0 0 1px var(--accent-text);
+	}
+	.pick:has(input:focus-visible) {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 2px;
+	}
+	.about {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+		gap: 10px;
+		margin-top: 12px;
+	}
+	.f {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+		font-size: 12.5px;
+		color: var(--muted);
+	}
+	@media (max-width: 640px) {
+		.about {
+			grid-template-columns: 1fr;
+		}
+	}
+	.parts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 18px;
+		margin: 14px 0 0;
+		padding: 0;
+		border: 0;
+	}
+	.parts legend {
+		float: left;
+		margin-right: 14px;
+		padding: 0;
+		color: var(--muted);
+		font-size: 12.5px;
+		line-height: 26px;
+	}
+	.chk {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		font-size: 13px;
+		cursor: pointer;
+	}
 	.steps {
 		display: grid;
 		gap: 16px;

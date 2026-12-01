@@ -11,55 +11,112 @@ const sentences = m as unknown as Record<string, ((args: Record<string, string>)
 /** An issue from the engine as a sentence in the app's language: `imp_issue_<code>`. */
 export const issueMessage = (i: ImportIssue): string => sentences[`imp_issue_${i.code}`]?.(i.args) ?? i.code;
 
-/** The prompt a student pastes into any AI chatbot together with their syllabus. */
-export function importPrompt(today: string): string {
-	return `You are helping a university student turn course syllabi into a study plan.
-Read the syllabus at the end and list every graded or assessed item that has a date: exams, midterms, quizzes, assignments, labs, essays, projects, presentations, and readings with a due date.
+/** What is being imported; each one starts from its own set of prompt parts. */
+export type Scenario = 'syllabus' | 'exam' | 'problems' | 'project';
 
-Reply with ONLY one JSON code block in exactly this shape:
-{
-  "version": 2,
-  "courses": [
-    {
-      "code": "MATH 221",
-      "name": "Linear Algebra",
-      "items": [
-        {
-          "ref": "midterm1",
-          "kind": "exam",
-          "title": "Midterm 1",
-          "due": "2026-10-14T18:00",
-          "difficulty": 4,
-          "notes": "Chapters 1-4, 25%",
-          "branch": "exams",
-          "after": ["lab2"],
-          "subtasks": [
-            { "ref": "l1", "title": "Lecture 1: Vectors", "est_hours": 1.5 },
-            { "ref": "l2", "title": "Lecture 2: Matrices", "est_hours": 1.5, "after": ["l1"] },
-            { "title": "Problem set 1 (lectures 1-2)", "est_hours": 3, "due": "2026-10-10", "after": ["l1", "l2"] }
-          ]
-        },
-        { "ref": "lab2", "kind": "assignment", "title": "Lab 2", "due": "2026-10-07", "est_hours": 3, "difficulty": 2 }
-      ]
-    }
-  ]
+/** The parts of the reply the prompt asks for. Each one off is left out of the rules and of the example. */
+export interface Parts {
+	subtasks: boolean;
+	waits: boolean;
+	branches: boolean;
+	difficulty: boolean;
+	notes: boolean;
 }
 
-Rules:
-- kind: exam, assignment, reading, project or other. Quizzes and tests are exam; labs and presentations are assignment.
-- due: local date and time as YYYY-MM-DDTHH:MM, or YYYY-MM-DD when no time is given. Today is ${today}, so use the right year.
-- difficulty: a whole number from 1 (light) to 5 (hardest), judged from weight, scope and topic.
-- est_hours: realistic total hours a typical student needs to prepare for or complete it (for exams, total study time). A number. Leave it out when the item has subtasks: their hours are added up.
-- subtasks: the pieces a student actually works through, only when the syllabus shows what an item covers. For an exam, one subtask per lecture, chapter or topic it covers, plus practice problems or past papers; for a project, its milestones. Each has a title and est_hours (hours to study or do just that piece). Add "due" only if the piece must be done before the item itself, and "difficulty" (1-5) only if it differs. If the syllabus does not say what an item covers, leave subtasks out. Subtasks cannot have subtasks.
-- ref: a short unique name for an item or a subtask (letters and digits, unique across the whole reply). Only needed when something else waits for it.
-- after: the refs of items or subtasks that should be finished first, only when the material clearly implies an order (a lab report after its lab, a project proposal before the project). On an item it can point at items in other courses. Never make a loop, and never point a subtask at its own item or an item at its own subtask.
-- If I give you lecture slides, problem sets or reading lists, read them to decide the order inside an item. Problems for a lecture go after that lecture. A lecture goes after an earlier one only when it builds on it heavily (it re-uses its definitions, results or examples throughout). That is an exception: most lectures wait for nothing, so never chain every subtask. If in doubt, leave "after" out.
-- branch: a short lane name inside the course, like "labs", "exams" or "project", to group related items. Optional, at most 4 per course.
-- notes: optional and short (chapters, weight, format).
-- Only include items with a date. Do not invent anything.
-- If I paste several syllabi, include one course for each.
+export const PRESETS: Record<Scenario, Parts> = {
+	syllabus: { subtasks: true, waits: true, branches: true, difficulty: true, notes: true },
+	exam: { subtasks: true, waits: true, branches: false, difficulty: true, notes: false },
+	problems: { subtasks: true, waits: false, branches: false, difficulty: true, notes: false },
+	project: { subtasks: true, waits: true, branches: true, difficulty: true, notes: false }
+};
 
-Syllabus:
+export interface PromptOptions {
+	scenario: Scenario;
+	parts: Parts;
+	/** The course the material belongs to (a code), when the scenario is about one item. */
+	course?: string;
+	/** The exam, assignment or project being planned. */
+	target?: string;
+	/** Its date, YYYY-MM-DD. */
+	date?: string;
+}
+
+const intro = (o: Required<PromptOptions>): string => {
+	const about = [o.target && `"${o.target}"`, o.course && `in ${o.course}`, o.date && `on ${o.date}`].filter(Boolean).join(' ');
+	switch (o.scenario) {
+		case 'exam':
+			return `You are helping a university student prepare for an exam${about ? `: ${about}` : ''}.
+I will give you lecture slides, notes or a topic list. Plan the studying as ONE exam item with a subtask for each lecture, chapter or topic it covers, plus practice problems or past papers.`;
+		case 'problems':
+			return `You are helping a university student get through a problem set or assignment${about ? `: ${about}` : ''}.
+I will give you its questions. Plan the work as ONE assignment item with a subtask for each question, or each group of related questions.`;
+		case 'project':
+			return `You are helping a university student plan a project${about ? `: ${about}` : ''}.
+I will give you its description or brief. Plan the work as ONE project item whose subtasks are its milestones, in the order they happen.`;
+		default:
+			return `You are helping a university student turn course syllabi into a study plan.
+Read the syllabus at the end and list every graded or assessed item that has a date: exams, midterms, quizzes, assignments, labs, essays, projects, presentations, and readings with a due date.`;
+	}
+};
+
+/** The example reply, with only the parts that are switched on. */
+function example(p: Parts, o: Required<PromptOptions>): string {
+	const sub = (title: string, hours: number, more: object = {}) => ({ title, est_hours: hours, ...more });
+	const subtasks = p.waits
+		? [sub('Lecture 1: Vectors', 1.5, { ref: 'l1' }), sub('Lecture 2: Matrices', 1.5, { ref: 'l2', after: ['l1'] }), sub('Problem set 1 (lectures 1-2)', 3, { due: '2026-10-10', after: ['l1', 'l2'] })]
+		: [sub('Lecture 1: Vectors', 1.5), sub('Lecture 2: Matrices', 1.5), sub('Problem set 1 (lectures 1-2)', 3, { due: '2026-10-10' })];
+	const kind = o.scenario === 'problems' ? 'assignment' : o.scenario === 'project' ? 'project' : 'exam';
+	const main = {
+		...(p.waits && { ref: 'main' }),
+		kind,
+		title: o.target || (kind === 'exam' ? 'Midterm 1' : kind === 'project' ? 'Term project' : 'Problem set 3'),
+		due: o.date ? `${o.date}T18:00` : '2026-10-14T18:00',
+		...(p.difficulty && { difficulty: 4 }),
+		...(p.notes && { notes: 'Chapters 1-4, 25%' }),
+		...(p.branches && { branch: kind === 'exam' ? 'exams' : kind }),
+		...(p.waits && o.scenario === 'syllabus' && { after: ['lab2'] }),
+		...(p.subtasks ? { subtasks } : { est_hours: 6 })
+	};
+	const items =
+		o.scenario === 'syllabus'
+			? [main, { ...(p.waits && { ref: 'lab2' }), kind: 'assignment', title: 'Lab 2', due: '2026-10-07', est_hours: 3, ...(p.difficulty && { difficulty: 2 }) }]
+			: [main];
+	const code = o.course || 'MATH 221';
+	return JSON.stringify({ version: 2, courses: [{ code, name: 'Linear Algebra', items }] }, null, 2);
+}
+
+/** The prompt a student pastes into any AI chatbot together with their material. */
+export function importPrompt(today: string, opts: Partial<PromptOptions> = {}): string {
+	const o: Required<PromptOptions> = { scenario: 'syllabus', parts: PRESETS.syllabus, course: '', target: '', date: '', ...opts };
+	const p = o.parts;
+	const rules = [
+		'kind: exam, assignment, reading, project or other. Quizzes and tests are exam; labs and presentations are assignment.',
+		`due: local date and time as YYYY-MM-DDTHH:MM, or YYYY-MM-DD when no time is given. Today is ${today}, so use the right year.`,
+		p.difficulty && 'difficulty: a whole number from 1 (light) to 5 (hardest), judged from weight, scope and topic.',
+		`est_hours: realistic total hours a typical student needs to prepare for or complete it (for exams, total study time). A number.${p.subtasks ? ' Leave it out when the item has subtasks: their hours are added up.' : ''}`,
+		p.subtasks &&
+			`subtasks: the pieces a student actually works through, only when the material shows what an item covers. For an exam, one subtask per lecture, chapter or topic it covers, plus practice problems or past papers; for a project, its milestones. Each has a title and est_hours (hours to study or do just that piece). Add "due" only if the piece must be done before the item itself${p.difficulty ? ', and "difficulty" (1-5) only if it differs' : ''}. If the material does not say what an item covers, leave subtasks out. Subtasks cannot have subtasks.`,
+		p.waits && 'ref: a short unique name for an item or a subtask (letters and digits, unique across the whole reply). Only needed when something else waits for it.',
+		p.waits &&
+			'after: the refs of items or subtasks that should be finished first, only when the material clearly implies an order (a lab report after its lab, a project proposal before the project). On an item it can point at items in other courses. Never make a loop, and never point a subtask at its own item or an item at its own subtask.',
+		p.waits &&
+			p.subtasks &&
+			'If I give you lecture slides, problem sets or reading lists, read them to decide the order inside an item. Problems for a lecture go after that lecture. A lecture goes after an earlier one only when it builds on it heavily (it re-uses its definitions, results or examples throughout). That is an exception: most lectures wait for nothing, so never chain every subtask. If in doubt, leave "after" out.',
+		p.waits && o.scenario === 'project' && 'Milestones are done in order: each one waits (after) for the one before it.',
+		p.branches && 'branch: a short lane name inside the course, like "labs", "exams" or "project", to group related items. Optional, at most 4 per course.',
+		p.notes && 'notes: optional and short (chapters, weight, format).',
+		o.scenario === 'syllabus' ? 'Only include items with a date. Do not invent anything.' : 'Reply with that one item only. Do not invent anything the material does not support.',
+		o.scenario === 'syllabus' && 'If I paste several syllabi, include one course for each.'
+	].filter((r): r is string => !!r);
+	return `${intro(o)}
+
+Reply with ONLY one JSON code block in exactly this shape:
+${example(p, o)}
+
+Rules:
+${rules.map((r) => `- ${r}`).join('\n')}
+
+${o.scenario === 'syllabus' ? 'Syllabus' : 'Material'}:
 `;
 }
 
