@@ -8,7 +8,7 @@
 
 use crate::parse_date;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap};
 
 const KINDS: [&str; 5] = ["exam", "assignment", "reading", "project", "other"];
 const MAX_SUBTASKS: usize = 60;
@@ -199,11 +199,14 @@ fn resolve_refs(out: &mut ImportResult) {
     for (ci, c) in out.courses.iter_mut().enumerate() {
         for (ii, it) in c.items.iter_mut().enumerate() {
             let Some(name) = it.name.clone() else { continue };
-            if at.contains_key(&name) {
-                out.warnings.push(issue("ref_twice", &[("title", it.title.clone()), ("ref", name)]));
-                it.name = None;
-            } else {
-                at.insert(name, (ci, ii));
+            match at.entry(name) {
+                Entry::Occupied(taken) => {
+                    out.warnings.push(issue("ref_twice", &[("title", it.title.clone()), ("ref", taken.key().clone())]));
+                    it.name = None;
+                }
+                Entry::Vacant(free) => {
+                    free.insert((ci, ii));
+                }
             }
         }
     }

@@ -10,7 +10,7 @@ test('long lines fold at 75 octets without splitting a character', () => {
 	const folded = fold(long);
 	const parts = folded.split('\r\n');
 	expect(parts.length).toBeGreaterThan(1);
-	for (const [i, p] of parts.entries()) expect(new TextEncoder().encode(p).length).toBeLessThanOrEqual(75);
+	for (const p of parts) expect(new TextEncoder().encode(p).length).toBeLessThanOrEqual(75);
 	expect(parts.slice(1).every((p) => p.startsWith(' '))).toBe(true);
 	expect(parts.map((p, i) => (i ? p.slice(1) : p)).join('')).toBe(long);
 	expect(fold('SHORT:x')).toBe('SHORT:x');

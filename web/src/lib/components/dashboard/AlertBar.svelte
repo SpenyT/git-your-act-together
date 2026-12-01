@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
-	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
+	import { scopePlan } from '#lib/state/filters.svelte.js';
 	import { fmtMinutes } from '#lib/date.js';
 	import Icon from '../Icon.svelte';
 

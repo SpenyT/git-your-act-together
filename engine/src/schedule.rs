@@ -539,7 +539,7 @@ mod tests {
         assert!(p.days.len() <= MAX_DAYS as usize, "the plan is bounded, got {} days", p.days.len());
         // the far items are planned at the edge of the window, not dropped or reported as not fitting
         assert!(p.overloaded.is_empty(), "{:?}", p.overloaded);
-        assert_eq!(placed(&p, "typo"), 600 - 0, "a pin past the window is ignored, so all of it is planned");
+        assert_eq!(placed(&p, "typo"), 600, "a pin past the window is ignored, so all of it is planned");
         assert_eq!(placed(&p, "exam"), 300);
         // and the ordinary item is unaffected
         assert!(last_day(&p, "normal").unwrap() <= 4);

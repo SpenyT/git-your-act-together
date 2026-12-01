@@ -27,6 +27,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: engine
@@ -34,6 +35,9 @@ jobs:
         with:
           tool: wasm-pack,cargo-audit
 
+      - name: Engine lints (clippy, warnings are errors)
+        working-directory: engine
+        run: cargo clippy --all-targets -- -D warnings
       - name: Engine tests (Rust)
         working-directory: engine
         run: cargo test
@@ -51,6 +55,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Build the WASM engine
         run: npm run build:wasm
+      - name: Lint
+        run: npm run lint
       - name: Unit tests
         run: npm test
       - name: Type-check

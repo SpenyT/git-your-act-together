@@ -13,7 +13,8 @@ export async function callFunction<T>(name: string, body: unknown, fallback: str
 	if (error || !data) {
 		let message = fallback;
 		try {
-			message = (await error?.context.json()).error ?? message;
+			const body = await error?.context.json(); // no `error` at all (data was just empty): nothing to read
+			message = body?.error ?? message;
 		} catch {
 			/* not our JSON error: keep the fallback */
 		}

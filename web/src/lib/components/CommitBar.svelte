@@ -2,7 +2,6 @@
 	// The commit line: type a deadline like a git command, see what's wrong with it as you type, and
 	// watch the change log beside it. The reading and the checks run in the Rust engine (lib/commit.ts
 	// builds what it needs); this file is the terminal around it.
-	import { getLocale } from '#lib/i18n.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { notify, setHead, ui } from '#lib/state/ui.svelte.js';

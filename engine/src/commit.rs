@@ -827,10 +827,8 @@ impl Context {
             if p.parent_id.is_some() {
                 add(Level::Error, "parent_is_subtask", span, &[("title", p.title.clone())]);
             }
-            if let Some(c) = f.course {
-                if c.id != p.course_id {
-                    add(Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
-                }
+            if f.course.is_some_and(|c| c.id != p.course_id) {
+                add(Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
             }
         }
 
@@ -906,15 +904,12 @@ impl Context {
                 add(Level::Warning, "dep_due_later", span, &[("title", a.title.clone()), ("due", a.due.clone())]);
             }
         }
-        if let Some(p) = f.parent {
-            if p.due < out.due {
-                add(Level::Warning, "subtask_after_parent", span, &[("title", p.title.clone()), ("due", p.due.clone())]);
-            }
+        if let Some(p) = f.parent.filter(|p| p.due < out.due) {
+            add(Level::Warning, "subtask_after_parent", span, &[("title", p.title.clone()), ("due", p.due.clone())]);
         }
-        if let Some(c) = &course {
-            if self.items.iter().any(|i| &i.course_id == c && norm(&i.title) == norm(&out.title) && !out.title.is_empty()) {
-                add(Level::Warning, "duplicate_title", span, &[("title", out.title.clone())]);
-            }
+        let duplicate = |c: &String| self.items.iter().any(|i| &i.course_id == c && norm(&i.title) == norm(&out.title) && !out.title.is_empty());
+        if course.as_ref().is_some_and(duplicate) {
+            add(Level::Warning, "duplicate_title", span, &[("title", out.title.clone())]);
         }
         out.explicit = explicit;
     }
