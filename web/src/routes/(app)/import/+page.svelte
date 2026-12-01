@@ -10,6 +10,7 @@
 	import { addDays, fmtMinutes } from '#lib/date.js';
 	import { notify, warn } from '#lib/state/ui.svelte.js';
 	import ReviewWaits from '#lib/components/ReviewWaits.svelte';
+	import { smoothHeight } from '#lib/animate.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
 
@@ -216,7 +217,7 @@
 		</section>
 	{/if}
 
-	<section class="card scn" aria-labelledby="s0">
+	<section class="card scn" aria-labelledby="s0" use:smoothHeight={{ clip: true }}>
 		<div class="sh"><h2 id="s0">{m.imp_scn_h()}</h2></div>
 		<p class="help">{m.imp_scn_help()}</p>
 		<div class="cards" role="radiogroup" aria-labelledby="s0">
@@ -248,7 +249,7 @@
 		</fieldset>
 	</section>
 
-	<div class="steps" hidden={manual}>
+	<div class="steps" hidden={manual} use:smoothHeight={{ clip: true }}>
 		<section class="card step" aria-labelledby="s1">
 			<div class="sh"><span class="n">1</span><h2 id="s1">{m.imp_s1()}</h2></div>
 			<p class="help">{m.imp_s1_help()}</p>
@@ -283,7 +284,7 @@
 	</div>
 
 	{#if rows.length || manual}
-		<form class="card review" onsubmit={submit} aria-labelledby="s3">
+		<form class="card review" onsubmit={submit} aria-labelledby="s3" use:smoothHeight={{ clip: true }}>
 			<div class="card-h">
 				<div class="sh"><span class="n">3</span><h2 id="s3">{m.imp_s3()}</h2></div>
 				<span class="meta">{m.imp_selected({ chosen: chosen.length, total: rows.length, time: fmtMinutes(totalMin) })}</span>

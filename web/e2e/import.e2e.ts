@@ -227,3 +227,45 @@ test('by hand: no AI, add a course and items, make one wait for the other, and s
 	await expect(log).toContainText('add: 2 items');
 	await expect(log).toContainText(/merge: 1 dependenc/);
 });
+
+// Height of a block over the next 700ms, one sample per frame.
+const heightsOf = (block: import('@playwright/test').Locator) =>
+	block.evaluate(
+		(el) =>
+			new Promise<number[]>((done) => {
+				const out: number[] = [];
+				const t0 = performance.now();
+				const tick = () => {
+					out.push(Math.round(el.getBoundingClientRect().height));
+					if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+					else done(out);
+				};
+				tick();
+			})
+	);
+
+test('the import cards grow and shrink smoothly: the scenario card, and the review as rows are added', async ({ signedIn: page }) => {
+	await page.goto('/import');
+	await expect(page.getByText('Whole syllabus', { exact: true })).toBeVisible();
+	await page.waitForTimeout(1800); // the entrance motion is over
+
+	// choosing exam prep opens the course, title and date fields in the scenario card
+	const scenario = page.locator('section.scn');
+	let heights = heightsOf(scenario);
+	await page.getByText('Exam prep', { exact: true }).click();
+	let h = await heights;
+	expect(new Set(h).size).toBeGreaterThan(3);
+	expect(h[h.length - 1]).toBeGreaterThan(h[0]);
+
+	// by hand: the review card grows as an item is added
+	await page.getByText('By hand', { exact: true }).click();
+	await page.getByLabel('New course code').fill('ART 100');
+	await page.getByRole('button', { name: 'Add course' }).click();
+	await expect(page.locator('form.review .r')).toHaveCount(1);
+	await page.waitForTimeout(700);
+	heights = heightsOf(page.locator('form.review'));
+	await page.locator('form.review').getByRole('button', { name: 'Add item' }).click();
+	h = await heights;
+	expect(new Set(h).size).toBeGreaterThan(3);
+	expect(h[h.length - 1]).toBeGreaterThan(h[0]);
+});
