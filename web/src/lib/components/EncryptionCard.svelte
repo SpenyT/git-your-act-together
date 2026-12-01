@@ -134,7 +134,7 @@
 			</div>
 		</form>
 	{:else}
-		<div class="actions">
+		<div class="actions even">
 			<button class="btn" onclick={() => (panel = 'change')}>{m.set_vault_change()}</button>
 			<button class="btn" onclick={() => (panel = 'recovery')}>{m.set_vault_new_key()}</button>
 			<button class="btn" onclick={lock}>{m.set_vault_lock()}</button>
@@ -174,6 +174,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+	/* the row of actions: every button the same width, the same gap on each side, wrapping in even columns */
+	.actions.even {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 	}
 	.err {
 		margin: 10px 0 0;
