@@ -44,3 +44,19 @@ test('the timeline draws waits as curves, opens a day from a node, and moves wor
 	await page.getByRole('link', { name: 'Today' }).first().click();
 	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('move: Warm-up to');
 });
+
+test('a refused move says so as a warning, not as a confirmation', async ({ signedIn: page }) => {
+	// due tomorrow: its last node is on the due day, so it cannot be moved a day later
+	await line(page).fill('"Quick" 1h tomorrow MATH101');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Quick');
+
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.locator('button.st').last().click();
+	await page.getByRole('button', { name: /Move Quick a day later/ }).click();
+
+	// an alert, not the green "done" status the successful actions use
+	const warning = page.getByRole('alert').filter({ hasText: 'after the deadline' });
+	await expect(warning).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: 'after the deadline' })).toHaveCount(0);
+});

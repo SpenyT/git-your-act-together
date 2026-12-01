@@ -5,7 +5,7 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
 	import { filters } from '#lib/state/filters.svelte.js';
-	import { notify, ui } from '#lib/state/ui.svelte.js';
+	import { ui, warn } from '#lib/state/ui.svelte.js';
 	import { courseColor } from '#lib/color.js';
 	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
 	import type { Row } from '#lib/supabase.js';
@@ -217,7 +217,7 @@
 		const next = addDays(date, 1);
 		const it = data.itemById.get(itemId);
 		const last = it ? (it.kind === 'exam' ? addDays(localDate(it.due_at), -1) : localDate(it.due_at)) : next;
-		if (next > last) return notify(m.tl_move_past_due());
+		if (next > last) return warn(m.tl_move_past_due());
 		void data.pinSession(itemId, date, next, minutes, pinned);
 	}
 
@@ -244,7 +244,7 @@
 		afterDrag = true;
 		const to = d.from + Math.round(d.dx / dayWidth());
 		if (to <= d.from) return; // only later
-		if (to > d.limit) return notify(m.tl_move_past_due());
+		if (to > d.limit) return warn(m.tl_move_past_due());
 		void data.pinSession(d.id, dates[d.from], dates[to], d.minutes, d.pinned);
 	}
 </script>
@@ -662,6 +662,8 @@
 		width: calc(8px + var(--m) / 120 * 8px);
 		height: calc(8px + var(--m) / 120 * 8px);
 		border: 2px solid var(--c);
+		/* above the deadline ring: work often lands on the due day, and a node under the ring can't be clicked or dragged */
+		z-index: 2;
 	}
 	.term {
 		left: calc(var(--day) * (var(--e) + 0.5));

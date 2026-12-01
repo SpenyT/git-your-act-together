@@ -160,8 +160,8 @@
 	{/if}
 
 	{#if ui.notice && !data.error}
-		<div class="toast notice" role="status">
-			<Icon name="check" size={16} />
+		<div class="toast" class:notice={ui.notice.tone !== 'error'} role={ui.notice.tone === 'error' ? 'alert' : 'status'}>
+			<Icon name={ui.notice.tone === 'error' ? 'alert' : 'check'} size={16} />
 			<p>{ui.notice.text}</p>
 			{#if ui.notice.undo}
 				<button
