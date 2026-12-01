@@ -1,9 +1,15 @@
 // Syllabus import: the copyable AI prompt, and the review rows built from the engine's
 // validated result. Pure functions; the page owns state and saving.
-import type { ImportResult, Kind } from './engine/index.js';
+import type { ImportIssue, ImportResult, Kind } from './engine/index.js';
+import { m } from './paraglide/messages.js';
 import type { ItemInput } from './state/data.svelte.js';
 import type { Row } from './supabase.js';
 import { localDate } from './date.js';
+
+const sentences = m as unknown as Record<string, ((args: Record<string, string>) => string) | undefined>;
+
+/** An issue from the engine as a sentence in the app's language: `imp_issue_<code>`. */
+export const issueMessage = (i: ImportIssue): string => sentences[`imp_issue_${i.code}`]?.(i.args) ?? i.code;
 
 /** The prompt a student pastes into any AI chatbot together with their syllabus. */
 export function importPrompt(today: string): string {

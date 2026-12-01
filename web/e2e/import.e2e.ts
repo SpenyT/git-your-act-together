@@ -56,3 +56,23 @@ test('a v2 syllabus reply imports subtasks, waits and branches as one reviewed b
 	await page.reload();
 	await expect(log).toContainText('merge: 2 dependencies');
 });
+
+// The importer's problems used to be English sentences written in Rust. They are codes now, and the
+// page says them in the student's language.
+test('problems with a syllabus reply are explained in the app language', async ({ signedIn: page }) => {
+	const bad = JSON.stringify({
+		version: 2,
+		courses: [{ code: 'MATH 221', name: 'Linear Algebra', items: [{ kind: 'quiz', title: 'Midterm 1', due: dayFromToday(10), est_hours: 2, difficulty: 3 }] }]
+	});
+	await page.goto('/import');
+	await page.locator('textarea.reply').fill(bad);
+	await expect(page.locator('.bad')).toContainText('MATH 221, item 1 (Midterm 1): kind must be exam, assignment, reading, project or other, not “quiz”.');
+
+	// the same problem in French
+	await page.evaluate(() => localStorage.setItem('PARAGLIDE_LOCALE', 'fr'));
+	await page.reload();
+	await page.locator('textarea.reply').fill(bad);
+	await expect(page.locator('.bad')).toContainText('MATH 221, élément 1 (Midterm 1)');
+	await expect(page.locator('.bad')).toContainText('le type doit être exam, assignment, reading, project ou other');
+	await expect(page.locator('.bad')).not.toContainText('kind must be');
+});

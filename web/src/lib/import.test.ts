@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { ImportItem, ImportResult } from './engine/index.js';
 import type { Row } from './supabase.js';
-import { importPrompt, newCourses, rowMinutes, toReviewRows, toSave } from './import.js';
+import { importPrompt, issueMessage, newCourses, rowMinutes, toReviewRows, toSave } from './import.js';
 
 const math: Row<'courses'> = { id: 'm', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, created_at: '' };
 const existingMidterm: Row<'items'> = {
@@ -139,4 +139,27 @@ test('saving writes parents before their subtasks, waits between rows, and drops
 	const [mid2, , , report2] = without.items; // Midterm, its two subtasks, Report
 	expect(without.items.map((i) => i.title)).toEqual(['Midterm 1', 'Lecture 1', 'Practice set', 'Report']);
 	expect(without.waits).toEqual([[report2.id, mid2.id]]);
+});
+
+test("the engine's issues become sentences with the values filled in", () => {
+	const issue = { code: 'bad_kind', args: { course: 'MATH 221', n: '1', title: 'Midterm 1', got: 'quiz' } };
+	expect(issueMessage(issue)).toBe('MATH 221, item 1 (Midterm 1): kind must be exam, assignment, reading, project or other, not “quiz”.');
+	expect(issueMessage({ code: 'no_courses', args: {} })).toBe('No courses found.');
+	// a code the page doesn't know still shows something, rather than nothing
+	expect(issueMessage({ code: 'something_new', args: {} })).toBe('something_new');
+});
+
+// Every code engine/src/import.rs can raise. A new one must get a sentence in both languages.
+const ISSUE_CODES = [
+	'no_json', 'bad_json', 'bad_version', 'no_courses', 'course_no_code', 'item_no_title', 'bad_kind', 'bad_due',
+	'bad_difficulty', 'bad_hours', 'hours_required', 'sub_no_title', 'sub_bad_due', 'sub_bad_hours', 'sub_bad_difficulty',
+	'ref_twice', 'after_missing', 'after_self', 'loop', 'subtasks_cut', 'sub_after_parent'
+];
+const messageFiles = import.meta.glob('/messages/*.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+test('every issue code has a sentence in English and in French', () => {
+	for (const lang of ['en', 'fr']) {
+		const messages = JSON.parse(messageFiles[`/messages/${lang}.json`]) as Record<string, string>;
+		for (const code of ISSUE_CODES) expect(messages[`imp_issue_${code}`], `${lang}: imp_issue_${code}`).toBeTruthy();
+	}
 });

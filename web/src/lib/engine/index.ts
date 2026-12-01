@@ -53,12 +53,19 @@ export interface ImportItem {
 	subtasks: ImportSubtask[];
 }
 
+/** Something wrong with, or fixed in, a syllabus reply: a code the page turns into a sentence, and its values. */
+export interface ImportIssue {
+	code: string;
+	/** Where it happened (course, item number `n`, `title`, subtask `sub`) and what it got. */
+	args: Record<string, string>;
+}
+
 export interface ImportResult {
 	courses: { code: string; name: string; items: ImportItem[] }[];
 	/** Things that stopped an item or piece from being imported. */
-	errors: string[];
+	errors: ImportIssue[];
 	/** Things that were fixed or dropped on the way, with the rest imported. */
-	warnings: string[];
+	warnings: ImportIssue[];
 }
 
 /** What the commit line knows about the student's data (see engine/src/commit.rs). */

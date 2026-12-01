@@ -4,7 +4,7 @@
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { validateImport, type Kind } from '#lib/engine/index.js';
-	import { importPrompt, newCourses, rowMinutes, toReviewRows, toSave, type ReviewRow } from '#lib/import.js';
+	import { importPrompt, issueMessage, newCourses, rowMinutes, toReviewRows, toSave, type ReviewRow } from '#lib/import.js';
 	import { courseColor } from '#lib/color.js';
 	import { fmtMinutes } from '#lib/date.js';
 	import Icon from '#lib/components/Icon.svelte';
@@ -148,7 +148,7 @@
 				{:else if found}
 					<span class="warn">{m.imp_found_partial({ items: m.imp_items({ count: found }), count: result.errors.length })}</span>
 				{:else}
-					<span class="bad">{result.errors[0]}</span>
+					<span class="bad">{issueMessage(result.errors[0])}</span>
 				{/if}
 			</p>
 		</section>
@@ -164,13 +164,13 @@
 			{#if result?.errors.length}
 				<div class="errs" role="alert">
 					<p><b>{m.imp_items({ count: result.errors.length })}</b> {m.imp_errors()}</p>
-					<ul>{#each result.errors as e (e)}<li>{e}</li>{/each}</ul>
+					<ul>{#each result.errors as e, i (i)}<li>{issueMessage(e)}</li>{/each}</ul>
 				</div>
 			{/if}
 			{#if result?.warnings.length}
 				<div class="notes" role="status">
 					<p><b>{m.imp_warnings()}</b></p>
-					<ul>{#each result.warnings as w (w)}<li>{w}</li>{/each}</ul>
+					<ul>{#each result.warnings as w, i (i)}<li>{issueMessage(w)}</li>{/each}</ul>
 				</div>
 			{/if}
 
