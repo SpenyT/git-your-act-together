@@ -135,6 +135,8 @@ export interface CommitParse {
 	item_id: string | null;
 	/** Which of minutes / due / course / kind / difficulty / parent / branch were typed. */
 	explicit: string[];
+	/** Where each part was typed (UTF-16 offsets): title, course, minutes, due, kind, difficulty, parent, after, branch. */
+	spans: Record<string, [number, number]>;
 	diagnostics: CommitDiag[];
 }
 

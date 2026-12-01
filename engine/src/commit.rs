@@ -135,6 +135,9 @@ pub struct Parsed {
     pub item_id: Option<String>,
     /// Which of minutes / due / course / kind / difficulty / parent / branch were typed.
     pub explicit: Vec<&'static str>,
+    /// Where each part of a commit was typed (UTF-16 offsets): title, course, minutes, due, kind,
+    /// difficulty, parent, after, branch. The page uses it to put the cursor on a value.
+    pub spans: HashMap<&'static str, (usize, usize)>,
     pub diagnostics: Vec<Diag>,
 }
 
@@ -512,6 +515,13 @@ impl Context {
         let mut parts = DateParts::default();
         let mut dated = false;
         let mut create = false; // checkout -b
+        let mut spans: HashMap<&'static str, (usize, usize)> = HashMap::new();
+        // a part typed in several pieces (a title in words, "2h 30m") spans from the first to the last
+        macro_rules! span {
+            ($k:expr, $s:expr, $e:expr) => {
+                spans.entry($k).and_modify(|x| x.1 = $e).or_insert(($s, $e));
+            };
+        }
 
         // Parse a ref token into an item, reporting why not.
         macro_rules! item_ref {
@@ -554,6 +564,7 @@ impl Context {
                                 dated = true;
                                 due = Some((String::new(), s, e));
                             }
+                            span!("due", t.start, toks[i + n].end);
                             i += 1 + n;
                         }
                         None => {
@@ -611,6 +622,17 @@ impl Context {
                     }
                     _ => branch_name = Some((v.text.clone(), v.start, v.end)),
                 }
+                let key = match f {
+                    'm' => "title",
+                    'c' => "course",
+                    'e' => "minutes",
+                    'k' => "kind",
+                    'D' => "difficulty",
+                    'p' => "parent",
+                    'a' => "after",
+                    _ => "branch",
+                };
+                span!(key, t.start, v.end);
                 i += 2;
                 continue;
             }
@@ -621,6 +643,7 @@ impl Context {
                 continue;
             }
             if t.quoted {
+                span!("title", t.start, t.end);
                 titles.push(t.text.clone());
                 i += 1;
                 continue;
@@ -638,15 +661,18 @@ impl Context {
                         after.push(it);
                     }
                 }
+                span!(if w == "in" { "parent" } else { "after" }, t.start, n.end);
                 i += 2;
                 continue;
             }
             if let Some(name) = t.text.strip_prefix('#').filter(|n| !n.is_empty()) {
                 branch_name = Some((name.to_string(), t.start, t.end));
+                span!("branch", t.start, t.end);
                 i += 1;
                 continue;
             }
             if let Some(d) = t.text.strip_prefix('!') {
+                span!("difficulty", t.start, t.end);
                 match d.parse::<u8>() {
                     Ok(d) if (1..=5).contains(&d) => difficulty = Some(d),
                     _ => add(Level::Error, "bad_difficulty", t.start, t.end, &[("text", t.text.clone())]),
@@ -661,12 +687,17 @@ impl Context {
                     (false, Some(n)) if n.quoted => (n.text.clone(), 2),
                     _ => (String::new(), 1),
                 };
+                let named = !code.is_empty();
                 if code.is_empty() {
+                    span!("title", t.start, t.end);
                     titles.push(t.text.clone());
                 } else if let Some(c) = self.course(&code) {
                     course = Some(c);
                 } else {
                     new_course = Some((code, t.start, toks[i + used - 1].end));
+                }
+                if named {
+                    span!("course", t.start, toks[i + used - 1].end);
                 }
                 i += used;
                 continue;
@@ -675,16 +706,19 @@ impl Context {
             let joined = next.filter(|n| !n.quoted).and_then(|n| self.course(&format!("{}{}", t.text, n.text)));
             if let Some(c) = joined {
                 course = Some(c);
+                span!("course", t.start, toks[i + 1].end);
                 i += 2;
                 continue;
             }
             if let Some(c) = self.course(&t.text) {
                 course = Some(c);
+                span!("course", t.start, t.end);
                 i += 1;
                 continue;
             }
             if let Some(m) = unit_duration(&t.text) {
                 minutes += m;
+                span!("minutes", t.start, t.end);
                 i += 1;
                 continue;
             }
@@ -697,17 +731,20 @@ impl Context {
                     dated = true;
                     due = Some((String::new(), s, e));
                 }
+                span!("due", t.start, toks[i + n - 1].end);
                 i += n;
                 continue;
             }
             if let Some(k) = self.kind_of(&t.text).filter(|k| k != "other") {
                 kind = Some(k);
+                span!("kind", t.start, t.end);
                 i += 1;
                 continue;
             }
             if self.courses.is_empty() && new_course.is_none() {
                 if code_like(&t.text) {
                     new_course = Some((t.text.clone(), t.start, t.end));
+                    span!("course", t.start, t.end);
                     i += 1;
                     continue;
                 }
@@ -715,16 +752,19 @@ impl Context {
                 // (course numbers have three or four digits; "Lab 12" is a title)
                 if let Some(n) = next.filter(|n| !n.quoted && n.text.chars().take_while(char::is_ascii_digit).count() >= 3 && code_like(&format!("{}{}", t.text, n.text)) && !code_like(&t.text)) {
                     new_course = Some((format!("{} {}", t.text, n.text), t.start, n.end));
+                    span!("course", t.start, n.end);
                     i += 2;
                     continue;
                 }
             }
+            span!("title", t.start, t.end);
             titles.push(t.text.clone());
             i += 1;
         }
 
         let span_all = (toks[0].start, toks[toks.len() - 1].end);
         out.action = action;
+        out.spans = spans;
 
         match action {
             "checkout" | "branch" => {
@@ -1590,5 +1630,26 @@ mod tests {
         let r = c.complete("@ma later", 3);
         assert_eq!((labels(&r), r.start, r.end), (vec!["MATH 221"], 0, 3));
         assert!(c.complete("\"x\" ", 4).items.is_empty());
+    }
+
+    #[test]
+    fn spans_say_where_each_part_was_typed() {
+        let c = ctx();
+        let easy = "\"Lab 6\" 3h fri 19 @MATH221 in \"Midterm 2\" after \"Lab 5\" #labs !4 exam";
+        let p = c.parse(easy);
+        let at = |p: &Parsed, t: &str, k: &str| p.spans.get(k).map(|(s, e)| t[*s..*e].to_string());
+        for (k, want) in [("title", "\"Lab 6\""), ("minutes", "3h"), ("due", "fri 19"), ("course", "@MATH221"), ("parent", "in \"Midterm 2\""), ("after", "after \"Lab 5\""), ("branch", "#labs"), ("difficulty", "!4"), ("kind", "exam")] {
+            assert_eq!(at(&p, easy, k).as_deref(), Some(want), "{k}");
+        }
+        let git = "git commit -m \"Lab 6\" -e 3h -d tomorrow -c MATH221 -p \"Midterm 2\" -D 4";
+        let g = c.parse(git);
+        for (k, want) in [("title", "-m \"Lab 6\""), ("minutes", "-e 3h"), ("due", "-d tomorrow"), ("course", "-c MATH221"), ("parent", "-p \"Midterm 2\""), ("difficulty", "-D 4")] {
+            assert_eq!(at(&g, git, k).as_deref(), Some(want), "{k}");
+        }
+        // words of a title and pieces of a duration are one span each
+        let p = c.parse("Lab report 2h 30m");
+        assert_eq!(at(&p, "Lab report 2h 30m", "title").as_deref(), Some("Lab report"));
+        assert_eq!(at(&p, "Lab report 2h 30m", "minutes").as_deref(), Some("2h 30m"));
+        assert!(!c.parse("x").spans.contains_key("due"), "what was not typed has no span");
     }
 }

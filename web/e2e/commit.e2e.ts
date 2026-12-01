@@ -234,3 +234,20 @@ test('↑ in the bar brings back what was committed, and ↓ returns to the line
 	await line(page).press('Escape');
 	await expect(line(page)).toHaveValue('"Half" 2h');
 });
+
+test('the chips under the line select their value in it, and offer an option the line does not have', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab" 1h fri');
+	const staged = page.locator('.staged');
+	await line(page).press('Escape'); // the menu for "fri" would sit over the chips
+	// the due chip selects "fri" in the line, so typing replaces it
+	await staged.getByRole('button', { name: /Fri/ }).click();
+	await expect(line(page)).toBeFocused();
+	await expect.poll(() => line(page).evaluate((el: HTMLInputElement) => el.value.slice(el.selectionStart!, el.selectionEnd!))).toBe('fri');
+	// a default (the kind) is not in the line, so its chip offers the option, and Enter takes it
+	await staged.getByRole('button', { name: 'Assignment' }).click();
+	await expect(line(page)).toHaveValue('"Lab" 1h fri /kind');
+	await line(page).press('Enter');
+	await expect(line(page)).toHaveValue('"Lab" 1h fri -k ');
+	await expect(menu(page).getByRole('option').first()).toBeVisible();
+});

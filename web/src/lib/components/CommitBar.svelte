@@ -231,6 +231,25 @@
 	const course = $derived(p?.course_id ? data.courseById.get(p.course_id) : undefined);
 	const typed = (field: string) => p?.explicit.includes(field);
 
+	/** A chip was clicked: select what it says in the line, or, if the line doesn't say it, offer that option. */
+	async function change(field: string) {
+		const span = p?.spans[field];
+		input?.focus();
+		if (span) {
+			cursor = span[1];
+			input?.setSelectionRange(span[0], span[1]);
+			return;
+		}
+		text = `${text}${text && !text.endsWith(' ') ? ' ' : ''}/${field}`;
+		cursor = text.length;
+		active = 0;
+		arrowed = true; // Enter or Tab takes the one option that is left
+		dismissed = false;
+		await tick();
+		input?.setSelectionRange(cursor, cursor);
+		follow();
+	}
+
 	function more() {
 		if (p) ui.prefill = { title: p.title, minutes: typed('minutes') ? p.minutes : undefined, due: typed('due') ? p.due : undefined, courseId: p.course_id ?? undefined, kind: typed('kind') ? (p.kind as Kind) : undefined };
 		ui.adding = true;
@@ -379,15 +398,16 @@
 
 		{#if p?.action === 'commit' && p.title}
 			<p class="staged">
-				<span class="t">+ {p.title}</span>
-				{#if course}<span class:dflt={!typed('course')}><CourseTag {course} /></span>{/if}
-				{#if p.new_course}<span class="br">+ {p.new_course}</span>{/if}
-				<span class:dflt={!typed('minutes')}>{fmtMinutes(p.minutes)}</span>
-				<span class:dflt={!typed('due')}>{relativeDay(p.due, data.today)}</span>
-				<span class:dflt={!typed('kind')}>{kindLabel(p.kind)}</span>
-				{#if p.parent_id}<span>{m.commit_staged_in({ title: title(p.parent_id) })}</span>{/if}
-				{#each p.after as a (a)}<span>{m.commit_staged_after({ title: title(a) })}</span>{/each}
-				{#if p.new_branch ?? p.branch_id}<span class="br">#{p.new_branch ?? data.branches.find((b) => b.id === p.branch_id)?.name}</span>{/if}
+				<button type="button" class="chip t" title={m.commit_chip_edit()} onclick={() => change('title')}>+ {p.title}</button>
+				{#if course}<button type="button" class="chip" class:dflt={!typed('course')} title={m.commit_chip_edit()} onclick={() => change('course')}><CourseTag {course} /></button>{/if}
+				{#if p.new_course}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('course')}>+ {p.new_course}</button>{/if}
+				<button type="button" class="chip" class:dflt={!typed('minutes')} title={m.commit_chip_edit()} onclick={() => change('minutes')}>{fmtMinutes(p.minutes)}</button>
+				<button type="button" class="chip" class:dflt={!typed('due')} title={m.commit_chip_edit()} onclick={() => change('due')}>{relativeDay(p.due, data.today)}</button>
+				<button type="button" class="chip" class:dflt={!typed('kind')} title={m.commit_chip_edit()} onclick={() => change('kind')}>{kindLabel(p.kind)}</button>
+				{#if typed('difficulty')}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('difficulty')}>{m.item_difficulty({ level: p.difficulty })}</button>{/if}
+				{#if p.parent_id}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('parent')}>{m.commit_staged_in({ title: title(p.parent_id) })}</button>{/if}
+				{#each p.after as a (a)}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('after')}>{m.commit_staged_after({ title: title(a) })}</button>{/each}
+				{#if p.new_branch ?? p.branch_id}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('branch')}>#{p.new_branch ?? data.branches.find((b) => b.id === p.branch_id)?.name}</button>{/if}
 			</p>
 		{/if}
 
@@ -625,8 +645,31 @@
 		font-size: 12.5px;
 		color: var(--text);
 	}
+	/* a part of the line shown as it will be read; clicking it selects it in the line, or offers it */
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0 -6px;
+		padding: 1px 6px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+	}
+	.chip:hover {
+		background: var(--hover);
+	}
+	.chip:focus-visible {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 1px;
+	}
 	.t {
 		color: var(--ok);
+		display: block;
+		max-width: 100%;
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
