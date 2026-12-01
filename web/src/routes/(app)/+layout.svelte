@@ -48,7 +48,9 @@
 
 	// Cross-fade between pages (not on filter changes, which stay on the same page).
 	onNavigate((nav) => {
+		// Not on a phone: the snapshots make every tab change slower there, and the bars should not blink.
 		if (!document.startViewTransition || nav.from?.url.pathname === nav.to?.url.pathname) return;
+		if (!matchMedia('(min-width: 900px)').matches) return;
 		return new Promise((resolve) => {
 			document.startViewTransition(async () => {
 				resolve();
@@ -229,6 +231,7 @@
 		display: none;
 	}
 	.top {
+		view-transition-name: topbar;
 		position: sticky;
 		top: 0;
 		z-index: 10;
@@ -245,6 +248,7 @@
 		margin-right: auto;
 	}
 	.tabs {
+		view-transition-name: tabbar;
 		position: fixed;
 		inset: auto 0 0 0;
 		z-index: 10;
