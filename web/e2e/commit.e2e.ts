@@ -193,11 +193,25 @@ test('Enter commits the line unless you moved through the menu first', async ({ 
 	await expect(page.getByRole('complementary', { name: 'git log' }).getByText('add: Lab 2')).toHaveCount(0);
 });
 
-test('a title being typed gets no menu', async ({ signedIn: page }) => {
+test('a title word being typed gets no menu, but a space after something offers what could come next', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
-	await line(page).pressSequentially('Lab report');
+	await expect(menu(page)).toHaveCount(0); // an empty bar offers nothing, so Tab still leaves it
+	await line(page).pressSequentially('Lab');
 	await expect(menu(page)).toHaveCount(0);
 	await expect(line(page)).toHaveAttribute('aria-expanded', 'false');
+
+	// easy format: after a space, the options not used yet, as words
+	await line(page).pressSequentially(' 1h ');
+	await expect(menu(page).getByRole('option', { name: /^in / })).toBeVisible();
+	await expect(menu(page).getByRole('option', { name: /^-e / })).toHaveCount(0); // the time is already in the line
+	await menu(page).getByRole('option', { name: /^@/ }).click();
+	await expect(line(page)).toHaveValue('Lab 1h @');
+	await expect(menu(page).getByRole('option', { name: /TEST 101/ })).toBeVisible(); // and its values follow
+
+	// git format: the same, as flags, with what is typed left out
+	await line(page).fill('git commit -m "x" -c "TEST 101" ');
+	await expect(menu(page).getByRole('option', { name: /^-d / })).toBeVisible();
+	await expect(menu(page).getByRole('option', { name: /^-c / })).toHaveCount(0);
 });
 
 test('the rest of the chosen suggestion shows faintly after the cursor, and → takes it', async ({ signedIn: page }) => {

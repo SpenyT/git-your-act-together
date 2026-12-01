@@ -1031,6 +1031,20 @@ const OPTIONS: [(&str, &str, &str); 8] = [
 ];
 const DURATIONS: [&str; 6] = ["30m", "1h", "1h30", "2h", "3h", "4h"];
 
+/// The options the line hasn't used yet, written as flags in a git line and as words in an easy one.
+/// `after` stays: an item can wait for several.
+fn options_left(p: &Parsed, git: bool) -> Vec<Suggestion> {
+    OPTIONS
+        .iter()
+        .filter(|(key, ..)| !(p.explicit.contains(key) && *key != "after"))
+        .map(|(key, flag, easy)| {
+            let mut r = row("option", (if git { flag } else { easy }).to_string(), *key);
+            (r.value, r.reopen) = (Some((*key).to_string()), true);
+            r
+        })
+        .collect()
+}
+
 /// Byte offset of a UTF-16 offset.
 fn byte_at(s: &str, utf16: usize) -> usize {
     let mut u = 0;
@@ -1111,13 +1125,7 @@ impl Context {
             if before.is_empty() {
                 return commands(true);
             }
-            let used = |key: &str| p.explicit.contains(&key) && key != "after";
-            let rows = OPTIONS.iter().filter(|(key, ..)| !used(key)).map(|(key, flag, easy)| {
-                let mut r = row("option", (if git { flag } else { easy }).to_string(), *key);
-                (r.value, r.reopen) = (Some((*key).to_string()), true);
-                r
-            });
-            return narrow(rows.collect(), &q, false);
+            return narrow(options_left(p, git), &q, false);
         }
         if !open && word.starts_with('-') {
             let rows = OPTIONS.iter().map(|(key, flag, _)| {
@@ -1162,6 +1170,10 @@ impl Context {
         }
         if open {
             return vec![]; // a quoted phrase nothing asked for is a title
+        }
+        // nothing typed for this word yet, after something that makes sense on its own: what could come next
+        if word.is_empty() && !before.is_empty() && matches!(p.action, "commit" | "empty") {
+            return options_left(p, git);
         }
 
         match word.chars().next() {
@@ -1629,7 +1641,7 @@ mod tests {
         assert_eq!(at_end(&c, "é in \"Mid").start, 5);
         let r = c.complete("@ma later", 3);
         assert_eq!((labels(&r), r.start, r.end), (vec!["MATH 221"], 0, 3));
-        assert!(c.complete("\"x\" ", 4).items.is_empty());
+        assert!(c.complete("\"x\"", 3).items.is_empty(), "right after a closed quote there is nothing to complete");
     }
 
     #[test]
@@ -1651,5 +1663,26 @@ mod tests {
         assert_eq!(at(&p, "Lab report 2h 30m", "title").as_deref(), Some("Lab report"));
         assert_eq!(at(&p, "Lab report 2h 30m", "minutes").as_deref(), Some("2h 30m"));
         assert!(!c.parse("x").spans.contains_key("due"), "what was not typed has no span");
+    }
+
+    #[test]
+    fn with_nothing_typed_for_the_word_the_options_not_used_yet_are_offered() {
+        let c = ctx();
+        let keys = |t: &str| at_end(&c, t).items.iter().filter_map(|r| r.value.clone()).collect::<Vec<_>>();
+        // git format: what the line has leaves the list
+        let git = keys("git commit -m \"x\" -c \"MATH 221\" ");
+        assert!(!git.contains(&"course".to_string()) && git.contains(&"due".to_string()), "{git:?}");
+        assert_eq!(at_end(&c, "git commit ").items[0].insert, "-d ");
+        // easy format: the same, as words
+        let easy = at_end(&c, "\"Lab\" 1h ");
+        assert!(easy.items.iter().all(|r| r.value.as_deref() != Some("minutes")));
+        assert_eq!(easy.items.iter().find(|r| r.value.as_deref() == Some("parent")).map(|r| r.insert.as_str()), Some("in \""));
+        assert_eq!(easy.items.iter().find(|r| r.value.as_deref() == Some("course")).map(|r| r.insert.as_str()), Some("@"));
+        assert_eq!((easy.start, easy.end), (9, 9), "it inserts at the cursor");
+        // an empty line offers nothing (Tab should still leave the field), and a flag waiting for its value offers values
+        assert!(at_end(&c, "").items.is_empty());
+        assert_eq!(at_end(&c, "x -c ").items[0].kind, "course");
+        // other commands take their own arguments, not options
+        assert!(at_end(&c, "git merge \"Lab 5\" \"Project\" ").items.is_empty());
     }
 }
