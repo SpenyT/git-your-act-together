@@ -45,7 +45,7 @@
 		border: 1px solid var(--line-strong);
 		border-radius: 8px;
 		background: var(--bg);
-		font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+		font-family: ui-monospace, monospace;
 		font-size: 15px;
 		line-height: 1.6;
 		letter-spacing: 0.06em;
