@@ -34,9 +34,9 @@ Reply with ONLY one JSON code block in exactly this shape:
           "branch": "exams",
           "after": ["lab2"],
           "subtasks": [
-            { "title": "Lecture 1: Vectors", "est_hours": 1.5 },
-            { "title": "Lecture 2: Matrices", "est_hours": 1.5 },
-            { "title": "Practice problems, chapters 1-2", "est_hours": 3, "due": "2026-10-10" }
+            { "ref": "l1", "title": "Lecture 1: Vectors", "est_hours": 1.5 },
+            { "ref": "l2", "title": "Lecture 2: Matrices", "est_hours": 1.5, "after": ["l1"] },
+            { "title": "Problem set 1 (lectures 1-2)", "est_hours": 3, "due": "2026-10-10", "after": ["l1", "l2"] }
           ]
         },
         { "ref": "lab2", "kind": "assignment", "title": "Lab 2", "due": "2026-10-07", "est_hours": 3, "difficulty": 2 }
@@ -51,8 +51,9 @@ Rules:
 - difficulty: a whole number from 1 (light) to 5 (hardest), judged from weight, scope and topic.
 - est_hours: realistic total hours a typical student needs to prepare for or complete it (for exams, total study time). A number. Leave it out when the item has subtasks: their hours are added up.
 - subtasks: the pieces a student actually works through, only when the syllabus shows what an item covers. For an exam, one subtask per lecture, chapter or topic it covers, plus practice problems or past papers; for a project, its milestones. Each has a title and est_hours (hours to study or do just that piece). Add "due" only if the piece must be done before the item itself, and "difficulty" (1-5) only if it differs. If the syllabus does not say what an item covers, leave subtasks out. Subtasks cannot have subtasks.
-- ref: a short unique name for the item (letters and digits). Only needed when another item waits for it.
-- after: the refs of items that should be finished first, only when the syllabus clearly implies an order (a lab report after its lab, a project proposal before the project). It can point at items in other courses. Never make a loop.
+- ref: a short unique name for an item or a subtask (letters and digits, unique across the whole reply). Only needed when something else waits for it.
+- after: the refs of items or subtasks that should be finished first, only when the material clearly implies an order (a lab report after its lab, a project proposal before the project). On an item it can point at items in other courses. Never make a loop, and never point a subtask at its own item or an item at its own subtask.
+- If I give you lecture slides, problem sets or reading lists, read them to decide the order inside an item. Problems for a lecture go after that lecture. A lecture goes after an earlier one only when it builds on it heavily (it re-uses its definitions, results or examples throughout). That is an exception: most lectures wait for nothing, so never chain every subtask. If in doubt, leave "after" out.
 - branch: a short lane name inside the course, like "labs", "exams" or "project", to group related items. Optional, at most 4 per course.
 - notes: optional and short (chapters, weight, format).
 - Only include items with a date. Do not invent anything.
@@ -69,6 +70,8 @@ export interface ReviewSub {
 	time: string;
 	hours: number;
 	difficulty: number;
+	ref: string | null;
+	after: string[];
 }
 
 export interface ReviewRow {
@@ -136,7 +139,7 @@ export function toReviewRows(
 				after: it.after,
 				subtasks: it.subtasks.map((s, si) => {
 					const [sd, st] = s.due.split('T');
-					return { key: `${ci}-${ii}-${si}`, title: s.title, date: sd, time: st, hours: quarter(s.est_minutes), difficulty: s.difficulty };
+					return { key: `${ci}-${ii}-${si}`, title: s.title, date: sd, time: st, hours: quarter(s.est_minutes), difficulty: s.difficulty, ref: s.ref, after: s.after };
 				})
 			};
 		});
@@ -163,9 +166,19 @@ export function toSave(
 ): { items: ItemInput[]; waits: [string, string][] } {
 	const picked = rows.filter((r) => r.include);
 	const idOf = new Map<string, string>();
-	for (const r of picked) if (r.ref) idOf.set(r.ref, crypto.randomUUID());
+	for (const r of picked) {
+		if (r.ref) idOf.set(r.ref, crypto.randomUUID());
+		for (const s of r.subtasks) if (s.ref) idOf.set(s.ref, crypto.randomUUID());
+	}
 	const items: ItemInput[] = [];
 	const waits: [string, string][] = [];
+	const waitsFor = (id: string, after: string[]) => {
+		// a wait on a row that wasn't ticked is dropped
+		for (const ref of after) {
+			const dep = idOf.get(ref);
+			if (dep && dep !== id) waits.push([id, dep]);
+		}
+	};
 	for (const r of picked) {
 		const id = (r.ref && idOf.get(r.ref)) || crypto.randomUUID();
 		const course_id = courseId(r.code);
@@ -182,8 +195,10 @@ export function toSave(
 			branch_id
 		});
 		for (const s of r.subtasks) {
+			const sid = (s.ref && idOf.get(s.ref)) || crypto.randomUUID();
+			waitsFor(sid, s.after);
 			items.push({
-				id: crypto.randomUUID(),
+				id: sid,
 				course_id,
 				kind: r.kind,
 				title: s.title.trim(),
@@ -194,11 +209,7 @@ export function toSave(
 				branch_id
 			});
 		}
-		// a wait on a row that wasn't ticked is dropped
-		for (const ref of r.after) {
-			const dep = idOf.get(ref);
-			if (dep && dep !== id) waits.push([id, dep]);
-		}
+		waitsFor(id, r.after);
 	}
 	return { items, waits };
 }

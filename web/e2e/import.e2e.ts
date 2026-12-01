@@ -18,8 +18,8 @@ const reply = JSON.stringify({
 					branch: 'exams',
 					after: ['lab'],
 					subtasks: [
-						{ title: 'Lecture 1', est_hours: 1.5 },
-						{ title: 'Practice set', est_hours: 3, due: dayFromToday(26) }
+						{ ref: 'l1', title: 'Lecture 1', est_hours: 1.5 },
+						{ title: 'Practice set', est_hours: 3, due: dayFromToday(26), after: ['l1'] }
 					]
 				},
 				{ ref: 'lab', kind: 'assignment', title: 'Lab 2', due: dayFromToday(20), est_hours: 3, difficulty: 2 }
@@ -39,6 +39,7 @@ test('a v2 syllabus reply imports subtasks, waits and branches as one reviewed b
 	await expect(page.getByLabel('Added up from the subtasks')).toHaveValue('4.5');
 	await expect(page.getByText('after Lab 2')).toBeVisible();
 	await expect(page.getByText('after Midterm 1')).toBeVisible();
+	await expect(page.getByText('after Lecture 1')).toBeVisible();
 	await expect(page.getByText('branch exams')).toBeVisible();
 
 	// editing a subtask's hours changes the total
@@ -52,9 +53,9 @@ test('a v2 syllabus reply imports subtasks, waits and branches as one reviewed b
 	await page.goto('/');
 	const log = page.getByRole('complementary', { name: 'git log' });
 	await expect(log).toContainText('add: 5 items');
-	await expect(log).toContainText('merge: 2 dependencies');
+	await expect(log).toContainText('merge: 3 dependencies');
 	await page.reload();
-	await expect(log).toContainText('merge: 2 dependencies');
+	await expect(log).toContainText('merge: 3 dependencies');
 });
 
 // The importer's problems used to be English sentences written in Rust. They are codes now, and the

@@ -548,6 +548,7 @@
 	"imp_issue_ref_twice": "{title}: the ref “{ref}” is used twice, so the second one was ignored.",
 	"imp_issue_after_missing": "{title}: waits for “{ref}”, which isn’t in the list, so that wait was dropped.",
 	"imp_issue_after_self": "{title}: waits for itself, so that wait was dropped.",
+	"imp_issue_after_same_item": "{title}: waits for its own item or one of that item’s subtasks, so that wait was dropped.",
 	"imp_issue_loop": "{title}: its waits formed a loop, so they were dropped.",
 	"imp_issue_subtasks_cut": "{course}, item {n} ({title}): only the first {max} subtasks were kept.",
 	"imp_issue_sub_after_parent": "{course}, item {n} ({title}): “{sub_title}” is due after its parent.",

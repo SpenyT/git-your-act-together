@@ -34,6 +34,10 @@ export interface ImportSubtask {
 	due: string;
 	est_minutes: number;
 	difficulty: number;
+	/** What others point at with `after`. */
+	ref: string | null;
+	/** Refs of items or subtasks this waits for. */
+	after: string[];
 }
 
 export interface ImportItem {

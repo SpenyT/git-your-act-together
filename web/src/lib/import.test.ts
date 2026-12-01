@@ -89,8 +89,8 @@ const v2: ImportResult = {
 					branch: 'exams',
 					after: ['lab'],
 					subtasks: [
-						{ title: 'Lecture 1', due: '2026-10-14T18:00', est_minutes: 90, difficulty: 4 },
-						{ title: 'Practice set', due: '2026-10-10T23:59', est_minutes: 180, difficulty: 2 }
+						{ title: 'Lecture 1', due: '2026-10-14T18:00', est_minutes: 90, difficulty: 4, ref: 'l1', after: [] },
+						{ title: 'Practice set', due: '2026-10-10T23:59', est_minutes: 180, difficulty: 2, ref: null, after: ['l1'] }
 					]
 				}),
 				item({ ref: 'lab', title: 'Lab 2', due: '2026-10-07T23:59', est_minutes: 180 })
@@ -129,6 +129,7 @@ test('saving writes parents before their subtasks, waits between rows, and drops
 	expect(lab.branch_id).toBeNull();
 	expect(new Set(out.items.map((i) => i.id)).size).toBe(5);
 	expect(out.waits).toEqual([
+		[ps.id, l1.id], // the practice set waits for the lecture
 		[mid.id, lab.id],
 		[report.id, mid.id]
 	]);
@@ -136,9 +137,9 @@ test('saving writes parents before their subtasks, waits between rows, and drops
 	// leave the lab out: the midterm no longer waits for it, the report still waits for the midterm
 	rows[1].include = false;
 	const without = toSave(rows, (c) => c, () => null);
-	const [mid2, , , report2] = without.items; // Midterm, its two subtasks, Report
+	const [mid2, l12, ps2, report2] = without.items; // Midterm, its two subtasks, Report
 	expect(without.items.map((i) => i.title)).toEqual(['Midterm 1', 'Lecture 1', 'Practice set', 'Report']);
-	expect(without.waits).toEqual([[report2.id, mid2.id]]);
+	expect(without.waits).toEqual([[ps2.id, l12.id], [report2.id, mid2.id]]);
 });
 
 test("the engine's issues become sentences with the values filled in", () => {
@@ -153,7 +154,7 @@ test("the engine's issues become sentences with the values filled in", () => {
 const ISSUE_CODES = [
 	'no_json', 'bad_json', 'bad_version', 'no_courses', 'course_no_code', 'item_no_title', 'bad_kind', 'bad_due',
 	'bad_difficulty', 'bad_hours', 'hours_required', 'sub_no_title', 'sub_bad_due', 'sub_bad_hours', 'sub_bad_difficulty',
-	'ref_twice', 'after_missing', 'after_self', 'loop', 'subtasks_cut', 'sub_after_parent'
+	'ref_twice', 'after_missing', 'after_self', 'after_same_item', 'loop', 'subtasks_cut', 'sub_after_parent'
 ];
 const messageFiles = import.meta.glob('/messages/*.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 

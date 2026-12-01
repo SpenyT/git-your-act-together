@@ -70,6 +70,12 @@ struct RawSubtask {
     due: Option<String>,
     #[serde(default)]
     difficulty: Option<f64>,
+    /// A name other items and subtasks can point at (the same names as the items' refs).
+    #[serde(default, rename = "ref")]
+    name: Option<String>,
+    /// Refs of items or subtasks this comes after: lecture 3 after lecture 2, problems after the lecture.
+    #[serde(default, deserialize_with = "one_or_many")]
+    after: Vec<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -86,6 +92,11 @@ pub struct Subtask {
     pub due: String,
     pub est_minutes: u32,
     pub difficulty: u8,
+    /// Lowercase name other items and subtasks point at with `after`.
+    #[serde(rename = "ref")]
+    pub name: Option<String>,
+    /// Refs this comes after (all of them exist in this document).
+    pub after: Vec<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -192,67 +203,104 @@ pub fn validate(text: &str) -> ImportResult {
     out
 }
 
-/// Makes every `after` point at a real, unique ref, and drops waits that form loops.
-fn resolve_refs(out: &mut ImportResult) {
-    // where each ref lives: (course, item)
-    let mut at: HashMap<String, (usize, usize)> = HashMap::new();
-    for (ci, c) in out.courses.iter_mut().enumerate() {
-        for (ii, it) in c.items.iter_mut().enumerate() {
-            let Some(name) = it.name.clone() else { continue };
-            match at.entry(name) {
-                Entry::Occupied(taken) => {
-                    out.warnings.push(issue("ref_twice", &[("title", it.title.clone()), ("ref", taken.key().clone())]));
-                    it.name = None;
-                }
-                Entry::Vacant(free) => {
-                    free.insert((ci, ii));
-                }
-            }
+/// Where an item or one of its subtasks sits in the result.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct At {
+    course: usize,
+    item: usize,
+    sub: Option<usize>,
+}
+
+fn title_of(out: &ImportResult, n: At) -> String {
+    let it = &out.courses[n.course].items[n.item];
+    match n.sub {
+        None => it.title.clone(),
+        Some(s) => it.subtasks[s].title.clone(),
+    }
+}
+
+/// The ref and the waits of an item or subtask.
+fn slot(out: &mut ImportResult, n: At) -> (&mut Option<String>, &mut Vec<String>) {
+    let it = &mut out.courses[n.course].items[n.item];
+    match n.sub {
+        None => (&mut it.name, &mut it.after),
+        Some(s) => {
+            let sub = &mut it.subtasks[s];
+            (&mut sub.name, &mut sub.after)
         }
     }
-    for c in out.courses.iter_mut() {
-        for it in c.items.iter_mut() {
-            let title = it.title.clone();
-            let own = it.name.clone();
-            it.after.retain(|r| {
-                let why = if Some(r) == own.as_ref() {
-                    Some("after_self")
-                } else if !at.contains_key(r) {
-                    Some("after_missing")
-                } else {
-                    None
-                };
-                if let Some(code) = why {
-                    out.warnings.push(issue(code, &[("title", title.clone()), ("ref", r.clone())]));
-                }
-                why.is_none()
-            });
-            it.after.dedup();
+}
+
+/// Makes every `after` (on items and subtasks) point at a real, unique ref, and drops waits that
+/// form loops. An item and its own subtasks share one parent already, so waiting between them is
+/// meaningless and dropped too.
+fn resolve_refs(out: &mut ImportResult) {
+    let mut nodes: Vec<At> = vec![];
+    for (course, c) in out.courses.iter().enumerate() {
+        for (item, it) in c.items.iter().enumerate() {
+            nodes.push(At { course, item, sub: None });
+            nodes.extend((0..it.subtasks.len()).map(|s| At { course, item, sub: Some(s) }));
         }
     }
 
-    // loops: peel items that wait on nothing / that nothing waits on; the rest are in loops
-    let keys: Vec<(usize, usize)> = out.courses.iter().enumerate().flat_map(|(ci, c)| (0..c.items.len()).map(move |ii| (ci, ii))).collect();
-    let index: HashMap<(usize, usize), usize> = keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
-    let deps: Vec<Vec<usize>> = keys
+    let mut at: HashMap<String, At> = HashMap::new();
+    for &n in &nodes {
+        let title = title_of(out, n);
+        let Some(name) = slot(out, n).0.clone() else { continue };
+        match at.entry(name) {
+            Entry::Occupied(taken) => {
+                out.warnings.push(issue("ref_twice", &[("title", title), ("ref", taken.key().clone())]));
+                *slot(out, n).0 = None;
+            }
+            Entry::Vacant(free) => {
+                free.insert(n);
+            }
+        }
+    }
+
+    for &n in &nodes {
+        let title = title_of(out, n);
+        let (own, after) = {
+            let (own, after) = slot(out, n);
+            (own.clone(), std::mem::take(after))
+        };
+        let mut kept: Vec<String> = vec![];
+        for r in after {
+            let why = match at.get(&r) {
+                _ if own.as_ref() == Some(&r) => Some("after_self"),
+                None => Some("after_missing"),
+                Some(g) if g.course == n.course && g.item == n.item && g.sub.is_none() != n.sub.is_none() => Some("after_same_item"),
+                Some(_) => None,
+            };
+            match why {
+                Some(code) => out.warnings.push(issue(code, &[("title", title.clone()), ("ref", r)])),
+                None if !kept.contains(&r) => kept.push(r),
+                None => {}
+            }
+        }
+        *slot(out, n).1 = kept;
+    }
+
+    // loops: peel what waits on nothing / what nothing waits on; the rest are in loops
+    let index: HashMap<At, usize> = nodes.iter().enumerate().map(|(i, k)| (*k, i)).collect();
+    let deps: Vec<Vec<usize>> = nodes
         .iter()
-        .map(|&(ci, ii)| out.courses[ci].items[ii].after.iter().filter_map(|r| at.get(r)).map(|k| index[k]).collect())
+        .map(|&n| {
+            let after = slot(out, n).1.clone();
+            after.iter().filter_map(|r| at.get(r)).map(|k| index[k]).collect()
+        })
         .collect();
     let looped = crate::schedule::in_loops(&deps);
-    for (n, &(ci, ii)) in keys.iter().enumerate() {
-        if !looped[n] {
+    for (i, &n) in nodes.iter().enumerate() {
+        if !looped[i] {
             continue;
         }
-        let it = &mut out.courses[ci].items[ii];
-        let keep: Vec<String> = it
-            .after
-            .iter()
-            .filter(|r| !at.get(*r).is_some_and(|k| looped[index[k]]))
-            .cloned()
-            .collect();
-        if keep.len() != it.after.len() {
-            out.warnings.push(issue("loop", &[("title", it.title.clone())]));
-            it.after = keep;
+        let title = title_of(out, n);
+        let after = slot(out, n).1;
+        let before = after.len();
+        after.retain(|r| !at.get(r).is_some_and(|k| looped[index[k]]));
+        if after.len() != before {
+            out.warnings.push(issue("loop", &[("title", title)]));
         }
     }
 }
@@ -328,7 +376,9 @@ fn check_subtask(s: RawSubtask, parent_due: &str, parent_difficulty: u8) -> Resu
         Some(d) if d.fract() == 0.0 && (1.0..=5.0).contains(&d) => d as u8,
         Some(d) => return Err(bad("sub_bad_difficulty", d.to_string())),
     };
-    Ok(Subtask { title, due, est_minutes: m as u32, difficulty })
+    let name = s.name.map(|r| r.trim().to_lowercase()).filter(|r| !r.is_empty());
+    let after = s.after.iter().map(|r| r.trim().to_lowercase()).filter(|r| !r.is_empty()).collect();
+    Ok(Subtask { title, due, est_minutes: m as u32, difficulty, name, after })
 }
 
 fn normalize_due(s: &str) -> Option<String> {
@@ -450,5 +500,52 @@ mod tests {
         assert!(codes(&r.warnings).contains(&"loop"), "{:?}", r.warnings);
         // Report still waits for Midterm: it isn't part of the loop
         assert_eq!(r.courses[1].items[0].after, vec!["midterm".to_string()]);
+    }
+
+    // An exam split by lecture: lecture 3 builds heavily on lecture 2, and the problems come after
+    // both. Items and subtasks share one set of names, so a subtask can also wait for another item.
+    const LECTURES: &str = r#"{"version":2,"courses":[{"code":"MATH 221","name":"Linear Algebra","items":[
+      {"ref":"lab","kind":"assignment","title":"Lab 3","due":"2026-10-07","est_hours":3,"difficulty":2},
+      {"ref":"mid","kind":"exam","title":"Midterm","due":"2026-10-14","difficulty":4,"subtasks":[
+        {"ref":"l2","title":"Lecture 2","est_hours":1.5,"after":["lab"]},
+        {"ref":"l3","title":"Lecture 3","est_hours":1.5,"after":"l2"},
+        {"title":"Problems, lectures 2 and 3","est_hours":3,"after":["l2","l3"]}]}]}]}"#;
+
+    #[test]
+    fn subtasks_can_wait_for_each_other_and_for_items() {
+        let r = validate(LECTURES);
+        assert!(r.errors.is_empty() && r.warnings.is_empty(), "{:?} {:?}", r.errors, r.warnings);
+        let subs = &r.courses[0].items[1].subtasks;
+        assert_eq!((subs[0].name.as_deref(), subs[0].after.clone()), (Some("l2"), vec!["lab".to_string()]));
+        assert_eq!(subs[1].after, vec!["l2".to_string()], "a single string works for after");
+        assert_eq!((subs[2].name.as_deref(), subs[2].after.clone()), (None, vec!["l2".to_string(), "l3".to_string()]));
+    }
+
+    #[test]
+    fn bad_subtask_waits_are_dropped_with_a_warning() {
+        // not in the list
+        let r = validate(&LECTURES.replace(r#""after":"l2""#, r#""after":"nope""#));
+        assert!(r.courses[0].items[1].subtasks[1].after.is_empty());
+        let w = &r.warnings[0];
+        assert_eq!((w.code, w.args["title"].as_str(), w.args["ref"].as_str()), ("after_missing", "Lecture 3", "nope"));
+
+        // a subtask waiting for its own item, and an item waiting for its own subtask, are one piece of work
+        let r = validate(&LECTURES.replace(r#""after":["l2","l3"]"#, r#""after":["mid"]"#));
+        assert_eq!(codes(&r.warnings), vec!["after_same_item"]);
+        let r = validate(&LECTURES.replace(r#""difficulty":4,"subtasks""#, r#""difficulty":4,"after":["l2"],"subtasks""#));
+        assert_eq!(codes(&r.warnings), vec!["after_same_item"]);
+        assert!(r.courses[0].items[1].after.is_empty());
+
+        // a name used by an item and a subtask
+        let r = validate(&LECTURES.replace(r#""ref":"l3""#, r#""ref":"mid""#));
+        assert!(codes(&r.warnings).contains(&"ref_twice"), "{:?}", r.warnings);
+
+        // lecture 2 after lecture 3 and lecture 3 after lecture 2: a loop, both waits dropped
+        let r = validate(&LECTURES.replace(r#""ref":"l2","title":"Lecture 2","est_hours":1.5,"after":["lab"]"#, r#""ref":"l2","title":"Lecture 2","est_hours":1.5,"after":["l3"]"#));
+        assert!(codes(&r.warnings).contains(&"loop"), "{:?}", r.warnings);
+        let subs = &r.courses[0].items[1].subtasks;
+        assert!(subs[0].after.is_empty() && subs[1].after.is_empty(), "the loop's waits are dropped");
+        // the problems still wait for both lectures: they are not part of the loop
+        assert_eq!(subs[2].after, vec!["l2".to_string(), "l3".to_string()]);
     }
 }

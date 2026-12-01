@@ -12,7 +12,7 @@
 
 	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
 	const kindOptions = $derived(KINDS.map((k) => ({ value: k, label: kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1) })));
-	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()].map((l, i) => `${i + 1} · ${l}`);
+	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()].map((l, i) => `${i + 1} · ${l}`);
 	const levelOptions = LEVELS.map((label, i) => ({ value: i + 1, label }));
 	const norm = (s: string) => s.trim().toLowerCase();
 
@@ -44,7 +44,8 @@
 	});
 	const chosen = $derived(rows.filter((r) => r.include));
 	const totalMin = $derived(chosen.reduce((s, r) => s + rowMinutes(r), 0));
-	const titleOfRef = (ref: string) => rows.find((r) => r.ref === ref)?.title ?? ref;
+	const titleOfRef = (ref: string) =>
+		rows.find((r) => r.ref === ref)?.title ?? rows.flatMap((r) => r.subtasks).find((s) => s.ref === ref)?.title ?? ref;
 	const groups = $derived.by(() => {
 		const m = new Map<string, { code: string; name: string; existing: boolean; color: string | null; rows: ReviewRow[] }>();
 		for (const r of rows) {
@@ -212,6 +213,9 @@
 											<input class="input" type="date" bind:value={sub.date} required={r.include} aria-label={m.imp_sub_due()} />
 											<span class="hrs"><input class="input" type="number" bind:value={sub.hours} min="0.25" max="200" step="0.25" required={r.include} inputmode="decimal" aria-label={m.imp_sub_hours()} /></span>
 											<button type="button" class="btn btn-ghost icon-btn" aria-label={m.imp_sub_remove({ title: sub.title })} onclick={() => r.subtasks.splice(si, 1)}><Icon name="x" size={14} /></button>
+											{#if sub.after.length}
+												<p class="subwait">{#each sub.after as a (a)}<span class="br">{m.imp_after({ title: titleOfRef(a) })}</span>{/each}</p>
+											{/if}
 										</li>
 									{/each}
 								</ul>
@@ -531,6 +535,13 @@
 		grid-template-columns: minmax(0, 1fr) 140px 84px 34px;
 		gap: 8px;
 		align-items: center;
+	}
+	.subwait {
+		grid-column: 1 / -1;
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
 	}
 	@media (max-width: 600px) {
 		.subs li {
