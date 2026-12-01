@@ -3,8 +3,12 @@ export type Theme = 'dark' | 'light';
 /** The theme app.html already applied before first paint. */
 export const theme = $state({ current: (document.documentElement.dataset.theme as Theme) ?? 'dark' });
 
-/** Switch light/dark with a circular reveal from the pointer (plain swap without View Transitions or with reduced motion). */
-export function toggleTheme(e?: MouseEvent) {
+/**
+ * Switch light/dark with a circular reveal from a corner: to light it sweeps bottom-left to
+ * top-right, to dark the reverse, top-right to bottom-left (plain swap without View Transitions
+ * or with reduced motion).
+ */
+export function toggleTheme() {
 	const next: Theme = theme.current === 'dark' ? 'light' : 'dark';
 	const root = document.documentElement;
 	const apply = () => {
@@ -19,9 +23,10 @@ export function toggleTheme(e?: MouseEvent) {
 	};
 	if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
 
-	const x = e?.clientX ?? innerWidth / 2;
-	const y = e?.clientY ?? 0;
-	const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+	const toLight = next === 'light';
+	const x = toLight ? 0 : innerWidth;
+	const y = toLight ? innerHeight : 0;
+	const r = Math.hypot(innerWidth, innerHeight);
 	root.classList.add('theming');
 	const vt = document.startViewTransition(apply);
 	vt.ready.then(() =>

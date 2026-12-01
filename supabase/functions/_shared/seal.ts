@@ -1,6 +1,7 @@
-// A calendar's secret .ics address is as good as a password to that calendar, so the database
-// only ever holds it sealed: AES-256-GCM under a key only this function has (CALENDAR_KEY).
-// The user's id is bound in as additional data, so one user's sealed link won't open for another.
+// Calendar secrets (a secret .ics address, a Google refresh token) are as good as a password to
+// that calendar, so the database only ever holds them sealed: AES-256-GCM under a key only the
+// Edge Functions have (CALENDAR_KEY). The user's id is bound in as additional data, so one
+// user's sealed value won't open for another.
 // Pure Web Crypto, so it runs (and is unit-tested) in Node as well as Deno.
 
 const VERSION = 'v1.'; // ponytail: one key; a v2 prefix + second key is the rotation path

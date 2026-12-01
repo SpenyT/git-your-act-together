@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { flip } from 'svelte/animate';
 	import { crossfade, fade } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
@@ -6,7 +7,7 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
 	import { filters } from '#lib/state/filters.svelte.js';
-	import { ui } from '#lib/state/ui.svelte.js';
+	import { notify, ui } from '#lib/state/ui.svelte.js';
 	import { lastWorkDay } from '#lib/metrics.js';
 	import { daysBetween, fmtMinutes, localDate, relativeDay, shortWeekday } from '#lib/date.js';
 	import type { Row } from '#lib/supabase.js';
@@ -28,6 +29,27 @@
 
 	const itemOf = (id: string) => data.itemById.get(id);
 	const visible = (itemId: string) => filters.visible(itemOf(itemId)?.course_id);
+	/** "Midterm 2 › Lecture 7" for a subtask. */
+	const label = (item: Row<'items'> | undefined) => {
+		const parent = item?.parent_id ? itemOf(item.parent_id) : undefined;
+		return parent ? `${parent.title} › ${item?.title}` : (item?.title ?? '');
+	};
+	const isOpen = (item: Row<'items'> | undefined): item is Row<'items'> => !!item && !item.done_at;
+
+	// Work that isn't planned yet because it waits on something unfinished (until "Start anyway").
+	const waitsFor = (item: Row<'items'>) =>
+		data.deps.filter((d) => d.item_id === item.id || d.item_id === item.parent_id).map((d) => itemOf(d.depends_on)).filter(isOpen);
+	const waiting = $derived(
+		data.items
+			.filter((i) => isOpen(i) && !i.unblocked && visible(i.id) && !data.items.some((k) => k.parent_id === i.id) && !chunks.some((c) => c.item_id === i.id) && waitsFor(i).length)
+			.slice(0, 5)
+	);
+	const skippedToday = $derived(data.skips.filter((s) => s.date === today && isOpen(itemOf(s.item_id)) && visible(s.item_id)));
+
+	function skipToday(itemId: string) {
+		void data.skip(itemId, today);
+		notify(m.today_skipped_toast({ title: label(itemOf(itemId)) }), () => data.unskip(itemId, today));
+	}
 	// Most urgent first, then the bigger block.
 	const open = $derived(
 		chunks
@@ -42,7 +64,7 @@
 		if (!item) return { text: '', urgent: false };
 		const when = relativeDay(localDate(item.due_at), today);
 		return {
-			text: item.kind === 'exam' ? `Exam ${when}` : `Due ${when}`,
+			text: (item.kind === 'exam' ? m.due_exam : m.due_due)({ when }),
 			urgent: daysBetween(today, lastWorkDay(item, today)) <= 1
 		};
 	}
@@ -51,14 +73,14 @@
 
 <section class="card today" aria-labelledby="today-h">
 	<div class="card-h">
-		<h2 id="today-h">Today's plan</h2>
-		<span class="meta"><Num value={doneMin} format={fmtMinutes} /> of {fmtMinutes(plannedMin + doneMin)} done</span>
+		<h2 id="today-h">{m.today_title()}</h2>
+		<span class="meta"><Num value={doneMin} format={fmtMinutes} /> {m.today_done_of({ total: fmtMinutes(plannedMin + doneMin) })}</span>
 	</div>
 
 	<div
 		class="meter"
 		role="meter"
-		aria-label="Today's work time"
+		aria-label={m.today_meter()}
 		aria-valuemin={0}
 		aria-valuemax={capacity}
 		aria-valuenow={doneMin}
@@ -68,53 +90,87 @@
 	</div>
 	<p class="cap num">
 		{#if capacity}
-			{fmtMinutes(capacity)} available · {free ? `${fmtMinutes(free)} free` : 'fully planned'}
+			{m.today_available({ time: fmtMinutes(capacity) })} · {free ? m.today_free({ time: fmtMinutes(free) }) : m.today_fully_planned()}
 		{:else}
-			Day off. Nothing is planned today.
+			{m.today_day_off()}
 		{/if}
 	</p>
 
 	{#if !data.items.length}
 		<div class="empty">
-			<p>Nothing planned yet.</p>
-			<p class="sub">Add an exam or assignment and the days get planned for you.</p>
-			<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />Add your first deadline</button>
+			<p>{m.today_empty()}</p>
+			<p class="sub">{m.today_empty_sub()}</p>
+			<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.today_add_first()}</button>
 		</div>
 	{:else}
-		<ul class="list" aria-label="To do today">
+		<ul class="list" aria-label={m.today_list()}>
 			{#each open as c (c.item_id + (c.pinned ? ':pin' : ''))}
 				{@const item = itemOf(c.item_id)}
 				{@const d = due(item)}
 				<li class="row" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: c.item_id }} out:send={{ key: c.item_id }}>
 					<label class="check">
-						<input type="checkbox" aria-label="Mark {item?.title} done ({fmtMinutes(c.minutes)})" onchange={() => data.logWork(c.item_id, c.minutes)} />
+						<input type="checkbox" aria-label={m.today_mark_done({ title: item?.title ?? '', time: fmtMinutes(c.minutes) })} onchange={() => data.logWork(c.item_id, c.minutes)} />
 						<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
 					</label>
 					<div class="main">
-						<p class="t"><button class="edit-link" onclick={() => (ui.editing = c.item_id)}>{item?.title}</button></p>
+						<p class="t"><button class="edit-link" onclick={() => (ui.editing = c.item_id)}>{label(item)}</button></p>
 						<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
 					</div>
 					<span class="min num">{fmtMinutes(c.minutes)}</span>
-					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label="Work on {item?.title}" title="Work on it with the timer"><Icon name="play" size={15} /></a>
+					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label={m.today_work_on({ title: item?.title ?? '' })} title={m.today_work_on_title()}><Icon name="play" size={15} /></a>
+					{#if c.pinned}
+						<span></span>
+					{:else}
+						<button class="btn btn-ghost icon-btn study" aria-label={m.today_skip({ title: label(item) })} title={m.today_skip_title()} onclick={() => skipToday(c.item_id)}><Icon name="right" size={15} /></button>
+					{/if}
 				</li>
 			{/each}
 		</ul>
 
 		{#if !open.length}
 			<p class="quiet">
-				{#if done.length}All done for today.{:else if filters.ids.length}Nothing for these courses today.{:else}Nothing planned today.{/if}
-				{#if next}<span class="sub">Next: {shortWeekday(next.date)}, {fmtMinutes(next.used)} planned.</span>{/if}
+				{#if done.length}{m.today_all_done()}{:else if filters.ids.length}{m.today_nothing_filtered()}{:else}{m.today_nothing()}{/if}
+				{#if next}<span class="sub">{m.today_next({ day: shortWeekday(next.date), time: fmtMinutes(next.used) })}</span>{/if}
 			</p>
 		{/if}
 
+		{#if waiting.length}
+			<p class="group">{m.today_waiting()}</p>
+			<ul class="list" aria-label={m.today_waiting()}>
+				{#each waiting as w (w.id)}
+					<li class="row aside">
+						<div class="main">
+							<p class="t"><button class="edit-link" onclick={() => (ui.editing = w.id)}>{label(w)}</button></p>
+							<p class="m"><CourseTag course={data.courseById.get(w.course_id)} /><span>{m.today_waiting_for({ titles: waitsFor(w).map((x) => x.title).join(', ') })}</span></p>
+						</div>
+						<button class="btn" onclick={() => data.bringAlong(w.id)}>{m.today_start_anyway()}</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		{#if skippedToday.length}
+			<p class="group">{m.today_skipped_group()}</p>
+			<ul class="list" aria-label={m.today_skipped_group()}>
+				{#each skippedToday as s (s.item_id)}
+					<li class="row aside">
+						<div class="main">
+							<p class="t"><button class="edit-link" onclick={() => (ui.editing = s.item_id)}>{label(itemOf(s.item_id))}</button></p>
+						</div>
+						<button class="btn btn-ghost" onclick={() => data.unskip(s.item_id, today)}>{m.today_put_back()}</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
 		{#if done.length}
-			<p class="group">Done</p>
-			<ul class="list" aria-label="Done today">
+			<p class="group">{m.today_done_group()}</p>
+			<ul class="list" aria-label={m.today_done_list()}>
 				{#each done as l (l.id)}
 					{@const item = itemOf(l.item_id)}
 					<li class="row done" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: l.item_id }} out:send={{ key: l.item_id }}>
 						<label class="check">
-							<input type="checkbox" checked aria-label="Undo {item?.title} ({fmtMinutes(l.minutes)})" onchange={() => data.unlog(l.id)} />
+							<input type="checkbox" checked aria-label={m.today_undo({ title: item?.title ?? '', time: fmtMinutes(l.minutes) })} onchange={() => data.unlog(l.id)} />
 							<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
 						</label>
 						<div class="main">
@@ -167,7 +223,7 @@
 	.row {
 		position: relative;
 		display: grid;
-		grid-template-columns: 28px 1fr auto 32px;
+		grid-template-columns: 28px 1fr auto 32px 32px;
 		gap: 10px;
 		align-items: center;
 		margin: 0 -8px;
@@ -177,6 +233,13 @@
 	}
 	.row:hover {
 		background: var(--hover);
+	}
+	/* waiting / skipped: a title and one action, no checkbox */
+	.row.aside {
+		grid-template-columns: 1fr auto;
+	}
+	.row.aside::before {
+		left: 8px;
 	}
 	/* hairline between rows, inset to the text and hidden next to a hovered row */
 	.row + .row::before {

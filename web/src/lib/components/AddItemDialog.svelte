@@ -1,14 +1,18 @@
 <script lang="ts">
+	import { kindLabel } from '#lib/labels.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { notify, ui } from '#lib/state/ui.svelte.js';
-	import { addDays, fmtMinutes, localDate } from '#lib/date.js';
+	import { addDays, fmtMinutes, localDate, MAX_DUE_DAYS } from '#lib/date.js';
 	import type { Kind } from '#lib/engine/index.js';
 	import Icon from './Icon.svelte';
+	import Select from './Select.svelte';
 
 	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
-	const LEVELS = ['Light', 'Easy', 'Medium', 'Hard', 'Hardest'];
+	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()];
 	const NEW = '__new';
+	const NEW_BRANCH = '__new_branch';
 
 	let dialog: HTMLDialogElement;
 	let title = $state('');
@@ -22,12 +26,37 @@
 	let difficulty = $state(3);
 	let notes = $state('');
 	let saving = $state(false);
+	// git-shaped extras: a branch (lane of work), what it waits on, and its subtasks
+	let branchId = $state('');
+	let branchName = $state('');
+	let waits = $state<string[]>([]);
+	let subTitle = $state('');
+	let subHours = $state(1);
 
 	const creating = $derived(courseId === NEW);
 	// One sheet for both: empty to add, filled in to edit an existing item.
 	const item = $derived(ui.editing ? data.itemById.get(ui.editing) : undefined);
 	const open = $derived(ui.adding || !!item);
 	const logged = $derived(item ? (data.loggedByItem.get(item.id) ?? 0) : 0);
+	const kids = $derived(item ? data.items.filter((i) => i.parent_id === item.id) : []);
+	const isSubtask = $derived(!!item?.parent_id);
+	const branches = $derived(creating ? [] : data.branches.filter((b) => b.course_id === courseId));
+	/** What this item waits on: saved for an existing item, picked so far for a new one. */
+	const waitingOn = $derived(item ? data.deps.filter((d) => d.item_id === item.id).map((d) => d.depends_on) : waits);
+	/** What it could still wait on: open items, not itself or its own pieces, and nothing that would make a loop. */
+	const canWaitOn = $derived(
+		data.items.filter(
+			(i) =>
+				!i.done_at &&
+				!waitingOn.includes(i.id) &&
+				i.id !== item?.id &&
+				i.id !== item?.parent_id &&
+				i.parent_id !== item?.id &&
+				!(item && data.waitsOn(i.id, item.id))
+		)
+	);
+	const waitTitle = (id: string) => data.itemById.get(id)?.title ?? '';
+	const kidMinutes = (id: string) => data.itemById.get(id)?.est_minutes ?? 0;
 
 	function close() {
 		ui.adding = false;
@@ -36,6 +65,10 @@
 
 	function reset() {
 		code = name = '';
+		branchName = subTitle = '';
+		subHours = 1;
+		waits = [];
+		branchId = item?.branch_id ?? '';
 		logHours = 1;
 		finishes = false;
 		if (item) {
@@ -50,12 +83,15 @@
 			difficulty = item.difficulty;
 			return;
 		}
-		title = notes = '';
-		courseId = data.courses[0]?.id ?? NEW;
-		kind = 'assignment';
-		due = addDays(data.today, 7);
+		const p = ui.prefill;
+		ui.prefill = null;
+		title = p?.title ?? '';
+		notes = '';
+		courseId = p?.courseId ?? data.courses[0]?.id ?? NEW;
+		kind = p?.kind ?? 'assignment';
+		due = p?.due ?? addDays(data.today, 7);
 		time = '23:59';
-		hours = 2;
+		hours = p?.minutes ? Math.round((p.minutes / 60) * 2) / 2 || 0.5 : 2;
 		difficulty = 3;
 	}
 
@@ -71,7 +107,7 @@
 		const { id, title: t } = item;
 		void data.updateItem(id, { done_at: new Date().toISOString() });
 		close();
-		notify(`Marked “${t}” done`, () => data.updateItem(id, { done_at: null }));
+		notify(m.item_marked_done_toast({ title: t }), () => data.updateItem(id, { done_at: null }));
 	}
 	// Log real study time: more than planned gets you ahead (the plan shrinks), and
 	// "this finishes it" closes the item even if it took less than estimated.
@@ -85,7 +121,7 @@
 		if (finishes) void data.updateItem(id, { done_at: new Date().toISOString() });
 		const done = finishes;
 		close();
-		notify(`Logged ${fmtMinutes(minutes)} on “${t}”${done ? ' and marked it done' : ''}`, () => {
+		notify((done ? m.item_logged_done_toast : m.item_logged_toast)({ time: fmtMinutes(minutes), title: t }), () => {
 			void data.unlog(logId);
 			if (done) void data.updateItem(id, { done_at: null });
 		});
@@ -98,12 +134,28 @@
 	}
 	function remove() {
 		if (!item) return;
-		const n = logged ? ` and the ${fmtMinutes(logged)} logged on it` : '';
-		if (!confirm(`Delete “${item.title}”${n}? This can't be undone.`)) return;
+		const question = logged ? m.item_delete_confirm_logged({ title: item.title, time: fmtMinutes(logged) }) : m.item_delete_confirm({ title: item.title });
+		if (!confirm(question)) return;
 		const t = item.title;
+		const undo = data.snapshot(item.id);
 		void data.deleteItem(item.id);
 		close();
-		notify(`Deleted “${t}”`);
+		notify(m.item_deleted_toast({ title: t }), undo && (() => data.restore(undo)));
+	}
+
+	function addSubtask() {
+		if (!item || !subTitle.trim() || !(subHours > 0)) return;
+		data.addSubtask(item.id, subTitle, Math.round(subHours * 60));
+		subTitle = '';
+	}
+	function wait(id: string) {
+		if (!id) return;
+		if (item) void data.addDep(item.id, id);
+		else waits = [...waits, id];
+	}
+	function stopWaiting(id: string) {
+		if (item) void data.removeDep(item.id, id);
+		else waits = waits.filter((w) => w !== id);
 	}
 
 	async function submit(e: SubmitEvent) {
@@ -118,17 +170,25 @@
 				if (!existing) await data.addCourses([{ id: cid, code: code.trim(), name: name.trim() || code.trim() }]);
 				if (data.error) return;
 			}
+			const branch =
+				branchId === NEW_BRANCH ? (branchName.trim() ? data.addBranch(cid, branchName) : null) : branches.some((b) => b.id === branchId) ? branchId : null;
 			const fields = {
 				course_id: cid,
 				kind,
 				title: title.trim(),
 				due_at: new Date(`${due}T${time || '23:59'}`).toISOString(),
-				est_minutes: Math.round(hours * 60),
+				// with subtasks the hours are theirs: the parent's total is kept in step by the store
+				est_minutes: item && kids.length ? item.est_minutes : Math.round(hours * 60),
 				difficulty,
-				notes: notes.trim() || null
+				notes: notes.trim() || null,
+				branch_id: branch
 			};
 			if (item) void data.updateItem(item.id, fields);
-			else void data.addItems([fields]);
+			else {
+				const id = crypto.randomUUID();
+				void data.addItems([{ ...fields, id }]);
+				for (const w of waits) void data.addDep(id, w);
+			}
 			close();
 		} finally {
 			saving = false;
@@ -145,78 +205,104 @@
 >
 	<form onsubmit={submit}>
 		<header>
-			<h2 id="add-h">{item ? 'Edit item' : 'New item'}</h2>
-			<button type="button" class="btn btn-ghost icon-btn" aria-label="Close" onclick={close}><Icon name="x" size={16} /></button>
+			<h2 id="add-h">{item ? m.item_edit() : m.item_new()}</h2>
+			<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={close}><Icon name="x" size={16} /></button>
 		</header>
+		<div class="body">
 		{#if item}
 			<p class="progress num">
-				{#if item.done_at}Marked done.{:else}{fmtMinutes(logged)} of {fmtMinutes(item.est_minutes)} logged{/if}
+				{#if item.done_at}{m.item_marked_done()}{:else}{m.item_logged_of({ logged: fmtMinutes(logged), total: fmtMinutes(item.est_minutes) })}{/if}
 			</p>
 			{#if !item.done_at}
 				<!-- a nested form would be invalid, so this is a group with its own button -->
-				<div class="log" role="group" aria-label="Log work time">
-					<span class="label">Log work time</span>
+				<div class="log" role="group" aria-label={m.item_log_time()}>
+					<span class="label">{m.item_log_time()}</span>
 					<div class="log-row">
 						<span class="hrs"
-							><input class="input" type="number" bind:value={logHours} min="0.25" max="24" step="0.25" inputmode="decimal" aria-label="Hours worked" /></span
+							><input class="input" type="number" bind:value={logHours} min="0.25" max="24" step="0.25" inputmode="decimal" aria-label={m.item_hours_worked()} /></span
 						>
-						<label class="fin"><input type="checkbox" bind:checked={finishes} />This finishes it</label>
-						<button type="button" class="btn" onclick={logTime} disabled={!(logHours > 0)}>Log</button>
+						<label class="fin"><input type="checkbox" bind:checked={finishes} />{m.item_finishes()}</label>
+						<button type="button" class="btn" onclick={logTime} disabled={!(logHours > 0)}>{m.item_log()}</button>
 					</div>
-					<p class="hint-text">Worked more than planned? The extra comes off what's left. Finished early? Tick “This finishes it”.</p>
+					<p class="hint-text">{m.item_log_hint()}</p>
 				</div>
 			{/if}
 		{/if}
 
-		<input class="title" bind:value={title} required maxlength="120" placeholder="What is it? Midterm 2, Lab 6, Chapter 9…" autocomplete="off" aria-label="Title" />
+		<input class="title" bind:value={title} required maxlength="120" placeholder={m.item_title_placeholder()} autocomplete="off" aria-label={m.item_title()} />
 
 		<div class="two">
 			<label class="field" class:wide={!creating}>
-				<span class="label">Course</span>
-				<select class="input" bind:value={courseId}>
-					{#each data.courses as c (c.id)}<option value={c.id}>{c.code} · {c.name}</option>{/each}
-					<option value={NEW}>+ New course</option>
-				</select>
+				<span class="label">{m.item_course()}</span>
+				<Select
+					bind:value={courseId}
+					ariaLabel={m.item_course()}
+					options={[...data.courses.map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]}
+				/>
 			</label>
 			{#if creating}
 				<label class="field">
-					<span class="label">Course code</span>
+					<span class="label">{m.item_course_code()}</span>
 					<input class="input" bind:value={code} required maxlength="24" placeholder="MATH 221" autocomplete="off" />
 				</label>
 				<label class="field wide">
-					<span class="label">Course name <em>(optional)</em></span>
-					<input class="input" bind:value={name} maxlength="80" placeholder="Linear Algebra" autocomplete="off" />
+					<span class="label">{m.item_course_name()} <em>{m.item_optional()}</em></span>
+					<input class="input" bind:value={name} maxlength="80" placeholder={m.item_course_name_placeholder()} autocomplete="off" />
 				</label>
 			{/if}
 		</div>
 
+		{#if !creating}
+			<div class="two">
+				<label class="field" class:wide={branchId !== NEW_BRANCH}>
+					<span class="label">{m.item_branch()}</span>
+					<Select
+						bind:value={branchId}
+						ariaLabel={m.item_branch()}
+						options={[{ value: '', label: m.item_branch_main() }, ...branches.map((b) => ({ value: b.id, label: b.name })), { value: NEW_BRANCH, label: m.item_branch_new() }]}
+					/>
+				</label>
+				{#if branchId === NEW_BRANCH}
+					<label class="field">
+						<span class="label">{m.item_branch_name()}</span>
+						<input class="input" bind:value={branchName} required maxlength="40" autocomplete="off" />
+					</label>
+				{/if}
+			</div>
+		{/if}
+
 		<fieldset class="field">
-			<legend class="label">Kind</legend>
+			<legend class="label">{m.item_kind()}</legend>
 			<div class="seg">
 				{#each KINDS as k (k)}
-					<label><input type="radio" name="kind" value={k} bind:group={kind} /><span>{k}</span></label>
+					<label><input type="radio" name="kind" value={k} bind:group={kind} /><span>{kindLabel(k)}</span></label>
 				{/each}
 			</div>
 		</fieldset>
 
 		<div class="two">
 			<label class="field">
-				<span class="label">{kind === 'exam' ? 'Exam date' : 'Due date'}</span>
-				<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} />
+				<span class="label">{kind === 'exam' ? m.item_exam_date() : m.item_due_date()}</span>
+				<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} max={addDays(data.today, MAX_DUE_DAYS)} />
 			</label>
 			<label class="field">
-				<span class="label">Time</span>
+				<span class="label">{m.item_time()}</span>
 				<input class="input" type="time" bind:value={time} />
 			</label>
 		</div>
 
 		<div class="two">
 			<label class="field">
-				<span class="label">Time needed (hours)</span>
-				<input class="input" type="number" bind:value={hours} required min="0.5" max="200" step="0.5" inputmode="decimal" />
+				<span class="label">{m.item_hours()}</span>
+				{#if kids.length}
+					<input class="input" value={Math.round(((item?.est_minutes ?? 0) / 60) * 100) / 100} readonly aria-describedby="sum-h" />
+					<span id="sum-h" class="hint-text">{m.item_hours_sum()}</span>
+				{:else}
+					<input class="input" type="number" bind:value={hours} required min="0.5" max="200" step="0.5" inputmode="decimal" />
+				{/if}
 			</label>
 			<fieldset class="field">
-				<legend class="label">Difficulty · {LEVELS[difficulty - 1]}</legend>
+				<legend class="label">{m.item_difficulty({ level: LEVELS[difficulty - 1] })}</legend>
 				<div class="levels">
 					{#each LEVELS as l, i (l)}
 						<label title={l}><input type="radio" name="difficulty" value={i + 1} bind:group={difficulty} aria-label={l} /><i class:on={i < difficulty}></i></label>
@@ -225,27 +311,91 @@
 			</fieldset>
 		</div>
 
+		<fieldset class="field">
+			<legend class="label">{m.item_waits()}</legend>
+			{#if waitingOn.length}
+				<ul class="chips">
+					{#each waitingOn as w (w)}
+						<li>
+							<span>{waitTitle(w)}</span>
+							<button type="button" class="x" aria-label={m.item_waits_remove({ title: waitTitle(w) })} onclick={() => stopWaiting(w)}><Icon name="x" size={12} /></button>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="hint-text">{m.item_waits_none()}</p>
+			{/if}
+			{#if canWaitOn.length}
+				<Select
+					value=""
+					ariaLabel={m.item_waits_add()}
+					onchange={wait}
+					options={[{ value: '', label: m.item_waits_add(), disabled: true }, ...canWaitOn.map((c) => ({ value: c.id, label: c.title, course: data.courseById.get(c.course_id) }))]}
+				/>
+			{/if}
+			{#if item && waitingOn.length}
+				<label class="fin"><input type="checkbox" checked={item.unblocked} onchange={(e) => data.bringAlong(item.id, e.currentTarget.checked)} />{m.item_bring_along()}</label>
+				<p class="hint-text">{m.item_bring_along_help()}</p>
+			{/if}
+		</fieldset>
+
+		{#if item && !isSubtask}
+			<fieldset class="field">
+				<legend class="label">{m.item_subtasks()}</legend>
+				<p class="hint-text">{m.item_subtasks_help()}</p>
+				{#if kids.length}
+					<ul class="subs">
+						{#each kids as k (k.id)}
+							<li>
+								<span class="st">{k.title}</span>
+								<span class="num">{fmtMinutes(kidMinutes(k.id))}</span>
+								<button type="button" class="btn btn-ghost icon-btn" aria-label={m.item_subtask_remove({ title: k.title })} onclick={() => data.deleteItem(k.id)}><Icon name="x" size={14} /></button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				<div class="sub-add">
+					<input
+						class="input"
+						bind:value={subTitle}
+						placeholder={m.item_subtask_placeholder()}
+						aria-label={m.item_subtask_title()}
+						maxlength="120"
+						autocomplete="off"
+						onkeydown={(e) => {
+							if (e.key !== 'Enter') return;
+							e.preventDefault();
+							addSubtask();
+						}}
+					/>
+					<span class="hrs"><input class="input" type="number" bind:value={subHours} min="0.25" max="200" step="0.25" inputmode="decimal" aria-label={m.item_subtask_hours()} /></span>
+					<button type="button" class="btn" onclick={addSubtask} disabled={!subTitle.trim() || !(subHours > 0)}>{m.item_subtask_add()}</button>
+				</div>
+			</fieldset>
+		{/if}
+
 		<label class="field">
-			<span class="label">Notes <em>(optional)</em></span>
-			<textarea class="input" bind:value={notes} rows="2" maxlength="500" placeholder="Chapters 1–4, bring a calculator"></textarea>
+			<span class="label">{m.item_notes()} <em>{m.item_optional()}</em></span>
+			<textarea class="input" bind:value={notes} rows="2" maxlength="500" placeholder={m.item_notes_placeholder()}></textarea>
 		</label>
+		</div>
 
 		<footer>
 			{#if item}
 				<div class="item-acts">
 					{#if item.done_at}
-						<button type="button" class="btn btn-ghost" onclick={reopen}>Reopen</button>
+						<button type="button" class="btn btn-ghost" onclick={reopen}>{m.item_reopen()}</button>
 					{:else}
-						<button type="button" class="btn btn-ghost" onclick={markDone}><Icon name="check" size={15} />Mark done</button>
+						<button type="button" class="btn btn-ghost" onclick={markDone}><Icon name="check" size={15} />{m.item_mark_done()}</button>
 					{/if}
-					<button type="button" class="btn btn-ghost danger" onclick={remove}><Icon name="trash" size={15} />Delete</button>
+					<button type="button" class="btn btn-ghost danger" onclick={remove}><Icon name="trash" size={15} />{m.common_delete()}</button>
 				</div>
 			{:else}
-				<a class="btn btn-ghost hint" href="/import" onclick={close}><Icon name="import" size={15} />Import a whole syllabus</a>
+				<a class="btn btn-ghost hint" href="/import" onclick={close}><Icon name="import" size={15} />{m.item_import_syllabus()}</a>
 			{/if}
-			<button type="button" class="btn" onclick={close}>Cancel</button>
+			<button type="button" class="btn" onclick={close}>{m.common_cancel()}</button>
 			<button class="btn btn-primary" disabled={saving}>
-				{item ? (saving ? 'Saving…' : 'Save') : saving ? 'Adding…' : 'Add to plan'}
+				{item ? (saving ? m.item_saving() : m.common_save()) : saving ? m.item_adding() : m.item_add()}
 			</button>
 		</footer>
 	</form>
@@ -258,6 +408,7 @@
 		max-height: min(92dvh, 860px);
 		margin: auto auto 0;
 		padding: 0;
+		overflow: hidden;
 		border: 1px solid var(--line-strong);
 		border-bottom: 0;
 		border-radius: 16px 16px 0 0;
@@ -266,6 +417,9 @@
 		box-shadow: var(--shadow-pop);
 	}
 	.sheet[open] {
+		/* only while open: a display on the closed dialog would override the browser hiding it */
+		display: flex;
+		flex-direction: column;
 		animation: up 0.45s var(--ease-out-expo);
 	}
 	.sheet::backdrop {
@@ -274,6 +428,8 @@
 	}
 	@media (min-width: 720px) {
 		.sheet {
+			/* 12vh above it, and room below, so the footer is never off screen */
+			max-height: min(calc(100dvh - 12vh - 24px), 860px);
 			margin: 12vh auto auto;
 			border-bottom: 1px solid var(--line-strong);
 			border-radius: 14px;
@@ -301,16 +457,35 @@
 	}
 
 	form {
-		padding: 16px 18px calc(16px + env(safe-area-inset-bottom));
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		flex: 1;
+		min-height: 0;
 	}
 	header {
+		flex: none;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		margin: -2px -6px -4px 0;
+		padding: 12px 12px 10px 18px;
+		border-bottom: 1px solid var(--line);
+	}
+	/* the only part that scrolls; soft shadows at its edges show when there's more above or below */
+	.body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: 14px 18px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		background:
+			linear-gradient(var(--surface) 30%, transparent) top / 100% 28px no-repeat local,
+			linear-gradient(transparent, var(--surface) 70%) bottom / 100% 28px no-repeat local,
+			radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.3), transparent) top / 100% 12px no-repeat scroll,
+			radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.3), transparent) bottom / 100% 12px no-repeat scroll,
+			var(--surface);
 	}
 	h2 {
 		margin: 0;
@@ -437,11 +612,13 @@
 	}
 
 	footer {
+		flex: none;
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		padding-top: 12px;
+		padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
 		border-top: 1px solid var(--line);
+		background: var(--surface);
 	}
 	.progress {
 		margin: -8px 0 0;
@@ -499,6 +676,72 @@
 		margin: 0;
 		font-size: 12px;
 		color: var(--muted);
+	}
+	.chips,
+	.subs {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.chips li {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 100%;
+		padding: 3px 4px 3px 10px;
+		border: 1px solid var(--line-strong);
+		border-radius: 999px;
+		background: var(--bg);
+		font-size: 13px;
+	}
+	.chips li span {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.x {
+		display: inline-flex;
+		padding: 4px;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.x:hover {
+		background: var(--hover);
+		color: var(--text);
+	}
+	.subs {
+		flex-direction: column;
+		gap: 0;
+	}
+	.subs li {
+		display: grid;
+		grid-template-columns: 1fr auto auto;
+		align-items: center;
+		gap: 8px;
+		min-height: 38px;
+		border-top: 1px solid var(--line);
+	}
+	.st {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.sub-add {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+	}
+	.sub-add > .input {
+		flex: 1;
+		min-width: 0;
 	}
 	.item-acts {
 		display: flex;

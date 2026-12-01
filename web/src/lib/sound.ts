@@ -1,17 +1,18 @@
+import { m } from './paraglide/messages.js';
 // Ringers for the study timer, synthesised with Web Audio so there are no files to ship.
 // ponytail: built-in tones only; a user's own sound would be an uploaded file played via <audio>.
 
 type Note = { f: number; at: number; dur: number; type?: OscillatorType; vol?: number };
-const SOUNDS: Record<string, { label: string; notes: Note[] }> = {
+const SOUNDS: Record<string, { label: () => string; notes: Note[] }> = {
 	chime: {
-		label: 'Chime',
+		label: m.sound_chime,
 		notes: [
 			{ f: 784, at: 0, dur: 0.9 },
 			{ f: 1175, at: 0.18, dur: 1.2 }
 		]
 	},
 	bell: {
-		label: 'Bell',
+		label: m.sound_bell,
 		notes: [
 			{ f: 523, at: 0, dur: 2.4 },
 			{ f: 1046, at: 0, dur: 1.6, vol: 0.4 },
@@ -19,13 +20,13 @@ const SOUNDS: Record<string, { label: string; notes: Note[] }> = {
 		]
 	},
 	beep: {
-		label: 'Beeps',
+		label: m.sound_beeps,
 		notes: [0, 0.25, 0.5].map((at) => ({ f: 988, at, dur: 0.14, type: 'square' as const, vol: 0.25 }))
 	},
-	none: { label: 'Silent', notes: [] }
+	none: { label: m.sound_silent, notes: [] }
 };
 
-export const RINGERS = Object.entries(SOUNDS).map(([id, s]) => ({ id, label: s.label }));
+export const RINGERS = Object.entries(SOUNDS).map(([id, s]) => ({ id, get label() { return s.label(); } }));
 
 let ctx: AudioContext | undefined;
 export function ring(id: string) {

@@ -3,7 +3,7 @@
 Production is **https://gityouracttogether.com**:
 
 - **Web:** a static site on Cloudflare Pages (project `gityouracttogether`). It never sleeps.
-- **Backend:** Supabase (database, auth, realtime, and the `fetch-ics` and `delete-account` Edge Functions).
+- **Backend:** Supabase (database, auth, realtime, and the `fetch-ics`, `google-calendar` and `delete-account` Edge Functions).
 - **Email:** Resend sends the magic-link emails.
 
 After setup, every push to `main` that passes CI deploys by itself, in this order:
@@ -29,22 +29,22 @@ See the `deploy` job in `.github/workflows/ci.yml`. It stays off until the repo 
    ```sh
    npx supabase link --project-ref <ref>
    npx supabase db push --remote   # without --remote, CLI 3 pushes to the local database
-   npx supabase functions deploy   # all of them: fetch-ics, delete-account
+   npx supabase functions deploy   # all of them: fetch-ics, google-calendar, delete-account
    ```
 5. Set up URLs under **Authentication → URL Configuration**:
    - Site URL: `https://gityouracttogether.com`
-   - Redirect URLs: `https://gityouracttogether.com`, `https://*.gityouracttogether.pages.dev`, `http://localhost:5173`
+   - Redirect URLs: `https://gityouracttogether.com`, `https://www.gityouracttogether.com`, `https://*.gityouracttogether.pages.dev`, `http://localhost:5173`
 
 ### 2. Cloudflare Pages
 1. Go to **Workers & Pages → Create → Pages → Upload assets**, name the project `gityouracttogether`, and upload any folder. The first CI deploy replaces it.
 2. Open the project → **Custom domains**, and add `gityouracttogether.com` and `www.gityouracttogether.com`. The domain is already on Cloudflare, so DNS sets itself up.
-3. Redirect `www` to the apex: **Rules → Redirect Rules**. Match `www.gityouracttogether.com`, send to `https://gityouracttogether.com` with a 301, and keep the path.
+3. Both `gityouracttogether.com` and `www.gityouracttogether.com` serve the site (some share previews only work with `www`), so no redirect between them. Each one must be listed wherever an origin is allowed: Google's JavaScript origins, Supabase's redirect URLs, and `ALLOWED_ORIGIN` in `supabase/functions/_shared/auth.ts`.
 4. Create an API token under **My Profile → API Tokens → Create Token → Custom**. Give it the permission *Account → Cloudflare Pages → Edit*.
 5. Note your **Account ID**. It's in the right sidebar of the domain's overview page.
 
 ### 3. Google sign-in
 1. In Google Cloud Console, open **APIs & Services → Credentials → Create OAuth client ID** and choose **Web application**.
-   - Authorized JavaScript origin: `https://gityouracttogether.com`
+   - Authorized JavaScript origins: `https://gityouracttogether.com` and `https://www.gityouracttogether.com`
    - Authorized redirect URI: `https://<ref>.supabase.co/auth/v1/callback`
 2. Under **Google Auth Platform → Branding**, set the app name `Git your act together`, logo, support email, home page `https://gityouracttogether.com`, privacy `/privacy` and terms `/terms`, and add `gityouracttogether.com` as an authorized domain. **Publish app**, then verify the domain in Search Console and submit the branding for verification. It only asks for email and profile, so review is quick.
 3. In Supabase, go to **Authentication → Sign In / Providers → Google**, turn it on, and paste the client ID and secret.
@@ -82,7 +82,7 @@ Then rerun CI on `main`, or push a commit.
 ### 7. Security
 Do steps 1 and 2 **before** deploying the branch that adds them. Without the key, calendar subscriptions fail. Without the dashboard secret, the captcha token is ignored.
 
-1. **Calendar link key.** Subscription addresses are stored sealed with this key (see `supabase/functions/fetch-ics/seal.ts`):
+1. **Calendar link key.** Subscription addresses are stored sealed with this key (see `supabase/functions/_shared/seal.ts`). Google Calendar access is sealed with it too:
    ```sh
    npx supabase secrets set CALENDAR_KEY="$(openssl rand -base64 32)" --project-ref <ref>
    ```
@@ -94,6 +94,35 @@ Do steps 1 and 2 **before** deploying the branch that adds them. Without the key
 6. **Function logs** (**Edge Functions → Logs**) get one JSON line per failure, `{fn, status, reason, ms}`, with no user, IP or address. Supabase's own gateway logs still record request IPs; that's the platform, not this app.
 
 Headers (HSTS, nosniff, referrer and permissions policies, `frame-ancestors`) are in `web/static/_headers`. The rest of the Content-Security-Policy is in `kit.csp` in `web/vite.config.ts`. A new third-party script or API has to be added there, or the browser blocks it.
+
+### 8. Connect Google Calendar
+The **Connect Google Calendar** button uses the same OAuth client as Google sign-in, and shows only when `VITE_GOOGLE_CLIENT_ID` is set. It asks for two permissions, neither of which shows event details:
+- `calendar.freebusy`: when the person is busy
+- `calendar.calendarlist.readonly`: the names of their calendars
+
+1. In Google Cloud Console, go to **APIs & Services → Library**, and enable **Google Calendar API**.
+2. Under **Google Auth Platform → Data Access → Add or remove scopes**, add `https://www.googleapis.com/auth/calendar.freebusy` and `https://www.googleapis.com/auth/calendar.calendarlist.readonly`. Save.
+3. Give the functions the client's credentials. These are the same ID and secret as in Supabase's Google provider:
+   ```sh
+   npx supabase secrets set GOOGLE_CLIENT_ID=<client id> GOOGLE_CLIENT_SECRET=<client secret> --project-ref <ref>
+   ```
+4. **Check the Verification Center** under **Google Auth Platform**. Google lists both scopes as non-sensitive, so no scope review is needed: once the branding is verified (step 3 of Google sign-in), connecting shows no "unverified app" warning and has no user cap.
+
+If Google ever reclassifies a scope as sensitive, the Verification Center asks for:
+- why each scope is needed: "to subtract the student's busy time from the study hours we plan; we read free/busy only, never events"
+- a short screen recording of connecting, from the button through the consent screen to busy time showing in the app
+- the privacy policy's Limited Use statement, which `/privacy` already has
+
+Until then, connecting would show a "Google hasn't verified this app" warning (*Advanced → Go to…* continues) and only the first 100 people could connect. Sign-in with Google isn't affected, and links pasted into "Or subscribe by address" work for everyone either way.
+
+### 9. Optional end-to-end encryption
+Nothing to set up: no secret, no setting. The migration `20261207000000_vault.sql` adds the `vault` table and deploys with the rest. Data is already protected (HTTPS, row-level security); this is an extra layer. Every user is asked once on their next sign-in whether to add a passphrase to their text; skipping changes nothing for them.
+
+What to know when running it:
+- **The server holds only wrapped keys.** `vault` stores the user's data key encrypted by their passphrase and by their recovery key. Neither can be reset from here. A user who loses both can only use **Reset encrypted data** on the unlock screen, which deletes their courses, items, calendars and change log.
+- **Encrypted text starts with `e1.`.** In the table editor, an encrypted `items.title` reads `e1.…`. The length limits are looser only for values starting `e1.`, so plain text keeps its old limits.
+- **The passphrase is stretched with Argon2id in the WASM engine** (`engine/src/kdf.rs`, 19 MiB, 2 passes). The cost is stored per vault, so it can be raised later without locking anyone out.
+- **Calendar links and Google access are not end-to-end.** They stay sealed with `CALENDAR_KEY`, because the functions must read them. The privacy page says so.
 
 ### 6. Mail to privacy@
 The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.

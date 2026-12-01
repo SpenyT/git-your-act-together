@@ -20,7 +20,9 @@
 		| 'right'
 		| 'timer'
 		| 'play'
-		| 'pause';
+		| 'pause'
+		| 'dice'
+		| 'user';
 </script>
 
 <script lang="ts">
@@ -57,6 +59,8 @@
 		<path d="M12 4L21 19.5H3z" /><path d="M12 10v4" /><circle cx="12" cy="16.8" r="0.4" fill="currentColor" />
 	{:else if name === 'trash'}
 		<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />
+	{:else if name === 'user'}
+		<circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5" />
 	{:else if name === 'logout'}
 		<path d="M14 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14M10 12h10M16.5 8.5L20 12l-3.5 3.5" />
 	{:else if name === 'sun'}
@@ -83,5 +87,7 @@
 		<path d="M8 5.5v13l10.5-6.5z" />
 	{:else if name === 'pause'}
 		<path d="M9 5.5v13M15 5.5v13" />
+	{:else if name === 'dice'}
+		<rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" />
 	{/if}
 </svg>

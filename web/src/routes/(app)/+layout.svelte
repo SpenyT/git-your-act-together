@@ -1,7 +1,11 @@
 <script lang="ts">
-	import { onNavigate } from '$app/navigation';
+	import { m } from '#lib/paraglide/messages.js';
+	import { goto, onNavigate } from '$app/navigation';
+	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
 	import { data } from '#lib/state/data.svelte.js';
+	import { vault } from '#lib/state/vault.svelte.js';
+	import VaultGate from '#lib/components/VaultGate.svelte';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
@@ -9,16 +13,33 @@
 	import { clock, elapsed, expire, phaseMs, remaining } from '#lib/timer.js';
 	import { ring } from '#lib/sound.js';
 
-	let { children } = $props();
+	let { children, data: pageData } = $props();
+	const email = $derived(pageData.session?.user.email ?? '');
+
+	// The encryption question (first sign-in) or unlock screen covers the app until it's answered.
+	// It stays up through setup, which shows the recovery key after the vault already counts as unlocked.
+	let showGate = $state(vault.gated);
+	$effect(() => {
+		if (vault.gated) showGate = true;
+	});
+	async function ready() {
+		showGate = false;
+		await data.start(pageData.session.user.id);
+	}
+
+	async function signOut() {
+		await data.signOut();
+		goto('/login');
+	}
 
 	// `phone: false`: left out of the phone tab bar (Import is also reachable from the add sheet).
-	const NAV: { href: string; label: string; icon: IconName; phone?: false }[] = [
-		{ href: '/', label: 'Today', icon: 'today' },
-		{ href: '/study', label: 'Git It On', icon: 'timer' },
-		{ href: '/calendar', label: 'Calendar', icon: 'calendar' },
-		{ href: '/timeline', label: 'Timeline', icon: 'timeline' },
-		{ href: '/import', label: 'Import', icon: 'import', phone: false },
-		{ href: '/settings', label: 'Settings', icon: 'settings' }
+	const NAV: { href: string; label: () => string; icon: IconName; phone?: false }[] = [
+		{ href: '/', label: m.nav_today, icon: 'today' },
+		{ href: '/study', label: m.nav_timer, icon: 'timer' },
+		{ href: '/calendar', label: m.nav_calendar, icon: 'calendar' },
+		{ href: '/timeline', label: m.nav_timeline, icon: 'timeline' },
+		{ href: '/import', label: m.nav_import, icon: 'import', phone: false },
+		{ href: '/settings', label: m.nav_settings, icon: 'settings' }
 	];
 	const current = (href: string) => page.url.pathname === href;
 	// Keep the course filter when moving between Today and Timeline.
@@ -85,7 +106,7 @@
 			<rect width="24" height="24" rx="7" />
 			<path d="M6.5 12.5l3.5 3.5 7.5-8" />
 		</svg>
-		<span>Git your act together</span>
+		<span>{m.common_app_name()}</span>
 	</a>
 {/snippet}
 
@@ -93,39 +114,39 @@
 	<Icon name={theme.current === 'dark' ? 'sun' : 'moon'} size={16} />
 {/snippet}
 
-<div class="shell">
-	<aside class="side" aria-label="App">
+{#if showGate}<VaultGate onready={ready} />{/if}
+
+<div class="shell" inert={showGate}>
+	<aside class="side" aria-label={m.nav_app()}>
 		{@render brand()}
 		<button class="btn btn-primary add-wide" onclick={() => (ui.adding = true)}>
-			<Icon name="plus" size={16} />New item<kbd>N</kbd>
+			<Icon name="plus" size={16} />{m.nav_new_item()}<kbd>N</kbd>
 		</button>
-		<nav aria-label="Main">
+		<nav aria-label={m.nav_main()}>
 			{#each NAV as n (n.href)}
 				<a href={withFilter(n.href)} aria-current={current(n.href) ? 'page' : undefined}>
-					<Icon name={n.icon} />{n.label}
+					<Icon name={n.icon} />{n.label()}
 					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
 			{/each}
 		</nav>
-		<button class="btn btn-ghost theme-row" onclick={toggleTheme}>
-			{@render themeIcon()}{theme.current === 'dark' ? 'Light mode' : 'Dark mode'}
+		<button class="btn btn-ghost account-row" popovertarget="account">
+			<Icon name="user" size={16} /><span class="who">{email || m.nav_account()}</span>
 		</button>
 	</aside>
 
 	<header class="top">
 		{@render brand()}
-		<button class="btn btn-ghost icon-btn" aria-label={theme.current === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onclick={toggleTheme}>
-			{@render themeIcon()}
-		</button>
-		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />New</button>
+		<button class="btn btn-ghost icon-btn" aria-label={m.nav_account()} popovertarget="account"><Icon name="user" size={18} /></button>
+		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.nav_new()}</button>
 	</header>
 
 	<main>{@render children()}</main>
 
-	<nav class="tabs" aria-label="Main">
+	<nav class="tabs" aria-label={m.nav_main()}>
 		{#each NAV.filter((n) => n.phone !== false) as n (n.href)}
 			<a href={withFilter(n.href)} aria-current={current(n.href) ? 'page' : undefined}>
-				<Icon name={n.icon} size={20} /><span class:num={n.href === '/study' && running}>{n.href === '/study' && running ? running : n.label}</span>
+				<Icon name={n.icon} size={20} /><span class:num={n.href === '/study' && running}>{n.href === '/study' && running ? running : n.label()}</span>
 			</a>
 		{/each}
 	</nav>
@@ -133,14 +154,14 @@
 	{#if data.error}
 		<div class="toast" role="alert">
 			<Icon name="alert" size={16} />
-			<p>Couldn't save that change, so the last saved version was reloaded.<span class="why">{data.error}</span></p>
-			<button class="btn btn-ghost icon-btn" aria-label="Dismiss" onclick={() => (data.error = '')}><Icon name="x" size={16} /></button>
+			<p>{m.nav_save_failed()}<span class="why">{data.error}</span></p>
+			<button class="btn btn-ghost icon-btn" aria-label={m.common_dismiss()} onclick={() => (data.error = '')}><Icon name="x" size={16} /></button>
 		</div>
 	{/if}
 
 	{#if ui.notice && !data.error}
-		<div class="toast notice" role="status">
-			<Icon name="check" size={16} />
+		<div class="toast" class:notice={ui.notice.tone !== 'error'} role={ui.notice.tone === 'error' ? 'alert' : 'status'}>
+			<Icon name={ui.notice.tone === 'error' ? 'alert' : 'check'} size={16} />
 			<p>{ui.notice.text}</p>
 			{#if ui.notice.undo}
 				<button
@@ -148,14 +169,22 @@
 					onclick={() => {
 						ui.notice?.undo?.();
 						ui.notice = null;
-					}}>Undo</button
+					}}>{m.common_undo()}</button
 				>
 			{/if}
-			<button class="btn btn-ghost icon-btn" aria-label="Dismiss" onclick={() => (ui.notice = null)}><Icon name="x" size={16} /></button>
+			<button class="btn btn-ghost icon-btn" aria-label={m.common_dismiss()} onclick={() => (ui.notice = null)}><Icon name="x" size={16} /></button>
 		</div>
 	{/if}
 
 	<AddItemDialog />
+
+	<div id="account" class="account" popover aria-label={m.nav_account()}>
+		{#if email}<p class="email">{email}</p>{/if}
+		<button class="btn btn-ghost" onclick={toggleTheme}>{@render themeIcon()}{theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode()}</button>
+		<LanguagePicker />
+		<a class="btn btn-ghost" href="/settings" onclick={() => document.getElementById('account')?.hidePopover()}><Icon name="settings" size={16} />{m.nav_settings()}</a>
+		<button class="btn btn-ghost" onclick={signOut}><Icon name="logout" size={16} />{m.set_sign_out()}</button>
+	</div>
 </div>
 
 <style>
@@ -244,6 +273,49 @@
 	}
 	.tabs a[aria-current='page'] :global(svg) {
 		color: var(--accent-text);
+	}
+
+	/* account menu: a native popover, top right on phones, above the sidebar row on desktop */
+	.account {
+		position: fixed;
+		inset: calc(56px + 6px) 12px auto auto;
+		margin: 0;
+		width: 240px;
+		padding: 6px;
+		border: 1px solid var(--line-strong);
+		border-radius: 12px;
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-pop);
+		flex-direction: column;
+		gap: 2px;
+	}
+	.account:popover-open {
+		display: flex;
+	}
+	.account .btn {
+		justify-content: flex-start;
+	}
+	/* the language row lines up with the buttons around it (same padding, border and hover) */
+	.account :global(.pick) {
+		width: 100%;
+		padding: 0 14px;
+		border-color: transparent;
+	}
+	.account :global(.pick:hover) {
+		background: var(--hover);
+	}
+	.email {
+		margin: 4px 10px 6px;
+		font-size: 12.5px;
+		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.who {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.live {
@@ -360,9 +432,13 @@
 		.side nav a[aria-current='page'] :global(svg) {
 			color: var(--accent-text);
 		}
-		.theme-row {
+		.account-row {
 			margin-top: auto;
 			justify-content: flex-start;
+		}
+		.account {
+			inset: auto auto 64px 14px;
+			width: 208px;
 		}
 		main {
 			padding-bottom: 48px;

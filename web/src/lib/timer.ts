@@ -1,3 +1,4 @@
+import { m } from './paraglide/messages.js';
 import { localDate } from './date.js';
 
 /** The study timer row: the chosen method plus the running state (see migrations/…_study.sql). */
@@ -32,11 +33,11 @@ export const DEFAULT_STUDY: Omit<Study, 'run_id'> = {
 
 export type Method = Pick<Study, 'focus_min' | 'short_min' | 'long_min' | 'long_every'>;
 export const PRESETS: { name: string; hint: string; method: Method }[] = [
-	{ name: 'Pomodoro', hint: '25 on, 5 off, 15 every 4th', method: { focus_min: 25, short_min: 5, long_min: 15, long_every: 4 } },
-	{ name: '52 / 17', hint: '52 on, 17 off', method: { focus_min: 52, short_min: 17, long_min: 17, long_every: 1 } },
-	{ name: '50 / 10', hint: '50 on, 10 off, 30 every 3rd', method: { focus_min: 50, short_min: 10, long_min: 30, long_every: 3 } },
-	{ name: 'Deep work', hint: '90 on, 20 off', method: { focus_min: 90, short_min: 20, long_min: 20, long_every: 1 } },
-	{ name: 'Stopwatch', hint: 'No set length, break when you like', method: { focus_min: 0, short_min: 10, long_min: 10, long_every: 1 } }
+	{ name: 'Pomodoro', get hint() { return m.timer_preset_pomodoro_hint(); }, method: { focus_min: 25, short_min: 5, long_min: 15, long_every: 4 } },
+	{ name: '52 / 17', get hint() { return m.timer_preset_52_hint(); }, method: { focus_min: 52, short_min: 17, long_min: 17, long_every: 1 } },
+	{ name: '50 / 10', get hint() { return m.timer_preset_50_hint(); }, method: { focus_min: 50, short_min: 10, long_min: 30, long_every: 3 } },
+	{ get name() { return m.timer_preset_deep(); }, get hint() { return m.timer_preset_deep_hint(); }, method: { focus_min: 90, short_min: 20, long_min: 20, long_every: 1 } },
+	{ get name() { return m.timer_preset_stopwatch(); }, get hint() { return m.timer_preset_stopwatch_hint(); }, method: { focus_min: 0, short_min: 10, long_min: 10, long_every: 1 } }
 ];
 export const presetOf = (s: Method) =>
 	PRESETS.find((p) => (Object.keys(p.method) as (keyof Method)[]).every((k) => p.method[k] === s[k]));

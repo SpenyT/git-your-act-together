@@ -1,0 +1,117 @@
+import { test, expect, addFirstItem } from './fixtures.js';
+import { watchSaves } from './saves.js';
+
+// The commit line on Today, against the real engine and a local Supabase.
+const line = (page: import('@playwright/test').Page) => page.getByRole('textbox', { name: /Commit a deadline/ });
+
+test('commits show up in the log with a hash, and subtasks and waits are saved', async ({ signedIn: page }) => {
+	const saved = watchSaves(page);
+	await addFirstItem(page, 'Warm-up'); // creates the course
+	const log = page.getByRole('complementary', { name: 'git log' });
+	await expect(log.getByText('add: Warm-up')).toBeVisible();
+	await expect(log.locator('.sha').first()).toHaveText(/^[0-9a-f]{7}$/);
+
+	// a parent, then a subtask of it that waits on the warm-up
+	await line(page).fill('"Midterm 2" exam 10h dec 20');
+	await expect(page.getByText('+ Midterm 2')).toBeVisible();
+	await line(page).press('Enter');
+	await expect(log.getByText('add: Midterm 2')).toBeVisible();
+
+	await line(page).fill('"Lecture 7" 1h in "Midterm 2" after "Warm-up"');
+	const staged = page.locator('.staged');
+	await expect(staged).toContainText('in Midterm 2');
+	await expect(staged).toContainText('after Warm-up');
+	await line(page).press('Enter');
+	await expect(log.getByText('add: Lecture 7')).toBeVisible();
+	await expect(log.getByText('merge: Warm-up into Lecture 7')).toBeVisible();
+
+	// everything was saved: the same log after a reload, hashes chained newest first
+	await saved();
+	await page.reload();
+	await expect(log.getByText('add: Lecture 7')).toBeVisible();
+	const shas = await log.locator('.sha').allTextContents();
+	expect(new Set(shas).size).toBe(shas.length);
+});
+
+test('what is wrong with the line is said as you type, and blocks the commit', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	const log = page.getByRole('complementary', { name: 'git log' });
+	const before = await log.locator('.c').count();
+
+	await line(page).fill('git comit -m "x"');
+	await expect(page.locator('.lint .error')).toContainText('git has no command “comit”. Did you mean commit?');
+	await expect(page.getByRole('button', { name: /Fix 1 to commit/ })).toBeVisible();
+	await line(page).press('Enter');
+	expect(await log.locator('.c').count()).toBe(before);
+
+	await line(page).fill('"Study" in "Nope"');
+	await expect(page.locator('.lint .error')).toContainText('Can’t find “Nope”');
+
+	await line(page).fill('"Study" 2h dec 20 #night');
+	await expect(page.locator('.lint .hint')).toContainText('Creates the branch night.');
+	await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
+});
+
+test('checkout sets where new commits go and where they land', async ({ signedIn: page }) => {
+	const saved = watchSaves(page);
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('git checkout -b test101/labs');
+	await line(page).press('Enter');
+	await expect(page.locator('.head')).toHaveText('(TEST 101/labs)');
+
+	await line(page).fill('"Lab 6" 1h');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' }).getByText('add: Lab 6')).toBeVisible();
+
+	// HEAD survives a reload (it's kept on this device)
+	await saved();
+	await page.reload();
+	await expect(page.locator('.head')).toHaveText('(TEST 101/labs)');
+});
+
+test('a first commit makes its course instead of opening the form', async ({ signedIn: page }) => {
+	const saved = watchSaves(page);
+	const sheet = page.getByRole('dialog', { name: 'New item' });
+	// with no courses yet, a course-looking word starts one, and the line says so
+	await line(page).fill('"Lab report" 3h MATH221');
+	await expect(page.locator('.lint .hint')).toContainText('Creates the course MATH221.');
+	await line(page).press('Enter');
+	await expect(sheet).toBeHidden();
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lab report');
+
+	// both were saved: the course and the item are there after a reload
+	await saved();
+	await page.reload();
+	await expect(page.getByRole('region', { name: "Today's plan" }).getByText('MATH221')).toBeVisible();
+	await expect(page.getByRole('region', { name: "Today's plan" }).getByRole('checkbox', { name: /Mark Lab report done/ })).toBeVisible();
+
+	// a second course is named on purpose, with @
+	await line(page).fill('"Essay" @ENGL110');
+	await expect(page.locator('.lint .hint')).toContainText('Creates the course ENGL110.');
+	await line(page).press('Enter');
+	await expect(sheet).toBeHidden();
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Essay');
+});
+
+test('with no course and no course code, the line says what is missing and never opens the form', async ({ signedIn: page }) => {
+	await line(page).fill('Read chapter 4');
+	await expect(page.locator('.lint .error')).toContainText('Add a course code, like MATH221');
+	await expect(page.getByRole('button', { name: /Fix 1 to commit/ })).toBeVisible();
+	await line(page).press('Enter');
+	await expect(page.getByRole('dialog', { name: 'New item' })).toBeHidden();
+});
+
+test('a mistyped year is caught before it is committed, and the date field refuses it', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Thesis" 2099-10-14');
+	await expect(page.locator('.lint .error')).toContainText('more than three years away');
+	await expect(page.getByRole('button', { name: /Fix 1 to commit/ })).toBeVisible();
+
+	// the item form has the same limit (the n shortcut ignores keys typed into the line, so use the button)
+	await line(page).fill('');
+	await page.getByRole('button', { name: /New item|^New$/ }).first().click();
+	const due = page.getByRole('dialog', { name: 'New item' }).getByLabel('Due date');
+	const max = await due.getAttribute('max');
+	expect(max, 'the date field has an upper limit').toMatch(/^\d{4}-\d{2}-\d{2}$/);
+	expect(Date.parse(max!) - Date.now()).toBeLessThan(1100 * 864e5);
+});

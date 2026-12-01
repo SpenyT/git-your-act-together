@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { capitalize } from '#lib/i18n.js';
+	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import { goto } from '$app/navigation';
 	import { supabase } from '#lib/supabase.js';
 	import { data } from '#lib/state/data.svelte.js';
@@ -7,17 +10,26 @@
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
+	import EncryptionCard from '#lib/components/EncryptionCard.svelte';
+	import { vault } from '#lib/state/vault.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
+	import Select from '#lib/components/Select.svelte';
 
 	// Monday-first week; 2026-11-29 is a Sunday, so addDays(SUNDAY, wd) lands on weekday wd.
 	const ORDER = [1, 2, 3, 4, 5, 6, 0];
 	const SUNDAY = '2026-11-29';
-	const weekdayName = (wd: number) => longWeekday(addDays(SUNDAY, wd));
+	const weekdayName = (wd: number) => capitalize(longWeekday(addDays(SUNDAY, wd)));
 
 	const minutesFor = (wd: number) => data.availability.find((a) => a.weekday === wd)?.minutes ?? DEFAULT_DAILY_MINUTES;
 	let draft = $state<Record<number, number>>({});
 	const shown = (wd: number) => draft[wd] ?? minutesFor(wd);
 	const weekTotal = $derived(ORDER.reduce((s, wd) => s + shown(wd), 0));
+	// "Every day" sets all seven at once; it reads Custom as soon as one day differs.
+	const STEPS = Array.from({ length: 21 }, (_, i) => i * 30);
+	const everyDay = $derived(ORDER.every((wd) => shown(wd) === shown(ORDER[0])) ? String(shown(ORDER[0])) : '');
+	function setEveryDay(v: string) {
+		if (v !== '') for (const wd of ORDER) void data.setAvailability(wd, +v);
+	}
 
 	// One-off changes
 	let date = $state('');
@@ -33,12 +45,11 @@
 	const itemCount = (courseId: string) => data.items.filter((i) => i.course_id === courseId).length;
 	function removeCourse(id: string, code: string) {
 		const n = itemCount(id);
-		if (confirm(`Delete ${code}${n ? ` and its ${n} item${n === 1 ? '' : 's'}` : ''}? This can't be undone.`)) void data.deleteCourse(id);
+		if (confirm(n ? m.set_delete_course_items({ code, count: n }) : m.set_delete_course({ code }))) void data.deleteCourse(id);
 	}
 
 	async function signOut() {
-		data.unsubscribe();
-		await supabase.auth.signOut();
+		await data.signOut();
 		goto('/login');
 	}
 
@@ -46,32 +57,42 @@
 	let deleting = $state(false);
 	let deleteError = $state('');
 	async function deleteAccount() {
-		if (!confirm('Delete your account and all of your data (courses, items, work time, calendars)? This cannot be undone.')) return;
+		if (!confirm(m.set_delete_account_confirm())) return;
 		deleting = true;
 		deleteError = '';
 		const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
 		if (error) {
 			deleting = false;
-			deleteError = "Couldn't delete your account. Try again in a minute.";
+			deleteError = m.set_delete_account_failed();
 			return;
 		}
 		data.unsubscribe();
+		await vault.forget();
 		await supabase.auth.signOut({ scope: 'local' }); // the session no longer exists on the server
 		goto('/login?deleted=1');
 	}
 </script>
 
-<svelte:head><title>Settings · Git your act together</title></svelte:head>
+<svelte:head><title>{m.set_title()}</title></svelte:head>
 
-<div class="page">
-	<h1>Settings</h1>
+<div class="app-page">
+	<h1>{m.nav_settings()}</h1>
 
 	<section class="card" aria-labelledby="hours-h">
 		<div class="card-h">
-			<h2 id="hours-h">Weekly hours</h2>
-			<span class="meta">{fmtMinutes(weekTotal)} a week</span>
+			<h2 id="hours-h">{m.set_weekly_hours()}</h2>
+			<span class="meta">{m.set_a_week({ time: fmtMinutes(weekTotal) })}</span>
 		</div>
-		<p class="help">How long you can work on each day of a normal week. The plan never goes over this.</p>
+		<p class="help">{m.set_weekly_help()}</p>
+		<label class="every">
+			<span class="label">{m.set_every_day()}</span>
+			<Select
+				value={everyDay}
+				onchange={setEveryDay}
+				ariaLabel={m.set_every_day()}
+				options={[{ value: '', label: m.set_custom(), disabled: true }, ...STEPS.map((s) => ({ value: String(s), label: s ? fmtMinutes(s) : m.set_off() }))]}
+			/>
+		</label>
 		<ul class="week">
 			{#each ORDER as wd (wd)}
 				<li>
@@ -90,34 +111,35 @@
 							delete draft[wd];
 						}}
 					/>
-					<output for="wd-{wd}" class="num" class:off={!shown(wd)}>{shown(wd) ? fmtMinutes(shown(wd)) : 'Off'}</output>
+					<output for="wd-{wd}" class="num" class:off={!shown(wd)}>{shown(wd) ? fmtMinutes(shown(wd)) : m.set_off()}</output>
 				</li>
 			{/each}
 		</ul>
 	</section>
 
 	<section class="card" aria-labelledby="off-h">
-		<div class="card-h"><h2 id="off-h">Days off and changes</h2></div>
-		<p class="help">Away, working a shift, or have a free day? Change one date without touching your week.</p>
+		<div class="card-h"><h2 id="off-h">{m.set_days_off()}</h2></div>
+		<p class="help">{m.set_days_off_help()}</p>
 		<form class="override" onsubmit={addOverride}>
 			<label class="field">
-				<span class="label">Date</span>
+				<span class="label">{m.set_date()}</span>
 				<input class="input" type="date" bind:value={date} required min={data.today} />
 			</label>
 			<label class="field">
-				<span class="label">That day</span>
-				<select class="input" bind:value={mode}>
-					<option value="off">Unavailable</option>
-					<option value="hours">Different hours</option>
-				</select>
+				<span class="label">{m.set_that_day()}</span>
+				<Select
+					bind:value={mode}
+					ariaLabel={m.set_that_day()}
+					options={[{ value: 'off', label: m.set_unavailable() }, { value: 'hours', label: m.set_different_hours() }]}
+				/>
 			</label>
 			{#if mode === 'hours'}
 				<label class="field small">
-					<span class="label">Hours</span>
+					<span class="label">{m.set_hours()}</span>
 					<input class="input" type="number" bind:value={hours} min="0.5" max="16" step="0.5" required inputmode="decimal" />
 				</label>
 			{/if}
-			<button class="btn btn-primary save">Save date</button>
+			<button class="btn btn-primary save">{m.set_save_date()}</button>
 		</form>
 
 		{#if upcoming.length}
@@ -125,8 +147,8 @@
 				{#each upcoming as o (o.date)}
 					<li>
 						<span class="d num">{shortWeekday(o.date)} {dayMonth(o.date)}</span>
-						<span class="v" class:off={!o.minutes}>{o.minutes ? fmtMinutes(o.minutes) : 'Unavailable'}</span>
-						<button class="btn btn-ghost icon-btn" aria-label="Remove {dayMonth(o.date)}" onclick={() => data.setOverride(o.date, null)}><Icon name="x" size={16} /></button>
+						<span class="v" class:off={!o.minutes}>{o.minutes ? fmtMinutes(o.minutes) : m.set_unavailable()}</span>
+						<button class="btn btn-ghost icon-btn" aria-label={m.set_remove({ date: dayMonth(o.date) })} onclick={() => data.setOverride(o.date, null)}><Icon name="x" size={16} /></button>
 					</li>
 				{/each}
 			</ul>
@@ -134,54 +156,52 @@
 	</section>
 
 	<section class="card" aria-labelledby="cal-h">
-		<div class="card-h"><h2 id="cal-h">Your calendars</h2><span class="meta">{data.calendars.length}</span></div>
+		<div class="card-h"><h2 id="cal-h">{m.cal_your_calendars()}</h2><span class="meta">{data.calendars.length}</span></div>
 		<CalendarSources />
 	</section>
 
 	<section class="card" aria-labelledby="courses-h">
-		<div class="card-h"><h2 id="courses-h">Courses</h2><span class="meta">{data.courses.length}</span></div>
+		<div class="card-h"><h2 id="courses-h">{m.courses_title()}</h2><span class="meta">{data.courses.length}</span></div>
 		{#if data.courses.length}
 			<ul class="list">
 				{#each data.courses as c (c.id)}
 					<li>
 						<span class="code"><CourseTag course={c} /></span>
-						<span class="v">{c.name} <small>{itemCount(c.id)}&nbsp;{itemCount(c.id) === 1 ? 'item' : 'items'}</small></span>
-						<button class="btn btn-ghost icon-btn" aria-label="Delete {c.code}" onclick={() => removeCourse(c.id, c.code)}><Icon name="trash" size={16} /></button>
+						<span class="v">{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></span>
+						<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => removeCourse(c.id, c.code)}><Icon name="trash" size={16} /></button>
 					</li>
 				{/each}
 			</ul>
 		{:else}
-			<p class="help">Courses appear here when you add your first item.</p>
+			<p class="help">{m.set_courses_help()}</p>
 		{/if}
 	</section>
 
+	<section class="card" aria-labelledby="vault-h">
+		<div class="card-h"><h2 id="vault-h">{m.set_vault_title()}</h2></div>
+		<EncryptionCard />
+	</section>
+
 	<section class="card danger" aria-labelledby="delete-h">
-		<div class="card-h"><h2 id="delete-h">Delete account</h2></div>
-		<p class="help">Permanently deletes your account and everything in it: courses, items, work time, calendars and settings.</p>
-		<button class="btn btn-danger" disabled={deleting} onclick={deleteAccount}><Icon name="trash" size={16} />{deleting ? 'Deleting…' : 'Delete my account'}</button>
+		<div class="card-h"><h2 id="delete-h">{m.set_delete_account()}</h2></div>
+		<p class="help">{m.set_delete_account_help()}</p>
+		<button class="btn btn-danger" disabled={deleting} onclick={deleteAccount}><Icon name="trash" size={16} />{deleting ? m.set_deleting() : m.set_delete_my_account()}</button>
 		{#if deleteError}<p class="err" role="alert">{deleteError}</p>{/if}
 	</section>
 
-	<section class="card row-actions" aria-label="Account">
-		<button class="btn" onclick={toggleTheme}><Icon name={theme.current === 'dark' ? 'sun' : 'moon'} size={16} />{theme.current === 'dark' ? 'Light mode' : 'Dark mode'}</button>
-		<button class="btn" onclick={signOut}><Icon name="logout" size={16} />Sign out</button>
+	<section class="card row-actions" aria-label={m.set_account()}>
+		<button class="btn" onclick={toggleTheme}><Icon name={theme.current === 'dark' ? 'sun' : 'moon'} size={16} />{theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode()}</button>
+		<LanguagePicker />
+		<button class="btn" onclick={signOut}><Icon name="logout" size={16} />{m.set_sign_out()}</button>
 	</section>
 </div>
 
 <style>
-	.page {
-		max-width: 760px;
-		margin: 0 auto;
-		padding: 20px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
+	.app-page {
+		--page-w: 760px;
 	}
-	h1 {
-		margin: 0 0 4px;
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: -0.025em;
+	.app-page h1 {
+		margin-bottom: 4px;
 	}
 	.help {
 		margin: -6px 0 14px;
@@ -189,6 +209,17 @@
 		max-width: 62ch;
 	}
 
+	.every {
+		display: grid;
+		grid-template-columns: 96px minmax(0, 180px);
+		gap: 14px;
+		align-items: center;
+		margin-bottom: 10px;
+	}
+	.every .label {
+		font-weight: 500;
+		color: var(--text);
+	}
 	.week {
 		list-style: none;
 		margin: 0;
@@ -309,10 +340,5 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
-	}
-	@media (min-width: 900px) {
-		.page {
-			padding: 28px 32px;
-		}
 	}
 </style>

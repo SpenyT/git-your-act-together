@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { kindLabel } from '#lib/labels.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
@@ -21,31 +23,31 @@
 	const span = $derived(Math.max(1, ...shown.map(cells)));
 
 	const STATUS = {
-		'on-track': { label: 'On track', text: (f: Forecast) => `${fmtMinutes(f.free)} spare` },
-		tight: { label: 'Tight', text: (f: Forecast) => (f.free ? `${fmtMinutes(f.free)} spare` : 'No spare time') },
-		short: { label: 'Short', text: (f: Forecast) => `${fmtMinutes(f.short)} short` }
+		'on-track': { label: m.track_status_on_track, text: (f: Forecast) => m.track_spare({ time: fmtMinutes(f.free) }) },
+		tight: { label: m.track_status_tight, text: (f: Forecast) => (f.free ? m.track_spare({ time: fmtMinutes(f.free) }) : m.track_no_spare()) },
+		short: { label: m.track_status_short, text: (f: Forecast) => m.track_short_by({ time: fmtMinutes(f.short) }) }
 	};
 	const pct = (m: number, cap: number) => (cap ? Math.min(100, (m / cap) * 100) : 0);
 </script>
 
 <section class="card" aria-labelledby="track-h">
 	<div class="card-h">
-		<h2 id="track-h">Deadlines</h2>
+		<h2 id="track-h">{m.track_title()}</h2>
 		<span class="meta counts">
-			<span><i class="dot on-track"></i>{count('on-track')} on track</span>
-			{#if count('tight')}<span><i class="dot tight"></i>{count('tight')} tight</span>{/if}
-			{#if count('short')}<span><i class="dot short"></i>{count('short')} short</span>{/if}
+			<span><i class="dot on-track"></i>{m.track_count_on_track({ count: count('on-track') })}</span>
+			{#if count('tight')}<span><i class="dot tight"></i>{m.track_count_tight({ count: count('tight') })}</span>{/if}
+			{#if count('short')}<span><i class="dot short"></i>{m.track_count_short({ count: count('short') })}</span>{/if}
 		</span>
 	</div>
 
 	{#if rows.length}
 		<p class="legend" aria-hidden="true">
-			<span class="from">Each bar runs from today to the deadline:</span>
-			<span><i class="k own"></i>this task</span>
-			<span><i class="k others"></i>other work</span>
-			<span><i class="k free"></i>free</span>
-			<span><i class="k short"></i>won't fit</span>
-			<span><i class="k fin"></i>finishes</span>
+			<span class="from">{m.track_legend_from()}</span>
+			<span><i class="k own"></i>{m.track_legend_own()}</span>
+			<span><i class="k others"></i>{m.track_legend_others()}</span>
+			<span><i class="k free"></i>{m.track_legend_free()}</span>
+			<span><i class="k short"></i>{m.track_legend_short()}</span>
+			<span><i class="k fin"></i>{m.track_legend_finish()}</span>
 		</p>
 		<ul class="rows">
 			{#each shown as f, i (f.item.id)}
@@ -60,11 +62,11 @@
 					</span>
 					<div class="main">
 						<p class="t"><button class="edit-link" onclick={() => (ui.editing = f.item.id)}>{f.item.title}</button></p>
-						<p class="m"><CourseTag {course} /><span class="kind">{f.item.kind}</span></p>
-						<p class="p num">{f.pct}% done · {fmtMinutes(f.remaining)} left</p>
+						<p class="m"><CourseTag {course} /><span class="kind">{kindLabel(f.item.kind)}</span></p>
+						<p class="p num">{m.track_progress({ pct: f.pct, time: fmtMinutes(f.remaining) })}</p>
 					</div>
 					<span class="status num">
-						<b>{STATUS[f.status].label}</b>
+						<b>{STATUS[f.status].label()}</b>
 						<span>{STATUS[f.status].text(f)}</span>
 					</span>
 
@@ -74,34 +76,34 @@
 							class:intro={ui.intro}
 							style="width: {(n / span) * 100}%; --n: {n}"
 							role="img"
-							aria-label="{f.days.length} days until {dayMonth(f.lastDay)}: {fmtMinutes(f.placed)} planned for this{f.finish ? `, finishing ${shortWeekday(f.finish)}` : ''}, {fmtMinutes(f.others)} other work, {fmtMinutes(f.free)} free{f.short ? `, ${fmtMinutes(f.short)} won't fit` : ''}"
+							aria-label={m.track_runway_label({ days: f.days.length, date: dayMonth(f.lastDay), planned: fmtMinutes(f.placed), finish: f.finish ? m.track_runway_finish({ day: shortWeekday(f.finish) }) : '', others: fmtMinutes(f.others), free: fmtMinutes(f.free), short: f.short ? m.track_runway_short({ time: fmtMinutes(f.short) }) : '' })}
 						>
 							{#each f.days as d (d.date)}
 								<span
 									class="day"
 									class:off={!d.capacity}
-									title="{shortWeekday(d.date)} {dayMonth(d.date)}: {fmtMinutes(d.own)} this · {fmtMinutes(d.others)} other · {fmtMinutes(Math.max(0, d.capacity - d.own - d.others))} free"
+									title={m.track_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, own: fmtMinutes(d.own), others: fmtMinutes(d.others), free: fmtMinutes(Math.max(0, d.capacity - d.own - d.others)) })}
 								>
 									<i class="own" style="height: {pct(d.own, d.capacity)}%; background: {ink}"></i>
 									<i class="others" style="height: {pct(d.others, d.capacity)}%"></i>
 								</span>
 							{/each}
-							{#if f.short}<span class="day over" title="{fmtMinutes(f.short)} won't fit before the deadline"></span>{/if}
-							{#if fin >= 0}<i class="finish" style="--at: {fin + 1}" title="Finishes {shortWeekday(f.finish!)} {dayMonth(f.finish!)}"></i>{/if}
+							{#if f.short}<span class="day over" title={m.track_short_title({ time: fmtMinutes(f.short) })}></span>{/if}
+							{#if fin >= 0}<i class="finish" style="--at: {fin + 1}" title={m.track_finish_title({ day: `${shortWeekday(f.finish!)} ${dayMonth(f.finish!)}` })}></i>{/if}
 						</div>
 						<!-- every runway starts today (stated in the legend); only its end is labelled -->
 						<div class="axis num" style="width: {(n / span) * 100}%" aria-hidden="true">
-							{f.item.kind === 'exam' ? 'Exam' : 'Due'} {shortWeekday(due)} {parseDay(due).getDate()}
+							{(f.item.kind === 'exam' ? m.track_axis_exam : m.track_axis_due)({ day: `${shortWeekday(due)} ${parseDay(due).getDate()}` })}
 						</div>
 					</div>
 				</li>
 			{/each}
 		</ul>
 		{#if rows.length > LIMIT}
-			<button class="btn btn-ghost more" onclick={() => (all = !all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>
+			<button class="btn btn-ghost more" onclick={() => (all = !all)}>{all ? m.track_show_fewer() : m.track_show_all({ count: rows.length })}</button>
 		{/if}
 	{:else}
-		<p class="none">No open deadlines{filters.ids.length ? ' for these courses' : ''}.</p>
+		<p class="none">{filters.ids.length ? m.track_none_filtered() : m.track_none()}</p>
 	{/if}
 </section>
 

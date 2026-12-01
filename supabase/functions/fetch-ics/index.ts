@@ -6,14 +6,11 @@
 // time and save the `sealed` that comes back; later refreshes send { sealed }. The response is
 // { ics, sealed } and never echoes the address.
 import { checkCalendarUrl, isPrivateIp } from './validate.ts';
-import { importKey, open, seal } from './seal.ts';
-import { callerId, cors, json, logFail } from '../_shared/auth.ts';
+import { open, seal } from '../_shared/seal.ts';
+import { calendarKey, callerId, cors, json, logFail } from '../_shared/auth.ts';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
-
-let key: Promise<CryptoKey> | undefined;
-const calendarKey = () => (key ??= importKey(Deno.env.get('CALENDAR_KEY') ?? ''));
 
 /** True if the host resolves to a private address (DNS rebinding: a public name pointing inside). */
 async function resolvesPrivate(host: string): Promise<boolean> {
@@ -36,13 +33,8 @@ Deno.serve(async (req) => {
 	const userId = await callerId(req);
 	if (!userId) return fail(401, 'Sign in to subscribe to a calendar.');
 
-	let k: CryptoKey;
-	try {
-		k = await calendarKey();
-	} catch {
-		key = undefined;
-		return fail(500, 'Calendar subscriptions are not set up on the server.');
-	}
+	const k = await calendarKey();
+	if (!k) return fail(500, 'Calendar subscriptions are not set up on the server.');
 
 	let input: unknown;
 	try {

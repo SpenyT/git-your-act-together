@@ -19,6 +19,9 @@ const item = (id: string, due: string, est: number, over: Partial<Row<'items'>> 
 	difficulty: 3,
 	notes: null,
 	done_at: null,
+	parent_id: null,
+	branch_id: null,
+	unblocked: false,
 	created_at: '',
 	...over
 });
@@ -45,7 +48,8 @@ const plan: Plan = {
 		day('2026-12-04', 120, [['a', 30]]),
 		day('2026-12-05', 60, [['b', 60]])
 	],
-	overloaded: [{ item_id: 'b', minutes: 90 }]
+	overloaded: [{ item_id: 'b', minutes: 90, reason: 'capacity' }],
+	cyclic: []
 };
 const items = [item('a', '2026-12-04', 240), item('b', '2026-12-05', 300)];
 
@@ -71,7 +75,8 @@ test('forecast splits the time before each deadline and flags shortfalls', () =>
 	// shrink Friday to what's already used: a's window has no spare time left
 	const full = {
 		days: plan.days.map((d) => (d.date === '2026-12-04' ? { ...d, capacity: 30 } : d)),
-		overloaded: []
+		overloaded: [],
+		cyclic: []
 	};
 	expect(forecast(full, items, [], TODAY)[0]).toMatchObject({ free: 0, status: 'tight' });
 	// finished and done items drop out

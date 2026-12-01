@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { filters } from '#lib/state/filters.svelte.js';
@@ -19,8 +20,8 @@
 
 <section class="card" aria-labelledby="courses-h">
 	<div class="card-h">
-		<h2 id="courses-h">Courses</h2>
-		<span class="meta"><Num value={overall} />% of estimated work done</span>
+		<h2 id="courses-h">{m.courses_title()}</h2>
+		<span class="meta"><Num value={overall} />{m.courses_overall()}</span>
 	</div>
 	{#if rows.length}
 		<ul class:intro={ui.intro}>
@@ -33,12 +34,12 @@
 					<div class="track" role="progressbar" aria-label="{r.course.code}" aria-valuenow={r.pct} aria-valuemin={0} aria-valuemax={100}>
 						<i style="width: {r.pct}%; background: {courseColor(r.course.color)}"></i>
 					</div>
-					<p class="sub num">{r.pct}% · {r.open} open {r.open === 1 ? 'item' : 'items'}</p>
+					<p class="sub num">{m.courses_open({ pct: r.pct, count: r.open })}</p>
 				</li>
 			{/each}
 		</ul>
 	{:else}
-		<p class="none">No courses yet.</p>
+		<p class="none">{m.courses_none()}</p>
 	{/if}
 </section>
 

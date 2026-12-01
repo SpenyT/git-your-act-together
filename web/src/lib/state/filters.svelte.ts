@@ -6,6 +6,7 @@ import type { Plan } from '../engine/index.js';
 export function scopePlan(plan: Plan, courseOf: (itemId: string) => string | undefined): Plan {
 	if (!filters.ids.length) return plan;
 	return {
+		...plan,
 		days: plan.days.map((d) => {
 			const chunks = d.chunks.filter((c) => filters.visible(courseOf(c.item_id)));
 			return { ...d, chunks, used: chunks.reduce((s, c) => s + c.minutes, 0) };

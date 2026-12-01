@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { getLocale } from '#lib/i18n.js';
+	import { kindLabel } from '#lib/labels.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
 	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
@@ -18,7 +21,7 @@
 	let month = $state(shiftMonth(data.today, 0));
 	let selected = $state(data.today);
 	const grid = $derived(monthGrid(month));
-	const monthLabel = $derived(parseDay(month).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }));
+	const monthLabel = $derived(parseDay(month).toLocaleDateString(getLocale(), { month: 'long', year: 'numeric' }));
 
 	const itemOf = (id: string) => data.itemById.get(id);
 	const courseOf = (id: string) => itemOf(id)?.course_id;
@@ -79,27 +82,27 @@
 			.filter((i) => !i.done_at && filters.visible(i.course_id) && localDate(i.due_at) >= today)
 			.map((i) => ({ itemId: i.id, at: i.due_at, title: i.title, kind: i.kind, course: code(i.id) }));
 		const url = URL.createObjectURL(new Blob([toIcs(sessions, deadlines)], { type: 'text/calendar;charset=utf-8' }));
-		const a = Object.assign(document.createElement('a'), { href: url, download: `work-plan-${today}.ics` });
+		const a = Object.assign(document.createElement('a'), { href: url, download: `${m.cal_export_file()}-${today}.ics` });
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(url), 1000);
 	}
 </script>
 
-<svelte:head><title>Calendar · Git your act together</title></svelte:head>
+<svelte:head><title>{m.cal_title()}</title></svelte:head>
 
-<div class="page">
-	<header class="ph">
+<div class="app-page">
+	<header class="page-head">
 		<div>
-			<h1>Calendar</h1>
-			<p class="sub">Drag a work session to another day to pin it there. Everything else re-plans around it.</p>
+			<h1>{m.nav_calendar()}</h1>
+			<p class="sub">{m.cal_sub()}</p>
 		</div>
 		<div class="tools">
 			<FilterChips />
-			<button class="btn" onclick={() => importDialog.showModal()} title="Bring in your classes, shifts or events so the plan works around them">
-				<Icon name="calendar" size={15} />Import
+			<button class="btn" onclick={() => importDialog.showModal()} title={m.cal_import_title()}>
+				<Icon name="calendar" size={15} />{m.nav_import()}
 			</button>
-			<button class="btn" onclick={exportIcs} title="Upcoming work sessions and deadlines for the courses shown, for Google, Apple or Outlook Calendar">
-				<Icon name="import" size={15} />Export .ics
+			<button class="btn" onclick={exportIcs} title={m.cal_export_title()}>
+				<Icon name="import" size={15} />{m.cal_export()}
 			</button>
 		</div>
 	</header>
@@ -112,9 +115,9 @@
 	>
 		<div class="modal-body">
 			<header class="mh">
-				<h2 id="import-cal-h">Your calendars</h2>
+				<h2 id="import-cal-h">{m.cal_your_calendars()}</h2>
 				<span class="meta">{data.calendars.length}</span>
-				<button class="btn btn-ghost icon-btn" aria-label="Close" onclick={() => importDialog.close()}><Icon name="x" size={16} /></button>
+				<button class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={() => importDialog.close()}><Icon name="x" size={16} /></button>
 			</header>
 			<CalendarSources />
 		</div>
@@ -125,14 +128,14 @@
 			<div class="bar">
 				<h2 id="month-h">{monthLabel}</h2>
 				<div class="nav">
-					<button class="btn btn-ghost icon-btn" aria-label="Previous month" onclick={() => go(-1)}><Icon name="left" size={16} /></button>
-					<button class="btn" onclick={() => ((month = shiftMonth(today, 0)), (selected = today))}>Today</button>
-					<button class="btn btn-ghost icon-btn" aria-label="Next month" onclick={() => go(1)}><Icon name="right" size={16} /></button>
+					<button class="btn btn-ghost icon-btn" aria-label={m.cal_prev_month()} onclick={() => go(-1)}><Icon name="left" size={16} /></button>
+					<button class="btn" onclick={() => ((month = shiftMonth(today, 0)), (selected = today))}>{m.cal_today()}</button>
+					<button class="btn btn-ghost icon-btn" aria-label={m.cal_next_month()} onclick={() => go(1)}><Icon name="right" size={16} /></button>
 				</div>
 			</div>
 
 			<div class="wk" aria-hidden="true">
-				{#each grid.slice(0, 7) as d (d)}<span>{parseDay(d).toLocaleDateString(undefined, { weekday: 'short' })}</span>{/each}
+				{#each grid.slice(0, 7) as d (d)}<span>{parseDay(d).toLocaleDateString(getLocale(), { weekday: 'short' })}</span>{/each}
 			</div>
 			<div class="grid">
 				{#each grid as d (d)}
@@ -153,7 +156,7 @@
 						role="button"
 						tabindex="0"
 						aria-pressed={d === selected}
-						aria-label="{longWeekday(d)} {dayMonth(d)}: {past ? `${fmtMinutes(doneByDate.get(d) ?? 0)} done` : cap ? `${fmtMinutes(day?.used ?? 0)} of ${fmtMinutes(cap)} planned` : 'day off'}{dues.length ? `, ${dues.length} due` : ''}"
+						aria-label={m.cal_cell_label({ day: `${longWeekday(d)} ${dayMonth(d)}`, status: past ? m.cal_cell_done({ time: fmtMinutes(doneByDate.get(d) ?? 0) }) : cap ? m.cal_cell_planned({ used: fmtMinutes(day?.used ?? 0), cap: fmtMinutes(cap) }) : m.cal_cell_off(), due: dues.length ? m.cal_cell_due({ count: dues.length }) : '' })}
 						onclick={() => (selected = d)}
 						onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), (selected = d))}
 						ondragover={(e) => {
@@ -182,8 +185,8 @@
 								style="--c: {inkOf(c.item_id)}"
 								draggable="true"
 								role="img"
-								aria-label="{itemOf(c.item_id)?.title}, {fmtMinutes(c.minutes)}{c.pinned ? ', pinned' : ''}"
-								title="{itemOf(c.item_id)?.title} · {fmtMinutes(c.minutes)}{c.pinned ? ' · pinned' : ''}. Drag to another day to pin it there."
+								aria-label={`${itemOf(c.item_id)?.title}, ${fmtMinutes(c.minutes)}${c.pinned ? m.cal_pill_pinned() : ''}`}
+								title={m.cal_pill_title({ title: itemOf(c.item_id)?.title ?? '', time: fmtMinutes(c.minutes), pinned: c.pinned ? m.cal_pill_pinned_dot() : '' })}
 								ondragstart={(e) => {
 									drag = { itemId: c.item_id, from: d, minutes: c.minutes, pinned: c.pinned };
 									e.dataTransfer?.setData('text/plain', itemOf(c.item_id)?.title ?? '');
@@ -194,8 +197,8 @@
 								<i></i><span class="pt">{itemOf(c.item_id)?.title}</span><b class="num">{fmtMinutes(c.minutes)}</b>{#if c.pinned}<Icon name="pin" size={11} />{/if}
 							</span>
 						{/each}
-						{#if chunks.length > SHOWN}<span class="more">+{chunks.length - SHOWN} more</span>{/if}
-						{#if past && doneByDate.get(d)}<span class="done num">{fmtMinutes(doneByDate.get(d)!)} done</span>{/if}
+						{#if chunks.length > SHOWN}<span class="more">{m.cal_more({ count: chunks.length - SHOWN })}</span>{/if}
+						{#if past && doneByDate.get(d)}<span class="done num">{m.cal_cell_done({ time: fmtMinutes(doneByDate.get(d)!) })}</span>{/if}
 					</div>
 				{/each}
 			</div>
@@ -205,28 +208,28 @@
 			<h2 id="day-h">{longWeekday(selected)}, {dayMonth(selected)}</h2>
 			<p class="meta num">
 				{#if selected < today}
-					{fmtMinutes(doneByDate.get(selected) ?? 0)} worked
+					{m.cal_worked({ time: fmtMinutes(doneByDate.get(selected) ?? 0) })}
 				{:else if selCap}
-					{fmtMinutes(sel?.used ?? 0)} of {fmtMinutes(selCap)} planned
+					{m.cal_cell_planned({ used: fmtMinutes(sel?.used ?? 0), cap: fmtMinutes(selCap) })}
 				{:else}
-					Day off
+					{m.cal_day_off()}
 				{/if}
 				{#if selected >= today && data.busyByDate[selected] && !selOverride}
-					<span class="busy-note">· {data.busyByDate[selected] >= 1440 ? 'all day' : fmtMinutes(data.busyByDate[selected])} busy in your calendars</span>
+					<span class="busy-note">{m.cal_busy({ time: data.busyByDate[selected] >= 1440 ? m.cal_all_day() : fmtMinutes(data.busyByDate[selected]) })}</span>
 				{/if}
 			</p>
 
 			{#if (dueByDate.get(selected) ?? []).length}
-				<p class="lbl">Due</p>
+				<p class="lbl">{m.cal_due()}</p>
 				<ul class="list">
 					{#each dueByDate.get(selected) ?? [] as it (it.id)}
-						<li><CourseTag course={data.courseById.get(it.course_id)} /><button class="edit-link t" onclick={() => (ui.editing = it.id)}>{it.title}</button><span class="kind">{it.kind}</span></li>
+						<li><CourseTag course={data.courseById.get(it.course_id)} /><button class="edit-link t" onclick={() => (ui.editing = it.id)}>{it.title}</button><span class="kind">{kindLabel(it.kind)}</span></li>
 					{/each}
 				</ul>
 			{/if}
 
 			{#if selected >= today}
-				<p class="lbl">Work sessions</p>
+				<p class="lbl">{m.cal_sessions()}</p>
 				{#if sel?.chunks.length}
 					<ul class="sessions">
 						{#each sel.chunks as c (c.item_id + c.pinned)}
@@ -238,9 +241,9 @@
 									<b class="num">{fmtMinutes(c.minutes)}</b>
 								</div>
 								<div class="acts">
-									{#if c.pinned}<span class="tag"><Icon name="pin" size={12} />Pinned</span>{/if}
+									{#if c.pinned}<span class="tag"><Icon name="pin" size={12} />{m.cal_pinned()}</span>{/if}
 									<label class="move">
-										<span>Move to</span>
+										<span>{m.cal_move_to()}</span>
 										<input
 											class="input"
 											type="date"
@@ -258,21 +261,21 @@
 										/>
 									</label>
 									{#if c.pinned}
-										<button class="btn btn-ghost" onclick={() => data.unpin(c.item_id, selected)}>Unpin</button>
+										<button class="btn btn-ghost" onclick={() => data.unpin(c.item_id, selected)}>{m.cal_unpin()}</button>
 									{:else}
-										<button class="btn btn-ghost" onclick={() => data.pinSession(c.item_id, selected, selected, c.minutes, false)}>Pin here</button>
+										<button class="btn btn-ghost" onclick={() => data.pinSession(c.item_id, selected, selected, c.minutes, false)}>{m.cal_pin_here()}</button>
 									{/if}
 								</div>
 							</li>
 						{/each}
 					</ul>
 				{:else}
-					<p class="none">{selCap ? 'Nothing planned. Free time.' : 'No work time on this day.'}</p>
+					<p class="none">{selCap ? m.cal_free_time() : m.cal_no_work_time()}</p>
 				{/if}
 
 				{#if selOverride || selCap}
 					<button class="btn dayoff" onclick={() => data.setOverride(selected, selOverride ? null : 0)}>
-						{selOverride ? (selOverride.minutes ? 'Reset to usual hours' : 'Undo day off') : 'Mark as day off'}
+						{selOverride ? (selOverride.minutes ? m.cal_reset_hours() : m.cal_undo_day_off()) : m.cal_mark_day_off()}
 					</button>
 				{/if}
 			{/if}
@@ -281,31 +284,8 @@
 </div>
 
 <style>
-	.page {
-		max-width: 1400px;
-		margin: 0 auto;
-		padding: 20px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.ph {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 12px 24px;
-	}
-	h1 {
-		margin: 0;
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: -0.025em;
-	}
-	.sub {
-		margin: 2px 0 0;
-		color: var(--muted);
-		max-width: 62ch;
+	.app-page {
+		--page-w: 1400px;
 	}
 	/* centered on every screen size */
 	.modal {
@@ -669,10 +649,6 @@
 	}
 
 	@media (min-width: 900px) {
-		.page {
-			padding: 28px 32px;
-			gap: 20px;
-		}
 		.layout {
 			grid-template-columns: minmax(0, 1fr) 320px;
 		}

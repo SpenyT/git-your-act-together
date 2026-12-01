@@ -1,15 +1,16 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	// Class schedule import: copy a prompt, give an AI a screenshot or the timetable page's HTML,
 	// paste the reply, review, save. Classes become a "Class schedule" calendar of busy minutes.
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { notify } from '#lib/state/ui.svelte.js';
-	import { addDays, daysBetween } from '#lib/date.js';
+	import { addDays, daysBetween, shortWeekday } from '#lib/date.js';
 	import { parseSchedule, scheduleBusy, schedulePrompt, type ClassBlock } from '#lib/schedule.js';
 	import Icon from './Icon.svelte';
 
-	const NAME = 'Class schedule';
-	const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+	const NAME = m.sched_name();
+	const DAY = [0, 1, 2, 3, 4, 5, 6].map((d) => shortWeekday(addDays('2026-11-29', d))); // a Sunday
 	const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 	const norm = (s: string) => s.trim().toLowerCase();
 
@@ -64,48 +65,48 @@
 		if (add.length) void data.addCourses(add);
 		const same = data.calendars.find((c) => !c.url && !c.url_sealed && c.name === NAME); // re-import replaces
 		void data.saveCalendar({ name: NAME, url_sealed: null }, byDate, same?.id);
-		notify(`${same ? 'Updated' : 'Imported'} your class schedule: busy time on ${days} ${days === 1 ? 'day' : 'days'}`);
+		notify((same ? m.sched_updated : m.sched_imported)({ days: m.days_count({ count: days }) }));
 		reply = '';
 		details.open = false;
 	}
 </script>
 
 <details class="sched" bind:this={details}>
-	<summary><Icon name="calendar" size={16} />Import a class schedule from a screenshot</summary>
+	<summary><Icon name="calendar" size={16} />{m.sched_summary()}</summary>
 	<ol class="steps">
 		<li>
-			<p>Copy this prompt into ChatGPT or Claude, with a screenshot of a week of your timetable (or the timetable page saved as HTML).</p>
-			<button class="btn" onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={15} />{copied ? 'Copied' : 'Copy prompt'}</button>
-			{#if showPrompt}<textarea class="input" rows="6" readonly aria-label="Prompt">{schedulePrompt(data.today)}</textarea>{/if}
+			<p>{m.sched_intro()}</p>
+			<button class="btn" onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={15} />{copied ? m.imp_copied() : m.imp_copy()}</button>
+			{#if showPrompt}<textarea class="input" rows="6" readonly aria-label={m.sched_prompt()}>{schedulePrompt(data.today)}</textarea>{/if}
 		</li>
 		<li>
 			<label class="field">
-				<span>Paste the AI's reply</span>
+				<span>{m.sched_paste()}</span>
 				<textarea class="input" rows="4" bind:value={reply} placeholder={'{ "classes": [ … ] }'} spellcheck="false"></textarea>
 			</label>
 			{#if parsed?.error}<p class="err" role="alert">{parsed.error}</p>{/if}
 		</li>
 		{#if rows.length}
 			<li>
-				<p>Check it, then save.</p>
-				<ul class="classes" aria-label="Classes found">
+				<p>{m.sched_check()}</p>
+				<ul class="classes" aria-label={m.sched_found()}>
 					{#each rows as r, i (i)}
 						<li>
 							<label>
 								<input type="checkbox" bind:checked={r.include} />
 								<span class="num when">{DAY[r.day]} {hm(r.start)}–{hm(r.end)}</span>
-								<span class="what">{r.code} {r.type}{r.every_weeks === 2 ? ' · every other week' : ''}</span>
+								<span class="what">{r.code} {r.type}{r.every_weeks === 2 ? m.sched_every_other() : ''}</span>
 							</label>
 						</li>
 					{/each}
 				</ul>
 				<div class="term">
-					<label class="field"><span>Classes from</span><input class="input" type="date" bind:value={from} required /></label>
-					<label class="field"><span>Until</span><input class="input" type="date" bind:value={to} required min={from} /></label>
+					<label class="field"><span>{m.sched_from()}</span><input class="input" type="date" bind:value={from} required /></label>
+					<label class="field"><span>{m.sched_until()}</span><input class="input" type="date" bind:value={to} required min={from} /></label>
 				</div>
 				{#if missing.length}
 					<fieldset class="new">
-						<legend>Also add these courses</legend>
+						<legend>{m.sched_add_courses()}</legend>
 						{#each missing as r (r.code)}
 							<label>
 								<input
@@ -119,9 +120,9 @@
 					</fieldset>
 				{/if}
 				<p class="sum num">
-					{#if rangeOk}{Math.round((weekly / 60) * 10) / 10}h of classes a week · busy time on {days} {days === 1 ? 'day' : 'days'}{:else}Pick a term of up to a year.{/if}
+					{#if rangeOk}{m.sched_summary_line({ hours: Math.round((weekly / 60) * 10) / 10, days: m.days_count({ count: days }) })}{:else}{m.sched_pick_term()}{/if}
 				</p>
-				<button class="btn btn-primary" disabled={!rangeOk || !days} onclick={save}>Save class schedule</button>
+				<button class="btn btn-primary" disabled={!rangeOk || !days} onclick={save}>{m.sched_save()}</button>
 			</li>
 		{/if}
 	</ol>

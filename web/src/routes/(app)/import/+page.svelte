@@ -1,14 +1,19 @@
 <script lang="ts">
+	import { kindLabel } from '#lib/labels.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { validateImport, type Kind } from '#lib/engine/index.js';
-	import { importPrompt, newCourses, toReviewRows, type ReviewRow } from '#lib/import.js';
+	import { importPrompt, issueMessage, newCourses, rowMinutes, toReviewRows, toSave, type ReviewRow } from '#lib/import.js';
 	import { courseColor } from '#lib/color.js';
 	import { fmtMinutes } from '#lib/date.js';
 	import Icon from '#lib/components/Icon.svelte';
+	import Select from '#lib/components/Select.svelte';
 
 	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
-	const LEVELS = ['1 · Light', '2 · Easy', '3 · Medium', '4 · Hard', '5 · Hardest'];
+	const kindOptions = $derived(KINDS.map((k) => ({ value: k, label: kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1) })));
+	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()].map((l, i) => `${i + 1} · ${l}`);
+	const levelOptions = LEVELS.map((label, i) => ({ value: i + 1, label }));
 	const norm = (s: string) => s.trim().toLowerCase();
 
 	// 1. The prompt
@@ -38,7 +43,8 @@
 		rows = r ? untrack(() => toReviewRows(r, data.courses, data.items)) : [];
 	});
 	const chosen = $derived(rows.filter((r) => r.include));
-	const totalMin = $derived(chosen.reduce((s, r) => s + r.hours * 60, 0));
+	const totalMin = $derived(chosen.reduce((s, r) => s + rowMinutes(r), 0));
+	const titleOfRef = (ref: string) => rows.find((r) => r.ref === ref)?.title ?? ref;
 	const groups = $derived.by(() => {
 		const m = new Map<string, { code: string; name: string; existing: boolean; color: string | null; rows: ReviewRow[] }>();
 		for (const r of rows) {
@@ -74,17 +80,17 @@
 				if (data.error) return;
 			}
 			const picked = chosen;
-			await data.addItems(
-				picked.map((r) => ({
-					course_id: ids.get(norm(r.code))!,
-					kind: r.kind,
-					title: r.title.trim(),
-					due_at: new Date(`${r.date}T${r.time || '23:59'}`).toISOString(),
-					est_minutes: Math.max(1, Math.round(r.hours * 60)),
-					difficulty: r.difficulty,
-					notes: r.notes
-				}))
-			);
+			// branches are made on the way (a branch that exists is reused), items follow, then the waits
+			const lanes = new Map<string, string>();
+			const branchId = (code: string, name: string) => {
+				const key = `${norm(code)}|${norm(name)}`;
+				if (!lanes.has(key)) lanes.set(key, data.addBranch(ids.get(norm(code))!, name));
+				return lanes.get(key)!;
+			};
+			const { items, waits } = toSave(rows, (code) => ids.get(norm(code))!, branchId);
+			await data.addItems(items);
+			if (data.error) return;
+			await data.addDeps(waits);
 			if (data.error) return;
 			done = { items: picked.length, courses: new Set(picked.map((r) => norm(r.code))).size };
 			text = '';
@@ -94,55 +100,55 @@
 	}
 </script>
 
-<svelte:head><title>Import · Git your act together</title></svelte:head>
+<svelte:head><title>{m.imp_title()}</title></svelte:head>
 
-<div class="page">
+<div class="app-page">
 	<header class="ph">
-		<h1>Import a syllabus</h1>
-		<p class="sub">Turn a course outline into planned work time in about a minute. Works with ChatGPT, Claude, Gemini or any other AI chat.</p>
+		<h1>{m.imp_h1()}</h1>
+		<p class="sub">{m.imp_sub()}</p>
 	</header>
 
 	{#if done}
 		<section class="card done" role="status">
 			<span class="ok"><Icon name="check" size={18} /></span>
 			<div class="dt">
-				<h2>Added {done.items} {done.items === 1 ? 'item' : 'items'} from {done.courses} {done.courses === 1 ? 'course' : 'courses'}</h2>
-				<p>They're already in your plan.</p>
+				<h2>{m.imp_added({ count: done.items, courses: m.imp_courses({ count: done.courses }) })}</h2>
+				<p>{m.imp_in_plan()}</p>
 			</div>
-			<a class="btn btn-primary" href="/">See today</a>
-			<a class="btn" href="/timeline">Open timeline</a>
+			<a class="btn btn-primary" href="/">{m.imp_see_today()}</a>
+			<a class="btn" href="/timeline">{m.imp_open_timeline()}</a>
 		</section>
 	{/if}
 
 	<div class="steps">
 		<section class="card step" aria-labelledby="s1">
-			<div class="sh"><span class="n">1</span><h2 id="s1">Copy the prompt</h2></div>
-			<p class="help">It tells the AI exactly what to pull out of your syllabus and how to format it.</p>
+			<div class="sh"><span class="n">1</span><h2 id="s1">{m.imp_s1()}</h2></div>
+			<p class="help">{m.imp_s1_help()}</p>
 			<pre class="prompt" tabindex="-1" bind:this={promptEl}>{prompt}</pre>
 			<button class="btn btn-primary copy" onclick={copy}>
-				<Icon name={copied ? 'check' : 'copy'} size={16} />{copied ? 'Copied' : 'Copy prompt'}
+				<Icon name={copied ? 'check' : 'copy'} size={16} />{copied ? m.imp_copied() : m.imp_copy()}
 			</button>
 		</section>
 
 		<section class="card step" aria-labelledby="s2">
-			<div class="sh"><span class="n">2</span><h2 id="s2">Paste the reply</h2></div>
-			<p class="help">Paste the prompt into the AI, add your syllabus (text or PDF), then paste its whole reply here.</p>
+			<div class="sh"><span class="n">2</span><h2 id="s2">{m.imp_s2()}</h2></div>
+			<p class="help">{m.imp_s2_help()}</p>
 			<textarea
 				class="input reply"
 				bind:value={text}
-				placeholder="Paste the AI's reply here…"
+				placeholder={m.imp_reply_placeholder()}
 				spellcheck="false"
 				aria-describedby="reply-status"
 			></textarea>
 			<p id="reply-status" class="status" aria-live="polite">
 				{#if !result}
-					<span class="muted">Waiting for the reply.</span>
+					<span class="muted">{m.imp_waiting()}</span>
 				{:else if found && !result.errors.length}
-					<span class="good"><Icon name="check" size={14} />Found {found} {found === 1 ? 'item' : 'items'} in {result.courses.length} {result.courses.length === 1 ? 'course' : 'courses'}.</span>
+					<span class="good"><Icon name="check" size={14} />{m.imp_found({ items: m.imp_items({ count: found }), courses: m.imp_courses({ count: result.courses.length }) })}</span>
 				{:else if found}
-					<span class="warn">Found {found} {found === 1 ? 'item' : 'items'}; {result.errors.length} couldn't be read.</span>
+					<span class="warn">{m.imp_found_partial({ items: m.imp_items({ count: found }), count: result.errors.length })}</span>
 				{:else}
-					<span class="bad">{result.errors[0]}</span>
+					<span class="bad">{issueMessage(result.errors[0])}</span>
 				{/if}
 			</p>
 		</section>
@@ -151,14 +157,20 @@
 	{#if rows.length}
 		<form class="card review" onsubmit={submit} aria-labelledby="s3">
 			<div class="card-h">
-				<div class="sh"><span class="n">3</span><h2 id="s3">Review and add</h2></div>
-				<span class="meta">{chosen.length} of {rows.length} selected · {fmtMinutes(totalMin)} of work</span>
+				<div class="sh"><span class="n">3</span><h2 id="s3">{m.imp_s3()}</h2></div>
+				<span class="meta">{m.imp_selected({ chosen: chosen.length, total: rows.length, time: fmtMinutes(totalMin) })}</span>
 			</div>
 
 			{#if result?.errors.length}
 				<div class="errs" role="alert">
-					<p><b>{result.errors.length} {result.errors.length === 1 ? 'item' : 'items'} couldn't be read</b> and will be skipped. Fix them in the AI's reply, or add them by hand.</p>
-					<ul>{#each result.errors as e (e)}<li>{e}</li>{/each}</ul>
+					<p><b>{m.imp_items({ count: result.errors.length })}</b> {m.imp_errors()}</p>
+					<ul>{#each result.errors as e, i (i)}<li>{issueMessage(e)}</li>{/each}</ul>
+				</div>
+			{/if}
+			{#if result?.warnings.length}
+				<div class="notes" role="status">
+					<p><b>{m.imp_warnings()}</b></p>
+					<ul>{#each result.warnings as w, i (i)}<li>{issueMessage(w)}</li>{/each}</ul>
 				</div>
 			{/if}
 
@@ -166,29 +178,43 @@
 				<div class="group">
 					<p class="gh">
 						<i style="background: {g.color ?? 'var(--line-strong)'}"></i><b>{g.code}</b><span class="gn">{g.name}</span>
-						<span class="badge" class:new={!g.existing}>{g.existing ? 'Existing course' : 'New course'}</span>
+						<span class="badge" class:new={!g.existing}>{g.existing ? m.imp_existing_course() : m.imp_new_course()}</span>
 					</p>
 					<div class="thead" aria-hidden="true">
-						<span></span><span>Title</span><span>Kind</span><span>Due</span><span>Time</span><span>Hours</span><span>Difficulty</span>
+						<span></span><span>{m.imp_col_title()}</span><span>{m.imp_col_kind()}</span><span>{m.imp_col_due()}</span><span>{m.imp_col_time()}</span><span>{m.imp_col_hours()}</span><span>{m.imp_col_difficulty()}</span>
 					</div>
 					{#each g.rows as r (r.key)}
 						<div class="r" class:off={!r.include}>
-							<label class="inc"><input type="checkbox" bind:checked={r.include} aria-label="Include {r.title}" /></label>
-							<input class="input t" bind:value={r.title} required={r.include} maxlength="120" aria-label="Title" />
-							<select class="input" bind:value={r.kind} aria-label="Kind">
-								{#each KINDS as k (k)}<option value={k}>{k[0].toUpperCase() + k.slice(1)}</option>{/each}
-							</select>
-							<input class="input" type="date" bind:value={r.date} required={r.include} aria-label="Due date" />
-							<input class="input" type="time" bind:value={r.time} aria-label="Due time" />
-							<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label="Hours needed" /></span>
-							<select class="input" bind:value={r.difficulty} aria-label="Difficulty">
-								{#each LEVELS as l, i (l)}<option value={i + 1}>{l}</option>{/each}
-							</select>
-							{#if r.duplicate || r.notes}
+							<label class="inc"><input type="checkbox" bind:checked={r.include} aria-label={m.imp_include({ title: r.title })} /></label>
+							<input class="input t" bind:value={r.title} required={r.include} maxlength="120" aria-label={m.imp_col_title()} />
+							<Select bind:value={r.kind} ariaLabel={m.imp_col_kind()} options={kindOptions} />
+							<input class="input" type="date" bind:value={r.date} required={r.include} aria-label={m.item_due_date()} />
+							<input class="input" type="time" bind:value={r.time} aria-label={m.imp_due_time()} />
+							{#if r.subtasks.length}
+								<span class="hrs"><input class="input" value={Math.round((rowMinutes(r) / 60) * 100) / 100} readonly title={m.imp_hours_sum()} aria-label={m.imp_hours_sum()} /></span>
+							{:else}
+								<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label={m.imp_hours_needed()} /></span>
+							{/if}
+							<Select bind:value={r.difficulty} ariaLabel={m.imp_col_difficulty()} options={levelOptions} />
+							{#if r.duplicate || r.notes || r.branch || r.after.length}
 								<p class="extra">
-									{#if r.duplicate}<span class="dup">Already in your plan</span>{/if}
+									{#if r.duplicate}<span class="dup">{m.imp_duplicate()}</span>{/if}
+									{#if r.branch}<span class="br">{m.imp_branch({ name: r.branch })}</span>{/if}
+									{#each r.after as a (a)}<span class="br">{m.imp_after({ title: titleOfRef(a) })}</span>{/each}
 									{#if r.notes}<span class="note">{r.notes}</span>{/if}
 								</p>
+							{/if}
+							{#if r.subtasks.length}
+								<ul class="subs" aria-label={m.imp_subtasks({ count: r.subtasks.length })}>
+									{#each r.subtasks as sub, si (sub.key)}
+										<li>
+											<input class="input" bind:value={sub.title} required={r.include} maxlength="120" aria-label={m.imp_sub_title()} />
+											<input class="input" type="date" bind:value={sub.date} required={r.include} aria-label={m.imp_sub_due()} />
+											<span class="hrs"><input class="input" type="number" bind:value={sub.hours} min="0.25" max="200" step="0.25" required={r.include} inputmode="decimal" aria-label={m.imp_sub_hours()} /></span>
+											<button type="button" class="btn btn-ghost icon-btn" aria-label={m.imp_sub_remove({ title: sub.title })} onclick={() => r.subtasks.splice(si, 1)}><Icon name="x" size={14} /></button>
+										</li>
+									{/each}
+								</ul>
 							{/if}
 						</div>
 					{/each}
@@ -196,9 +222,9 @@
 			{/each}
 
 			<footer>
-				<button type="button" class="btn btn-ghost" onclick={() => (text = '')}>Clear</button>
+				<button type="button" class="btn btn-ghost" onclick={() => (text = '')}>{m.imp_clear()}</button>
 				<button class="btn btn-primary" disabled={!chosen.length || saving}>
-					{saving ? 'Adding…' : `Add ${chosen.length} ${chosen.length === 1 ? 'item' : 'items'} to plan`}
+					{saving ? m.item_adding() : m.imp_add({ count: chosen.length })}
 				</button>
 			</footer>
 		</form>
@@ -206,19 +232,8 @@
 </div>
 
 <style>
-	.page {
-		max-width: 1120px;
-		margin: 0 auto;
-		padding: 20px 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	h1 {
-		margin: 0;
-		font-size: 24px;
-		font-weight: 600;
-		letter-spacing: -0.025em;
+	.app-page {
+		--page-w: 1120px;
 	}
 	.sub {
 		margin: 2px 0 0;
@@ -364,6 +379,22 @@
 		color: var(--muted);
 	}
 
+	.notes {
+		margin: 0 0 14px;
+		padding: 10px 14px;
+		border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+		border-radius: 10px;
+		font-size: 13px;
+	}
+	.notes p {
+		margin: 0;
+	}
+	.notes ul {
+		margin: 6px 0 0;
+		padding-left: 18px;
+		color: var(--muted);
+	}
+
 	.group + .group {
 		margin-top: 18px;
 	}
@@ -441,11 +472,11 @@
 		padding: 6px 10px;
 		font-size: 14px;
 	}
-	.r select.input {
-		padding-right: 28px;
-		background-position:
-			calc(100% - 15px) 52%,
-			calc(100% - 10px) 52%;
+	/* the dropdowns live in a child component, so reach them with :global */
+	.r :global(button.input) {
+		min-height: 34px;
+		padding: 6px 28px 6px 10px;
+		font-size: 14px;
 	}
 	/* the unit, since phones have no column headers */
 	.hrs {
@@ -481,6 +512,34 @@
 		color: var(--warn);
 		font-weight: 500;
 	}
+	.br {
+		color: var(--accent-text);
+	}
+	/* a row's subtasks, indented under it */
+	.subs {
+		grid-column: 2 / -1;
+		list-style: none;
+		margin: 0;
+		padding: 0 0 0 12px;
+		border-left: 2px solid var(--line);
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.subs li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 140px 84px 34px;
+		gap: 8px;
+		align-items: center;
+	}
+	@media (max-width: 600px) {
+		.subs li {
+			grid-template-columns: minmax(0, 1fr) 84px 34px;
+		}
+		.subs li > :first-child {
+			grid-column: 1 / -1;
+		}
+	}
 
 	footer {
 		display: flex;
@@ -492,10 +551,6 @@
 	}
 
 	@media (min-width: 900px) {
-		.page {
-			padding: 28px 32px;
-			gap: 20px;
-		}
 		.steps {
 			grid-template-columns: 1fr 1fr;
 		}

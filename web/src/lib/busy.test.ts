@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { parseBusy } from './busy.js';
+import { busyByDay, parseBusy } from './busy.js';
 
 // Floating times (no Z, no TZID) are local, so these tests hold in any timezone.
 const cal = (...events: string[]) =>
@@ -7,6 +7,23 @@ const cal = (...events: string[]) =>
 const ev = (uid: string, ...props: string[]) => ['BEGIN:VEVENT', `UID:${uid}`, 'DTSTAMP:20261101T000000Z', ...props, 'END:VEVENT'].join('\r\n');
 
 const FROM = '2026-11-30'; // a Monday
+
+test('busy intervals (Google free/busy) become minutes per local day, split at midnight, overlaps once', () => {
+	const at = (d: number, h: number) => new Date(2026, 10, 30 + d, h); // local time, d days from FROM
+	const r = busyByDay(
+		[
+			[at(0, 9), at(0, 11)], // Mon 2h
+			[at(0, 10), at(0, 12)], // overlaps: Mon is 3h in all
+			[at(1, 23), at(2, 1)], // Tue 23:00 → Wed 01:00
+			[at(3, 0), at(4, 1)], // 25h from Thu: Thu full, Fri 1h
+			[at(-2, 9), at(-2, 10)], // before the window
+			[at(5, 9), at(5, 9)] // empty
+		],
+		FROM,
+		7
+	);
+	expect(r).toEqual({ '2026-11-30': 180, '2026-12-01': 60, '2026-12-02': 60, '2026-12-03': 1440, '2026-12-04': 60 });
+});
 
 test('a weekly class expands by its rule, skipping exception dates and stopping at UNTIL', () => {
 	const r = parseBusy(

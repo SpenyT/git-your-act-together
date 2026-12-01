@@ -1,0 +1,94 @@
+// The commit line, page side. The parsing and the "what's wrong" checks live in the Rust engine
+// (engine/src/commit.rs); this builds what the engine needs to know about the student's data,
+// and turns its diagnostics into translated sentences and underline segments.
+import type { CommitContextInput, CommitDiag } from './engine/index.js';
+import { getLocale } from './i18n.js';
+import { kindLabel } from './labels.js';
+import { m } from './paraglide/messages.js';
+import { localDate } from './date.js';
+import type { Row } from './supabase.js';
+
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
+const unique = (xs: string[]) => [...new Set(xs)];
+
+/** Weekday, month, "tomorrow" and kind words in the app's language and English. */
+export function commitNames(): CommitContextInput['names'] {
+	const langs = unique([getLocale(), 'en']);
+	const names = (d: Date, o: Intl.DateTimeFormatOptions) => unique(langs.map((l) => fold(d.toLocaleDateString(l, o))));
+	return {
+		// 2026-11-29 is a Sunday
+		weekdays: Array.from({ length: 7 }, (_, wd) => names(new Date(2026, 10, 29 + wd), { weekday: 'long' })),
+		months: Array.from({ length: 12 }, (_, mo) => names(new Date(2026, mo, 1), { month: 'long' })),
+		relative: { today: 0, tomorrow: 1, tmrw: 1, [fold(m.date_today())]: 0, [fold(m.date_tomorrow())]: 1 },
+		kinds: Object.fromEntries(KINDS.map((k) => [k, unique([k, fold(kindLabel(k))])]))
+	};
+}
+
+interface Source {
+	today: string;
+	courses: Row<'courses'>[];
+	branches: Row<'branches'>[];
+	items: Row<'items'>[];
+	deps: Row<'item_deps'>[];
+	/** Newest first. */
+	commits: Row<'commits'>[];
+}
+
+/** Everything the engine needs to read a line against this student's courses, items and HEAD. */
+export function buildContext(d: Source, head: { course: string | null; branch: string | null }): CommitContextInput {
+	// the oldest commit naming an item is the one that created it
+	const hash = new Map<string, string>();
+	for (const c of d.commits) if (c.item_id) hash.set(c.item_id, c.hash);
+	const courseIds = new Set(d.courses.map((c) => c.id));
+	return {
+		today: d.today,
+		head: { course: head.course && courseIds.has(head.course) ? head.course : null, branch: head.branch },
+		courses: d.courses.map((c) => ({ id: c.id, code: c.code })),
+		branches: d.branches.map((b) => ({ id: b.id, course_id: b.course_id, name: b.name })),
+		items: d.items.map((i) => ({
+			id: i.id,
+			title: i.title,
+			course_id: i.course_id,
+			parent_id: i.parent_id,
+			branch_id: i.branch_id,
+			due: localDate(i.due_at),
+			kind: i.kind,
+			hash: hash.get(i.id) ?? ''
+		})),
+		deps: d.deps.map((x) => [x.item_id, x.depends_on]),
+		names: commitNames()
+	};
+}
+
+const sentences = m as unknown as Record<string, ((args: Record<string, string>) => string) | undefined>;
+
+/** A diagnostic as a sentence in the app's language: `lint_<code>`, or `lint_<code>_sug` when there's a suggestion. */
+export function lintMessage(d: Pick<CommitDiag, 'code' | 'args'>): string {
+	const key = d.code === 'bad_date' && !d.args.text ? 'lint_bad_date_none' : `lint_${d.code}`;
+	const write = (d.args.suggestion ? sentences[`${key}_sug`] : undefined) ?? sentences[key];
+	return write?.(d.args) ?? d.code;
+}
+
+export interface Segment {
+	text: string;
+	level: 'error' | 'warning' | null;
+}
+
+/** The typed line cut into runs to underline: the worst diagnostic wins where spans overlap. Hints aren't underlined. */
+export function segments(text: string, diags: Pick<CommitDiag, 'level' | 'start' | 'end'>[]): Segment[] {
+	const rank = { hint: 0, warning: 1, error: 2 } as const;
+	const worst: number[] = Array(text.length).fill(-1);
+	for (const d of diags) {
+		if (d.level === 'hint') continue;
+		for (let i = Math.max(0, d.start); i < Math.min(text.length, d.end); i++) worst[i] = Math.max(worst[i], rank[d.level]);
+	}
+	const out: Segment[] = [];
+	for (let i = 0; i < text.length; i++) {
+		const level = worst[i] < 0 ? null : worst[i] === 2 ? 'error' : 'warning';
+		const last = out.at(-1);
+		if (last && last.level === level) last.text += text[i];
+		else out.push({ text: text[i], level });
+	}
+	return out;
+}

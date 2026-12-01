@@ -11,6 +11,9 @@ interface Rows {
 	availability: Row<'availability'>[];
 	overrides: Row<'day_overrides'>[];
 	pins?: Row<'pins'>[];
+	/** item_id waits on depends_on. */
+	deps?: Row<'item_deps'>[];
+	skips?: Row<'skips'>[];
 	/** Busy minutes per day from the student's enabled calendars. */
 	busyByDate?: Record<string, number>;
 }
@@ -44,17 +47,37 @@ export function buildPlanInput(rows: Rows, today: string): PlanInput {
 	// Time already worked today is spent, so the planner doesn't refill the day.
 	overrides[today] = Math.max(0, capacityOn(rows, today) - doneToday);
 
-	const items = rows.items
-		.filter((i) => !i.done_at)
-		.map((i) => ({
+	// Subtasks: a parent with subtasks isn't planned itself, its subtasks are. They inherit its
+	// kind (an exam's study still ends the day before) and what it waits on.
+	const byId = new Map(rows.items.map((i) => [i.id, i]));
+	const kids = new Map<string, string[]>();
+	for (const i of rows.items) if (i.parent_id) kids.set(i.parent_id, [...(kids.get(i.parent_id) ?? []), i.id]);
+	const leaves = (id: string): string[] => kids.get(id)?.flatMap(leaves) ?? [id];
+	const ancestors = (id: string): string[] => {
+		const parent = byId.get(id)?.parent_id;
+		return parent ? [id, ...ancestors(parent)] : [id];
+	};
+	const root = (id: string) => byId.get(ancestors(id).at(-1) ?? id) ?? byId.get(id)!;
+
+	const planned = rows.items
+		.filter((i) => !i.done_at && !kids.has(i.id))
+		.map((i) => ({ i, remaining: Math.max(0, i.est_minutes - (logged.get(i.id) ?? 0)) }))
+		.filter((x) => x.remaining > 0);
+	const open = new Set(planned.map((x) => x.i.id));
+	const items = planned.map(({ i, remaining }) => {
+		const chain = new Set(ancestors(i.id));
+		const waitsOn = new Set<string>();
+		for (const d of rows.deps ?? []) if (chain.has(d.item_id)) for (const l of leaves(d.depends_on)) if (open.has(l) && l !== i.id) waitsOn.add(l);
+		return {
 			id: i.id,
 			due: localDate(i.due_at),
-			remaining: Math.max(0, i.est_minutes - (logged.get(i.id) ?? 0)),
+			remaining,
 			difficulty: i.difficulty,
-			kind: i.kind
-		}))
-		.filter((i) => i.remaining > 0);
-	const open = new Set(items.map((i) => i.id));
+			kind: root(i.id).kind === 'exam' ? ('exam' as const) : i.kind,
+			deps: [...waitsOn],
+			unblocked: [...chain].some((id) => byId.get(id)?.unblocked)
+		};
+	});
 
 	return {
 		today,
@@ -67,6 +90,7 @@ export function buildPlanInput(rows: Rows, today: string): PlanInput {
 			(_, d) => rows.availability.find((a) => a.weekday === d)?.minutes ?? DEFAULT_DAILY_MINUTES
 		),
 		overrides,
-		items
+		items,
+		skips: (rows.skips ?? []).filter((s) => open.has(s.item_id)).map((s) => ({ item_id: s.item_id, date: s.date }))
 	};
 }
