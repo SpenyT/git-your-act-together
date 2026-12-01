@@ -34,9 +34,15 @@ export function capacityOn(rows: Pick<Rows, 'availability' | 'overrides' | 'busy
 export function buildPlanInput(rows: Rows, today: string): PlanInput {
 	const logged = new Map<string, number>();
 	let doneToday = 0;
+	// Items already worked on today: their session for today is done, so they aren't planned again
+	// today (they'd show twice on Today: under Done and as an open row).
+	const workedToday = new Set<string>();
 	for (const l of rows.logs) {
 		logged.set(l.item_id, (logged.get(l.item_id) ?? 0) + l.minutes);
-		if (l.date === today) doneToday += l.minutes;
+		if (l.date === today) {
+			doneToday += l.minutes;
+			workedToday.add(l.item_id);
+		}
 	}
 
 	const overrides: Record<string, number> = Object.fromEntries(
@@ -83,7 +89,7 @@ export function buildPlanInput(rows: Rows, today: string): PlanInput {
 		today,
 		// Pins of finished items would hold time for nothing, so they're dropped.
 		pins: (rows.pins ?? [])
-			.filter((p) => open.has(p.item_id))
+			.filter((p) => open.has(p.item_id) && !(p.date === today && workedToday.has(p.item_id)))
 			.map((p) => ({ item_id: p.item_id, date: p.date, minutes: p.minutes })),
 		weekly: Array.from(
 			{ length: 7 },
@@ -91,6 +97,9 @@ export function buildPlanInput(rows: Rows, today: string): PlanInput {
 		),
 		overrides,
 		items,
-		skips: (rows.skips ?? []).filter((s) => open.has(s.item_id)).map((s) => ({ item_id: s.item_id, date: s.date }))
+		skips: [
+			...(rows.skips ?? []).filter((s) => open.has(s.item_id)).map((s) => ({ item_id: s.item_id, date: s.date })),
+			...[...workedToday].filter((id) => open.has(id)).map((item_id) => ({ item_id, date: today }))
+		]
 	};
 }

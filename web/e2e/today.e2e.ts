@@ -46,3 +46,13 @@ test('an item can be skipped for today, and put back', async ({ signedIn: page }
 	await page.getByRole('button', { name: 'Put back' }).click();
 	await expect(page.getByRole('region', { name: "Today's plan" }).getByRole('checkbox', { name: /Mark Warm-up done/ })).toBeVisible();
 });
+
+// Ticking a row logs it. The item used to come straight back as today's first open row (it had
+// minutes left and today had room), so it showed twice: under Done and still to do.
+test('ticking a row moves it to Done and it does not come back today', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up'); // more work than one session, so it has minutes left after the tick
+	const today = page.getByRole('region', { name: "Today's plan" });
+	await today.getByRole('checkbox', { name: /Mark Warm-up done/ }).click();
+	await expect(today.getByRole('list', { name: 'Done today' }).getByText('Warm-up')).toBeVisible();
+	await expect(today.getByRole('checkbox', { name: /Mark Warm-up done/ })).toHaveCount(0);
+});

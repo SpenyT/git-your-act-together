@@ -140,3 +140,22 @@ test('finished subtasks, unblocked parents and skips carry through', () => {
 	expect(input.items.map((i) => [i.id, i.unblocked])).toEqual([['s2', true]]);
 	expect(input.skips).toEqual([{ item_id: 's2', date: '2026-10-02' }]);
 });
+
+// Ticking a row on Today logs it. The item used to come straight back on today (it still had
+// minutes left and today still had room), so it showed under Done and again as the first open row.
+test('an item worked on today is not planned again today, and its pin for today goes', () => {
+	const pin = (item_id: string, date: string): Row<'pins'> => ({ id: crypto.randomUUID(), user_id: 'u', item_id, date, minutes: 30, created_at: '' }) as Row<'pins'>;
+	const input = buildPlanInput(
+		rows({
+			items: [item('a'), item('b')],
+			logs: [log('a', 30), { ...log('b', 30), date: '2026-09-30' }],
+			pins: [pin('a', '2026-10-01'), pin('a', '2026-10-03'), pin('b', '2026-10-01')]
+		}),
+		'2026-10-01'
+	);
+	expect(input.skips).toEqual([{ item_id: 'a', date: '2026-10-01' }]);
+	expect(input.pins?.map((p) => [p.item_id, p.date])).toEqual([
+		['a', '2026-10-03'],
+		['b', '2026-10-01']
+	]);
+});
