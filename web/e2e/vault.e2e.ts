@@ -142,3 +142,32 @@ test('losing both the passphrase and the recovery key can be reset, keeping the 
 	expect((await db.from('items').select('id')).data).toEqual([]);
 	expect((await db.auth.getUser()).data.user).not.toBeNull(); // the account is still there
 });
+
+test('the encryption card grows and shrinks smoothly when a panel opens and closes', async ({ unasked: { page } }) => {
+	await turnOn(page);
+	await page.goto('/settings');
+	const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Encryption' }) });
+	await expect(card.getByRole('button', { name: 'Change passphrase' })).toBeVisible();
+	await page.waitForTimeout(1800); // the entrance motion is over
+	const sample = () =>
+		card.evaluate(
+			(el) =>
+				new Promise<number[]>((done) => {
+					const out: number[] = [];
+					const t0 = performance.now();
+					const tick = () => {
+						out.push(Math.round(el.getBoundingClientRect().height));
+						if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+						else done(out);
+					};
+					tick();
+				})
+		);
+	for (const [open, grows] of [['Change passphrase', true], ['Back', false]] as const) {
+		const heights = sample();
+		await card.getByRole('button', { name: open, exact: true }).click();
+		const h = await heights;
+		expect(new Set(h).size, `${open}: it passed through in-between heights`).toBeGreaterThan(3);
+		expect(grows ? h[h.length - 1] > h[0] : h[h.length - 1] < h[0]).toBe(true);
+	}
+});

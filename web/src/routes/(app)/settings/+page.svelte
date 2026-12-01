@@ -12,6 +12,7 @@
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import EncryptionCard from '#lib/components/EncryptionCard.svelte';
+	import { smoothHeight } from '#lib/animate.js';
 	import { vault } from '#lib/state/vault.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
@@ -195,7 +196,7 @@
 		{/if}
 	</section>
 
-	<section class="card" aria-labelledby="vault-h">
+	<section class="card" aria-labelledby="vault-h" use:smoothHeight={{ clip: true }}>
 		<div class="card-h"><h2 id="vault-h">{m.set_vault_title()}</h2></div>
 		<EncryptionCard />
 	</section>
