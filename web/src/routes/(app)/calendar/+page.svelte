@@ -176,7 +176,7 @@
 							<div class="meter"><i class:full={(day?.used ?? 0) > cap} style="width: {Math.min(100, ((day?.used ?? 0) / cap) * 100)}%"></i></div>
 						{/if}
 						{#each dues as it (it.id)}
-							<p class="due" style="--c: {inkOf(it.id)}"><i></i><span>{it.title}</span></p>
+							<p class="due" style="--c: {inkOf(it.id)}" title={it.title}><i></i><span>{it.title}</span></p>
 						{/each}
 						{#each chunks.slice(0, SHOWN) as c (c.item_id + c.pinned)}
 							<span
@@ -194,7 +194,7 @@
 								}}
 								ondragend={() => ((drag = null), (over = null))}
 							>
-								<i></i><span class="pt">{itemOf(c.item_id)?.title}</span><b class="num">{fmtMinutes(c.minutes)}</b>{#if c.pinned}<Icon name="pin" size={11} />{/if}
+								<i></i><span class="pt" title={itemOf(c.item_id)?.title}>{itemOf(c.item_id)?.title}</span><b class="num">{fmtMinutes(c.minutes)}</b>{#if c.pinned}<Icon name="pin" size={11} />{/if}
 							</span>
 						{/each}
 						{#if chunks.length > SHOWN}<span class="more">{m.cal_more({ count: chunks.length - SHOWN })}</span>{/if}
@@ -387,6 +387,7 @@
 	}
 
 	.cell {
+		container-type: inline-size;
 		position: relative;
 		min-height: 64px;
 		padding: 6px 5px;
@@ -495,7 +496,16 @@
 		display: none;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		white-space: nowrap;
+		line-clamp: 2;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow-wrap: anywhere;
+	}
+	.due {
+		align-items: flex-start;
+	}
+	.due i {
+		margin-top: 3px;
 	}
 	.pill {
 		display: flex;
@@ -572,14 +582,23 @@
 	}
 	.list li {
 		display: flex;
-		align-items: center;
+		align-items: baseline;
 		gap: 10px;
 		padding: 6px 0;
 	}
+	/* the course tag keeps its width (it used to shrink and print over a long title) */
+	.list li > :global(.tag) {
+		flex: none;
+	}
 	.list .t {
+		flex: 1 1 0;
+		min-width: 0;
 		font-weight: 500;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.kind {
+		flex: none;
 		color: var(--muted);
 		font-size: 12.5px;
 		text-transform: capitalize;
@@ -660,9 +679,18 @@
 			min-height: 112px;
 			padding: 7px;
 		}
+	}
+	/* what fits depends on the cell, not the screen: titles and hours from 56px of room, minutes from 92px */
+	@container (min-width: 56px) {
 		.load,
-		.due span,
-		.pt,
+		.pt {
+			display: inline;
+		}
+		.due span {
+			display: -webkit-box;
+		}
+	}
+	@container (min-width: 92px) {
 		.pill b {
 			display: inline;
 		}

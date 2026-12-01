@@ -325,3 +325,18 @@ test('security.txt is published, as plain text, with a contact', async ({ reques
 	expect(res.ok()).toBe(true);
 	expect(await res.text()).toMatch(/^Contact: mailto:/m);
 });
+
+// A long title used to print over its course tag in the day panel (the tag shrank and overflowed).
+test('long deadline names wrap in the calendar panel without covering the course tag', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	const line = page.getByRole('textbox', { name: /Commit a deadline/ });
+	await line.fill(`"Ch. 8.1-8.3, 8.5, 8.7: Confidence intervals (mean, variance, std dev), tolerance and prediction intervals" exam ${dayFromToday(3)}`);
+	await line.press('Enter');
+	await expect(line).toHaveValue('');
+	await page.goto('/calendar');
+	const day = new Date(dayFromToday(3) + 'T12:00').getDate();
+	await page.getByRole('button', { name: new RegExp(`\\b${day}\\b`) }).first().click();
+	const due = page.locator('.panel .list li').first();
+	const [tag, title] = await Promise.all([due.locator('.tag').boundingBox(), due.locator('.t').boundingBox()]);
+	expect(tag && title && tag.x + tag.width <= title.x + 1).toBe(true);
+});
