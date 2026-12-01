@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
 	changePassphrase,
 	createVault,
+	generatePassphrase,
 	MARK,
 	newRecoveryKey,
 	openField,
@@ -100,6 +101,27 @@ test('a long title and a long note of 4-byte characters stay under the database 
 	expect(title.length).toBeLessThanOrEqual(2000);
 	expect(notes.length).toBeLessThanOrEqual(60000);
 	expect(await openField(dataKey, U, 'items.notes', notes)).toBe('😀'.repeat(10000));
+});
+
+test('a generated passphrase is five listed words, differs each time, and rates strong', async () => {
+	const { WORDS } = await import('./wordlist.js');
+	expect(WORDS).toHaveLength(1295);
+	expect(new Set(WORDS).size).toBe(1295); // no repeats
+	expect(WORDS.every((w) => /^[a-z]{3,5}$/.test(w))).toBe(true); // nothing the hyphens could confuse
+	const seen = new Set<string>();
+	for (let i = 0; i < 50; i++) {
+		const p = generatePassphrase(WORDS);
+		const parts = p.split('-');
+		expect(parts).toHaveLength(5);
+		expect(parts.every((w) => WORDS.includes(w))).toBe(true);
+		expect(strength(p)).toBe(4);
+		seen.add(p);
+	}
+	expect(seen.size).toBe(50);
+	// every word can come up, not just the first ones
+	const hits = new Set<string>();
+	for (let i = 0; i < 4000; i++) hits.add(generatePassphrase(WORDS, 1));
+	expect(hits.size).toBeGreaterThan(1100);
 });
 
 test('passphrase strength: short is 0, longer and more varied is stronger', () => {

@@ -30,7 +30,7 @@ export const test = base.extend<{ signedIn: Page; unasked: { page: Page; db: Sup
 	// A brand-new account: the first thing it sees is the encryption question. `db` is the same user's API client.
 	unasked: async ({ page }, use) => {
 		const { db } = await signUp(page, false);
-		await expect(page.getByRole('heading', { name: 'Add an extra layer of protection?' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Add extra protection?' })).toBeVisible();
 		await use({ page, db });
 	}
 });

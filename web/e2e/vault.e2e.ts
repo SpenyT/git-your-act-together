@@ -14,7 +14,7 @@ async function turnOn(page: Page) {
 	await page.getByRole('button', { name: 'Create' }).click();
 	const key = (await page.getByTestId('recovery-key').textContent())!.trim();
 	await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled(); // not until they say they saved it
-	await page.getByLabel('I saved my recovery key').check();
+	await page.getByLabel("I've saved my recovery key").check();
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(today(page)).toBeVisible();
 	return key;
@@ -86,9 +86,42 @@ test('turning it on later from Settings encrypts what is already saved', async (
 	await page.getByLabel('Passphrase', { exact: true }).fill(PASS);
 	await page.getByLabel('Type it again').fill(PASS);
 	await page.getByRole('button', { name: 'Create' }).click();
-	await page.getByLabel('I saved my recovery key').check();
+	await page.getByLabel("I've saved my recovery key").check();
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect.poll(() => titles(db)).toEqual([expect.stringMatching(/^e1\./)]);
+});
+
+test('a generated passphrase is shown, needs no retyping, and opens the data from another browser', async ({ unasked: { page }, browser }) => {
+	await page.getByRole('button', { name: 'Add a passphrase' }).click();
+	await page.getByRole('button', { name: 'Generate one' }).click();
+	const pass = await page.getByLabel('Passphrase', { exact: true }).inputValue();
+	expect(pass).toMatch(/^[a-z]{3,5}(-[a-z]{3,5}){4}$/); // five words, shown in full
+	await expect(page.getByLabel('Type it again')).toHaveCount(0); // it's on screen, so no second typing
+	await expect(page.getByText('Strong')).toBeVisible();
+	await page.getByRole('button', { name: 'Create' }).click();
+	await page.getByLabel("I've saved my recovery key").check();
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(today(page)).toBeVisible();
+	await addFirstItem(page, 'Generated essay');
+
+	const other = await elsewhere(page, browser);
+	await other.getByLabel('Passphrase').fill(pass);
+	await other.getByRole('button', { name: 'Unlock' }).click();
+	await expect(other.getByText('Generated essay').first()).toBeVisible();
+});
+
+test('editing a generated passphrase asks for it twice again, and Generate another replaces it', async ({ unasked: { page } }) => {
+	await page.getByRole('button', { name: 'Add a passphrase' }).click();
+	await page.getByRole('button', { name: 'Generate one' }).click();
+	const field = page.getByLabel('Passphrase', { exact: true });
+	const first = await field.inputValue();
+	await field.press('End');
+	await field.pressSequentially('x');
+	await expect(page.getByLabel('Type it again')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Create' })).toBeDisabled(); // not until the two match
+	await page.getByRole('button', { name: 'Generate one' }).click();
+	expect(await field.inputValue()).not.toBe(first + 'x');
+	await expect(page.getByLabel('Type it again')).toHaveCount(0);
 });
 
 test('losing both the passphrase and the recovery key can be reset, keeping the account', async ({ unasked: { page, db }, browser }) => {
@@ -99,7 +132,7 @@ test('losing both the passphrase and the recovery key can be reset, keeping the 
 	await expect(other.getByRole('button', { name: 'Delete my encrypted data' })).toBeDisabled(); // until RESET is typed
 	await other.getByLabel('Type RESET to confirm.').fill('RESET');
 	await other.getByRole('button', { name: 'Delete my encrypted data' }).click();
-	await expect(other.getByRole('heading', { name: 'Add an extra layer of protection?' })).toBeVisible();
+	await expect(other.getByRole('heading', { name: 'Add extra protection?' })).toBeVisible();
 	expect((await db.from('items').select('id')).data).toEqual([]);
 	expect((await db.auth.getUser()).data.user).not.toBeNull(); // the account is still there
 });

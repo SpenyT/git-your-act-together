@@ -5,6 +5,7 @@
 	import { notify } from '#lib/state/ui.svelte.js';
 	import { vault, vaultMessage } from '#lib/state/vault.svelte.js';
 	import PassphraseFields from './PassphraseFields.svelte';
+	import RecoveryKey from './RecoveryKey.svelte';
 	import VaultSetup from './VaultSetup.svelte';
 
 	let setting = $state(false);
@@ -78,7 +79,7 @@
 {:else if vault.status === 'on'}
 	<p class="help">{m.set_vault_on_help()}</p>
 	{#if panel === 'change'}
-		<form onsubmit={change}>
+		<form class="stack" onsubmit={change}>
 			<label class="field">
 				<span class="label">{m.set_vault_current()}</span>
 				<input class="input" type="password" bind:value={current} autocomplete="current-password" required />
@@ -92,11 +93,13 @@
 		</form>
 	{:else if panel === 'recovery'}
 		{#if newKey}
-			<p class="help">{m.set_vault_key_replaced()}</p>
-			<p class="key" data-testid="recovery-key">{newKey}</p>
-			<div class="actions"><button class="btn" onclick={close}>{m.vault_continue()}</button></div>
+			<div class="stack">
+				<p class="help">{m.set_vault_key_replaced()}</p>
+				<RecoveryKey value={newKey} />
+				<div class="actions"><button class="btn" onclick={close}>{m.vault_continue()}</button></div>
+			</div>
 		{:else}
-			<form onsubmit={replaceKey}>
+			<form class="stack" onsubmit={replaceKey}>
 				<label class="field">
 					<span class="label">{m.set_vault_current()}</span>
 					<input class="input" type="password" bind:value={current} autocomplete="current-password" required />
@@ -135,25 +138,20 @@
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
-		margin-bottom: 10px;
+		gap: 6px;
+	}
+	.stack {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	.stack .help {
+		margin: 0;
 	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
-	}
-	.key {
-		margin: 0 0 12px;
-		padding: 14px;
-		border: 1px solid var(--line-strong);
-		border-radius: 8px;
-		font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-		font-size: 16px;
-		letter-spacing: 0.08em;
-		word-break: break-all;
-		user-select: all;
-		background: var(--bg);
 	}
 	.err {
 		margin: 10px 0 0;

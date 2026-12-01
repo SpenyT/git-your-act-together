@@ -221,11 +221,24 @@ export async function replaceRecovery(userId: string, keys: VaultKeys, current: 
 
 // --- passphrase strength ----------------------------------------------------------------------
 
+/** `count` random words joined with hyphens, e.g. `acid-acorn-...`, about 10.3 bits a word (5 words: 51 bits). */
+export function generatePassphrase(words: readonly string[], count = 5): string {
+	const limit = Math.floor(2 ** 32 / words.length) * words.length; // reject the uneven tail, so every word is equally likely
+	const pick = () => {
+		const r = new Uint32Array(1);
+		do crypto.getRandomValues(r);
+		while (r[0] >= limit);
+		return words[r[0] % words.length];
+	};
+	return Array.from({ length: count }, pick).join('-');
+}
+
 /** 0 (too short) to 4 (strong): length first, with a nudge for mixing character types. `ponytail: swap in zxcvbn if weak passphrases show up.` */
 export function strength(passphrase: string): 0 | 1 | 2 | 3 | 4 {
 	if (passphrase.length < MIN_PASSPHRASE) return 0;
 	const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/].filter((r) => r.test(passphrase)).length;
-	const words = passphrase.trim().split(/\s+/).length;
+	const words = passphrase.trim().split(/[\s-]+/).length;
+	if (words >= 5 && passphrase.length >= 19) return 4; // five or more words is strong however short the words are
 	const score = (passphrase.length >= 16 ? 1 : 0) + (passphrase.length >= 24 ? 1 : 0) + (kinds >= 3 || words >= 4 ? 1 : 0);
 	return (1 + score) as 1 | 2 | 3 | 4;
 }
