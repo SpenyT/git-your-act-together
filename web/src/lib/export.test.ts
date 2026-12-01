@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { buildExport, cleanRow, TABLES } from './export.js';
+import { buildExport, cleanRow, TABLES } from './export-doc.js';
 
 const empty = Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as Parameters<typeof buildExport>[2];
 
