@@ -48,6 +48,9 @@ pub struct ItemIn {
     /// Hash of the commit that created it ("" if unknown).
     #[serde(default)]
     pub hash: String,
+    /// Finished items can't be picked as a parent or something to wait for.
+    #[serde(default)]
+    pub done: bool,
 }
 
 /// A due date further out than this (three years) is taken to be a typo. The page's date field
@@ -479,6 +482,23 @@ impl Context {
                     }
                 }
                 _ => {}
+            }
+        }
+
+        // `/checkout …` is `git checkout …`: the same four commands, one keystroke less
+        if !git && !toks[0].quoted && toks[0].text.len() > 1 && toks[0].text.starts_with('/') {
+            let w = toks[0].text[1..].to_lowercase();
+            match COMMANDS.iter().find(|c| **c == w) {
+                Some(c) => {
+                    action = c;
+                    i = 1;
+                }
+                None => {
+                    let sug = closest(&w, COMMANDS).unwrap_or_default();
+                    add(Level::Error, "unknown_command", toks[0].start, toks[0].end, &[("word", toks[0].text.clone()), ("suggestion", sug)]);
+                    out.diagnostics = diags;
+                    return out;
+                }
             }
         }
 
@@ -932,6 +952,310 @@ struct CommitFields<'a> {
     span: (usize, usize),
 }
 
+// ---- Suggestions -------------------------------------------------------------------------------
+
+/// One row of the menu under the commit line.
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct Suggestion {
+    /// "command" | "option" | "item" | "course" | "branch" | "kind" | "date" | "duration" | "difficulty"
+    pub kind: &'static str,
+    /// Replaces `start..end` of the line; it carries its own trailing space or open quote.
+    pub insert: String,
+    pub label: String,
+    /// The item / course / branch it stands for, so the page can show details.
+    pub id: Option<String>,
+    /// An option's key, a resolved date, a kind's key …
+    pub value: Option<String>,
+    /// Accepting it asks for a value next (an option was chosen), so the menu stays open.
+    pub reopen: bool,
+}
+
+#[derive(Serialize, Debug, Default, PartialEq)]
+pub struct Completion {
+    /// UTF-16 span of the word being typed.
+    pub start: usize,
+    pub end: usize,
+    pub items: Vec<Suggestion>,
+}
+
+/// (key, flag form, easy form): what choosing an option writes, in either dialect.
+const OPTIONS: [(&str, &str, &str); 8] = [
+    ("due", "-d ", "-d "),
+    ("minutes", "-e ", "-e "),
+    ("course", "-c ", "@"),
+    ("kind", "-k ", "-k "),
+    ("parent", "-p \"", "in \""),
+    ("after", "-a \"", "after \""),
+    ("branch", "-b ", "#"),
+    ("difficulty", "-D ", "!"),
+];
+const DURATIONS: [&str; 6] = ["30m", "1h", "1h30", "2h", "3h", "4h"];
+
+/// Byte offset of a UTF-16 offset.
+fn byte_at(s: &str, utf16: usize) -> usize {
+    let mut u = 0;
+    for (b, c) in s.char_indices() {
+        if u >= utf16 {
+            return b;
+        }
+        u += c.len_utf16();
+    }
+    s.len()
+}
+
+/// Keeps what matches `q` (accents and case ignored): words that start with it first, then, if
+/// `inside`, words that merely contain it.
+fn narrow(rows: Vec<Suggestion>, q: &str, inside: bool) -> Vec<Suggestion> {
+    if q.is_empty() {
+        return rows;
+    }
+    let (starts, rest): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| norm(&r.label).starts_with(q));
+    let rest = rest.into_iter().filter(|r| inside && norm(&r.label).contains(q));
+    starts.into_iter().chain(rest).collect()
+}
+
+fn row(kind: &'static str, insert: String, label: impl Into<String>) -> Suggestion {
+    Suggestion { kind, insert, label: label.into(), id: None, value: None, reopen: false }
+}
+
+/// A value written after a flag or `@`: quoted when it has a space in it.
+fn spoken(s: &str) -> String {
+    if s.contains(char::is_whitespace) {
+        format!("\"{}\"", s.replace(is_quote, ""))
+    } else {
+        s.to_string()
+    }
+}
+
+impl Context {
+    /// What could be typed at `cursor` (a UTF-16 offset), judged by the line up to the cursor.
+    pub fn complete(&self, text: &str, cursor: usize) -> Completion {
+        let prefix = &text[..byte_at(text, cursor)];
+        let end = prefix.encode_utf16().count();
+        let (toks, unterminated) = tokenize(prefix);
+        let spaced = prefix.chars().last().is_none_or(char::is_whitespace);
+
+        // the word being typed: from its first character (an open quote's included) to the cursor
+        let (start, word, open) = if let Some((s, _)) = unterminated {
+            (s, prefix[byte_at(prefix, s)..].chars().skip(1).collect::<String>(), true)
+        } else if spaced {
+            (end, String::new(), false)
+        } else {
+            match toks.last() {
+                Some(t) if !t.quoted => (t.start, t.text.clone(), false),
+                _ => return Completion { start: end, end, items: vec![] }, // just closed a quote
+            }
+        };
+        let in_toks = if open { !word.trim().is_empty() } else { !spaced };
+        let before = &toks[..toks.len() - usize::from(in_toks)];
+        let p = self.parse(&prefix[..byte_at(prefix, start)]);
+        let items = self.suggest(before, &word, open, &p);
+        Completion { start, end, items }
+    }
+
+    fn suggest(&self, before: &[Tok], word: &str, open: bool, p: &Parsed) -> Vec<Suggestion> {
+        let q = norm(word.trim_start_matches(['@', '#', '!', '/']));
+        let first = before.first().filter(|t| !t.quoted);
+        let git = first.is_some_and(|t| t.text.eq_ignore_ascii_case("git") || t.text.starts_with('/'));
+        let prev = before.last().filter(|t| !t.quoted);
+        let commands = |slash: bool| -> Vec<Suggestion> {
+            let rows = COMMANDS.iter().map(|c| {
+                let mut r = row("command", format!("{}{c} ", if slash { "/" } else { "" }), *c);
+                r.value = Some((*c).to_string());
+                r
+            });
+            narrow(rows.collect(), &q, false)
+        };
+
+        if !open && word.starts_with('/') {
+            if before.is_empty() {
+                return commands(true);
+            }
+            let used = |key: &str| p.explicit.contains(&key) && key != "after";
+            let rows = OPTIONS.iter().filter(|(key, ..)| !used(key)).map(|(key, flag, easy)| {
+                let mut r = row("option", (if git { flag } else { easy }).to_string(), *key);
+                (r.value, r.reopen) = (Some((*key).to_string()), true);
+                r
+            });
+            return narrow(rows.collect(), &q, false);
+        }
+        if !open && word.starts_with('-') {
+            let rows = OPTIONS.iter().map(|(key, flag, _)| {
+                let mut r = row("option", flag.to_string(), flag.split_whitespace().next().unwrap_or_default());
+                (r.value, r.reopen) = (Some((*key).to_string()), true);
+                r
+            });
+            return rows.filter(|r| r.label.starts_with(word)).collect();
+        }
+        if prev.is_some_and(|t| t.text.eq_ignore_ascii_case("git")) && before.len() == 1 {
+            return commands(false);
+        }
+
+        // the value a flag or a word like `in` is waiting for
+        if let Some(t) = prev {
+            if is_flag(t) {
+                return match flag(&t.text) {
+                    Some('p') => self.items_for(p, true, &q),
+                    Some('a') => self.items_for(p, false, &q),
+                    Some('c') => self.courses_for(p, &q, ""),
+                    Some('b') if p.action != "checkout" => self.branches_for(p, &q, ""),
+                    Some('k') => self.kinds(&q, false),
+                    Some('d') => self.dates(&q, true),
+                    Some('e') => narrow(DURATIONS.iter().map(|d| row("duration", format!("{d} "), *d)).collect(), &q, false),
+                    Some('D') => self.difficulties(&q, ""),
+                    _ => vec![],
+                };
+            }
+            match t.text.to_lowercase().as_str() {
+                "in" => return self.items_for(p, true, &q),
+                "after" => return self.items_for(p, false, &q),
+                _ => {}
+            }
+        }
+        // arguments after the command: `git merge a b` has the command second, `/merge a b` first
+        let args = before.iter().skip(if first.is_some_and(|t| t.text.starts_with('/')) { 1 } else { 2 }).filter(|t| !is_flag(t)).count();
+        if git && p.action == "merge" && args < 2 {
+            return self.items_for(p, false, &q);
+        }
+        if git && p.action == "checkout" && args == 0 {
+            return self.targets(&q);
+        }
+        if open {
+            return vec![]; // a quoted phrase nothing asked for is a title
+        }
+
+        match word.chars().next() {
+            Some('@') => self.courses_for(p, &q, "@"),
+            Some('#') => self.branches_for(p, &q, "#"),
+            Some('!') => self.difficulties(&q, "!"),
+            // a bare word: only after two characters, and only what it starts, so titles stay quiet
+            _ if q.chars().count() >= 2 && matches!(p.action, "commit" | "empty") => {
+                let mut rows = self.courses_for(p, &q, "");
+                rows.extend(self.kinds(&q, true));
+                rows.extend(self.dates(&q, false));
+                rows
+            }
+            _ => vec![],
+        }
+    }
+
+    /// Open items to name after `in` / `-p` (top-level ones, of the typed course if there is one)
+    /// or `after` / `-a` (any, but not the parent or one already waited on). HEAD's course first.
+    fn items_for(&self, p: &Parsed, parent: bool, q: &str) -> Vec<Suggestion> {
+        let only = (parent && p.explicit.contains(&"course")).then_some(p.course_id.as_deref()).flatten();
+        let head = self.head.course.as_deref();
+        let mut items: Vec<&ItemIn> = self
+            .items
+            .iter()
+            .filter(|i| !i.done && only.is_none_or(|c| c == i.course_id))
+            .filter(|i| if parent { i.parent_id.is_none() } else { !p.after.contains(&i.id) && p.parent_id.as_deref() != Some(i.id.as_str()) })
+            .collect();
+        items.sort_by(|a, b| (Some(a.course_id.as_str()) != head, &a.due).cmp(&(Some(b.course_id.as_str()) != head, &b.due)));
+        let rows = items.into_iter().map(|i| {
+            let mut r = row("item", format!("\"{}\" ", i.title.replace(is_quote, "")), i.title.clone());
+            r.id = Some(i.id.clone());
+            r
+        });
+        narrow(rows.collect(), q, true)
+    }
+
+    /// Courses to pick: only the parent's when the line has one. `sigil` is what the value starts with.
+    fn courses_for(&self, p: &Parsed, q: &str, sigil: &str) -> Vec<Suggestion> {
+        let only = p.parent_id.as_deref().and_then(|id| self.items.iter().find(|i| i.id == id)).map(|i| i.course_id.as_str());
+        let head = self.head.course.as_deref();
+        let mut courses: Vec<&CourseIn> = self.courses.iter().filter(|c| only.is_none_or(|o| o == c.id)).collect();
+        courses.sort_by_key(|c| Some(c.id.as_str()) != head);
+        let rows = courses.into_iter().map(|c| {
+            let mut r = row("course", format!("{sigil}{} ", spoken(&c.code)), c.code.clone());
+            r.id = Some(c.id.clone());
+            r
+        });
+        narrow(rows.collect(), q, !sigil.is_empty() || q.is_empty())
+    }
+
+    /// Branches of the line's course.
+    fn branches_for(&self, p: &Parsed, q: &str, sigil: &str) -> Vec<Suggestion> {
+        let rows = self.branches.iter().filter(|b| Some(&b.course_id) == p.course_id.as_ref()).map(|b| {
+            let mut r = row("branch", format!("{sigil}{} ", spoken(&b.name)), b.name.clone());
+            r.id = Some(b.id.clone());
+            r
+        });
+        narrow(rows.collect(), q, true)
+    }
+
+    /// For `git checkout`: a course, or one of its branches as `code/name`.
+    fn targets(&self, q: &str) -> Vec<Suggestion> {
+        let mut rows = vec![];
+        for c in &self.courses {
+            let mut r = row("course", format!("{} ", c.code.replace(char::is_whitespace, "")), c.code.clone());
+            r.id = Some(c.id.clone());
+            rows.push(r);
+            for b in self.branches.iter().filter(|b| b.course_id == c.id) {
+                let name = format!("{}/{}", c.code.replace(char::is_whitespace, ""), b.name);
+                let mut r = row("branch", format!("{name} "), name);
+                r.id = Some(b.id.clone());
+                rows.push(r);
+            }
+        }
+        narrow(rows, q, true)
+    }
+
+    /// Kinds, written in the app's language (the last name in the list). A bare word never offers "other".
+    fn kinds(&self, q: &str, bare: bool) -> Vec<Suggestion> {
+        let mut kinds: Vec<(&String, &Vec<String>)> = self.names.kinds.iter().filter(|(k, _)| !(bare && *k == "other")).collect();
+        kinds.sort();
+        let rows = kinds.into_iter().map(|(k, words)| {
+            let w = words.last().unwrap_or(k);
+            let mut r = row("kind", format!("{w} "), w.clone());
+            r.value = Some(k.clone());
+            r
+        });
+        narrow(rows.collect(), q, !bare)
+    }
+
+    fn difficulties(&self, q: &str, sigil: &str) -> Vec<Suggestion> {
+        let rows = (1..=5).map(|d| {
+            let mut r = row("difficulty", format!("{sigil}{d} "), d.to_string());
+            r.value = Some(d.to_string());
+            r
+        });
+        narrow(rows.collect(), q, false)
+    }
+
+    /// today / tomorrow, the next seven weekdays, and (once you type) month names. Each carries
+    /// the date it would mean.
+    fn dates(&self, q: &str, after_flag: bool) -> Vec<Suggestion> {
+        let today = parse_date(&self.today).unwrap_or(0);
+        let mut rows = vec![];
+        // every word you could type matches; with nothing typed yet, one per day (the longest: "tomorrow", not "tmrw")
+        let mut rel: Vec<(&String, &i64)> = self.names.relative.iter().collect();
+        rel.sort_by(|a, b| a.1.cmp(b.1).then(b.0.len().cmp(&a.0.len())).then(a.0.cmp(b.0)));
+        if q.is_empty() {
+            rel.dedup_by_key(|(_, d)| **d);
+        }
+        for (word, days) in rel {
+            let mut r = row("date", format!("{word} "), word.clone());
+            r.value = Some(fmt_date(today + days));
+            rows.push(r);
+        }
+        for i in 1..=7 {
+            let wd = weekday(today + i);
+            let Some(name) = self.names.weekdays.get(wd).and_then(|n| n.first()) else { continue };
+            let mut r = row("date", format!("{name} "), name.clone());
+            r.value = self.resolve(DateParts { weekday: Some(wd), ..DateParts::default() });
+            rows.push(r);
+        }
+        if !q.is_empty() {
+            for names in &self.names.months {
+                if let Some(name) = names.first() {
+                    rows.push(row("date", format!("{name} "), name.clone()));
+                }
+            }
+        }
+        narrow(rows, q, after_flag)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -941,7 +1265,7 @@ mod tests {
         let fr = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
         let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
         let it = |id: &str, title: &str, course: &str, due: &str, hash: &str| ItemIn {
-            id: id.into(), title: title.into(), course_id: course.into(), parent_id: None, branch_id: None, due: due.into(), kind: "assignment".into(), hash: hash.into(),
+            id: id.into(), title: title.into(), course_id: course.into(), parent_id: None, branch_id: None, due: due.into(), kind: "assignment".into(), hash: hash.into(), done: false,
         };
         Context {
             today: "2026-11-30".into(), // Monday
@@ -1114,7 +1438,7 @@ mod tests {
     #[test]
     fn ambiguous_titles_list_candidates() {
         let mut c = ctx();
-        c.items.push(ItemIn { id: "l5b".into(), title: "Lab 5".into(), course_id: "p".into(), parent_id: None, branch_id: None, due: "2026-12-04".into(), kind: "assignment".into(), hash: "77aa00bb11".into() });
+        c.items.push(ItemIn { id: "l5b".into(), title: "Lab 5".into(), course_id: "p".into(), parent_id: None, branch_id: None, due: "2026-12-04".into(), kind: "assignment".into(), hash: "77aa00bb11".into(), done: false });
         let p = c.parse("x after \"Lab 5\"");
         assert_eq!(p.diagnostics[0].code, "ambiguous_ref");
         assert!(p.diagnostics[0].args["candidates"].contains("3c9d5e1") && p.diagnostics[0].args["candidates"].contains("77aa00b"));
@@ -1153,5 +1477,118 @@ mod tests {
         assert_eq!((p.diagnostics[0].start, p.diagnostics[0].end), (2, 4));
         let p = ctx().parse("😀 -x"); // an emoji is two UTF-16 units
         assert_eq!((p.diagnostics[0].start, p.diagnostics[0].end), (3, 5));
+    }
+
+    // ---- suggestions ----
+
+    fn labels(c: &Completion) -> Vec<&str> {
+        c.items.iter().map(|r| r.label.as_str()).collect()
+    }
+    fn at_end(c: &Context, text: &str) -> Completion {
+        c.complete(text, text.encode_utf16().count())
+    }
+
+    #[test]
+    fn a_slash_lists_the_commands_and_narrows() {
+        let c = ctx();
+        assert_eq!(labels(&at_end(&c, "/")), ["commit", "checkout", "branch", "merge"]);
+        let r = at_end(&c, "/ch");
+        assert_eq!(labels(&r), ["checkout"]);
+        assert_eq!((r.start, r.end, r.items[0].insert.as_str()), (0, 3, "/checkout "));
+        assert_eq!(labels(&at_end(&c, "git ")).len(), 4);
+        assert_eq!(at_end(&c, "git ch").items[0].insert, "checkout ");
+    }
+
+    #[test]
+    fn a_slash_command_means_the_git_command() {
+        let c = ctx();
+        let (slash, git) = (c.parse("/checkout MATH221"), c.parse("git checkout MATH221"));
+        assert_eq!((slash.action, &slash.course_id, slash.has_error()), (git.action, &git.course_id, false));
+        assert_eq!(slash.action, "checkout");
+        assert!(codes(&c.parse("/chekout MATH221")).contains(&"unknown_command"));
+    }
+
+    #[test]
+    fn a_slash_later_in_the_line_lists_the_options_still_unused() {
+        let c = ctx();
+        let all = at_end(&c, "\"Lab\" /");
+        assert_eq!(all.items.len(), 8);
+        assert!(all.items.iter().all(|r| r.reopen));
+        let by = |r: &Completion, key: &str| r.items.iter().find(|i| i.value.as_deref() == Some(key)).map(|i| i.insert.clone());
+        assert_eq!(by(&all, "parent").as_deref(), Some("in \""));
+        assert_eq!(by(&at_end(&c, "git commit -m x /"), "parent").as_deref(), Some("-p \""));
+        let set = at_end(&c, "\"Lab\" @MATH221 /");
+        assert_eq!(by(&set, "course"), None);
+        assert_eq!(by(&set, "after").as_deref(), Some("after \""));
+        assert_eq!(labels(&at_end(&c, "\"Lab\" /di")), ["difficulty"]);
+        assert!(labels(&at_end(&c, "git commit -")).contains(&"-p"));
+    }
+
+    #[test]
+    fn items_are_offered_after_in_after_and_the_flags() {
+        let mut c = ctx();
+        let r = at_end(&c, "\"x\" in \"Mid");
+        assert_eq!((labels(&r), r.start, r.items[0].insert.as_str()), (vec!["Midterm 2"], 7, "\"Midterm 2\" "));
+        assert_eq!(labels(&at_end(&c, "x after ")), ["Lab 5", "Midterm 2", "Essay", "Project"]);
+        // everything it could join, before a single letter is typed
+        assert_eq!(labels(&at_end(&c, "git commit -m x -p ")), ["Lab 5", "Midterm 2", "Essay", "Project"]);
+        assert_eq!(labels(&at_end(&c, "git commit -m x -c MATH221 -p ")), ["Lab 5", "Midterm 2", "Project"]);
+        // the parent isn't offered to wait for, and what it already waits for isn't offered twice
+        assert_eq!(labels(&at_end(&c, "git commit -m x -p \"Midterm 2\" -a ")), ["Lab 5", "Essay", "Project"]);
+        assert_eq!(labels(&at_end(&c, "git commit -m x -a \"Lab 5\" -a ")), ["Midterm 2", "Essay", "Project"]);
+        // subtasks can't be parents; done items are never offered
+        c.items[1].parent_id = Some("mid".into());
+        c.items[3].done = true;
+        assert_eq!(labels(&at_end(&c, "git commit -m x -p ")), ["Midterm 2", "Project"]);
+        assert_eq!(labels(&at_end(&c, "git commit -m x -a ")), ["Lab 5", "Midterm 2", "Project"]);
+    }
+
+    #[test]
+    fn courses_are_limited_to_where_the_parent_lives() {
+        let c = ctx();
+        assert_eq!(labels(&at_end(&c, "git commit -m x -c ")), ["MATH 221", "PHIL101"]);
+        assert_eq!(labels(&at_end(&c, "git commit -m x -p \"Midterm 2\" -c ")), ["MATH 221"]);
+        let r = at_end(&c, "@ma");
+        assert_eq!((labels(&r), r.items[0].insert.as_str()), (vec!["MATH 221"], "@\"MATH 221\" "));
+        assert_eq!(labels(&at_end(&c, "@")).len(), 2);
+    }
+
+    #[test]
+    fn bare_words_offer_courses_kinds_and_dates_but_titles_stay_quiet() {
+        let c = ctx();
+        let fri = at_end(&c, "x fri");
+        assert_eq!((labels(&fri), fri.items[0].value.as_deref()), (vec!["friday"], Some("2026-12-04")));
+        assert_eq!(at_end(&c, "x tom").items[0].value.as_deref(), Some("2026-12-01"));
+        assert_eq!(at_end(&c, "x dem").items[0].label, "demain");
+        let kind = at_end(&c, "x ex");
+        assert_eq!((labels(&kind), kind.items[0].value.as_deref()), (vec!["examen"], Some("exam")));
+        assert_eq!(labels(&at_end(&c, "x ph")), ["PHIL101"]);
+        assert!(at_end(&c, "Lab").items.is_empty());
+        assert!(at_end(&c, "Lab report").items.is_empty());
+        assert!(at_end(&c, "x f").items.is_empty(), "one letter is too little");
+        assert!(at_end(&c, "\"fri").items.is_empty(), "inside a quoted title nothing is offered");
+        // values after their flags need no letters at all
+        assert_eq!(at_end(&c, "x -d ").items[0].label, "today");
+        assert_eq!(labels(&at_end(&c, "x -D ")), ["1", "2", "3", "4", "5"]);
+        assert!(labels(&at_end(&c, "x -e ")).contains(&"2h"));
+    }
+
+    #[test]
+    fn checkout_and_merge_offer_what_they_take() {
+        let c = ctx();
+        assert_eq!(labels(&at_end(&c, "git checkout ma")), ["MATH 221", "MATH221/labs"]);
+        assert_eq!(labels(&at_end(&c, "/checkout ")).len(), 3);
+        assert_eq!(labels(&at_end(&c, "git merge ")).len(), 4);
+        assert_eq!(labels(&at_end(&c, "git merge \"Lab 5\" ")).len(), 4);
+        assert!(at_end(&c, "git merge \"Lab 5\" \"Project\" ").items.is_empty());
+    }
+
+    #[test]
+    fn suggestion_spans_are_utf16_and_follow_the_cursor() {
+        let c = ctx();
+        assert_eq!(at_end(&c, "é in \"Mid").start, 5);
+        let r = c.complete("@ma later", 3);
+        assert_eq!((labels(&r), r.start, r.end), (vec!["MATH 221"], 0, 3));
+        assert!(c.complete("\"x\" ", 4).items.is_empty());
     }
 }

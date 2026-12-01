@@ -54,7 +54,8 @@ export function buildContext(d: Source, head: { course: string | null; branch: s
 			branch_id: i.branch_id,
 			due: localDate(i.due_at),
 			kind: i.kind,
-			hash: hash.get(i.id) ?? ''
+			hash: hash.get(i.id) ?? '',
+			done: !!i.done_at
 		})),
 		deps: d.deps.map((x) => [x.item_id, x.depends_on]),
 		names: commitNames()

@@ -37,6 +37,11 @@ impl CommitContext {
     pub fn parse(&self, text: &str) -> String {
         serde_json::to_string(&self.0.parse(text)).expect("result always serializes")
     }
+
+    /// What could be typed at `cursor` (a UTF-16 offset): the span to replace and the rows to offer.
+    pub fn complete(&self, text: &str, cursor: usize) -> String {
+        serde_json::to_string(&self.0.complete(text, cursor)).expect("result always serializes")
+    }
 }
 
 /// 40-hex SHA-1 of a string, for commit hashes.

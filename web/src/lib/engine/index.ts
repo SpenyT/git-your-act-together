@@ -78,7 +78,7 @@ export interface CommitContextInput {
 	head: { course: string | null; branch: string | null };
 	courses: { id: string; code: string }[];
 	branches: { id: string; course_id: string; name: string }[];
-	items: { id: string; title: string; course_id: string; parent_id: string | null; branch_id: string | null; due: string; kind: string; hash: string }[];
+	items: { id: string; title: string; course_id: string; parent_id: string | null; branch_id: string | null; due: string; kind: string; hash: string; done: boolean }[];
 	deps: [string, string][];
 	/** Lowercase, accent-free words in the app's language and English. */
 	names: { weekdays: string[][]; months: string[][]; relative: Record<string, number>; kinds: Record<string, string[]> };
@@ -91,6 +91,27 @@ export interface CommitDiag {
 	start: number;
 	end: number;
 	args: Record<string, string>;
+}
+
+/** One row of the menu under the commit line. */
+export interface CommitSuggestion {
+	kind: 'command' | 'option' | 'item' | 'course' | 'branch' | 'kind' | 'date' | 'duration' | 'difficulty';
+	/** Replaces start..end of the line; it carries its own trailing space or open quote. */
+	insert: string;
+	label: string;
+	/** The item / course / branch it stands for. */
+	id: string | null;
+	/** An option's key, a resolved date, a kind's key … */
+	value: string | null;
+	/** Accepting it asks for a value next, so the menu stays open. */
+	reopen: boolean;
+}
+
+export interface CommitCompletion {
+	/** UTF-16 span of the word being typed. */
+	start: number;
+	end: number;
+	items: CommitSuggestion[];
 }
 
 export interface CommitParse {
@@ -125,7 +146,11 @@ export const plan = (input: PlanInput): Plan => JSON.parse(wasmPlan(JSON.stringi
 /** A commit-line reader for this data. Call free() when the data changes or the page goes away. */
 export function commitContext(input: CommitContextInput) {
 	const ctx = new CommitContext(JSON.stringify(input));
-	return { parse: (text: string): CommitParse => JSON.parse(ctx.parse(text)), free: () => ctx.free() };
+	return {
+		parse: (text: string): CommitParse => JSON.parse(ctx.parse(text)),
+		complete: (text: string, cursor: number): CommitCompletion => JSON.parse(ctx.complete(text, cursor)),
+		free: () => ctx.free()
+	};
 }
 
 /** 40-hex SHA-1, synchronous: commit hashes are made the moment a change is. */
