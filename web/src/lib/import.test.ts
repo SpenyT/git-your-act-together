@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { ImportItem, ImportResult } from './engine/index.js';
 import type { Row } from './supabase.js';
-import { importPrompt, issueMessage, newCourses, PRESETS, rowMinutes, toReviewRows, toSave } from './import.js';
+import { importPrompt, issueMessage, knownOf, mineOf, mineRefs, newCourses, PRESETS, rowMinutes, toReviewRows, toSave } from './import.js';
 
 const math: Row<'courses'> = { id: 'm', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, created_at: '' };
 const existingMidterm: Row<'items'> = {
@@ -31,6 +31,7 @@ const item = (over: Partial<ImportItem>): ImportItem => ({
 	branch: null,
 	after: [],
 	subtasks: [],
+	existing: null,
 	...over
 });
 const result: ImportResult = {
@@ -91,7 +92,7 @@ test('each scenario asks for its own thing, and parts that are off leave the rul
 	expect(project).toContain('"kind": "project"');
 
 	// the parts are independent of the scenario
-	const bare = importPrompt('2026-11-29', { parts: { subtasks: false, waits: false, branches: false, difficulty: false, notes: false } });
+	const bare = importPrompt('2026-11-29', { parts: { subtasks: false, waits: false, branches: false, difficulty: false, notes: false, mine: false } });
 	for (const word of ['"subtasks"', '"after"', '"ref"', '"branch"', '"difficulty"', '"notes"', 'Leave it out when']) expect(bare).not.toContain(word);
 	expect(bare).toContain('"est_hours": 6');
 });
@@ -179,11 +180,65 @@ test("the engine's issues become sentences with the values filled in", () => {
 	expect(issueMessage({ code: 'something_new', args: {} })).toBe('something_new');
 });
 
+test('the prompt lists the student’s courses and open items, and says how to add to them', () => {
+	const done = { ...existingMidterm, id: 'i2', title: 'Done thing', done_at: new Date().toISOString() };
+	const sub = { ...existingMidterm, id: 'i3', title: 'A subtask', parent_id: 'i1' };
+	const refs = mineRefs([existingMidterm, done, sub]);
+	expect([...refs.keys()]).toEqual(['xi1']); // open top-level items only
+	const mine = mineOf([math], refs);
+	const p = importPrompt('2026-11-29', { mine });
+	expect(p).toContain('My courses (reuse these codes exactly):\n- MATH 221 · Linear Algebra');
+	expect(p).toContain('- xi1 · MATH 221 · exam · 2026-10-14 · Midterm 1');
+	expect(p).toContain('{"existing": "<its ref>", "subtasks": [...]}');
+	expect(p).toContain('after may also name the refs of my open items.');
+	// switched off, or nothing to list: nothing about them
+	expect(importPrompt('2026-11-29', { mine, parts: { ...PRESETS.syllabus, mine: false } })).not.toContain('My courses');
+	expect(importPrompt('2026-11-29', { mine: { courses: [], items: [] } })).not.toContain('My courses');
+	// a ref is longer when two ids start the same
+	const twin = { ...existingMidterm, id: 'abcdef1234' };
+	expect([...mineRefs([twin, { ...twin, id: 'abcdef5678' }]).keys()]).toEqual(['xabcdef', 'xabcdef5']);
+	expect(knownOf(refs)).toEqual([{ ref: 'xi1', due: '2026-10-14T18:00', difficulty: 4 }]);
+});
+
+test('an entry that adds to an existing item shows it read-only, and saving writes only its subtasks, under it', () => {
+	const refs = mineRefs([existingMidterm]);
+	const adds: ImportResult = {
+		errors: [],
+		warnings: [],
+		courses: [
+			{
+				code: 'whatever',
+				name: 'x',
+				items: [
+					item({
+						title: '',
+						kind: 'assignment',
+						existing: 'xi1',
+						due: '2026-10-14T18:00',
+						subtasks: [{ title: 'Lecture 9', due: '2026-10-14T18:00', est_minutes: 90, difficulty: 4, ref: 'l9', after: [] }, { title: 'Problems', due: '2026-10-12T23:59', est_minutes: 60, difficulty: 2, ref: null, after: ['l9'] }]
+					}),
+					item({ title: 'Report', after: ['xi1'] })
+				]
+			}
+		]
+	};
+	const rows = toReviewRows(adds, [math], [existingMidterm], refs);
+	expect(rows[0]).toMatchObject({ code: 'MATH 221', existingItemId: 'i1', title: 'Midterm 1', kind: 'exam', date: '2026-10-14', time: '18:00', include: true });
+	expect(rows[0].subtasks.map((s) => s.title)).toEqual(['Lecture 9', 'Problems']);
+	const { items, waits } = toSave(rows, () => 'm', () => null, new Map([['xi1', 'i1']]));
+	expect(items.map((i) => i.title)).toEqual(['Lecture 9', 'Problems', 'Report']); // the existing item itself is not saved again
+	expect(items.slice(0, 2).every((i) => i.parent_id === 'i1' && i.kind === 'exam')).toBe(true);
+	const [l9, problems, report] = items;
+	// subtask waits, and a new item waiting for one of the student's own
+	expect(waits).toEqual([[problems.id, l9.id], [report.id, 'i1']]);
+});
+
 // Every code engine/src/import.rs can raise. A new one must get a sentence in both languages.
 const ISSUE_CODES = [
 	'no_json', 'bad_json', 'bad_version', 'no_courses', 'course_no_code', 'item_no_title', 'bad_kind', 'bad_due',
 	'bad_difficulty', 'bad_hours', 'hours_required', 'sub_no_title', 'sub_bad_due', 'sub_bad_hours', 'sub_bad_difficulty',
-	'ref_twice', 'after_missing', 'after_self', 'after_same_item', 'loop', 'subtasks_cut', 'sub_after_parent'
+	'ref_twice', 'after_missing', 'after_self', 'after_same_item', 'loop', 'subtasks_cut', 'sub_after_parent',
+	'existing_unknown', 'existing_empty', 'existing_after'
 ];
 const messageFiles = import.meta.glob('/messages/*.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 

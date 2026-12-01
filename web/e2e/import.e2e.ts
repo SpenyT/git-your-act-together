@@ -1,4 +1,4 @@
-import { test, expect, dayFromToday } from './fixtures.js';
+import { test, expect, dayFromToday, addFirstItem } from './fixtures.js';
 
 // A v2 reply: an exam split into subtasks that waits for a lab, in a branch, and a report in
 // another course that waits for the exam.
@@ -108,4 +108,45 @@ test('choosing what you are importing changes the prompt, and its parts can stil
 	// a reply still lands in the same review, whatever was asked for
 	await page.locator('textarea.reply').fill(reply);
 	await expect(page.getByLabel('Subtask name')).toHaveCount(2);
+});
+
+test('the prompt lists what you already have, and a reply can add subtasks to one of your items', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up'); // makes the course TEST 101 and one open item
+	await page.goto('/import');
+	const prompt = page.locator('pre.prompt');
+	await expect(prompt).toContainText('My courses (reuse these codes exactly):');
+	await expect(prompt).toContainText('- TEST 101 ·');
+	const ref = /- (x[0-9a-f]{6}) · TEST 101 · assignment · \d{4}-\d{2}-\d{2} · Warm-up/.exec((await prompt.textContent()) ?? '')?.[1];
+	expect(ref, 'the open item is listed with a ref').toBeTruthy();
+
+	// switching the part off takes the lists out
+	await page.getByRole('checkbox', { name: 'My courses and items' }).uncheck();
+	await expect(prompt).not.toContainText('My open items');
+	await page.getByRole('checkbox', { name: 'My courses and items' }).check();
+
+	const reply = JSON.stringify({
+		version: 2,
+		courses: [
+			{
+				code: 'TEST 101',
+				name: 'Test',
+				items: [
+					{ existing: ref, subtasks: [{ title: 'Read chapter 1', est_hours: 1 }, { title: 'Read chapter 2', est_hours: 1 }] },
+					{ kind: 'assignment', title: 'Follow-up', due: dayFromToday(20), est_hours: 2, after: ref }
+				]
+			}
+		]
+	});
+	await page.locator('textarea.reply').fill(reply);
+	await expect(page.getByText('Adds subtasks to')).toBeVisible();
+	await expect(page.locator('form.review').getByText('Warm-up', { exact: true })).toBeVisible();
+	await expect(page.getByText('after Warm-up')).toBeVisible();
+	await page.locator('form.review button.btn-primary').click();
+	await expect(page.getByRole('status').getByText(/Added/)).toBeVisible();
+
+	// the subtasks and the follow-up arrived (the existing item was not added again), with the wait
+	await page.goto('/');
+	const log = page.getByRole('complementary', { name: 'git log' });
+	await expect(log).toContainText('add: 3 items');
+	await expect(log).toContainText(/merge: 1 dependenc/);
 });

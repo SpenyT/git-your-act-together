@@ -3,8 +3,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
+	import { vault } from '#lib/state/vault.svelte.js';
 	import { validateImport, type Kind } from '#lib/engine/index.js';
-	import { importPrompt, issueMessage, newCourses, PRESETS, rowMinutes, toReviewRows, toSave, type Parts, type ReviewRow, type Scenario } from '#lib/import.js';
+	import { importPrompt, issueMessage, knownOf, mineOf, mineRefs, newCourses, PRESETS, rowMinutes, toReviewRows, toSave, type Parts, type ReviewRow, type Scenario } from '#lib/import.js';
 	import { courseColor } from '#lib/color.js';
 	import { fmtMinutes } from '#lib/date.js';
 	import Icon from '#lib/components/Icon.svelte';
@@ -29,23 +30,27 @@
 		{ key: 'waits', label: m.imp_part_waits },
 		{ key: 'branches', label: m.imp_part_branches },
 		{ key: 'difficulty', label: m.imp_part_difficulty },
-		{ key: 'notes', label: m.imp_part_notes }
+		{ key: 'notes', label: m.imp_part_notes },
+		{ key: 'mine', label: m.imp_part_mine }
 	];
 	let scenario = $state<Scenario>('syllabus');
-	let parts = $state<Parts>({ ...PRESETS.syllabus });
+	// with encryption on, listing the student's titles in a prompt would carry them off the device in plain text
+	let parts = $state<Parts>({ ...PRESETS.syllabus, mine: vault.status !== 'on' });
 	let course = $state('');
 	let target = $state('');
 	let date = $state('');
 	function choose(s: Scenario) {
 		scenario = s;
-		parts = { ...PRESETS[s] };
+		parts = { ...PRESETS[s], mine: parts.mine };
 	}
 	const aboutOne = $derived(scenario !== 'syllabus');
 	const targetLabel = $derived(scenario === 'exam' ? m.imp_scn_target_exam() : scenario === 'problems' ? m.imp_scn_target_problems() : m.imp_scn_target_project());
 	const dateLabel = $derived(scenario === 'exam' ? m.imp_scn_date_exam() : m.imp_scn_date_problems());
 
 	// 1. The prompt
-	const prompt = $derived(importPrompt(data.today, { scenario, parts, course: course.trim(), target: target.trim(), date }));
+	// the student's open items by the short refs the prompt gives them; a reply can add subtasks to them or wait for them
+	const refs = $derived(mineRefs(data.items));
+	const prompt = $derived(importPrompt(data.today, { scenario, parts, course: course.trim(), target: target.trim(), date, mine: mineOf(data.courses, refs) }));
 	let promptEl: HTMLPreElement;
 	let copied = $state(false);
 	async function copy() {
@@ -61,19 +66,19 @@
 
 	// 2. The reply, validated in WASM on every keystroke
 	let text = $state('');
-	const result = $derived(text.trim() ? validateImport(text) : null);
+	const result = $derived(text.trim() ? validateImport(text, knownOf(refs)) : null);
 	const found = $derived(result?.courses.reduce((s, c) => s + c.items.length, 0) ?? 0);
 
 	// 3. Editable review rows, rebuilt whenever the pasted reply changes
 	let rows = $state<ReviewRow[]>([]);
 	$effect(() => {
 		const r = result;
-		rows = r ? untrack(() => toReviewRows(r, data.courses, data.items)) : [];
+		rows = r ? untrack(() => toReviewRows(r, data.courses, data.items, refs)) : [];
 	});
 	const chosen = $derived(rows.filter((r) => r.include));
 	const totalMin = $derived(chosen.reduce((s, r) => s + rowMinutes(r), 0));
 	const titleOfRef = (ref: string) =>
-		rows.find((r) => r.ref === ref)?.title ?? rows.flatMap((r) => r.subtasks).find((s) => s.ref === ref)?.title ?? ref;
+		rows.find((r) => r.ref === ref)?.title ?? rows.flatMap((r) => r.subtasks).find((s) => s.ref === ref)?.title ?? refs.get(ref)?.title ?? ref;
 	const groups = $derived.by(() => {
 		const m = new Map<string, { code: string; name: string; existing: boolean; color: string | null; rows: ReviewRow[] }>();
 		for (const r of rows) {
@@ -116,7 +121,7 @@
 				if (!lanes.has(key)) lanes.set(key, data.addBranch(ids.get(norm(code))!, name));
 				return lanes.get(key)!;
 			};
-			const { items, waits } = toSave(rows, (code) => ids.get(norm(code))!, branchId);
+			const { items, waits } = toSave(rows, (code) => ids.get(norm(code))!, branchId, new Map([...refs].map(([ref, i]) => [ref, i.id])));
 			await data.addItems(items);
 			if (data.error) return;
 			await data.addDeps(waits);
@@ -168,6 +173,7 @@
 				<datalist id="known-codes">{#each data.courses as c (c.id)}<option value={c.code}></option>{/each}</datalist>
 			</div>
 		{/if}
+		{#if parts.mine && vault.status === 'on'}<p class="note" role="note">{m.imp_mine_note()}</p>{/if}
 		<fieldset class="parts">
 			<legend>{m.imp_part_h()}</legend>
 			{#each PARTS as p (p.key)}
@@ -242,7 +248,7 @@
 					{#each g.rows as r (r.key)}
 						<div class="r" class:off={!r.include}>
 							<label class="inc"><input type="checkbox" bind:checked={r.include} aria-label={m.imp_include({ title: r.title })} /></label>
-							<input class="input t" bind:value={r.title} required={r.include} maxlength="120" aria-label={m.imp_col_title()} />
+							{#if r.existingItemId}<p class="adds"><span class="br">{m.imp_adds_to()}</span><b>{r.title}</b><span class="muted">{kindLabel(r.kind)} · {r.date}</span></p>{:else}<input class="input t" bind:value={r.title} required={r.include} maxlength="120" aria-label={m.imp_col_title()} />
 							<Select bind:value={r.kind} ariaLabel={m.imp_col_kind()} options={kindOptions} />
 							<input class="input" type="date" bind:value={r.date} required={r.include} aria-label={m.item_due_date()} />
 							<input class="input" type="time" bind:value={r.time} aria-label={m.imp_due_time()} />
@@ -251,7 +257,7 @@
 							{:else}
 								<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label={m.imp_hours_needed()} /></span>
 							{/if}
-							<Select bind:value={r.difficulty} ariaLabel={m.imp_col_difficulty()} options={levelOptions} />
+							<Select bind:value={r.difficulty} ariaLabel={m.imp_col_difficulty()} options={levelOptions} />{/if}
 							{#if r.duplicate || r.notes || r.branch || r.after.length}
 								<p class="extra">
 									{#if r.duplicate}<span class="dup">{m.imp_duplicate()}</span>{/if}
@@ -640,6 +646,20 @@
 		color: var(--muted);
 		font-size: 13px;
 		pointer-events: none;
+	}
+	.adds {
+		grid-column: 2 / -1;
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 2px 10px;
+		font-size: 14px;
+	}
+	.note {
+		margin: 10px 0 0;
+		color: var(--muted);
+		font-size: 12.5px;
 	}
 	.extra {
 		grid-column: 2 / -1;

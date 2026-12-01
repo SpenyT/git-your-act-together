@@ -55,6 +55,16 @@ export interface ImportItem {
 	/** Refs of items this waits for (they exist in the same reply). */
 	after: string[];
 	subtasks: ImportSubtask[];
+	/** The ref of one of the student's own items these subtasks go under; kind, title and due are then empty. */
+	existing: string | null;
+}
+
+/** An item the student already has, as the prompt offered it: the reply may add subtasks to it or wait for it. */
+export interface KnownItem {
+	ref: string;
+	/** Local "YYYY-MM-DDTHH:MM". */
+	due: string;
+	difficulty: number;
 }
 
 /** Something wrong with, or fixed in, a syllabus reply: a code the page turns into a sentence, and its values. */
@@ -159,4 +169,4 @@ export function commitContext(input: CommitContextInput) {
 export const sha1 = (text: string): string => wasmSha1(text);
 /** A 32-byte key from a passphrase (Argon2id). Slow on purpose: about a second. */
 export const deriveKey = (passphrase: string, salt: Uint8Array, m: number, t: number, p: number): Uint8Array => derive_key(passphrase, salt, m, t, p);
-export const validateImport =(text: string): ImportResult => JSON.parse(validate_import(text));
+export const validateImport = (text: string, known: KnownItem[] = []): ImportResult => JSON.parse(validate_import(text, JSON.stringify(known)));

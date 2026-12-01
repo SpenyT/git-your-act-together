@@ -5,6 +5,9 @@
 //! Version 2 adds, per item: `ref` (a name other items can point at), `branch` (a lane of work
 //! inside the course), `after` (refs it waits for, in any course) and `subtasks` (pieces whose
 //! hours add up to the item's). Version 1 files (none of those) are still accepted.
+//!
+//! An item may instead be `{"existing": "<ref>", "subtasks": [...]}`: the page told the AI the refs
+//! of the student's open items, and this adds subtasks under one of them. `after` may also name them.
 
 use crate::parse_date;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -41,15 +44,37 @@ fn one_or_many<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error>
     })
 }
 
+/// An item the student already has, as the page offered it to the AI: its ref, due date and difficulty.
+#[derive(Deserialize, Clone, Debug)]
+pub struct Known {
+    #[serde(rename = "ref")]
+    pub name: String,
+    pub due: String,
+    #[serde(default = "medium")]
+    pub difficulty: u8,
+}
+
+fn medium() -> u8 {
+    3
+}
+
 #[derive(Deserialize)]
 struct RawItem {
+    #[serde(default)]
     kind: String,
+    #[serde(default)]
     title: String,
+    #[serde(default)]
     due: String,
     /// Required unless there are subtasks (then it's their sum and this is ignored).
     #[serde(default)]
     est_hours: Option<f64>,
-    difficulty: f64,
+    /// Medium when the reply leaves it out (the prompt can switch it off).
+    #[serde(default)]
+    difficulty: Option<f64>,
+    /// The ref of an item the student already has: this entry only adds subtasks to it.
+    #[serde(default)]
+    existing: Option<String>,
     #[serde(default)]
     notes: Option<String>,
     #[serde(default, rename = "ref")]
@@ -116,6 +141,9 @@ pub struct Item {
     /// Refs of the items this waits for (all of them exist in this document).
     pub after: Vec<String>,
     pub subtasks: Vec<Subtask>,
+    /// The ref of the student's own item these subtasks go under; then kind, title and due are empty
+    /// (due is the item's own, for the subtasks that gave none).
+    pub existing: Option<String>,
 }
 
 /// Something wrong with the reply (an error) or fixed in it (a warning), as a code the page turns
@@ -159,6 +187,11 @@ pub struct ImportResult {
 }
 
 pub fn validate(text: &str) -> ImportResult {
+    validate_with(text, &[])
+}
+
+/// `known`: the student's own items the reply may point at (`existing`, or in `after`).
+pub fn validate_with(text: &str, known: &[Known]) -> ImportResult {
     let mut out = ImportResult::default();
     // Chatbots wrap JSON in ``` fences and chatter; take the outermost object.
     let (Some(a), Some(b)) = (text.find('{'), text.rfind('}')) else {
@@ -188,7 +221,7 @@ pub fn validate(text: &str) -> ImportResult {
         }
         let mut items = vec![];
         for (ii, it) in c.items.into_iter().enumerate() {
-            match check_item(it, &mut out.errors, &mut out.warnings, &code, ii + 1) {
+            match check_item(it, known, &mut out.errors, &mut out.warnings, &code, ii + 1) {
                 Ok(item) => items.push(item),
                 Err(e) => out.errors.push(e),
             }
@@ -199,7 +232,7 @@ pub fn validate(text: &str) -> ImportResult {
         };
         out.courses.push(Course { code, name, items });
     }
-    resolve_refs(&mut out);
+    resolve_refs(&mut out, known);
     out
 }
 
@@ -214,6 +247,7 @@ struct At {
 fn title_of(out: &ImportResult, n: At) -> String {
     let it = &out.courses[n.course].items[n.item];
     match n.sub {
+        None if it.title.is_empty() => it.existing.clone().unwrap_or_default(),
         None => it.title.clone(),
         Some(s) => it.subtasks[s].title.clone(),
     }
@@ -234,7 +268,8 @@ fn slot(out: &mut ImportResult, n: At) -> (&mut Option<String>, &mut Vec<String>
 /// Makes every `after` (on items and subtasks) point at a real, unique ref, and drops waits that
 /// form loops. An item and its own subtasks share one parent already, so waiting between them is
 /// meaningless and dropped too.
-fn resolve_refs(out: &mut ImportResult) {
+fn resolve_refs(out: &mut ImportResult, known: &[Known]) {
+    let is_known = |r: &str| known.iter().any(|k| k.name == r);
     let mut nodes: Vec<At> = vec![];
     for (course, c) in out.courses.iter().enumerate() {
         for (item, it) in c.items.iter().enumerate() {
@@ -247,6 +282,12 @@ fn resolve_refs(out: &mut ImportResult) {
     for &n in &nodes {
         let title = title_of(out, n);
         let Some(name) = slot(out, n).0.clone() else { continue };
+        if is_known(&name) {
+            // a new ref can't take the name of one of the student's own items
+            out.warnings.push(issue("ref_twice", &[("title", title), ("ref", name)]));
+            *slot(out, n).0 = None;
+            continue;
+        }
         match at.entry(name) {
             Entry::Occupied(taken) => {
                 out.warnings.push(issue("ref_twice", &[("title", title), ("ref", taken.key().clone())]));
@@ -264,10 +305,14 @@ fn resolve_refs(out: &mut ImportResult) {
             let (own, after) = slot(out, n);
             (own.clone(), std::mem::take(after))
         };
+        let parent = out.courses[n.course].items[n.item].existing.clone();
         let mut kept: Vec<String> = vec![];
         for r in after {
             let why = match at.get(&r) {
                 _ if own.as_ref() == Some(&r) => Some("after_self"),
+                // under the student's own item, waiting for that same item means nothing
+                _ if n.sub.is_some() && parent.as_ref() == Some(&r) => Some("after_same_item"),
+                None if is_known(&r) => None,
                 None => Some("after_missing"),
                 Some(g) if g.course == n.course && g.item == n.item && g.sub.is_none() != n.sub.is_none() => Some("after_same_item"),
                 Some(_) => None,
@@ -305,7 +350,60 @@ fn resolve_refs(out: &mut ImportResult) {
     }
 }
 
-fn check_item(it: RawItem, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>, code: &str, n: usize) -> Result<Item, Issue> {
+/// The subtasks of one item (capped), each checked against the item's due date and difficulty.
+fn check_subtasks(raw: Vec<RawSubtask>, due: &str, difficulty: u8, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>, at: &dyn Fn(Issue) -> Issue) -> Vec<Subtask> {
+    let mut subtasks = vec![];
+    if raw.len() > MAX_SUBTASKS {
+        warnings.push(at(issue("subtasks_cut", &[("max", MAX_SUBTASKS.to_string())])));
+    }
+    for (si, s) in raw.into_iter().take(MAX_SUBTASKS).enumerate() {
+        match check_subtask(s, due, difficulty) {
+            Ok(s) => {
+                if s.due.as_str() > due {
+                    warnings.push(at(issue("sub_after_parent", &[("sub_title", s.title.clone())])));
+                }
+                subtasks.push(s)
+            }
+            Err(e) => errors.push(at(e).with("sub", (si + 1).to_string())),
+        }
+    }
+    subtasks
+}
+
+/// `{"existing": ref, "subtasks": [...]}`: subtasks under an item the student already has.
+fn check_existing(it: RawItem, known: &[Known], errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>, code: &str, n: usize) -> Result<Item, Issue> {
+    let r = it.existing.as_deref().unwrap_or_default().trim().to_lowercase();
+    let at = |i: Issue| i.at(code, n, &r);
+    let Some(k) = known.iter().find(|k| k.name == r) else {
+        return Err(at(issue("existing_unknown", &[("ref", r.clone())])));
+    };
+    if !it.after.is_empty() {
+        warnings.push(at(issue("existing_after", &[])));
+    }
+    let subtasks = check_subtasks(it.subtasks, &k.due, k.difficulty, errors, warnings, &at);
+    if subtasks.is_empty() {
+        return Err(at(issue("existing_empty", &[])));
+    }
+    let est_minutes = subtasks.iter().map(|s| s.est_minutes).sum();
+    Ok(Item {
+        kind: String::new(),
+        title: String::new(),
+        due: k.due.clone(),
+        est_minutes,
+        difficulty: k.difficulty,
+        notes: None,
+        name: None,
+        branch: None,
+        after: vec![],
+        subtasks,
+        existing: Some(r.clone()),
+    })
+}
+
+fn check_item(it: RawItem, known: &[Known], errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>, code: &str, n: usize) -> Result<Item, Issue> {
+    if it.existing.as_deref().is_some_and(|r| !r.trim().is_empty()) {
+        return check_existing(it, known, errors, warnings, code, n);
+    }
     let title = it.title.trim().to_string();
     if title.is_empty() {
         return Err(issue("item_no_title", &[]).at(code, n, ""));
@@ -318,30 +416,17 @@ fn check_item(it: RawItem, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>, c
         return Err(at(issue("bad_kind", &[("got", it.kind.clone())])));
     }
     let due = normalize_due(it.due.trim()).ok_or_else(|| at(issue("bad_due", &[("got", it.due.clone())])))?;
-    if it.difficulty.fract() != 0.0 || !(1.0..=5.0).contains(&it.difficulty) {
-        return Err(at(issue("bad_difficulty", &[("got", it.difficulty.to_string())])));
+    let raw_difficulty = it.difficulty.unwrap_or(3.0);
+    if raw_difficulty.fract() != 0.0 || !(1.0..=5.0).contains(&raw_difficulty) {
+        return Err(at(issue("bad_difficulty", &[("got", raw_difficulty.to_string())])));
     }
-    let difficulty = it.difficulty as u8;
+    let difficulty = raw_difficulty as u8;
     let notes = it.notes.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
     let name = it.name.map(|r| r.trim().to_lowercase()).filter(|r| !r.is_empty());
     let branch = it.branch.map(|b| b.trim().chars().take(40).collect::<String>()).filter(|b| !b.is_empty());
     let after: Vec<String> = it.after.iter().map(|r| r.trim().to_lowercase()).filter(|r| !r.is_empty()).collect();
 
-    let mut subtasks = vec![];
-    if it.subtasks.len() > MAX_SUBTASKS {
-        warnings.push(at(issue("subtasks_cut", &[("max", MAX_SUBTASKS.to_string())])));
-    }
-    for (si, s) in it.subtasks.into_iter().take(MAX_SUBTASKS).enumerate() {
-        match check_subtask(s, &due, difficulty) {
-            Ok(s) => {
-                if s.due > due {
-                    warnings.push(at(issue("sub_after_parent", &[("sub_title", s.title.clone())])));
-                }
-                subtasks.push(s)
-            }
-            Err(e) => errors.push(at(e).with("sub", (si + 1).to_string())),
-        }
-    }
+    let subtasks = check_subtasks(it.subtasks, &due, difficulty, errors, warnings, &at);
 
     let est_minutes = if subtasks.is_empty() {
         let hours = it.est_hours.ok_or_else(|| at(issue("hours_required", &[])))?;
@@ -354,7 +439,7 @@ fn check_item(it: RawItem, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>, c
         subtasks.iter().map(|s| s.est_minutes).sum()
     };
 
-    Ok(Item { kind, title, due, est_minutes, difficulty, notes, name, branch, after, subtasks })
+    Ok(Item { kind, title, due, est_minutes, difficulty, notes, name, branch, after, subtasks, existing: None })
 }
 
 fn check_subtask(s: RawSubtask, parent_due: &str, parent_difficulty: u8) -> Result<Subtask, Issue> {
@@ -547,5 +632,55 @@ mod tests {
         assert!(subs[0].after.is_empty() && subs[1].after.is_empty(), "the loop's waits are dropped");
         // the problems still wait for both lectures: they are not part of the loop
         assert_eq!(subs[2].after, vec!["l2".to_string(), "l3".to_string()]);
+    }
+
+    fn known(name: &str, due: &str, difficulty: u8) -> Known {
+        Known { name: name.into(), due: due.into(), difficulty }
+    }
+
+    #[test]
+    fn an_existing_item_takes_subtasks_and_waits_may_name_known_refs() {
+        let text = r#"{"version":2,"courses":[{"code":"MATH 221","name":"x","items":[
+          {"existing":"X3F9A21","subtasks":[{"ref":"l1","title":"Lecture 1","est_hours":2},
+                                          {"title":"Problems","est_hours":1,"after":["l1","x3f9a21"]}]},
+          {"kind":"assignment","title":"Report","due":"2026-12-01","est_hours":2,"after":"x77aaaa"}]}]}"#;
+        let r = validate_with(text, &[known("x3f9a21", "2026-12-10T23:59", 4), known("x77aaaa", "2026-11-20T23:59", 2)]);
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        let (sub, report) = (&r.courses[0].items[0], &r.courses[0].items[1]);
+        assert_eq!((sub.existing.as_deref(), sub.est_minutes, sub.title.as_str()), (Some("x3f9a21"), 180, ""));
+        assert_eq!((sub.subtasks[0].due.as_str(), sub.subtasks[0].difficulty), ("2026-12-10T23:59", 4), "from the item");
+        // waiting for its own parent means nothing; waiting for a sibling is kept
+        assert_eq!(sub.subtasks[1].after, vec!["l1"]);
+        assert_eq!(codes(&r.warnings), vec!["after_same_item"]);
+        assert_eq!(report.after, vec!["x77aaaa"], "a wait on one of the student's own items is kept");
+    }
+
+    #[test]
+    fn existing_items_that_are_unknown_empty_or_given_waits_are_reported() {
+        let item = |body: &str| format!(r#"{{"version":2,"courses":[{{"code":"A","name":"A","items":[{{{body}}}]}}]}}"#);
+        let k = [known("x1", "2026-12-10T23:59", 3)];
+        let r = validate_with(&item(r#""existing":"nope","subtasks":[{"title":"a","est_hours":1}]"#), &k);
+        assert_eq!((codes(&r.errors), r.errors[0].args["ref"].as_str()), (vec!["existing_unknown"], "nope"));
+        let r = validate_with(&item(r#""existing":"x1""#), &k);
+        assert_eq!(codes(&r.errors), vec!["existing_empty"]);
+        let r = validate_with(&item(r#""existing":"x1","after":["x1"],"subtasks":[{"title":"a","est_hours":1}]"#), &k);
+        assert!(r.errors.is_empty());
+        assert_eq!(codes(&r.warnings), vec!["existing_after"]);
+        assert_eq!(validate(&item(r#""existing":"x1","subtasks":[{"title":"a","est_hours":1}]"#)).errors[0].code, "existing_unknown", "with nothing known, nothing is");
+    }
+
+    #[test]
+    fn a_new_ref_cannot_take_the_name_of_a_known_item() {
+        let text = r#"{"version":2,"courses":[{"code":"A","name":"A","items":[{"ref":"X1","kind":"exam","title":"New","due":"2026-12-01","est_hours":1,"difficulty":2}]}]}"#;
+        let r = validate_with(text, &[known("x1", "2026-12-10T23:59", 3)]);
+        assert_eq!((codes(&r.warnings), r.courses[0].items[0].name.clone()), (vec!["ref_twice"], None));
+    }
+
+    #[test]
+    fn difficulty_is_optional_and_medium_when_left_out() {
+        let text = r#"{"version":2,"courses":[{"code":"A","name":"A","items":[{"kind":"exam","title":"Mid","due":"2026-12-01","est_hours":1}]}]}"#;
+        let r = validate(text);
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert_eq!(r.courses[0].items[0].difficulty, 3);
     }
 }

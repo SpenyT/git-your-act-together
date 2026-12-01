@@ -17,8 +17,10 @@ pub fn plan(input: &str) -> Result<String, JsError> {
 }
 
 #[wasm_bindgen]
-pub fn validate_import(text: &str) -> String {
-    serde_json::to_string(&import::validate(text)).expect("result always serializes")
+pub fn validate_import(text: &str, known: &str) -> String {
+    // `known` is a JSON list of the student's own items the reply may point at; unreadable means none
+    let known: Vec<import::Known> = serde_json::from_str(known).unwrap_or_default();
+    serde_json::to_string(&import::validate_with(text, &known)).expect("result always serializes")
 }
 
 /// The commit line's brain: built once from the student's data (when it changes), then asked

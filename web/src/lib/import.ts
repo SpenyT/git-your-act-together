@@ -1,6 +1,6 @@
 // Syllabus import: the copyable AI prompt, and the review rows built from the engine's
 // validated result. Pure functions; the page owns state and saving.
-import type { ImportIssue, ImportResult, Kind } from './engine/index.js';
+import type { ImportIssue, ImportItem, ImportResult, KnownItem, Kind } from './engine/index.js';
 import { m } from './paraglide/messages.js';
 import type { ItemInput } from './state/data.svelte.js';
 import type { Row } from './supabase.js';
@@ -21,14 +21,56 @@ export interface Parts {
 	branches: boolean;
 	difficulty: boolean;
 	notes: boolean;
+	/** Tell the AI the student's own courses and open items. */
+	mine: boolean;
 }
 
 export const PRESETS: Record<Scenario, Parts> = {
-	syllabus: { subtasks: true, waits: true, branches: true, difficulty: true, notes: true },
-	exam: { subtasks: true, waits: true, branches: false, difficulty: true, notes: false },
-	problems: { subtasks: true, waits: false, branches: false, difficulty: true, notes: false },
-	project: { subtasks: true, waits: true, branches: true, difficulty: true, notes: false }
+	syllabus: { subtasks: true, waits: true, branches: true, difficulty: true, notes: true, mine: true },
+	exam: { subtasks: true, waits: true, branches: false, difficulty: true, notes: false, mine: true },
+	problems: { subtasks: true, waits: false, branches: false, difficulty: true, notes: false, mine: true },
+	project: { subtasks: true, waits: true, branches: true, difficulty: true, notes: false, mine: true }
 };
+
+/** What the prompt says about the student's own work, so the AI reuses their courses and can add to their items. */
+export interface Mine {
+	courses: { code: string; name: string }[];
+	items: { ref: string; code: string; kind: string; title: string; due: string }[];
+}
+
+const MAX_MINE_ITEMS = 60;
+
+/** Short, stable names for the student's open top-level items: "x" and the start of the id, longer if two collide. */
+export function mineRefs(items: Row<'items'>[]): Map<string, Row<'items'>> {
+	const refs = new Map<string, Row<'items'>>();
+	for (const i of items) {
+		if (i.done_at || i.parent_id) continue;
+		const hex = i.id.replace(/-/g, '').toLowerCase();
+		let n = 6;
+		while (refs.has(`x${hex.slice(0, n)}`) && n < hex.length) n++;
+		refs.set(`x${hex.slice(0, n)}`, i);
+	}
+	return refs;
+}
+
+const localDateTime = (iso: string): string => {
+	const d = new Date(iso);
+	const two = (n: number) => String(n).padStart(2, '0');
+	return `${localDate(d)}T${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+
+/** The same items for the engine, so it can check `existing` and `after` against them. */
+export const knownOf = (refs: Map<string, Row<'items'>>): KnownItem[] => [...refs].map(([ref, i]) => ({ ref, due: localDateTime(i.due_at), difficulty: i.difficulty }));
+
+/** The courses and the next open items, as the prompt lists them. */
+export function mineOf(courses: Row<'courses'>[], refs: Map<string, Row<'items'>>): Mine {
+	const code = new Map(courses.map((c) => [c.id, c.code]));
+	const items = [...refs]
+		.sort(([, a], [, b]) => a.due_at.localeCompare(b.due_at))
+		.slice(0, MAX_MINE_ITEMS)
+		.map(([ref, i]) => ({ ref, code: code.get(i.course_id) ?? '', kind: i.kind, title: i.title.replace(/\s+/g, ' ').trim(), due: localDate(i.due_at) }));
+	return { courses: courses.filter((c) => !c.archived).map((c) => ({ code: c.code, name: c.name })), items };
+}
 
 export interface PromptOptions {
 	scenario: Scenario;
@@ -39,9 +81,11 @@ export interface PromptOptions {
 	target?: string;
 	/** Its date, YYYY-MM-DD. */
 	date?: string;
+	/** The student's own courses and items, listed when the `mine` part is on. */
+	mine?: Mine;
 }
 
-const intro = (o: Required<PromptOptions>): string => {
+const intro = (o: Required<Omit<PromptOptions, 'mine'>>): string => {
 	const about = [o.target && `"${o.target}"`, o.course && `in ${o.course}`, o.date && `on ${o.date}`].filter(Boolean).join(' ');
 	switch (o.scenario) {
 		case 'exam':
@@ -60,7 +104,7 @@ Read the syllabus at the end and list every graded or assessed item that has a d
 };
 
 /** The example reply, with only the parts that are switched on. */
-function example(p: Parts, o: Required<PromptOptions>): string {
+function example(p: Parts, o: Required<Omit<PromptOptions, 'mine'>>): string {
 	const sub = (title: string, hours: number, more: object = {}) => ({ title, est_hours: hours, ...more });
 	const subtasks = p.waits
 		? [sub('Lecture 1: Vectors', 1.5, { ref: 'l1' }), sub('Lecture 2: Matrices', 1.5, { ref: 'l2', after: ['l1'] }), sub('Problem set 1 (lectures 1-2)', 3, { due: '2026-10-10', after: ['l1', 'l2'] })]
@@ -87,8 +131,9 @@ function example(p: Parts, o: Required<PromptOptions>): string {
 
 /** The prompt a student pastes into any AI chatbot together with their material. */
 export function importPrompt(today: string, opts: Partial<PromptOptions> = {}): string {
-	const o: Required<PromptOptions> = { scenario: 'syllabus', parts: PRESETS.syllabus, course: '', target: '', date: '', ...opts };
+	const o: Required<Omit<PromptOptions, 'mine'>> = { scenario: 'syllabus', parts: PRESETS.syllabus, course: '', target: '', date: '', ...opts };
 	const p = o.parts;
+	const mine = p.mine && opts.mine?.courses.length ? opts.mine : undefined;
 	const rules = [
 		'kind: exam, assignment, reading, project or other. Quizzes and tests are exam; labs and presentations are assignment.',
 		`due: local date and time as YYYY-MM-DDTHH:MM, or YYYY-MM-DD when no time is given. Today is ${today}, so use the right year.`,
@@ -105,6 +150,10 @@ export function importPrompt(today: string, opts: Partial<PromptOptions> = {}): 
 		p.waits && o.scenario === 'project' && 'Milestones are done in order: each one waits (after) for the one before it.',
 		p.branches && 'branch: a short lane name inside the course, like "labs", "exams" or "project", to group related items. Optional, at most 4 per course.',
 		p.notes && 'notes: optional and short (chapters, weight, format).',
+		mine && 'Reuse my course codes exactly when the material belongs to one of my courses (listed below).',
+		mine && p.subtasks && mine.items.length > 0 &&
+			'existing: to add subtasks to one of my open items listed below, put {"existing": "<its ref>", "subtasks": [...]} in that item\'s course, with no kind, title or due: those come from the item. Its subtasks are due on its date unless they give their own.',
+		mine && p.waits && mine.items.length > 0 && 'after may also name the refs of my open items.',
 		o.scenario === 'syllabus' ? 'Only include items with a date. Do not invent anything.' : 'Reply with that one item only. Do not invent anything the material does not support.',
 		o.scenario === 'syllabus' && 'If I paste several syllabi, include one course for each.'
 	].filter((r): r is string => !!r);
@@ -115,7 +164,13 @@ ${example(p, o)}
 
 Rules:
 ${rules.map((r) => `- ${r}`).join('\n')}
-
+${mine ? `
+My courses (reuse these codes exactly):
+${mine.courses.map((c) => `- ${c.code} · ${c.name}`).join('\n')}
+${mine.items.length ? `
+My open items (ref · course · kind · due · title):
+${mine.items.map((i) => `- ${i.ref} · ${i.code} · ${i.kind} · ${i.due} · ${i.title}`).join('\n')}
+` : ''}` : ''}
 ${o.scenario === 'syllabus' ? 'Syllabus' : 'Material'}:
 `;
 }
@@ -155,6 +210,9 @@ export interface ReviewRow {
 	/** Refs of rows this waits for. */
 	after: string[];
 	subtasks: ReviewSub[];
+	/** One of the student's own items: this row only adds its subtasks to it, and its fields are read-only. */
+	existingItemId: string | null;
+	existingBranchId: string | null;
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -168,13 +226,17 @@ export const rowMinutes = (r: Pick<ReviewRow, 'hours' | 'subtasks'>): number =>
 export function toReviewRows(
 	result: ImportResult,
 	courses: Row<'courses'>[],
-	items: Row<'items'>[]
+	items: Row<'items'>[],
+	/** The refs the prompt gave the student's own items. */
+	mine: Map<string, Row<'items'>> = new Map()
 ): ReviewRow[] {
 	const byCode = new Map(courses.map((c) => [norm(c.code), c]));
 	const existing = new Set(items.map((i) => `${i.course_id}|${norm(i.title)}|${localDate(i.due_at)}`));
 	return result.courses.flatMap((c, ci) => {
 		const course = byCode.get(norm(c.code));
 		return c.items.map((it, ii) => {
+			const target = it.existing ? mine.get(it.existing) : undefined;
+			if (target) return existingRow(`${ci}-${ii}`, it, target, courses);
 			const [date, time] = it.due.split('T');
 			const duplicate = !!course && existing.has(`${course.id}|${norm(it.title)}|${date}`);
 			return {
@@ -194,13 +256,45 @@ export function toReviewRows(
 				ref: it.ref,
 				branch: it.branch,
 				after: it.after,
-				subtasks: it.subtasks.map((s, si) => {
-					const [sd, st] = s.due.split('T');
-					return { key: `${ci}-${ii}-${si}`, title: s.title, date: sd, time: st, hours: quarter(s.est_minutes), difficulty: s.difficulty, ref: s.ref, after: s.after };
-				})
+				subtasks: reviewSubs(`${ci}-${ii}`, it),
+				existingItemId: null,
+				existingBranchId: null
 			};
 		});
 	});
+}
+
+const reviewSubs = (key: string, it: ImportItem): ReviewSub[] =>
+	it.subtasks.map((s, si) => {
+		const [sd, st] = s.due.split('T');
+		return { key: `${key}-${si}`, title: s.title, date: sd, time: st, hours: quarter(s.est_minutes), difficulty: s.difficulty, ref: s.ref, after: s.after };
+	});
+
+/** A reply entry that adds subtasks to one of the student's own items. */
+function existingRow(key: string, it: ImportItem, target: Row<'items'>, courses: Row<'courses'>[]): ReviewRow {
+	const course = courses.find((c) => c.id === target.course_id);
+	const [date, time] = localDateTime(target.due_at).split('T');
+	return {
+		key,
+		code: course?.code ?? '',
+		courseName: course?.name ?? '',
+		existingCourseId: target.course_id,
+		duplicate: false,
+		include: true,
+		kind: target.kind,
+		title: target.title,
+		date,
+		time,
+		hours: 0.5,
+		difficulty: target.difficulty as number,
+		notes: null,
+		ref: null,
+		branch: null,
+		after: [],
+		subtasks: reviewSubs(key, it),
+		existingItemId: target.id,
+		existingBranchId: target.branch_id
+	};
 }
 
 /** Courses that ticked rows need but the student doesn't have yet, one per code. */
@@ -219,10 +313,12 @@ const due = (date: string, time: string) => new Date(`${date}T${time || '23:59'}
 export function toSave(
 	rows: ReviewRow[],
 	courseId: (code: string) => string,
-	branchId: (code: string, name: string) => string | null
+	branchId: (code: string, name: string) => string | null,
+	/** The student's own items by the refs the prompt gave them, for waits that name them. */
+	known: Map<string, string> = new Map()
 ): { items: ItemInput[]; waits: [string, string][] } {
 	const picked = rows.filter((r) => r.include);
-	const idOf = new Map<string, string>();
+	const idOf = new Map<string, string>(known);
 	for (const r of picked) {
 		if (r.ref) idOf.set(r.ref, crypto.randomUUID());
 		for (const s of r.subtasks) if (s.ref) idOf.set(s.ref, crypto.randomUUID());
@@ -237,20 +333,22 @@ export function toSave(
 		}
 	};
 	for (const r of picked) {
-		const id = (r.ref && idOf.get(r.ref)) || crypto.randomUUID();
+		const id = r.existingItemId ?? ((r.ref && idOf.get(r.ref)) || crypto.randomUUID());
 		const course_id = courseId(r.code);
-		const branch_id = r.branch ? branchId(r.code, r.branch) : null;
-		items.push({
-			id,
-			course_id,
-			kind: r.kind,
-			title: r.title.trim(),
-			due_at: due(r.date, r.time),
-			est_minutes: rowMinutes(r),
-			difficulty: r.difficulty,
-			notes: r.notes,
-			branch_id
-		});
+		const branch_id = r.existingItemId ? r.existingBranchId : r.branch ? branchId(r.code, r.branch) : null;
+		// an item the student already has is not saved again: its subtasks just go under it
+		if (!r.existingItemId)
+			items.push({
+				id,
+				course_id,
+				kind: r.kind,
+				title: r.title.trim(),
+				due_at: due(r.date, r.time),
+				est_minutes: rowMinutes(r),
+				difficulty: r.difficulty,
+				notes: r.notes,
+				branch_id
+			});
 		for (const s of r.subtasks) {
 			const sid = (s.ref && idOf.get(s.ref)) || crypto.randomUUID();
 			waitsFor(sid, s.after);
