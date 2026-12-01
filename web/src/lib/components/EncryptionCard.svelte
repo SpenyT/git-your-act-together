@@ -175,10 +175,20 @@
 		flex-wrap: wrap;
 		gap: 8px;
 	}
-	/* the row of actions: every button the same width, the same gap on each side, wrapping in even columns */
+	/* the four actions fill the card's width, one size with the same gap between them (two by two on a
+	   phone); Turn off sits apart on its own row at its usual size */
 	.actions.even {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+	.actions.even .btn-danger {
+		grid-column: 1 / -1;
+		justify-self: start;
+	}
+	@media (max-width: 640px) {
+		.actions.even {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 	.err {
 		margin: 10px 0 0;
