@@ -306,6 +306,16 @@
 		padding: 0 14px;
 		border-color: transparent;
 	}
+	/* ...and it is not highlighted like a chosen item: the Settings look is for Settings, not this list */
+	.account :global(.pick:not(.compact)) {
+		background: transparent;
+		color: var(--muted);
+		font-weight: inherit;
+	}
+	.account :global(.pick:not(.compact):hover) {
+		background: var(--hover);
+		color: var(--text);
+	}
 	.account :global(.pick:hover) {
 		background: var(--hover);
 	}

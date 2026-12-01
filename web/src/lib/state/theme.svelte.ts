@@ -5,9 +5,9 @@ export const theme = $state({ current: (document.documentElement.dataset.theme a
 
 /**
  * Switch light/dark with a circular bubble at the bottom-left corner: to light it grows from that
- * corner until it covers the page; to dark it is the same bubble played backwards, the light page
- * shrinking into the corner and leaving the dark one (plain swap without View Transitions or with
- * reduced motion).
+ * corner until it covers the page; to dark the light page shrinks back into that corner, leaving the
+ * dark one. Both run the same 550ms and the same curve (quick at first, then slowing down), so the
+ * two directions feel alike (plain swap without View Transitions or with reduced motion).
  */
 export function toggleTheme() {
 	const next: Theme = theme.current === 'dark' ? 'light' : 'dark';
@@ -37,10 +37,10 @@ export function toggleTheme() {
 					{ clipPath: [`circle(0px at ${at})`, `circle(${r}px at ${at})`] },
 					{ duration: 550, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-new(root)' }
 				)
-			: // the old (light) page shrinks back into it: the same bubble in reverse, so the easing is too
+			: // the old (light) page shrinks back into it, on the same timing as the other way
 				root.animate(
 					{ clipPath: [`circle(${r}px at ${at})`, `circle(0px at ${at})`] },
-					{ duration: 550, easing: 'cubic-bezier(0.7, 0, 0.84, 0)', pseudoElement: '::view-transition-old(root)' }
+					{ duration: 550, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', pseudoElement: '::view-transition-old(root)' }
 				)
 	);
 	vt.finished.finally(() => root.classList.remove('theming', kind));

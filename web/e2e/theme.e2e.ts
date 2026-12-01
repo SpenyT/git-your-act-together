@@ -6,7 +6,7 @@ test('switching theme: to light the bubble grows from the bottom-left corner, to
 	const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
 	const toggle = async () => {
 		await page.evaluate(() => {
-			const w = window as unknown as { __seen: { pseudo: string; from: string; to: string }[]; __t: number };
+			const w = window as unknown as { __seen: { pseudo: string; from: string; to: string; easing: string; duration: number }[]; __t: number };
 			w.__seen = [];
 			w.__t = window.setInterval(() => {
 				for (const a of document.getAnimations()) {
@@ -14,7 +14,7 @@ test('switching theme: to light the bubble grows from the bottom-left corner, to
 					const pseudo = e?.pseudoElement;
 					if (!pseudo?.includes('(root)')) continue;
 					const k = e!.getKeyframes().filter((f) => f.clipPath);
-					if (k.length >= 2 && !w.__seen.some((s) => s.pseudo === pseudo)) w.__seen.push({ pseudo, from: String(k[0].clipPath), to: String(k[k.length - 1].clipPath) });
+					if (k.length >= 2 && !w.__seen.some((s) => s.pseudo === pseudo)) w.__seen.push({ pseudo, from: String(k[0].clipPath), to: String(k[k.length - 1].clipPath), easing: String(e!.getTiming().easing), duration: Number(e!.getTiming().duration) });
 				}
 			}, 10);
 		});
@@ -23,7 +23,7 @@ test('switching theme: to light the bubble grows from the bottom-left corner, to
 		await page.locator('#account').getByRole('button', { name: /(Light|Dark) mode/ }).click();
 		await page.waitForTimeout(800);
 		return page.evaluate(() => {
-			const w = window as unknown as { __seen: { pseudo: string; from: string; to: string }[]; __t: number };
+			const w = window as unknown as { __seen: { pseudo: string; from: string; to: string; easing: string; duration: number }[]; __t: number };
 			clearInterval(w.__t);
 			return w.__seen;
 		});
@@ -44,4 +44,18 @@ test('switching theme: to light the bubble grows from the bottom-left corner, to
 	expect(shrink[0].pseudo).toBe('::view-transition-old(root)');
 	expect(shrink[0].from).toMatch(/^circle\([\d.]+px at 0px \d+px\)$/);
 	expect(shrink[0].to).toMatch(/^circle\(0px at 0px \d+px\)$/); // it ends in the bottom-left corner
+	// both ways take the same time and the same curve: quick at first, then slowing down
+	expect([shrink[0].duration, shrink[0].easing]).toEqual([grow[0].duration, grow[0].easing]);
+	expect(grow[0].easing).toBe('cubic-bezier(0.16, 1, 0.3, 1)');
+});
+
+// The language row in the account menu is not highlighted like a chosen item; it looks like the rows around it.
+test('the language row in the account menu is as plain as Settings and Sign out', async ({ signedIn: page }) => {
+	await page.locator('[popovertarget="account"]:visible').click();
+	const row = page.locator('#account').getByRole('button', { name: /English/ });
+	const plain = page.locator('#account').getByRole('button', { name: 'Sign out' });
+	const bg = (l: typeof row) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
+	await expect.poll(() => bg(row)).toBe(await bg(plain));
+	await row.hover();
+	await expect.poll(() => bg(row)).not.toBe('rgba(0, 0, 0, 0)'); // it still shows hover
 });
