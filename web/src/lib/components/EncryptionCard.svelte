@@ -62,15 +62,15 @@
 		location.reload(); // a clean start: the unlock screen, with nothing decrypted left in memory
 	}
 
-	/** Everything the user wrote, as plain JSON, to keep before a big change. */
-	function backup() {
-		const { courses, items, branches, calendars, commits, logs, availability, overrides } = data;
-		const json = JSON.stringify({ exported_at: new Date().toISOString(), courses, items, branches, calendars, commits, logs, availability, overrides }, null, 2);
-		const a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-		a.download = 'study-backup.json';
-		a.click();
-		URL.revokeObjectURL(a.href);
+	/** Everything the account holds, as plain JSON, to keep before a big change (the same file as Settings → Your data). */
+	async function backup() {
+		err = '';
+		try {
+			const { downloadMine } = await import('../export.js');
+			await downloadMine();
+		} catch {
+			err = m.set_export_failed();
+		}
 	}
 </script>
 

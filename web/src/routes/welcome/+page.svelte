@@ -19,6 +19,7 @@
 		[m.faq_free_q(), m.faq_free_a()],
 		[m.faq_students_q(), m.faq_students_a()],
 		[m.faq_ai_q(), m.faq_ai_a()],
+		[m.faq_read_q(), m.faq_read_a()],
 		[m.faq_cal_q(), m.faq_cal_a()],
 		[m.faq_behind_q(), m.faq_behind_a()],
 		[m.faq_phone_q(), m.faq_phone_a()]

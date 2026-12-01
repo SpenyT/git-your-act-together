@@ -1,10 +1,10 @@
 <!-- English original. Translations live beside it (privacy.fr.svelte); keep them in step. -->
 <h1>Privacy policy</h1>
-<p class="meta">Last updated 30 November 2026</p>
+<p class="meta">Last updated 1 December 2026</p>
 
 <p>
-	Git your act together is a study planner. This page explains what it stores about you, who helps run it, and how to
-	delete everything. In short: it keeps only what it needs to plan your studying, it never sells or shares your data
+	Git your act together is a planner for deadlines and time, for students and for anyone else with work to plan. This page explains what it stores about you, who helps run it, and how to
+	delete everything. In short: it keeps only what it needs to plan your work, it never sells or shares your data
 	for advertising, and you can delete your account at any time.
 </p>
 
@@ -102,8 +102,23 @@
 
 <h2>Your rights</h2>
 <p>
-	You can see and correct your data in the app, and delete it as above. For anything else, such as a copy of your data
-	or a question about this policy, email <a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>.
+	You can see and correct your data in the app, delete it as above, and download a copy of everything your account holds
+	at any time from <b>Settings → Your data</b>. The copy is a JSON file; it is decrypted on your device, so it is
+	readable even if you use encryption, and anyone who has the file can read it. For anything else, such as a question
+	about this policy, email <a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>. We answer
+	within 30 days.
+</p>
+<p>
+	If you are not satisfied with our answer, you can complain to the
+	<a href="https://www.cai.gouv.qc.ca">Commission d'accès à l'information du Québec</a> or to the
+	<a href="https://www.priv.gc.ca">Office of the Privacy Commissioner of Canada</a>.
+</p>
+
+<h2>Who is responsible</h2>
+<p>
+	The person in charge of the protection of personal information is the operator of Git your act together, reachable at
+	<a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>. Please report security problems to
+	the same address; our <a href="/.well-known/security.txt">security.txt</a> says how.
 </p>
 
 <h2>Changes</h2>

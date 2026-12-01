@@ -1,6 +1,6 @@
 <!-- English original. Translations live beside it (terms.fr.svelte); keep them in step. -->
 <h1>Terms of service</h1>
-<p class="meta">Last updated 29 November 2026</p>
+<p class="meta">Last updated 1 December 2026</p>
 
 <p>
 	These are the rules for using Git your act together. By using it, you agree to them. They are written to be read, so
@@ -9,7 +9,7 @@
 
 <h2>What this is</h2>
 <p>
-	A free study planner. You add your deadlines, and it suggests how to spread the work across your days. It is
+	A free planner for deadlines and time, for students and anyone else with work to plan. You add your deadlines, and it suggests how to spread the work across your days. It is
 	provided as-is, by one person, with no promise that it will always be available or work perfectly.
 </p>
 
@@ -17,6 +17,10 @@
 <ul>
 	<li>One person per account. Don't share it.</li>
 	<li>Keep your sign-in secure: your email, and your Google account if you use it.</li>
+	<li>
+		If you turn on end-to-end encryption, you are responsible for your passphrase and recovery key. We can't recover
+		encrypted data if you lose both, as the <a href="/privacy">privacy policy</a> explains.
+	</li>
 	<li>
 		Connecting Google Calendar is optional. It lets the app read when you're busy, as the
 		<a href="/privacy">privacy policy</a> describes, and you can disconnect it at any time.

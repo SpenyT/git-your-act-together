@@ -24,6 +24,7 @@
 		{ q: m.faq_free_q(), a: m.faq_free_a() },
 		{ q: m.faq_students_q(), a: m.faq_students_a() },
 		{ q: m.faq_ai_q(), a: m.faq_ai_a() },
+		{ q: m.faq_read_q(), a: m.faq_read_a() },
 		{ q: m.faq_cal_q(), a: m.faq_cal_a() },
 		{ q: m.faq_behind_q(), a: m.faq_behind_a() },
 		{ q: m.faq_phone_q(), a: m.faq_phone_a() }
@@ -187,23 +188,27 @@
 					<div><b>{m.priv_only_t()}</b>{m.priv_only()}</div>
 				</li>
 				<li use:reveal={2}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M16 7l3 3M14 9l2 2" /></svg>
+					<div><b>{m.priv_e2e_t()}</b>{m.priv_e2e()}</div>
+				</li>
+				<li use:reveal={3}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2.5" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
 					<div><b>{m.priv_cal_t()}</b>{m.priv_cal()}</div>
 				</li>
-				<li use:reveal={3}>
+				<li use:reveal={4}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8 6 8-6" /><rect x="3" y="5" width="18" height="14" rx="2.5" /></svg>
 					<div><b>{m.priv_pw_t()}</b>{m.priv_pw()}</div>
 				</li>
-				<li use:reveal={4}>
+				<li use:reveal={5}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></svg>
 					<div><b>{m.priv_ads_t()}</b>{m.priv_ads()}</div>
 				</li>
-				<li use:reveal={5}>
+				<li use:reveal={6}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>
 					<div><b>{m.priv_del_t()}</b>{m.priv_del()}</div>
 				</li>
 			</ul>
-			<a class="plink" href="/privacy" use:reveal={6}>{m.priv_read()} <Icon name="arrow" size={14} /></a>
+			<a class="plink" href="/privacy" use:reveal={7}>{m.priv_read()} <Icon name="arrow" size={14} /></a>
 		</div>
 		<div class="vault mono" aria-hidden="true" use:reveal={2} use:live>
 			<div class="vh">{m.vault_head()}</div>

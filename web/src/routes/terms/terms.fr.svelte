@@ -1,6 +1,6 @@
 <!-- Traduction française de terms.en.svelte; garder les deux versions alignées. -->
 <h1>Conditions d’utilisation</h1>
-<p class="meta">Dernière mise à jour&nbsp;: 29 novembre 2026</p>
+<p class="meta">Dernière mise à jour&nbsp;: 1er décembre 2026</p>
 
 <p>
 	Voici les règles d’utilisation de Git your act together. En l’utilisant, vous les acceptez. Elles sont écrites pour être
@@ -9,7 +9,7 @@
 
 <h2>De quoi il s’agit</h2>
 <p>
-	Un planificateur d’études gratuit. Vous ajoutez vos échéances, et il propose une façon de répartir le travail sur vos
+	Un planificateur gratuit d’échéances et de temps, pour les étudiants comme pour toute autre personne qui a du travail à planifier. Vous ajoutez vos échéances, et il propose une façon de répartir le travail sur vos
 	journées. Il est fourni tel quel, par une seule personne, sans garantie qu’il sera toujours disponible ou qu’il
 	fonctionnera parfaitement.
 </p>
@@ -18,6 +18,11 @@
 <ul>
 	<li>Une personne par compte. Ne le partagez pas.</li>
 	<li>Protégez votre connexion&nbsp;: votre e-mail, et votre compte Google si vous l’utilisez.</li>
+	<li>
+		Si vous activez le chiffrement de bout en bout, vous êtes responsable de votre phrase secrète et de votre clé de
+		récupération. Nous ne pouvons pas récupérer les données chiffrées si vous perdez les deux, comme l’explique la
+		<a href="/privacy">politique de confidentialité</a>.
+	</li>
 	<li>
 		La connexion à Google Agenda est facultative. Elle permet à l’application de lire vos moments occupés, comme le décrit
 		la <a href="/privacy">politique de confidentialité</a>, et vous pouvez la déconnecter en tout temps.

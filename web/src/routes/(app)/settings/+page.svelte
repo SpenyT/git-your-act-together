@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { supabase } from '#lib/supabase.js';
 	import { data } from '#lib/state/data.svelte.js';
+	import { notify } from '#lib/state/ui.svelte.js';
 	import { DEFAULT_DAILY_MINUTES } from '#lib/state/plan-input.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
@@ -51,6 +52,23 @@
 	async function signOut() {
 		await data.signOut();
 		goto('/login');
+	}
+
+	// A copy of everything the account holds, decrypted here, as a JSON file.
+	let exporting = $state(false);
+	let exportError = $state('');
+	async function exportData() {
+		exporting = true;
+		exportError = '';
+		try {
+			const { downloadMine } = await import('#lib/export.js');
+			await downloadMine();
+			notify(m.set_export_done());
+		} catch {
+			exportError = m.set_export_failed();
+		} finally {
+			exporting = false;
+		}
 	}
 
 	// Deletes the account and, through the database's cascades, every row of the user's data.
@@ -180,6 +198,13 @@
 	<section class="card" aria-labelledby="vault-h">
 		<div class="card-h"><h2 id="vault-h">{m.set_vault_title()}</h2></div>
 		<EncryptionCard />
+	</section>
+
+	<section class="card" aria-labelledby="export-h">
+		<div class="card-h"><h2 id="export-h">{m.set_export_title()}</h2></div>
+		<p class="help">{m.set_export_help()}</p>
+		<button class="btn" disabled={exporting} onclick={exportData}><Icon name="import" size={16} />{exporting ? m.set_exporting() : m.set_export_button()}</button>
+		{#if exportError}<p class="err" role="alert">{exportError}</p>{/if}
 	</section>
 
 	<section class="card danger" aria-labelledby="delete-h">

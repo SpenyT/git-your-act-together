@@ -92,7 +92,7 @@
       "kind": "button",
       "refersTo": "button",
       "description": "Raised button with a strong hairline for secondary actions.",
-      "html": "<button class=\"ds-btn-default\">Add study time</button>",
+      "html": "<button class=\"ds-btn-default\">Add work time</button>",
       "css": ".ds-btn-default { height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong, #343943); background: var(--raised, #1b1e23); color: var(--text, #e8eaed); font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background-color 0.15s ease-out, transform 0.15s ease-out; } .ds-btn-default:hover { background: var(--hover, #1f2329); } .ds-btn-default:active { transform: translateY(1px); } .ds-btn-default:focus-visible { outline: 2px solid var(--accent-text, #c8f65d); outline-offset: 2px; }"
     },
     {
@@ -156,7 +156,7 @@
       "kind": "custom",
       "refersTo": "alert-bar",
       "description": "Red-washed notice when a deadline won't fit, with a fix action.",
-      "html": "<div class=\"ds-alert\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4L21 19.5H3z\"/><path d=\"M12 10v4\"/></svg><p>1 deadline won't fit: <b>ENGL 110 Essay draft</b> is 2h 30 short.</p><a href=\"#\">Add study time</a></div>",
+      "html": "<div class=\"ds-alert\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4L21 19.5H3z\"/><path d=\"M12 10v4\"/></svg><p>1 deadline won't fit: <b>ENGL 110 Essay draft</b> is 2h 30 short.</p><a href=\"#\">Add work time</a></div>",
       "css": ".ds-alert { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border: 1px solid color-mix(in srgb, var(--danger, #ff6b6b) 45%, transparent); border-radius: 10px; background: var(--danger-wash, rgb(255 107 107 / 0.09)); color: var(--text, #e8eaed); font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-alert svg { color: var(--danger, #ff6b6b); flex: none; } .ds-alert p { margin: 0; flex: 1; font-size: 13.5px; } .ds-alert b { font-weight: 600; } .ds-alert a { height: 30px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--line-strong, #343943); background: var(--raised, #1b1e23); color: var(--text, #e8eaed); font-size: 12.5px; font-weight: 500; text-decoration: none; white-space: nowrap; } .ds-alert a:hover { background: var(--hover, #1f2329); } .ds-alert a:focus-visible { outline: 2px solid var(--accent-text, #c8f65d); outline-offset: 2px; }"
     }
   ],

@@ -109,7 +109,7 @@ The **Connect Google Calendar** button uses the same OAuth client as Google sign
 4. **Check the Verification Center** under **Google Auth Platform**. Google lists both scopes as non-sensitive, so no scope review is needed: once the branding is verified (step 3 of Google sign-in), connecting shows no "unverified app" warning and has no user cap.
 
 If Google ever reclassifies a scope as sensitive, the Verification Center asks for:
-- why each scope is needed: "to subtract the student's busy time from the study hours we plan; we read free/busy only, never events"
+- why each scope is needed: "to subtract the user's busy time from the work hours we plan; we read free/busy only, never events"
 - a short screen recording of connecting, from the button through the consent screen to busy time showing in the app
 - the privacy policy's Limited Use statement, which `/privacy` already has
 
@@ -150,4 +150,5 @@ On https://gityouracttogether.com:
 - Reload while on `/calendar`, to check that deep links work.
 - Subscribe to an .ics address, which runs the Edge Function. In the SQL editor, its `calendars` row should have `url` null and `url_sealed` starting with `v1.`.
 - Open DevTools → Console on a few pages. There should be no `Content-Security-Policy` errors.
-- Start a study timer on one device and watch it appear on another.
+- Start a focus timer on one device and watch it appear on another.
+- Open `/.well-known/security.txt`: it should load as plain text. Its `Expires` date needs renewing yearly (a unit test fails 30 days before it lapses).

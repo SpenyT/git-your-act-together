@@ -1,11 +1,11 @@
 <!-- Traduction française de privacy.en.svelte; garder les deux versions alignées. -->
 <h1>Politique de confidentialité</h1>
-<p class="meta">Dernière mise à jour&nbsp;: 30 novembre 2026</p>
+<p class="meta">Dernière mise à jour&nbsp;: 1er décembre 2026</p>
 
 <p>
-	Git your act together est un planificateur d’études. Cette page explique ce que l’application conserve à votre sujet,
+	Git your act together est un planificateur d’échéances et de temps, pour les étudiants comme pour toute autre personne qui a du travail à planifier. Cette page explique ce que l’application conserve à votre sujet,
 	qui aide à la faire fonctionner et comment tout supprimer. En bref&nbsp;: elle ne garde que ce dont elle a besoin pour
-	planifier vos études, elle ne vend ni ne partage jamais vos données à des fins publicitaires, et vous pouvez supprimer
+	planifier votre travail, elle ne vend ni ne partage jamais vos données à des fins publicitaires, et vous pouvez supprimer
 	votre compte en tout temps.
 </p>
 
@@ -116,9 +116,25 @@
 
 <h2>Vos droits</h2>
 <p>
-	Vous pouvez consulter et corriger vos données dans l’application, et les supprimer comme indiqué ci-dessus. Pour toute autre
-	demande, comme une copie de vos données ou une question sur cette politique, écrivez à
-	<a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>.
+	Vous pouvez consulter et corriger vos données dans l’application, les supprimer comme indiqué ci-dessus et télécharger en
+	tout temps une copie de tout ce que votre compte contient depuis <b>Paramètres → Vos données</b>. La copie est un fichier
+	JSON déchiffré sur votre appareil&nbsp;: elle est donc lisible même si vous utilisez le chiffrement, et quiconque possède
+	le fichier peut la lire. Pour toute autre demande, comme une question sur cette politique, écrivez à
+	<a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>. Nous répondons dans un délai de
+	30 jours.
+</p>
+<p>
+	Si notre réponse ne vous satisfait pas, vous pouvez déposer une plainte auprès de la
+	<a href="https://www.cai.gouv.qc.ca">Commission d’accès à l’information du Québec</a> ou du
+	<a href="https://www.priv.gc.ca">Commissariat à la protection de la vie privée du Canada</a>.
+</p>
+
+<h2>Qui est responsable</h2>
+<p>
+	La personne responsable de la protection des renseignements personnels est l’exploitant de Git your act together,
+	joignable à <a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>. Veuillez signaler les
+	problèmes de sécurité à la même adresse&nbsp;; notre fichier <a href="/.well-known/security.txt">security.txt</a>
+	explique comment.
 </p>
 
 <h2>Modifications</h2>

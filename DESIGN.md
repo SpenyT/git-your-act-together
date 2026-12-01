@@ -1,6 +1,6 @@
 ---
 name: Git Your Act Together
-description: A calm, precise study-planning instrument in graphite with one signal accent.
+description: A calm, precise planning instrument in graphite with one signal accent.
 colors:
   signal: "#c8f65d"
   signal-hover: "#d7fa86"

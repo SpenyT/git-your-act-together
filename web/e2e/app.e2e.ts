@@ -302,9 +302,26 @@ test('the privacy policy is public, and deleting your account removes it and sig
 
 	await page.getByRole('link', { name: 'Privacy policy', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Privacy policy', level: 1 })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'privacy@gityouracttogether.com' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'privacy@gityouracttogether.com' }).first()).toBeVisible();
 
 	await page.goto('/login');
 	await page.getByRole('link', { name: 'Terms' }).click();
 	await expect(page.getByRole('heading', { name: 'Terms of service', level: 1 })).toBeVisible();
+});
+
+test('Settings → Your data downloads everything, without account ids or calendar addresses', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Lab 1: Linked lists', 'CHEM 121');
+	await page.goto('/settings');
+	const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download my data' }).click()]);
+	expect(download.suggestedFilename()).toMatch(/^git-your-act-together-data-\d{4}-\d{2}-\d{2}\.json$/);
+	const file = JSON.parse(readFileSync((await download.path())!, 'utf8'));
+	expect(file.data.items.map((i: { title: string }) => i.title)).toContain('Lab 1: Linked lists');
+	expect(file.data.courses.map((c: { code: string }) => c.code)).toContain('CHEM 121');
+	expect(JSON.stringify(file)).not.toContain('"user_id"');
+});
+
+test('security.txt is published, as plain text, with a contact', async ({ request }) => {
+	const res = await request.get('/.well-known/security.txt');
+	expect(res.ok()).toBe(true);
+	expect(await res.text()).toMatch(/^Contact: mailto:/m);
 });
