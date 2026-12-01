@@ -70,7 +70,13 @@ test('turning it off decrypts everything back to plain text', async ({ unasked: 
 	await expect.poll(() => titles(db)).toEqual([expect.stringMatching(/^e1\./)]);
 
 	await page.goto('/settings');
-	page.once('dialog', (d) => d.accept());
+	await page.getByRole('button', { name: 'Turn off' }).click();
+	// it asks for the passphrase (or the recovery key) first, and a wrong one changes nothing
+	await page.getByLabel('Passphrase').fill('not the passphrase');
+	await page.getByRole('button', { name: 'Turn off' }).click();
+	await expect(page.getByRole('alert')).toContainText("That passphrase didn't work.");
+	await expect.poll(() => titles(db)).toEqual([expect.stringMatching(/^e1\./)]);
+	await page.getByLabel('Passphrase').fill(PASS);
 	await page.getByRole('button', { name: 'Turn off' }).click();
 	await expect(page.getByRole('button', { name: 'Turn on' })).toBeVisible();
 	await expect.poll(() => titles(db)).toEqual(['Secret essay']);

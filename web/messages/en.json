@@ -935,7 +935,7 @@
 	"set_vault_on_help": "Your course names, deadlines and notes are encrypted on your device. Dates, hours and colours are not.",
 	"set_vault_turn_on": "Turn on",
 	"set_vault_turn_off": "Turn off",
-	"set_vault_turn_off_confirm": "Turn encryption off? Your data will be saved as plain text again.",
+	"set_vault_turn_off_help": "Enter your passphrase or recovery key to turn encryption off. Your data will be saved as plain text again.",
 	"set_vault_decrypting": "Decrypting…",
 	"set_vault_unreadable": "{count} items couldn't be decrypted, so encryption stayed on.",
 	"set_vault_change": "Change passphrase",

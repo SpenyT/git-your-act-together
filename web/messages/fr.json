@@ -935,7 +935,7 @@
 	"set_vault_on_help": "Les noms de vos cours, vos échéances et vos notes sont chiffrés sur votre appareil. Les dates, les heures et les couleurs ne le sont pas.",
 	"set_vault_turn_on": "Activer",
 	"set_vault_turn_off": "Désactiver",
-	"set_vault_turn_off_confirm": "Désactiver le chiffrement\u00a0? Vos données seront de nouveau enregistrées en clair.",
+	"set_vault_turn_off_help": "Saisissez votre phrase secrète ou votre clé de récupération pour désactiver le chiffrement. Vos données seront de nouveau enregistrées en clair.",
 	"set_vault_decrypting": "Déchiffrement…",
 	"set_vault_unreadable": "{count} éléments n’ont pas pu être déchiffrés, le chiffrement reste donc activé.",
 	"set_vault_change": "Changer la phrase secrète",

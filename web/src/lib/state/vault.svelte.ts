@@ -138,6 +138,12 @@ class Vault {
 		this.status = 'on';
 	}
 
+	/** Proves who is asking before something risky: throws "Wrong passphrase." or "Wrong recovery key.". */
+	async verify(secret: Secret) {
+		if (!this.keys) throw new Error('Encryption is not set up.');
+		await unlockKey(this.userId, this.keys, secret, kdf);
+	}
+
 	/** A new passphrase. `current` (the old passphrase or the recovery key) proves who is asking. */
 	async changePassphrase(current: Secret, next: string) {
 		if (!this.keys) throw new Error('Encryption is not set up.');

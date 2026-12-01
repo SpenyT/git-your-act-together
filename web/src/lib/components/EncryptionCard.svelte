@@ -9,7 +9,8 @@
 	import VaultSetup from './VaultSetup.svelte';
 
 	let setting = $state(false);
-	let panel = $state<null | 'change' | 'recovery'>(null);
+	let panel = $state<null | 'change' | 'recovery' | 'off'>(null);
+	let useRecovery = $state(false);
 	let current = $state('');
 	let next = $state('');
 	let nextOk = $state(false);
@@ -29,7 +30,7 @@
 		}
 	}
 
-	const close = () => ((panel = null), (current = next = newKey = err = ''));
+	const close = () => ((panel = null), (useRecovery = false), (current = next = newKey = err = ''));
 
 	function change(e: SubmitEvent) {
 		e.preventDefault();
@@ -48,12 +49,17 @@
 		});
 	}
 
-	async function turnOff() {
-		if (!confirm(m.set_vault_turn_off_confirm())) return;
-		await run(async () => {
+	/** Turning it off needs the passphrase or the recovery key, like changing either does. */
+	function turnOff(e: SubmitEvent) {
+		e.preventDefault();
+		return run(async () => {
+			await vault.verify(useRecovery ? { recovery: current } : { passphrase: current });
 			const left = await data.convert('open'); // decrypt every row first, so nothing is left unreadable
 			if (left) err = m.set_vault_unreadable({ count: left });
-			else await vault.turnOff();
+			else {
+				await vault.turnOff();
+				close();
+			}
 		});
 	}
 
@@ -111,13 +117,29 @@
 				</div>
 			</form>
 		{/if}
+	{:else if panel === 'off'}
+		<form class="stack" onsubmit={turnOff}>
+			<p class="help">{m.set_vault_turn_off_help()}</p>
+			<label class="field">
+				<span class="label">{useRecovery ? m.vault_recovery() : m.vault_pass()}</span>
+				<input class="input" type="password" bind:value={current} autocomplete={useRecovery ? 'off' : 'current-password'} autocapitalize="none" spellcheck="false" required />
+			</label>
+			{#if err}<p class="err" role="alert">{err}</p>{/if}
+			<div class="actions">
+				<button class="btn btn-danger" disabled={!current || busy}>{busy ? m.set_vault_decrypting() : m.set_vault_turn_off()}</button>
+				<button type="button" class="btn btn-ghost" disabled={busy} onclick={() => ((useRecovery = !useRecovery), (current = ''), (err = ''))}>
+					{useRecovery ? m.vault_use_pass() : m.vault_use_recovery()}
+				</button>
+				<button type="button" class="btn btn-ghost" disabled={busy} onclick={close}>{m.vault_back()}</button>
+			</div>
+		</form>
 	{:else}
 		<div class="actions">
 			<button class="btn" onclick={() => (panel = 'change')}>{m.set_vault_change()}</button>
 			<button class="btn" onclick={() => (panel = 'recovery')}>{m.set_vault_new_key()}</button>
 			<button class="btn" onclick={lock}>{m.set_vault_lock()}</button>
 			<button class="btn" onclick={backup}>{m.set_vault_backup()}</button>
-			<button class="btn btn-danger" disabled={busy} onclick={turnOff}>{busy ? m.set_vault_decrypting() : m.set_vault_turn_off()}</button>
+			<button class="btn btn-danger" onclick={() => (panel = 'off')}>{m.set_vault_turn_off()}</button>
 		</div>
 		{#if err}<p class="err" role="alert">{err}</p>{/if}
 	{/if}
