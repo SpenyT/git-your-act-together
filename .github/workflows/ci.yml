@@ -75,6 +75,8 @@ jobs:
           name: site
           path: web/build
           retention-days: 7
+          # v4 skips dot-folders by default, which would drop /.well-known/security.txt from the deploy
+          include-hidden-files: true
 
   e2e:
     name: End-to-end (Playwright + local Supabase)
