@@ -108,6 +108,8 @@
 			ui.search = true;
 			return;
 		}
+		// holding Shift for a capital letter is not a key press of its own: it must not end a pending G
+		if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'].includes(e.key)) return;
 		if (e.defaultPrevented || e.isComposing || typing(e.target) || (e.target as Element).closest?.('dialog')) return;
 		const key = e.key.toLowerCase();
 		if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {

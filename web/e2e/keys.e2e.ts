@@ -30,6 +30,26 @@ test('? lists the shortcuts, G then a letter goes to a page, C goes to the commi
 	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
 	await expect(line(page)).toBeFocused();
 
+	// capital letters count too (Caps Lock, or Shift held): Shift pressed on its own does not cancel the G
+	await blur(page); // the commit bar still has the keyboard
+	await page.keyboard.press('Shift+/'); // ? is Shift and the slash key
+	await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Shift+G');
+	await page.keyboard.press('Shift+T');
+	await expect(page.getByRole('heading', { name: 'Timeline', level: 1 })).toBeVisible();
+	await page.keyboard.press('Shift+G');
+	await page.keyboard.press('Shift+H');
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	await page.keyboard.press('g');
+	await page.keyboard.press('i');
+	await expect(page).toHaveURL(/\/import/);
+	await page.keyboard.press('g');
+	await page.keyboard.press('h');
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	await page.keyboard.press('c');
+	await expect(line(page)).toBeFocused();
+
 	// the keys are just letters while typing
 	await page.keyboard.type('gt n?/c');
 	await expect(line(page)).toHaveValue('gt n?/c');
