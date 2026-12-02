@@ -125,8 +125,10 @@
 			placeholder={m.set_search_placeholder()}
 			aria-label={m.set_search_placeholder()}
 			onkeydown={(e) => {
-				if (e.key === 'Escape' && q) {
-					q = '';
+				// Esc clears what is typed; once it is empty, it lets go of the box
+				if (e.key === 'Escape') {
+					if (q) q = '';
+					else e.currentTarget.blur();
 					e.stopPropagation();
 				}
 			}}

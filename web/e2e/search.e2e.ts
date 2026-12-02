@@ -27,6 +27,9 @@ test('searching Settings leaves only the cards that match, in any accent, and Es
 	await find.press('Escape');
 	await expect(find).toHaveValue('');
 	await expect(cards(page)).toHaveCount(total);
+	await expect(find).toBeFocused(); // the first Esc only clears
+	await find.press('Escape'); // the second lets go of the box
+	await expect(find).not.toBeFocused();
 });
 
 const line = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: /Commit a deadline/ });

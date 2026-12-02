@@ -289,3 +289,18 @@ test('two items with the same title can be tabbed through without breaking the p
 	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
 	expect(errors).toEqual([]);
 });
+
+test('Esc lets go of the commit bar: the menu first, then the cursor', async ({ signedIn: page }) => {
+	await line(page).focus();
+	await page.keyboard.type('/');
+	await expect(page.getByRole('option').first()).toBeVisible();
+	await page.keyboard.press('Escape'); // closes the menu, still in the bar
+	await expect(page.getByRole('option')).toHaveCount(0);
+	await expect(line(page)).toBeFocused();
+	await page.keyboard.press('Escape'); // now it lets go
+	await expect(line(page)).not.toBeFocused();
+	// and with nothing open, one Esc is enough
+	await line(page).focus();
+	await page.keyboard.press('Escape');
+	await expect(line(page)).not.toBeFocused();
+});

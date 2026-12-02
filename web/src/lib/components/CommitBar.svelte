@@ -127,8 +127,10 @@
 			} else if (e.key === 'ArrowDown' && browsing) {
 				e.preventDefault();
 				recall(at + 1 < history.length ? at + 1 : -1);
-			} else if (e.key === 'Escape' && browsing) {
-				recall(-1);
+			} else if (e.key === 'Escape') {
+				// first Esc closes the menu or leaves the history, the next one lets go of the bar
+				if (browsing) recall(-1);
+				else input?.blur();
 			}
 			return;
 		}
