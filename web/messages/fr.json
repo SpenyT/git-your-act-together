@@ -68,7 +68,7 @@
 	"kb_then": "puis",
 	"kb_or": "ou",
 	"kb_bar_tab": "Compléter la suggestion",
-	"kb_bar_arrows": "Choisir une suggestion, ou un commit précédent",
+	"kb_bar_arrows": "Choisir une suggestion, ou une ligne déjà validée",
 	"kb_bar_esc": "Fermer les suggestions",
 	"kb_tl_move": "Décaler d’un jour, plus tôt ou plus tard, la séance sélectionnée",
 	"common_cancel": "Annuler",
