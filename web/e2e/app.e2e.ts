@@ -364,3 +364,33 @@ test('the calendars card grows smoothly when the schedule importer opens inside 
 	expect(new Set(h).size).toBeGreaterThan(3); // it passed through in-between heights
 	expect(h[h.length - 1]).toBeGreaterThan(h[0]);
 });
+
+test('on a phone, changing tab is instant (no view transition) and the tab bar stays in view', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.evaluate(() => {
+		(window as unknown as { vt: number }).vt = 0;
+		document.startViewTransition = () => {
+			(window as unknown as { vt: number }).vt++;
+			return undefined as never;
+		};
+	});
+	const tabs = page.getByRole('navigation', { name: 'Main' });
+	for (const name of ['Calendar', 'Timeline', 'Settings', 'Today']) {
+		await tabs.getByRole('link', { name }).click();
+		await expect(tabs).toBeInViewport();
+	}
+	expect(await page.evaluate(() => (window as unknown as { vt: number }).vt)).toBe(0);
+});
+
+test('Settings: the date and "that day" fields fit a phone screen', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto('/settings');
+	const card = page.locator('#set-off');
+	const date = card.locator('input[type=date]');
+	const sel = card.getByRole('button', { name: 'That day' }).or(card.getByRole('combobox', { name: 'That day' })).first();
+	await date.scrollIntoViewIfNeeded();
+	const a = (await date.boundingBox())!;
+	const b = (await sel.boundingBox())!;
+	expect(a.y + a.height).toBeLessThanOrEqual(b.y + 1); // stacked, never overlapping
+	expect(a.x + a.width).toBeLessThanOrEqual(390);
+});

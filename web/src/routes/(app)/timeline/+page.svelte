@@ -17,6 +17,8 @@
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	// no fade-in on a phone: a tab change there should be instant
+	const fadeMs = () => (prefersReducedMotion.current || matchMedia('(max-width: 899px)').matches ? 0 : 260);
 
 	const MIN_DAYS = 21;
 	// folding a course (or items coming and going) slides their rows open and shut instead of snapping
@@ -321,12 +323,12 @@
 					{#each edges as e (e.key)}<path d={e.d} style:d="path('{e.d}')" stroke={e.color} />{/each}
 				</svg>
 				<div class="daygrid" aria-hidden="true">
-					{#each dates as d, i (d)}<i class:now={i === 0} in:fade|local={{ duration: prefersReducedMotion.current ? 0 : 260 }}></i>{/each}
+					{#each dates as d, i (d)}<i class:now={i === 0} in:fade|local={{ duration: fadeMs() }}></i>{/each}
 				</div>
 				<div class="corner"></div>
 				<div class="scale" aria-hidden="true">
 					{#each dates as d, i (d)}
-						<span class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} in:fade|local={{ duration: prefersReducedMotion.current ? 0 : 260 }}>
+						<span class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} in:fade|local={{ duration: fadeMs() }}>
 							{#if i === 0 || d.endsWith('-01')}<b class="mon">{monthName(d)}</b>{/if}
 							<span class="wd">{parseDay(d).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span>
 							<span class="dn num">{parseDay(d).getDate()}</span>

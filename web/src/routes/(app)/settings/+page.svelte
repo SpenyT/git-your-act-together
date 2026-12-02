@@ -431,6 +431,26 @@
 		gap: 5px;
 		flex: 1 1 160px;
 	}
+	/* the native date control has a width of its own on phones: let it take the column's */
+	.field :global(input.input) {
+		min-width: 0;
+		width: 100%;
+		box-sizing: border-box;
+		-webkit-appearance: none;
+		appearance: none;
+		min-height: 40px;
+	}
+	@media (max-width: 520px) {
+		.field {
+			flex-basis: 100%;
+		}
+		.field.small {
+			flex-basis: 100%;
+		}
+		.save {
+			width: 100%;
+		}
+	}
 	.field.small {
 		flex: 0 1 100px;
 	}

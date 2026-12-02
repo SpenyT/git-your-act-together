@@ -240,7 +240,6 @@
 		min-height: 100dvh;
 	}
 	main {
-		view-transition-name: page;
 		min-width: 0;
 		padding-bottom: calc(80px + env(safe-area-inset-bottom));
 	}
@@ -277,7 +276,6 @@
 		display: none;
 	}
 	.top {
-		view-transition-name: topbar;
 		position: sticky;
 		top: 0;
 		z-index: 10;
@@ -294,7 +292,6 @@
 		margin-right: auto;
 	}
 	.tabs {
-		view-transition-name: tabbar;
 		position: fixed;
 		inset: auto 0 0 0;
 		z-index: 10;
@@ -427,6 +424,10 @@
 
 	/* desktop: fixed sidebar */
 	@media (min-width: 900px) {
+		/* the cross-fade between pages is for desktop only: on a phone a tab change is instant */
+		main {
+			view-transition-name: page;
+		}
 		.shell {
 			display: grid;
 			grid-template-columns: 236px minmax(0, 1fr);
