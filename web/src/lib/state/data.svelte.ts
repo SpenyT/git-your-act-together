@@ -75,8 +75,18 @@ class AppData {
 		return m;
 	});
 
+	/**
+	 * The planned sessions of the last plan, offered back to the next one so a change moves only what
+	 * it must (a plain field on purpose: the plan reads it, and it isn't something to react to).
+	 */
+	private prev: { item_id: string; date: string; minutes: number }[] = [];
+
 	/** Recomputed in WASM whenever any of the above changes. */
-	plan = $derived(computePlan(buildPlanInput(this, this.today)));
+	plan = $derived.by(() => {
+		const plan = computePlan({ ...buildPlanInput(this, this.today), prev: this.prev });
+		this.prev = plan.days.flatMap((d) => d.chunks.filter((c) => !c.pinned).map((c) => ({ item_id: c.item_id, date: d.date, minutes: c.minutes })));
+		return plan;
+	});
 
 	courseById = $derived(new Map(this.courses.map((c) => [c.id, c])));
 	itemById = $derived(new Map(this.items.map((i) => [i.id, i])));
@@ -634,11 +644,14 @@ class AppData {
 			created_at: new Date().toISOString()
 		};
 		return this.save(
-			() =>
-				(this.pins = [
+			() => {
+				// the session that was moved is no longer on its old day; the rest of the plan stays put
+				if (!wasPinned) this.prev = this.prev.map((c) => (c.item_id === itemId && c.date === from ? { ...c, minutes: Math.max(0, c.minutes - minutes) } : c));
+				this.pins = [
 					...this.pins.filter((p) => !(p.item_id === itemId && (p.date === to || (wasPinned && p.date === from)))),
 					row
-				]),
+				];
+			},
 			async () => {
 				if (wasPinned) {
 					const r = await supabase.from('pins').delete().eq('item_id', itemId).eq('date', from);

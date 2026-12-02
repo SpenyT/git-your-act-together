@@ -58,6 +58,14 @@ pub struct Pin {
     pub minutes: u32,
 }
 
+/// A session the previous plan had: the planner offers it its old day again before anything else.
+#[derive(Deserialize, Debug)]
+pub struct Prev {
+    pub item_id: String,
+    pub date: String,
+    pub minutes: u32,
+}
+
 #[derive(Deserialize, Debug)]
 pub struct PlanInput {
     pub today: String,
@@ -72,6 +80,9 @@ pub struct PlanInput {
     /// Days an item must not be planned on ("skip for now").
     #[serde(default)]
     pub skips: Vec<Skip>,
+    /// The sessions of the plan before this change, so what the change doesn't touch stays where it was.
+    #[serde(default)]
+    pub prev: Vec<Prev>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -285,6 +296,29 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
         }
     }
 
+    // What the previous plan had, per item and in date order, cut to what's left to place. These
+    // days are held back from other items until the item's turn, so a change moves only what it must.
+    let mut keep: Vec<Vec<(usize, u32)>> = vec![vec![]; n];
+    let mut reserved: Vec<u32> = vec![0; days.len()];
+    let mut offered: Vec<(i64, usize, u32)> = Vec::new();
+    for p in &input.prev {
+        if let (Some(&j), Ok(d)) = (index.get(p.item_id.as_str()), date(&p.date).map(|d| d - today))
+            && (0..=jobs[j].end).contains(&d)
+            && !skipped.contains(&(j, d as usize))
+        {
+            offered.push((d, j, p.minutes));
+        }
+    }
+    offered.sort_unstable();
+    for (d, j, minutes) in offered {
+        let (d, left) = (d as usize, jobs[j].left - keep[j].iter().map(|c| c.1).sum::<u32>().min(jobs[j].left));
+        let m = minutes.min(left);
+        if m > 0 && days[d].free() >= reserved[d] + m {
+            reserved[d] += m;
+            keep[j].push((d, m));
+        }
+    }
+
     // Earliest deadline first, among items whose prerequisites are already placed.
     let key = |jobs: &[Job], j: usize| Reverse((jobs[j].end, 255 - jobs[j].it.difficulty, jobs[j].it.id.clone(), j));
     let mut waiting_on: Vec<usize> = deps.iter().map(Vec::len).collect();
@@ -302,6 +336,16 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
         let start = natural.max(floor);
         let mut lastd: Option<i64> = None;
 
+        // First its old days again, where they still fit and still come after what it waits on.
+        for &(d, m) in &keep[j] {
+            reserved[d] -= m;
+            if d as i64 >= floor && days[d].free() >= m {
+                days[d].add(&it.id, m, false);
+                lastd = lastd.max(Some(d as i64));
+                left -= m;
+            }
+        }
+
         // Round-robin one chunk per day. Exams fill from the exam backwards so the
         // leftover lands closest to it; everything else fills front to back.
         let usable = |d: i64| !skipped.contains(&(j, d as usize));
@@ -310,33 +354,38 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
         } else {
             (start..=end).filter(|&d| usable(d)).map(|d| d as usize).collect()
         };
-        while left > 0 {
-            let mut placed = false;
-            for &d in &window {
-                let m = CHUNK.min(left);
-                if left > 0 && days[d].free() >= m {
+        // Days other items still hold from the previous plan are left alone, unless that's the
+        // only way to fit: a second pass then takes them.
+        for respect in [true, false] {
+            let room = |days: &[Day], d: usize| days[d].free().saturating_sub(if respect { reserved[d] } else { 0 });
+            while left > 0 {
+                let mut placed = false;
+                for &d in &window {
+                    let m = CHUNK.min(left);
+                    if left > 0 && room(&days, d) >= m {
+                        days[d].add(&it.id, m, false);
+                        lastd = lastd.max(Some(d as i64));
+                        left -= m;
+                        placed = true;
+                    }
+                }
+                if !placed {
+                    break;
+                }
+            }
+
+            // Window full: spill to earlier days (but not before the floor), nearest first.
+            for d in (floor..start).rev().filter(|&d| usable(d)) {
+                let d = d as usize;
+                let m = room(&days, d).min(left);
+                if left == 0 {
+                    break;
+                }
+                if m >= CHUNK.min(left) {
                     days[d].add(&it.id, m, false);
                     lastd = lastd.max(Some(d as i64));
                     left -= m;
-                    placed = true;
                 }
-            }
-            if !placed {
-                break;
-            }
-        }
-
-        // Window full: spill to earlier days (but not before the floor), nearest first.
-        for d in (floor..start).rev().filter(|&d| usable(d)) {
-            let d = d as usize;
-            let m = days[d].free().min(left);
-            if left == 0 {
-                break;
-            }
-            if m >= CHUNK.min(left) {
-                days[d].add(&it.id, m, false);
-                lastd = lastd.max(Some(d as i64));
-                left -= m;
             }
         }
         last[j] = last[j].max(lastd);
@@ -377,6 +426,7 @@ mod tests {
             items,
             pins: vec![],
             skips: vec![],
+            prev: vec![],
         }
     }
 
@@ -543,5 +593,95 @@ mod tests {
         assert_eq!(placed(&p, "exam"), 300);
         // and the ordinary item is unaffected
         assert!(last_day(&p, "normal").unwrap() <= 4);
+    }
+
+    /// The plan as the sessions a later plan is told to keep.
+    fn as_prev(p: &Plan) -> Vec<Prev> {
+        p.days
+            .iter()
+            .flat_map(|d| d.chunks.iter().filter(|c| !c.pinned).map(|c| Prev { item_id: c.item_id.clone(), date: d.date.clone(), minutes: c.minutes }))
+            .collect()
+    }
+
+    fn days_of(p: &Plan, id: &str) -> Vec<(usize, u32)> {
+        p.days.iter().enumerate().filter_map(|(i, d)| d.chunks.iter().find(|c| c.item_id == id).map(|c| (i, c.minutes))).collect()
+    }
+
+    fn busy() -> Vec<Item> {
+        vec![
+            item("exam", "2026-12-10", 600, 5, Kind::Exam),
+            item("hw", "2026-12-04", 240, 2, Kind::Assignment),
+            item("read", "2026-12-02", 90, 1, Kind::Reading),
+            item("proj", "2026-12-20", 900, 4, Kind::Project),
+        ]
+    }
+
+    #[test]
+    fn telling_it_the_plan_it_just_made_changes_nothing() {
+        let mut inp = input(busy());
+        let first = plan(&inp).unwrap();
+        inp.prev = as_prev(&first);
+        assert_eq!(plan(&inp).unwrap(), first);
+        // also with waits and a skipped day in the mix
+        let mut inp = input(vec![after("a", "2026-12-04", 120, &[]), after("b", "2026-12-10", 240, &["a"]), after("c", "2026-12-08", 200, &[])]);
+        inp.skips.push(Skip { item_id: "c".into(), date: "2026-12-01".into() });
+        let first = plan(&inp).unwrap();
+        inp.prev = as_prev(&first);
+        assert_eq!(plan(&inp).unwrap(), first);
+    }
+
+    #[test]
+    fn pinning_one_session_leaves_the_other_items_where_they_were() {
+        let mut inp = input(busy());
+        let before = plan(&inp).unwrap();
+        // move 30 minutes of hw from its first day to the last day before it is due, as a drag does
+        let from = first_day(&before, "hw").unwrap();
+        let mut prev = as_prev(&before);
+        let at = prev.iter().position(|p| p.item_id == "hw" && p.date == before.days[from].date).unwrap();
+        prev[at].minutes -= 30;
+        inp.pins.push(Pin { item_id: "hw".into(), date: "2026-12-04".into(), minutes: 30 });
+        let loose = plan(&inp).unwrap();
+        inp.prev = prev;
+        let kept = plan(&inp).unwrap();
+        for id in ["exam", "read", "proj"] {
+            assert_eq!(days_of(&kept, id), days_of(&before, id), "{id} stays where it was");
+        }
+        assert_eq!(placed(&kept, "hw"), 240);
+        assert!(kept.days[4].chunks.contains(&Chunk { item_id: "hw".into(), minutes: 30, pinned: true }));
+        // without the hint the same change shuffles at least one other item, which is what this prevents
+        assert!(["exam", "read", "proj"].iter().any(|id| days_of(&loose, id) != days_of(&before, id)), "the change used to ripple");
+    }
+
+    #[test]
+    fn it_still_moves_what_has_to_move() {
+        let mut inp = input(vec![item("b", "2026-12-03", 120, 3, Kind::Other), item("x", "2026-12-20", 120, 1, Kind::Other)]);
+        let before = plan(&inp).unwrap();
+        assert!(days_of(&before, "b").iter().any(|d| d.0 == 0), "b has a session today");
+        // x gets pinned for the whole of today, so b's session today has no room left
+        let mut prev = as_prev(&before);
+        prev.retain(|p| p.item_id == "b");
+        inp.prev = prev;
+        inp.pins.push(Pin { item_id: "x".into(), date: "2026-11-30".into(), minutes: 120 });
+        let after_pin = plan(&inp).unwrap();
+        assert!(days_of(&after_pin, "b").iter().all(|d| d.0 != 0), "today is full, so b moves off it");
+        assert_eq!(placed(&after_pin, "b"), 120, "and all of its time is still placed");
+        assert!(after_pin.overloaded.is_empty());
+    }
+
+    #[test]
+    fn old_days_past_the_deadline_or_before_what_it_waits_on_are_dropped() {
+        let mut inp = input(vec![after("a", "2026-12-04", 120, &[]), after("b", "2026-12-10", 120, &[])]);
+        inp.prev = vec![
+            Prev { item_id: "a".into(), date: "2026-12-09".into(), minutes: 60 }, // after a is due
+            Prev { item_id: "b".into(), date: "2026-11-20".into(), minutes: 60 }, // in the past
+            Prev { item_id: "gone".into(), date: "2026-12-01".into(), minutes: 60 }, // no longer in the plan
+        ];
+        let p = plan(&inp).unwrap();
+        assert!(last_day(&p, "a").unwrap() <= 4);
+        assert_eq!((placed(&p, "a"), placed(&p, "b")), (120, 120));
+        let mut dep = input(vec![after("a", "2026-12-04", 120, &[]), after("b", "2026-12-10", 60, &["a"])]);
+        dep.prev = vec![Prev { item_id: "b".into(), date: "2026-11-30".into(), minutes: 60 }]; // before a is done
+        let p = plan(&dep).unwrap();
+        assert!(first_day(&p, "b").unwrap() > last_day(&p, "a").unwrap());
     }
 }

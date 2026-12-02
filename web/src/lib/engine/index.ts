@@ -13,6 +13,8 @@ export interface PlanInput {
 	pins?: { item_id: string; date: string; minutes: number }[];
 	/** Days an item must not be planned on ("skip for now"). */
 	skips?: { item_id: string; date: string }[];
+	/** The sessions of the plan before this change: what the change doesn't touch stays on its old days. */
+	prev?: { item_id: string; date: string; minutes: number }[];
 }
 
 export interface Plan {
