@@ -379,7 +379,7 @@
 			</label>
 			{#if menu}
 				<ul id="commit-sugg" class="menu" class:up role="listbox" aria-label={m.commit_sugg()}>
-					{#each shown as s, i (s.kind + s.insert)}
+					{#each shown as s, i (s.kind + s.insert + (s.id ?? i))}
 						<li
 							id="sg-{i}"
 							role="option"

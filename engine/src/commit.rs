@@ -1203,8 +1203,11 @@ impl Context {
             .filter(|i| if parent { i.parent_id.is_none() } else { !p.after.contains(&i.id) && p.parent_id.as_deref() != Some(i.id.as_str()) })
             .collect();
         items.sort_by(|a, b| (Some(a.course_id.as_str()) != head, &a.due).cmp(&(Some(b.course_id.as_str()) != head, &b.due)));
+        // Two items with one title can't be told apart by it: those are written as their hash instead.
+        let shared = |i: &ItemIn| i.hash.len() >= 8 && self.items.iter().filter(|j| norm(&j.title) == norm(&i.title)).count() > 1;
         let rows = items.into_iter().map(|i| {
-            let mut r = row("item", format!("\"{}\" ", i.title.replace(is_quote, "")), i.title.clone());
+            let said = if shared(i) { i.hash[..8].to_string() } else { i.title.replace(is_quote, "") };
+            let mut r = row("item", format!("\"{said}\" "), i.title.clone());
             r.id = Some(i.id.clone());
             r
         });
@@ -1723,5 +1726,97 @@ mod tests {
             }
             assert!(!seen.is_empty());
         }
+    }
+
+    /// Data shapes a real account can have: nothing yet, only finished work, no courses, a HEAD that points
+    /// somewhere, parents and waits already there, titles with quotes and flag-like words.
+    fn shapes() -> Vec<Context> {
+        let mut out = vec![];
+        let mut c = ctx();
+        c.items.clear();
+        out.push(c);
+        let mut c = ctx();
+        for it in c.items.iter_mut() {
+            it.done = true;
+        }
+        out.push(c);
+        let mut c = ctx();
+        c.courses.clear();
+        out.push(c);
+        let mut c = ctx();
+        c.head = Head { course: Some("m".into()), branch: Some("b1".into()) };
+        out.push(c);
+        let mut c = ctx();
+        c.items[1].parent_id = Some("mid".into());
+        c.items[2].parent_id = Some("mid".into());
+        c.deps = vec![("l5".into(), "proj".into()), ("proj".into(), "essay".into())];
+        out.push(c);
+        let mut c = ctx();
+        c.items[0].title = "-a \"x\" -p".into();
+        c.items[1].title = "after in".into();
+        c.items[2].title = "".into();
+        c.items[3].title = "\"".into();
+        out.push(c);
+        let mut c = ctx();
+        c.items.truncate(1);
+        c.courses.truncate(1);
+        c.branches.clear();
+        out.push(c);
+        out
+    }
+
+    #[test]
+    fn plain_tabbing_never_panics_whatever_the_data_looks_like() {
+        for c in shapes() {
+            // Tab takes the first suggestion, again and again, as a person holding the key does
+            for start in ["/", "", "git ", "/commit ", "\"T\" "] {
+                let mut t = start.to_string();
+                for _ in 0..40 {
+                    let comp = c.complete(&t, t.encode_utf16().count());
+                    let _ = c.parse(&t);
+                    match comp.items.first() {
+                        Some(s) => t = tab(&t, &comp, s),
+                        None => break,
+                    }
+                }
+            }
+            // and every branch of it, a few levels down
+            let mut frontier: Vec<String> = vec!["/".into(), "".into(), "git commit ".into()];
+            let mut seen = std::collections::HashSet::new();
+            for _ in 0..10 {
+                let mut next = vec![];
+                for t in &frontier {
+                    let comp = c.complete(t, t.encode_utf16().count());
+                    let _ = c.parse(t);
+                    for s in comp.items.iter().take(8) {
+                        let n = tab(t, &comp, s);
+                        if seen.insert(n.clone()) {
+                            next.push(n);
+                        }
+                    }
+                }
+                frontier = next.into_iter().take(800).collect();
+            }
+        }
+    }
+
+    #[test]
+    fn items_that_share_a_title_are_suggested_by_their_hash_so_the_choice_sticks() {
+        let mut c = ctx();
+        c.items.push(ItemIn { id: "lab-p".into(), title: "Lab 5".into(), course_id: "p".into(), parent_id: None, branch_id: None, due: "2026-12-14".into(), kind: "assignment".into(), hash: "5d2e91c07a".into(), done: false });
+        let line = "/commit -m \"X\" -a \"";
+        let comp = c.complete(line, line.encode_utf16().count());
+        let labs: Vec<&Suggestion> = comp.items.iter().filter(|s| s.label == "Lab 5").collect();
+        assert_eq!(labs.len(), 2);
+        assert_ne!(labs[0].insert, labs[1].insert, "the two rows say different things");
+        // each one, once written, finds its own item
+        for s in labs {
+            let text = tab(line, &comp, s);
+            let p = c.parse(&text);
+            assert_eq!(p.after, vec![s.id.clone().unwrap()], "{text}");
+            assert!(!p.diagnostics.iter().any(|d| d.code == "ambiguous_ref"), "{text}");
+        }
+        // and a title nobody shares is still written as its title
+        assert!(comp.items.iter().any(|s| s.label == "Essay" && s.insert == "\"Essay\" "));
     }
 }

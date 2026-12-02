@@ -265,3 +265,27 @@ test('the chips under the line select their value in it, and offer an option the
 	await expect(line(page)).toHaveValue('"Lab" 1h fri -k ');
 	await expect(menu(page).getByRole('option').first()).toBeVisible();
 });
+
+// Two items with one title made the suggestion rows share a key, which crashed the page into "500 Internal Error".
+test('two items with the same title can be tabbed through without breaking the page', async ({ signedIn: page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(String(e)));
+	await addFirstItem(page, 'Lab', 'MATH 221');
+	await line(page).fill('"Lab" 1h dec 12 @PHIL101');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText(/add: Lab.*add: Lab/s);
+
+	await line(page).focus();
+	await page.keyboard.type('/commit -m "X" -a "');
+	await expect(page.getByRole('option', { name: /^Lab/ })).toHaveCount(2); // both are offered
+	await page.keyboard.press('Tab');
+	await expect(line(page)).toHaveValue(/-a "[0-9a-f]{8}" $/); // written as its hash, so it means that one
+
+	// and Tab from the bare slash, over and over, is fine
+	await line(page).fill('');
+	await line(page).focus();
+	await page.keyboard.type('/');
+	for (let i = 0; i < 30; i++) await page.keyboard.press('Tab');
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	expect(errors).toEqual([]);
+});
