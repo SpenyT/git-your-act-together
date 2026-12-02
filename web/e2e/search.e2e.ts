@@ -49,6 +49,7 @@ test('Ctrl+K finds an item and opens it, goes to a page, and goes to a settings 
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('dialog', { name: 'Edit item' })).toBeVisible();
 	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog', { name: 'Edit item' })).toBeHidden(); // Ctrl+K means nothing inside a dialog
 
 	// pages
 	await page.keyboard.press('Control+k');

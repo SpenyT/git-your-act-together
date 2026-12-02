@@ -1685,4 +1685,43 @@ mod tests {
         // other commands take their own arguments, not options
         assert!(at_end(&c, "git merge \"Lab 5\" \"Project\" ").items.is_empty());
     }
+
+    /// What the page does on Tab: replace the typed word (a UTF-16 span) with the suggestion.
+    fn tab(text: &str, c: &Completion, s: &Suggestion) -> String {
+        let u: Vec<u16> = text.encode_utf16().collect();
+        let mut out: Vec<u16> = u[..c.start.min(u.len())].to_vec();
+        out.extend(s.insert.encode_utf16());
+        out.extend(&u[c.end.min(u.len())..]);
+        String::from_utf16(&out).unwrap()
+    }
+
+    #[test]
+    fn tabbing_through_suggestions_never_panics_even_with_accents_and_emoji() {
+        let mut odd = ctx();
+        odd.courses[0].code = "MÀTH 221".into();
+        odd.courses.push(CourseIn { id: "z".into(), code: "日本語 1".into() });
+        odd.branches[0].name = "labös".into();
+        odd.items[0].title = "Étude 📚 \"quoted\" lab".into();
+        odd.items[1].title = "😀".into();
+        for c in [ctx(), odd] {
+            let mut seen = std::collections::HashSet::new();
+            let mut frontier: Vec<String> = ["/", "", "git commit ", "\"", "/commit ", "@", "in \"", "-p \"", "É", "📚"].iter().map(|s| s.to_string()).collect();
+            for _ in 0..12 {
+                let mut next = vec![];
+                for t in &frontier {
+                    let cursor = t.encode_utf16().count();
+                    let comp = c.complete(t, cursor);
+                    let _ = c.parse(t);
+                    for s in comp.items.iter().take(5) {
+                        let n = tab(t, &comp, s);
+                        if seen.insert(n.clone()) {
+                            next.push(n);
+                        }
+                    }
+                }
+                frontier = next.into_iter().take(600).collect();
+            }
+            assert!(!seen.is_empty());
+        }
+    }
 }

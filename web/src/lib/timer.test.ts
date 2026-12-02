@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { DEFAULT_STUDY, breakNow, clock, elapsed, expire, finish, pause, remaining, skipBreak, start, type Study } from './timer.js';
+import { DEFAULT_STUDY, breakNow, clock, elapsed, expire, extend, finish, pause, phaseMs, remaining, skipBreak, start, type Study } from './timer.js';
 
 const T0 = Date.parse('2026-12-02T10:00:00Z');
 const MIN = 60_000;
@@ -58,4 +58,52 @@ test('nothing is logged without an item, and skipping a break starts focusing', 
 
 test('clock formats minutes and hours', () => {
 	expect([clock(25 * MIN), clock(65 * MIN + 9000), clock(0)]).toEqual(['25:00', '1:05:09', '0:00']);
+});
+
+test('adding time lengthens the focus run, and the break after it by the same proportion', () => {
+	const s = apply(running(), extend(running(), 5).patch); // 25 / 5: +5 on the focus is +1 on the break
+	expect(remaining(s, T0)).toBe(30 * MIN);
+	// it runs the whole 30 minutes, logs all of it, and the break is 6 minutes
+	expect(expire(s, T0 + 29 * MIN)).toBeNull();
+	const step = expire(s, T0 + 30 * MIN)!;
+	expect(step.log?.minutes).toBe(30);
+	const br = apply(s, step.patch);
+	expect(phaseMs(br)).toBe(6 * MIN);
+	// and the extra is gone for the next run
+	const next = apply(br, expire(br, T0 + 36 * MIN)!.patch);
+	expect(phaseMs(next)).toBe(25 * MIN);
+});
+
+test('time can be added more than once, while paused, and to a break directly', () => {
+	let s = running();
+	s = apply(s, extend(s, 10).patch);
+	s = apply(s, extend(s, 30).patch);
+	expect(phaseMs(s)).toBe(65 * MIN);
+	const paused = apply(s, pause(s, T0 + 10 * MIN).patch);
+	expect(phaseMs(apply(paused, extend(paused, 5).patch))).toBe(70 * MIN);
+	// in a break the minutes are added as they are
+	const br = running(apply(base, { phase: 'short' }));
+	expect(phaseMs(apply(br, extend(br, 5).patch))).toBe(10 * MIN);
+});
+
+test('the break grows in proportion to the focus time added, whichever break comes', () => {
+	const long = running(apply(base, { round: 3 })); // 25 focus, 15 long break
+	const s = apply(long, extend(long, 5).patch);
+	expect(phaseMs(apply(s, expire(s, T0 + 30 * MIN)!.patch))).toBe(18 * MIN); // 15 + 5 * 15 / 25
+});
+
+test('nothing to add to when it is not running or is an open stopwatch, and it stops at four hours', () => {
+	expect(extend(base, 5).patch).toEqual({}); // idle
+	const watch = running(apply(base, { focus_min: 0 }));
+	expect(extend(watch, 5).patch).toEqual({});
+	let s = running();
+	for (let i = 0; i < 10; i++) s = apply(s, extend(s, 30).patch);
+	expect(phaseMs(s)).toBe(25 * MIN + 240 * MIN);
+});
+
+test('finishing or skipping drops the added time', () => {
+	const s = apply(running(), extend(running(), 10).patch);
+	expect(phaseMs(apply(s, finish(s, T0 + MIN).patch))).toBe(25 * MIN);
+	const br = apply(running(), { phase: 'short', extra_ms: 5 * MIN });
+	expect(phaseMs(apply(br, skipBreak(br, T0).patch))).toBe(25 * MIN);
 });

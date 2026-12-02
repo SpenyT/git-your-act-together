@@ -13,6 +13,7 @@ export type Study = {
 	phase: 'focus' | 'short' | 'long';
 	started_at: string | null; // null while paused or idle
 	elapsed_ms: number; // time in this phase before started_at
+	extra_ms: number; // time added to this phase with +5 / +10 / +30
 	round: number; // focus runs finished since the last long break
 	run_id: string; // id of the log this focus run writes, so two devices can't log it twice
 };
@@ -28,6 +29,7 @@ export const DEFAULT_STUDY: Omit<Study, 'run_id'> = {
 	phase: 'focus',
 	started_at: null,
 	elapsed_ms: 0,
+	extra_ms: 0,
 	round: 0
 };
 
@@ -43,9 +45,9 @@ export const presetOf = (s: Method) =>
 	PRESETS.find((p) => (Object.keys(p.method) as (keyof Method)[]).every((k) => p.method[k] === s[k]));
 
 const MIN = 60_000;
-/** Length of the current phase in ms; Infinity for an open-ended focus. */
+/** Length of the current phase in ms, with any time added to it; Infinity for an open-ended focus. */
 export const phaseMs = (s: Study) =>
-	s.phase === 'focus' ? s.focus_min * MIN || Infinity : (s.phase === 'short' ? s.short_min : s.long_min) * MIN;
+	s.phase === 'focus' ? (s.focus_min ? s.focus_min * MIN + (s.extra_ms ?? 0) : Infinity) : (s.phase === 'short' ? s.short_min : s.long_min) * MIN + (s.extra_ms ?? 0);
 export const elapsed = (s: Study, now: number) =>
 	s.elapsed_ms + (s.started_at ? Math.max(0, now - Date.parse(s.started_at)) : 0);
 export const remaining = (s: Study, now: number) => Math.max(0, phaseMs(s) - elapsed(s, now));
@@ -63,6 +65,7 @@ const idle = (round: number): Partial<Study> => ({
 	phase: 'focus',
 	started_at: null,
 	elapsed_ms: 0,
+	extra_ms: 0,
 	round,
 	run_id: crypto.randomUUID()
 });
@@ -74,11 +77,24 @@ export const pause = (s: Study, now: number): Step => ({ patch: { elapsed_ms: el
 function toBreak(s: Study, focusMs: number, at: number): Step {
 	const round = s.round + 1;
 	const long = round >= s.long_every;
+	// time added to the focus run is shared with the break in the same proportion (+5 on 25 / 5 is +1)
+	const brk = long ? s.long_min : s.short_min;
+	const extra = s.focus_min ? Math.round((s.extra_ms ?? 0) / MIN * brk / s.focus_min) * MIN : 0;
 	return {
-		patch: { phase: long ? 'long' : 'short', started_at: iso(at), elapsed_ms: 0, round: long ? 0 : round, run_id: crypto.randomUUID() },
+		patch: { phase: long ? 'long' : 'short', started_at: iso(at), elapsed_ms: 0, extra_ms: extra, round: long ? 0 : round, run_id: crypto.randomUUID() },
 		log: logOf(s, focusMs, at)
 	};
 }
+
+/** The most time that can be added to one phase. */
+const MAX_EXTRA = 240 * MIN;
+
+/**
+ * Add minutes to the phase you are in (+5, +10, +30), running or paused. Nothing to add to when idle
+ * or on an open stopwatch. In a focus run the break after it grows in proportion; see `toBreak`.
+ */
+export const extend = (s: Study, minutes: number): Step =>
+	isIdle(s) || phaseMs(s) === Infinity ? { patch: {} } : { patch: { extra_ms: Math.min(MAX_EXTRA, (s.extra_ms ?? 0) + minutes * MIN) } };
 
 /** Stop focusing now, log what was done, and take the break. */
 export const breakNow = (s: Study, now: number): Step =>

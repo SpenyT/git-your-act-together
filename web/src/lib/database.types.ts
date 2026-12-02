@@ -247,14 +247,14 @@ isOneToOne: false
                   ]
                 },"study": {
                   Row: {
-                    "count_up": boolean,"elapsed_ms": number,"focus_min": number,"item_id": string | null,"long_every": number,"long_min": number,"phase": string,"round": number,"run_id": string,"short_min": number,"sound": string,"started_at": string | null,"user_id": string
+                    "count_up": boolean,"elapsed_ms": number,"extra_ms": number,"focus_min": number,"item_id": string | null,"long_every": number,"long_min": number,"phase": string,"round": number,"run_id": string,"short_min": number,"sound": string,"started_at": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "count_up"?: boolean,"elapsed_ms"?: number,"focus_min"?: number,"item_id"?: string | null,"long_every"?: number,"long_min"?: number,"phase"?: string,"round"?: number,"run_id"?: string,"short_min"?: number,"sound"?: string,"started_at"?: string | null,"user_id"?: string
+                    "count_up"?: boolean,"elapsed_ms"?: number,"extra_ms"?: number,"focus_min"?: number,"item_id"?: string | null,"long_every"?: number,"long_min"?: number,"phase"?: string,"round"?: number,"run_id"?: string,"short_min"?: number,"sound"?: string,"started_at"?: string | null,"user_id"?: string
                   }
                   Update: {
-                    "count_up"?: boolean,"elapsed_ms"?: number,"focus_min"?: number,"item_id"?: string | null,"long_every"?: number,"long_min"?: number,"phase"?: string,"round"?: number,"run_id"?: string,"short_min"?: number,"sound"?: string,"started_at"?: string | null,"user_id"?: string
+                    "count_up"?: boolean,"elapsed_ms"?: number,"extra_ms"?: number,"focus_min"?: number,"item_id"?: string | null,"long_every"?: number,"long_min"?: number,"phase"?: string,"round"?: number,"run_id"?: string,"short_min"?: number,"sound"?: string,"started_at"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {

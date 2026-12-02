@@ -4,6 +4,7 @@
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
+	import { record } from '#lib/state/history.js';
 	import { fmtMinutes } from '#lib/date.js';
 	import { RINGERS, ring } from '#lib/sound.js';
 	import {
@@ -11,6 +12,7 @@
 		breakNow,
 		clock,
 		elapsed,
+		extend,
 		finish,
 		isIdle,
 		pause,
@@ -68,6 +70,14 @@
 	);
 
 	const act = (f: typeof start) => data.setStudy(f(s, Date.now()));
+	// +5 / +10 / +30: more time on this phase. Quiet (no toast), but Ctrl+Z takes it back.
+	function addTime(minutes: number) {
+		const before = s.extra_ms;
+		const after = extend(s, minutes).patch.extra_ms;
+		if (after === undefined || after === before) return;
+		void data.setStudy({ patch: { extra_ms: after } });
+		record({ label: m.timer_added_label({ n: minutes }), undo: () => data.setStudy({ patch: { extra_ms: before } }), redo: () => data.setStudy({ patch: { extra_ms: after } }) });
+	}
 	function begin() {
 		if (!itemId) return;
 		data.setStudy({ patch: { ...start(s, Date.now()).patch, item_id: itemId } });
@@ -130,6 +140,14 @@
 				<p class="round">{roundText || (open && focus ? m.timer_stopwatch() : '')}</p>
 			</div>
 		</div>
+
+		{#if !isIdle(s) && !open}
+			<div class="more" role="group" aria-label={m.timer_add_group()}>
+				{#each [5, 10, 30] as n (n)}
+					<button class="btn btn-ghost" aria-label={m.timer_add_label({ n })} onclick={() => addTime(n)}>+{n}</button>
+				{/each}
+			</div>
+		{/if}
 
 		<div class="actions">
 			{#if isIdle(s)}
@@ -308,6 +326,23 @@
 		color: var(--muted);
 	}
 
+	.more {
+		display: flex;
+		justify-content: center;
+		gap: 6px;
+		margin-bottom: -6px;
+	}
+	.more .btn {
+		min-width: 52px;
+		height: 32px;
+		padding: 0 12px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--bg), var(--text) 5%);
+		font-variant-numeric: tabular-nums;
+	}
+	.more .btn:hover {
+		background: color-mix(in srgb, var(--bg), var(--text) 9%);
+	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
