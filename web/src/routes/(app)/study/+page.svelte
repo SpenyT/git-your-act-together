@@ -179,6 +179,10 @@
 		</fieldset>
 	</section>
 
+	{#await import('#lib/components/StudyTodo.svelte') then { default: Todo }}
+		<Todo {itemId} {locked} pick={(id) => data.setStudy({ patch: { item_id: id } })} />
+	{/await}
+
 	<section class="card" aria-labelledby="method-h">
 		<div class="card-h"><h2 id="method-h">{m.timer_method()}</h2><span class="meta">{preset?.name ?? m.timer_custom()}</span></div>
 		<div class="methods">

@@ -532,6 +532,7 @@
 	"timer_add_group": "Add time",
 	"timer_add_label": "Add {n} minutes",
 	"timer_added_label": "Added {n} minutes to the timer",
+	"timer_todo_time": "Time {title}",
 	"timer_end_session": "End session",
 	"timer_hint_add": "Add a deadline first. Focus time is logged against it.",
 	"timer_hint_running": "Break now and Finish log the time you worked. A full run logs itself.",

@@ -39,3 +39,29 @@ test('the buttons are not there for the open stopwatch', async ({ signedIn: page
 	await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
 	await expect(page.getByRole('group', { name: 'Add time' })).toHaveCount(0);
 });
+
+test('the timer page lists the work planned today: tick it there, or pick it to time', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('n'); // a second one, in the same course
+	const dialog = page.getByRole('dialog', { name: 'New item' });
+	await dialog.getByLabel('Title').fill('Reading');
+	await dialog.getByRole('button', { name: 'Add to plan' }).click();
+	await expect(dialog).toBeHidden();
+
+	await page.getByRole('link', { name: 'Git On It' }).first().click();
+	const todo = page.getByRole('region', { name: "Today's plan" });
+	await expect(todo.getByText('Warm-up')).toBeVisible();
+	await expect(todo.getByText('Reading')).toBeVisible();
+
+	// "Time this" picks it for the timer, and it is the one marked
+	const rows = todo.getByRole('listitem');
+	const warm = rows.filter({ hasText: 'Warm-up' });
+	await rows.getByRole('button', { name: /^Time /, disabled: false }).click(); // the one not already timed
+	await expect(warm).toHaveAttribute('aria-current', 'true');
+
+	// ticking it here is the same as ticking it on Today
+	await warm.getByRole('checkbox', { name: /^Mark Warm-up done/ }).click();
+	await expect(todo.getByRole('checkbox', { name: /^Undo Warm-up/ })).toBeChecked();
+	await page.getByRole('link', { name: 'Today' }).first().click();
+	await expect(page.getByRole('list', { name: 'Done' })).toContainText('Warm-up');
+});
