@@ -44,6 +44,13 @@ jobs:
       - name: Known vulnerabilities in Rust crates
         working-directory: engine
         run: cargo audit
+      - name: Function complexity (lizard)
+        working-directory: .
+        # -i 10: today's baseline (10 pre-existing warnings over CCN 15); fails if it grows.
+        # paraglide/ is generated i18n code, not ours to simplify.
+        run: |
+          pip install --quiet lizard
+          lizard engine/src web/src -x "*/paraglide/*" -i 10
 
       - uses: actions/setup-node@v4
         with:
