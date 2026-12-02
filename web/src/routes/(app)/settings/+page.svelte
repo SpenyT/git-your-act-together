@@ -308,25 +308,26 @@
 		color: var(--muted);
 		pointer-events: none;
 	}
+	/* no border, no shadow: a quiet tint of the page colour toward the text colour, so it reads as a
+	   slightly grey off-white in light and slightly lighter than the page in dark */
 	.find input {
 		width: 100%;
-		height: 42px;
+		height: 40px;
 		padding: 0 16px 0 42px;
-		border: 1px solid var(--line);
+		border: 0;
 		border-radius: 999px;
-		background: var(--surface);
-		box-shadow: var(--shadow-card, 0 1px 2px rgb(0 0 0 / 0.04));
+		background: color-mix(in srgb, var(--bg), var(--text) 4.5%);
 		transition:
-			border-color 0.18s,
+			background-color 0.18s,
 			box-shadow 0.18s;
 	}
 	.find input:hover {
-		border-color: var(--line-strong);
+		background: color-mix(in srgb, var(--bg), var(--text) 7%);
 	}
 	.find input:focus-visible {
 		outline: none;
-		border-color: var(--accent-text);
-		box-shadow: 0 0 0 4px var(--accent-wash);
+		background: color-mix(in srgb, var(--bg), var(--text) 7%);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-text) 60%, transparent);
 	}
 	.find input::-webkit-search-cancel-button {
 		opacity: 0.45;
