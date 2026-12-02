@@ -288,11 +288,21 @@
 	}
 	.find {
 		position: relative;
-		margin: 10px 0 18px;
+	}
+	/* the page's own gap, kept now that the cards live in a wrapper */
+	.cards {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	@media (min-width: 900px) {
+		.cards {
+			gap: 20px;
+		}
 	}
 	.find :global(svg) {
 		position: absolute;
-		left: 13px;
+		left: 16px;
 		top: 50%;
 		transform: translateY(-50%);
 		color: var(--muted);
@@ -300,7 +310,27 @@
 	}
 	.find input {
 		width: 100%;
-		padding-left: 38px;
+		height: 42px;
+		padding: 0 16px 0 42px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		background: var(--surface);
+		box-shadow: var(--shadow-card, 0 1px 2px rgb(0 0 0 / 0.04));
+		transition:
+			border-color 0.18s,
+			box-shadow 0.18s;
+	}
+	.find input:hover {
+		border-color: var(--line-strong);
+	}
+	.find input:focus-visible {
+		outline: none;
+		border-color: var(--accent-text);
+		box-shadow: 0 0 0 4px var(--accent-wash);
+	}
+	.find input::-webkit-search-cancel-button {
+		opacity: 0.45;
+		cursor: pointer;
 	}
 	section[id] {
 		scroll-margin-top: 72px; /* clear of the phone's top bar when a link lands on a card */
