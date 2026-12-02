@@ -533,6 +533,8 @@
 	"timer_add_label": "Ajouter {n} minutes",
 	"timer_added_label": "{n} minutes ajoutées au minuteur",
 	"timer_todo_time": "Chronométrer {title}",
+	"timer_todo_this": "Chronométrer",
+	"timer_todo_now": "En cours",
 	"timer_end_session": "Terminer la séance",
 	"timer_hint_add": "Ajoutez d’abord une échéance. Le temps de concentration y sera consigné.",
 	"timer_hint_running": "«\u00a0Pause maintenant\u00a0» et «\u00a0Terminer\u00a0» consignent le temps travaillé. Une ronde complète se consigne d’elle-même.",

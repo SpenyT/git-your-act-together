@@ -24,7 +24,7 @@
 					<span class="t">{title(c.item_id)}</span>
 					<CourseTag course={tag(c.item_id)} />
 					<span class="min num">{fmtMinutes(c.minutes)}</span>
-					<button class="btn btn-ghost" disabled={locked || c.item_id === itemId} onclick={() => pick(c.item_id)}>{m.timer_todo_time({ title: title(c.item_id) })}</button>
+					<button class="btn" disabled={locked || c.item_id === itemId} aria-label={m.timer_todo_time({ title: title(c.item_id) })} onclick={() => pick(c.item_id)}>{c.item_id === itemId ? m.timer_todo_now() : m.timer_todo_this()}</button>
 				</li>
 			{/each}
 			{#each logs as l (l.id)}
@@ -50,8 +50,8 @@
 	}
 	.row {
 		display: grid;
-		grid-template-columns: 20px 1fr auto auto auto;
-		gap: 10px;
+		grid-template-columns: 20px minmax(0, 1fr) auto auto auto;
+		gap: 8px;
 		align-items: center;
 		padding: 8px 6px;
 		border-radius: 8px;
@@ -80,17 +80,5 @@
 	.quiet {
 		margin: 0;
 		color: var(--muted);
-	}
-	@media (max-width: 520px) {
-		.row {
-			grid-template-columns: 20px 1fr auto;
-		}
-		.row > :nth-child(3) {
-			display: none;
-		}
-		.row .btn {
-			grid-column: 2 / -1;
-			justify-self: start;
-		}
 	}
 </style>
