@@ -6,9 +6,9 @@ import { getLocale } from './i18n.js';
 import { kindLabel } from './labels.js';
 import { m } from './paraglide/messages.js';
 import { localDate } from './date.js';
+import { fold } from './search.js';
 import type { Row } from './supabase.js';
 
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
 const unique = (xs: string[]) => [...new Set(xs)];
 

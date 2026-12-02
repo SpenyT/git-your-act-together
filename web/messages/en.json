@@ -777,6 +777,16 @@
 	"set_deleting": "Deleting…",
 	"set_delete_my_account": "Delete my account",
 	"set_account": "Account",
+	"set_search_placeholder": "Search settings",
+	"set_search_none": "No setting matches “{q}”.",
+	"set_kw_hours": "study time availability hours per day week slider",
+	"set_kw_off": "holiday vacation day off unavailable exception one-off",
+	"set_kw_cal": "calendar busy google outlook ics subscribe import schedule timetable",
+	"set_kw_courses": "course class subject delete remove",
+	"set_kw_vault": "encryption encrypt passphrase password recovery key privacy lock private",
+	"set_kw_export": "download backup json export data copy",
+	"set_kw_delete": "remove close erase account permanently",
+	"set_kw_account": "theme dark light mode language english french sign out log out logout",
 	"set_sign_out": "Sign out",
 	"days_count": [
 		{

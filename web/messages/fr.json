@@ -777,6 +777,16 @@
 	"set_deleting": "Suppression…",
 	"set_delete_my_account": "Supprimer mon compte",
 	"set_account": "Compte",
+	"set_search_placeholder": "Chercher dans les paramètres",
+	"set_search_none": "Aucun paramètre ne correspond à «\u00a0{q}\u00a0».",
+	"set_kw_hours": "temps d’étude disponibilité heures par jour semaine curseur",
+	"set_kw_off": "vacances congé jour libre indisponible exception ponctuel",
+	"set_kw_cal": "calendrier occupé google outlook ics abonner importer horaire",
+	"set_kw_courses": "cours matière supprimer retirer",
+	"set_kw_vault": "chiffrement chiffrer phrase secrète mot de passe clé de récupération confidentialité verrou privé",
+	"set_kw_export": "télécharger sauvegarde json exporter données copie",
+	"set_kw_delete": "supprimer fermer effacer compte définitivement",
+	"set_kw_account": "thème sombre clair mode langue anglais français déconnexion se déconnecter",
 	"set_sign_out": "Se déconnecter",
 	"days_count": [
 		{

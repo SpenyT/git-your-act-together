@@ -16,6 +16,7 @@
 	import { vault } from '#lib/state/vault.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import { fold, matches } from '#lib/search.js';
 
 	// Monday-first week; 2026-11-29 is a Sunday, so addDays(SUNDAY, wd) lands on weekday wd.
 	const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -43,6 +44,26 @@
 		void data.setOverride(date, mode === 'off' ? 0 : Math.round(hours * 60));
 		date = '';
 	}
+
+	// Search: what each card is about (its headings and help, a few words people would type for it, and
+	// your own course and calendar names), folded once per change, so a keystroke only compares strings.
+	let q = $state('');
+	const about = $derived<Record<string, string>>(
+		Object.fromEntries(
+			Object.entries({
+				hours: [m.set_weekly_hours(), m.set_weekly_help(), m.set_every_day(), m.set_kw_hours()],
+				off: [m.set_days_off(), m.set_days_off_help(), m.set_kw_off()],
+				cal: [m.cal_your_calendars(), m.set_kw_cal(), ...data.calendars.map((c) => c.name)],
+				courses: [m.courses_title(), m.set_courses_help(), m.set_kw_courses(), ...data.courses.flatMap((c) => [c.code, c.name])],
+				vault: [m.set_vault_title(), m.set_kw_vault()],
+				export: [m.set_export_title(), m.set_export_help(), m.set_kw_export()],
+				delete: [m.set_delete_account(), m.set_delete_account_help(), m.set_kw_delete()],
+				account: [m.set_account(), m.nav_light_mode(), m.nav_dark_mode(), m.set_sign_out(), m.set_kw_account()]
+			}).map(([id, ws]) => [id, fold(ws.join(' '))])
+		)
+	);
+	const visible = (id: string) => matches(q, about[id]);
+	const none = $derived(!Object.keys(about).some(visible));
 
 	const itemCount = (courseId: string) => data.items.filter((i) => i.course_id === courseId).length;
 	function removeCourse(id: string, code: string) {
@@ -97,129 +118,165 @@
 <div class="app-page">
 	<h1>{m.nav_settings()}</h1>
 
-	<section class="card" aria-labelledby="hours-h" use:smoothHeight={{ clip: true }}>
-		<div class="card-h">
-			<h2 id="hours-h">{m.set_weekly_hours()}</h2>
-			<span class="meta">{m.set_a_week({ time: fmtMinutes(weekTotal) })}</span>
-		</div>
-		<p class="help">{m.set_weekly_help()}</p>
-		<label class="every">
-			<span class="label">{m.set_every_day()}</span>
-			<Select
-				value={everyDay}
-				onchange={setEveryDay}
-				ariaLabel={m.set_every_day()}
-				options={[{ value: '', label: m.set_custom(), disabled: true }, ...STEPS.map((s) => ({ value: String(s), label: s ? fmtMinutes(s) : m.set_off() }))]}
-			/>
-		</label>
-		<ul class="week">
-			{#each ORDER as wd (wd)}
-				<li>
-					<label for="wd-{wd}">{weekdayName(wd)}</label>
-					<input
-						id="wd-{wd}"
-						type="range"
-						min="0"
-						max="600"
-						step="30"
-						value={shown(wd)}
-						style="--fill: {(shown(wd) / 600) * 100}%"
-						oninput={(e) => (draft[wd] = +e.currentTarget.value)}
-						onchange={(e) => {
-							data.setAvailability(wd, +e.currentTarget.value);
-							delete draft[wd];
-						}}
+	<div class="find">
+		<Icon name="search" size={16} />
+		<input
+			class="input"
+			type="search"
+			bind:value={q}
+			placeholder={m.set_search_placeholder()}
+			aria-label={m.set_search_placeholder()}
+			onkeydown={(e) => {
+				if (e.key === 'Escape' && q) {
+					q = '';
+					e.stopPropagation();
+				}
+			}}
+		/>
+	</div>
+	{#if none}<p class="help" role="status">{m.set_search_none({ q: q.trim() })}</p>{/if}
+
+	<div class="cards" use:smoothHeight>
+		{#if visible('hours')}
+			<section id="set-hours" class="card" aria-labelledby="hours-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h">
+					<h2 id="hours-h">{m.set_weekly_hours()}</h2>
+					<span class="meta">{m.set_a_week({ time: fmtMinutes(weekTotal) })}</span>
+				</div>
+				<p class="help">{m.set_weekly_help()}</p>
+				<label class="every">
+					<span class="label">{m.set_every_day()}</span>
+					<Select
+						value={everyDay}
+						onchange={setEveryDay}
+						ariaLabel={m.set_every_day()}
+						options={[{ value: '', label: m.set_custom(), disabled: true }, ...STEPS.map((s) => ({ value: String(s), label: s ? fmtMinutes(s) : m.set_off() }))]}
 					/>
-					<output for="wd-{wd}" class="num" class:off={!shown(wd)}>{shown(wd) ? fmtMinutes(shown(wd)) : m.set_off()}</output>
-				</li>
-			{/each}
-		</ul>
-	</section>
-
-	<section class="card" aria-labelledby="off-h" use:smoothHeight={{ clip: true }}>
-		<div class="card-h"><h2 id="off-h">{m.set_days_off()}</h2></div>
-		<p class="help">{m.set_days_off_help()}</p>
-		<form class="override" onsubmit={addOverride}>
-			<label class="field">
-				<span class="label">{m.set_date()}</span>
-				<input class="input" type="date" bind:value={date} required min={data.today} />
-			</label>
-			<label class="field">
-				<span class="label">{m.set_that_day()}</span>
-				<Select
-					bind:value={mode}
-					ariaLabel={m.set_that_day()}
-					options={[{ value: 'off', label: m.set_unavailable() }, { value: 'hours', label: m.set_different_hours() }]}
-				/>
-			</label>
-			{#if mode === 'hours'}
-				<label class="field small">
-					<span class="label">{m.set_hours()}</span>
-					<input class="input" type="number" bind:value={hours} min="0.5" max="16" step="0.5" required inputmode="decimal" />
 				</label>
-			{/if}
-			<button class="btn btn-primary save">{m.set_save_date()}</button>
-		</form>
-
-		{#if upcoming.length}
-			<ul class="list">
-				{#each upcoming as o (o.date)}
-					<li>
-						<span class="d num">{shortWeekday(o.date)} {dayMonth(o.date)}</span>
-						<span class="v" class:off={!o.minutes}>{o.minutes ? fmtMinutes(o.minutes) : m.set_unavailable()}</span>
-						<button class="btn btn-ghost icon-btn" aria-label={m.set_remove({ date: dayMonth(o.date) })} onclick={() => data.setOverride(o.date, null)}><Icon name="x" size={16} /></button>
-					</li>
-				{/each}
-			</ul>
+				<ul class="week">
+					{#each ORDER as wd (wd)}
+						<li>
+							<label for="wd-{wd}">{weekdayName(wd)}</label>
+							<input
+								id="wd-{wd}"
+								type="range"
+								min="0"
+								max="600"
+								step="30"
+								value={shown(wd)}
+								style="--fill: {(shown(wd) / 600) * 100}%"
+								oninput={(e) => (draft[wd] = +e.currentTarget.value)}
+								onchange={(e) => {
+									data.setAvailability(wd, +e.currentTarget.value);
+									delete draft[wd];
+								}}
+							/>
+							<output for="wd-{wd}" class="num" class:off={!shown(wd)}>{shown(wd) ? fmtMinutes(shown(wd)) : m.set_off()}</output>
+						</li>
+					{/each}
+				</ul>
+			</section>
 		{/if}
-	</section>
 
-	<section class="card" aria-labelledby="cal-h" use:smoothHeight={{ clip: true }}>
-		<div class="card-h"><h2 id="cal-h">{m.cal_your_calendars()}</h2><span class="meta">{data.calendars.length}</span></div>
-		<CalendarSources />
-	</section>
+		{#if visible('off')}
+			<section id="set-off" class="card" aria-labelledby="off-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h"><h2 id="off-h">{m.set_days_off()}</h2></div>
+				<p class="help">{m.set_days_off_help()}</p>
+				<form class="override" onsubmit={addOverride}>
+					<label class="field">
+						<span class="label">{m.set_date()}</span>
+						<input class="input" type="date" bind:value={date} required min={data.today} />
+					</label>
+					<label class="field">
+						<span class="label">{m.set_that_day()}</span>
+						<Select
+							bind:value={mode}
+							ariaLabel={m.set_that_day()}
+							options={[{ value: 'off', label: m.set_unavailable() }, { value: 'hours', label: m.set_different_hours() }]}
+						/>
+					</label>
+					{#if mode === 'hours'}
+						<label class="field small">
+							<span class="label">{m.set_hours()}</span>
+							<input class="input" type="number" bind:value={hours} min="0.5" max="16" step="0.5" required inputmode="decimal" />
+						</label>
+					{/if}
+					<button class="btn btn-primary save">{m.set_save_date()}</button>
+				</form>
 
-	<section class="card" aria-labelledby="courses-h" use:smoothHeight={{ clip: true }}>
-		<div class="card-h"><h2 id="courses-h">{m.courses_title()}</h2><span class="meta">{data.courses.length}</span></div>
-		{#if data.courses.length}
-			<ul class="list">
-				{#each data.courses as c (c.id)}
-					<li>
-						<span class="code"><CourseTag course={c} /></span>
-						<span class="v">{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></span>
-						<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => removeCourse(c.id, c.code)}><Icon name="trash" size={16} /></button>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="help">{m.set_courses_help()}</p>
+				{#if upcoming.length}
+					<ul class="list">
+						{#each upcoming as o (o.date)}
+							<li>
+								<span class="d num">{shortWeekday(o.date)} {dayMonth(o.date)}</span>
+								<span class="v" class:off={!o.minutes}>{o.minutes ? fmtMinutes(o.minutes) : m.set_unavailable()}</span>
+								<button class="btn btn-ghost icon-btn" aria-label={m.set_remove({ date: dayMonth(o.date) })} onclick={() => data.setOverride(o.date, null)}><Icon name="x" size={16} /></button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
 		{/if}
-	</section>
 
-	<section class="card" aria-labelledby="vault-h" use:smoothHeight={{ clip: true }}>
-		<div class="card-h"><h2 id="vault-h">{m.set_vault_title()}</h2></div>
-		<EncryptionCard />
-	</section>
+		{#if visible('cal')}
+			<section id="set-cal" class="card" aria-labelledby="cal-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h"><h2 id="cal-h">{m.cal_your_calendars()}</h2><span class="meta">{data.calendars.length}</span></div>
+				<CalendarSources />
+			</section>
+		{/if}
 
-	<section class="card" aria-labelledby="export-h" use:smoothHeight={{ clip: true }}>
-		<div class="card-h"><h2 id="export-h">{m.set_export_title()}</h2></div>
-		<p class="help">{m.set_export_help()}</p>
-		<button class="btn" disabled={exporting} onclick={exportData}><Icon name="import" size={16} />{exporting ? m.set_exporting() : m.set_export_button()}</button>
-		{#if exportError}<p class="err" role="alert">{exportError}</p>{/if}
-	</section>
+		{#if visible('courses')}
+			<section id="set-courses" class="card" aria-labelledby="courses-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h"><h2 id="courses-h">{m.courses_title()}</h2><span class="meta">{data.courses.length}</span></div>
+				{#if data.courses.length}
+					<ul class="list">
+						{#each data.courses as c (c.id)}
+							<li>
+								<span class="code"><CourseTag course={c} /></span>
+								<span class="v">{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></span>
+								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => removeCourse(c.id, c.code)}><Icon name="trash" size={16} /></button>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="help">{m.set_courses_help()}</p>
+				{/if}
+			</section>
+		{/if}
 
-	<section class="card danger" aria-labelledby="delete-h">
-		<div class="card-h"><h2 id="delete-h">{m.set_delete_account()}</h2></div>
-		<p class="help">{m.set_delete_account_help()}</p>
-		<button class="btn btn-danger" disabled={deleting} onclick={deleteAccount}><Icon name="trash" size={16} />{deleting ? m.set_deleting() : m.set_delete_my_account()}</button>
-		{#if deleteError}<p class="err" role="alert">{deleteError}</p>{/if}
-	</section>
+		{#if visible('vault')}
+			<section id="set-vault" class="card" aria-labelledby="vault-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h"><h2 id="vault-h">{m.set_vault_title()}</h2></div>
+				<EncryptionCard />
+			</section>
+		{/if}
 
-	<section class="card row-actions" aria-label={m.set_account()}>
-		<button class="btn" onclick={toggleTheme}><Icon name={theme.current === 'dark' ? 'sun' : 'moon'} size={16} />{theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode()}</button>
-		<LanguagePicker />
-		<button class="btn" onclick={signOut}><Icon name="logout" size={16} />{m.set_sign_out()}</button>
-	</section>
+		{#if visible('export')}
+			<section id="set-export" class="card" aria-labelledby="export-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h"><h2 id="export-h">{m.set_export_title()}</h2></div>
+				<p class="help">{m.set_export_help()}</p>
+				<button class="btn" disabled={exporting} onclick={exportData}><Icon name="import" size={16} />{exporting ? m.set_exporting() : m.set_export_button()}</button>
+				{#if exportError}<p class="err" role="alert">{exportError}</p>{/if}
+			</section>
+		{/if}
+
+		{#if visible('delete')}
+			<section id="set-delete" class="card danger" aria-labelledby="delete-h">
+				<div class="card-h"><h2 id="delete-h">{m.set_delete_account()}</h2></div>
+				<p class="help">{m.set_delete_account_help()}</p>
+				<button class="btn btn-danger" disabled={deleting} onclick={deleteAccount}><Icon name="trash" size={16} />{deleting ? m.set_deleting() : m.set_delete_my_account()}</button>
+				{#if deleteError}<p class="err" role="alert">{deleteError}</p>{/if}
+			</section>
+		{/if}
+
+		{#if visible('account')}
+			<section id="set-account" class="card row-actions" aria-label={m.set_account()}>
+				<button class="btn" onclick={toggleTheme}><Icon name={theme.current === 'dark' ? 'sun' : 'moon'} size={16} />{theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode()}</button>
+				<LanguagePicker />
+				<button class="btn" onclick={signOut}><Icon name="logout" size={16} />{m.set_sign_out()}</button>
+			</section>
+		{/if}
+	</div>
 </div>
 
 <style>
@@ -228,6 +285,25 @@
 	}
 	.app-page h1 {
 		margin-bottom: 4px;
+	}
+	.find {
+		position: relative;
+		margin: 10px 0 18px;
+	}
+	.find :global(svg) {
+		position: absolute;
+		left: 13px;
+		top: 50%;
+		transform: translateY(-50%);
+		color: var(--muted);
+		pointer-events: none;
+	}
+	.find input {
+		width: 100%;
+		padding-left: 38px;
+	}
+	section[id] {
+		scroll-margin-top: 72px; /* clear of the phone's top bar when a link lands on a card */
 	}
 	.help {
 		margin: -6px 0 14px;
