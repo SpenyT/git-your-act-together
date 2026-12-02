@@ -88,6 +88,11 @@ class AppData {
 	 */
 	private prev: { item_id: string; date: string; minutes: number }[] = [];
 
+	/** A change that asks for an item to be planned afresh (not the stable layout it had): its old days are forgotten. */
+	private forget(id: string) {
+		this.prev = this.prev.filter((c) => c.item_id !== id);
+	}
+
 	/** Recomputed in WASM whenever any of the above changes. */
 	plan = $derived.by(() => {
 		const plan = computePlan({ ...buildPlanInput(this, this.today), prev: this.prev });
@@ -421,7 +426,11 @@ class AppData {
 		// A parent's hours are the sum of its subtasks', so changing one changes the other.
 		const total = it?.parent_id && patch.est_minutes !== undefined ? this.sumKids(it.parent_id, { [id]: patch.est_minutes }) : null;
 		return this.save(
-			() => (this.items = this.items.map((i) => (i.id === id ? { ...i, ...patch } : i.id === it?.parent_id && total ? { ...i, est_minutes: total } : i))),
+			() => {
+				// a new deadline, size or difficulty plans it afresh; a new title or notes leave it where it was
+				if (['due_at', 'est_minutes', 'difficulty', 'kind'].some((k) => k in patch)) this.forget(id);
+				this.items = this.items.map((i) => (i.id === id ? { ...i, ...patch } : i.id === it?.parent_id && total ? { ...i, est_minutes: total } : i));
+			},
 			async () => {
 				const r = await supabase.from('items').update(await this.out('items', patch)).eq('id', id);
 				return r.error || !total || !it?.parent_id ? r : supabase.from('items').update({ est_minutes: total }).eq('id', it.parent_id);
@@ -503,7 +512,10 @@ class AppData {
 		const row: Row<'item_deps'> = { user_id: this.userId, item_id: item, depends_on: dependsOn, created_at: new Date().toISOString() };
 		const t = (id: string) => this.itemById.get(id)?.title ?? '';
 		return this.save(
-			() => (this.deps = [...this.deps, row]),
+			() => {
+				this.forget(item);
+				this.deps = [...this.deps, row];
+			},
 			() => supabase.from('item_deps').insert(row),
 			{ message: `merge: ${t(dependsOn)} into ${t(item)}`, item }
 		);
@@ -524,7 +536,10 @@ class AppData {
 
 	removeDep(item: string, dependsOn: string) {
 		return this.save(
-			() => (this.deps = this.deps.filter((d) => !(d.item_id === item && d.depends_on === dependsOn))),
+			() => {
+				this.forget(item);
+				this.deps = this.deps.filter((d) => !(d.item_id === item && d.depends_on === dependsOn));
+			},
 			() => supabase.from('item_deps').delete().eq('item_id', item).eq('depends_on', dependsOn),
 			{ message: `unmerge: ${this.itemById.get(dependsOn)?.title ?? ''} from ${this.itemById.get(item)?.title ?? ''}`, item }
 		);
@@ -543,7 +558,10 @@ class AppData {
 
 	unskip(item: string, date: string) {
 		return this.save(
-			() => (this.skips = this.skips.filter((s) => !(s.item_id === item && s.date === date))),
+			() => {
+				this.forget(item); // put back: it comes back to that day
+				this.skips = this.skips.filter((s) => !(s.item_id === item && s.date === date));
+			},
 			() => supabase.from('skips').delete().eq('item_id', item).eq('date', date)
 		);
 	}
@@ -551,7 +569,10 @@ class AppData {
 	/** Work on an item even though what it waits on isn't done. */
 	bringAlong(item: string, on = true) {
 		return this.save(
-			() => (this.items = this.items.map((i) => (i.id === item ? { ...i, unblocked: on } : i))),
+			() => {
+				this.forget(item);
+				this.items = this.items.map((i) => (i.id === item ? { ...i, unblocked: on } : i));
+			},
 			() => supabase.from('items').update({ unblocked: on }).eq('id', item),
 			{ message: `${on ? 'bring along' : 'wait for deps'}: ${this.itemById.get(item)?.title ?? ''}`, item }
 		);
