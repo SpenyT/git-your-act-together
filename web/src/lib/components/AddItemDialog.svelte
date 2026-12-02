@@ -3,7 +3,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
-	import { notify, ui } from '#lib/state/ui.svelte.js';
+	import { act, notify, ui } from '#lib/state/ui.svelte.js';
+	import { record } from '#lib/state/history.js';
 	import { addDays, fmtMinutes, localDate, MAX_DUE_DAYS } from '#lib/date.js';
 	import type { Kind } from '#lib/engine/index.js';
 	import Icon from './Icon.svelte';
@@ -105,9 +106,10 @@
 	function markDone() {
 		if (!item) return;
 		const { id, title: t } = item;
-		void data.updateItem(id, { done_at: new Date().toISOString() });
+		const at = new Date().toISOString();
+		void data.updateItem(id, { done_at: at });
 		close();
-		notify(m.item_marked_done_toast({ title: t }), () => data.updateItem(id, { done_at: null }));
+		act(m.item_marked_done_toast({ title: t }), { undo: () => data.updateItem(id, { done_at: null }), redo: () => data.updateItem(id, { done_at: at }) });
 	}
 	// Log real study time: more than planned gets you ahead (the plan shrinks), and
 	// "this finishes it" closes the item even if it took less than estimated.
@@ -117,13 +119,21 @@
 		if (!item || !(logHours > 0)) return;
 		const { id, title: t } = item;
 		const minutes = Math.round(logHours * 60);
-		const logId = data.logWork(id, minutes);
-		if (finishes) void data.updateItem(id, { done_at: new Date().toISOString() });
-		const done = finishes;
+		const day = data.today;
+		let logId = data.logWork(id, minutes, day);
+		const at = new Date().toISOString();
+		const closes = finishes;
+		if (closes) void data.updateItem(id, { done_at: at });
 		close();
-		notify((done ? m.item_logged_done_toast : m.item_logged_toast)({ time: fmtMinutes(minutes), title: t }), () => {
-			void data.unlog(logId);
-			if (done) void data.updateItem(id, { done_at: null });
+		act((closes ? m.item_logged_done_toast : m.item_logged_toast)({ time: fmtMinutes(minutes), title: t }), {
+			undo: () => {
+				void data.unlog(logId);
+				if (closes) void data.updateItem(id, { done_at: null });
+			},
+			redo: () => {
+				logId = data.logWork(id, minutes, day);
+				if (closes) void data.updateItem(id, { done_at: at });
+			}
 		});
 	}
 
@@ -140,7 +150,8 @@
 		const undo = data.snapshot(item.id);
 		void data.deleteItem(item.id);
 		close();
-		notify(m.item_deleted_toast({ title: t }), undo && (() => data.restore(undo)));
+		if (undo) act(m.item_deleted_toast({ title: t }), { undo: () => data.restore(undo), redo: () => data.deleteItem(undo.items[0].id) });
+		else notify(m.item_deleted_toast({ title: t }));
 	}
 
 	function addSubtask() {
@@ -183,11 +194,21 @@
 				notes: notes.trim() || null,
 				branch_id: branch
 			};
-			if (item) void data.updateItem(item.id, fields);
-			else {
+			if (item) {
+				const { id } = item;
+				const was = Object.fromEntries(Object.keys(fields).map((k) => [k, item![k as keyof typeof fields]]));
+				void data.updateItem(id, fields);
+				// quiet: no toast for what the sheet itself just showed, but Ctrl+Z takes it back
+				record({ label: m.item_edited_label({ title: fields.title }), undo: () => data.updateItem(id, was), redo: () => data.updateItem(id, fields) });
+			} else {
 				const id = crypto.randomUUID();
-				void data.addItems([{ ...fields, id }]);
-				for (const w of waits) void data.addDep(id, w);
+				const after = [...waits];
+				const make = () => {
+					void data.addItems([{ ...fields, id }]);
+					for (const w of after) void data.addDep(id, w);
+				};
+				make();
+				record({ label: m.item_added_label({ title: fields.title }), undo: () => data.deleteItem(id), redo: make });
 			}
 			close();
 		} finally {

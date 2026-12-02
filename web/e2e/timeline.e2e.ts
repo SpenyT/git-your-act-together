@@ -117,3 +117,100 @@ test('the course header never paints one part over another on a narrow screen', 
 	expect(code.width).toBeGreaterThan(40);
 	expect(code.x + code.width).toBeLessThanOrEqual(today.x + 0.5); // the text itself ends before the pill starts
 });
+
+type Page = import('@playwright/test').Page;
+const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+/** The day offsets an item has work on, left to right. */
+const nodes = (page: Page, title: string) =>
+	page.getByRole('group', { name: new RegExp(`^${title}`) }).locator('button.st').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.i)));
+const node = (page: Page, title: string, i: number) => page.getByRole('group', { name: new RegExp(`^${title}`) }).locator(`button.st[data-i="${i}"]`);
+
+test('arrow keys move a focused node a day, never before today, and Ctrl+Z puts it back', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 4h dec 24');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800); // the entrance motion is over
+
+	const start = await nodes(page, 'Report');
+	expect(start.length).toBeGreaterThan(1);
+	const first = start[0];
+	await node(page, 'Report', first).focus();
+	await page.keyboard.press('ArrowRight');
+	// the keyboard stays on the node as it moves
+	const there = page.getByRole('group', { name: /^Report/ }).locator('button.st:focus');
+	await expect(there).toHaveAttribute('data-i', String(first + 1));
+	await expect(page.getByRole('status')).toContainText('Moved Report');
+	await page.keyboard.press('ArrowLeft');
+	await expect(there).toHaveAttribute('data-i', String(first));
+
+	// not before today
+	if (first === 0) {
+		await page.keyboard.press('ArrowLeft');
+		await expect(page.getByRole('alert')).toContainText('before today');
+	}
+
+	// Ctrl+Z puts the last move back, Ctrl+Y does it again
+	await page.keyboard.press('ArrowRight');
+	await expect(there).toHaveAttribute('data-i', String(first + 1));
+	await blur(page);
+	await page.keyboard.press('Control+z');
+	await expect(page.getByRole('status')).toContainText('Undone');
+	await expect.poll(async () => (await nodes(page, 'Report')).includes(first)).toBe(true);
+	await page.keyboard.press('Control+y');
+	await expect(page.getByRole('status')).toContainText('Redone');
+	await expect.poll(async () => (await nodes(page, 'Report')).includes(first + 1)).toBe(true);
+});
+
+test("moving one item's work leaves the other items where they were", async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Alpha" 4h dec 20');
+	await line(page).press('Enter');
+	await line(page).fill('"Beta" 2h dec 18');
+	await line(page).press('Enter');
+	await line(page).fill('"Gamma" 3h dec 24');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Gamma');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const others = async () => ({ beta: await nodes(page, 'Beta'), gamma: await nodes(page, 'Gamma'), warm: await nodes(page, 'Warm-up') });
+	const before = await others();
+	const alpha = await nodes(page, 'Alpha');
+	await node(page, 'Alpha', alpha[alpha.length - 1]).focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect(page.getByRole('status')).toContainText('Moved Alpha');
+	expect(await nodes(page, 'Alpha')).not.toEqual(alpha);
+	expect(await others()).toEqual(before);
+});
+
+test('dragging a parent moves its subtasks together', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Midterm 2" exam 6h dec 20');
+	await line(page).press('Enter');
+	await line(page).fill('"Lecture 7" 2h in "Midterm 2"');
+	await line(page).press('Enter');
+	await line(page).fill('"Lecture 8" 2h in "Midterm 2"');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lecture 8');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const parent = await nodes(page, 'Midterm 2:');
+	const at = parent[parent.length - 1]; // the last day of work, with room before it
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	const pins = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	await node(page, 'Midterm 2:', at).scrollIntoViewIfNeeded(); // far along the chart, off screen
+	const box = (await node(page, 'Midterm 2:', at).boundingBox())!;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - day / 2, y, { steps: 5 });
+	await page.mouse.move(x - day, y, { steps: 5 });
+	await page.mouse.up();
+	expect((await pins).ok()).toBe(true);
+	await expect(page.getByRole('status')).toContainText('Moved Midterm 2');
+	// the parent's work on that day is now a day earlier, and so is every subtask's that was on it
+	await expect.poll(async () => (await nodes(page, 'Midterm 2:')).includes(at - 1)).toBe(true);
+});

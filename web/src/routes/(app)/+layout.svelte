@@ -6,7 +6,9 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault } from '#lib/state/vault.svelte.js';
 	import VaultGate from '#lib/components/VaultGate.svelte';
-	import { ui } from '#lib/state/ui.svelte.js';
+	import { redoLast, ui, undoLast } from '#lib/state/ui.svelte.js';
+	import { GO_MS, goTo, typing } from '#lib/shortcuts.js';
+	import Shortcuts from '#lib/components/Shortcuts.svelte';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
@@ -88,13 +90,34 @@
 		return () => clearTimeout(t);
 	});
 
-	// "N" adds an item from anywhere, unless you're typing.
+	// Keyboard: N adds an item, C or / goes to the commit bar, "G" then a letter goes to a page, ? lists
+	// them all, Ctrl+Z / Ctrl+Y undo and redo. None of it applies while typing (the field has its own
+	// Ctrl+Z) or under a dialog.
+	let goUntil = 0;
 	function onkeydown(e: KeyboardEvent) {
-		const el = e.target as HTMLElement;
-		if (e.key !== 'n' || e.metaKey || e.ctrlKey || e.altKey || ui.adding) return;
-		if (el.closest('input, textarea, select, [contenteditable]')) return;
-		e.preventDefault();
-		ui.adding = true;
+		if (e.defaultPrevented || e.isComposing || typing(e.target) || (e.target as Element).closest?.('dialog')) return;
+		const key = e.key.toLowerCase();
+		if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {
+			e.preventDefault();
+			if (key === 'y' || e.shiftKey) redoLast();
+			else undoLast();
+			return;
+		}
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		const going = Date.now() < goUntil;
+		goUntil = 0;
+		if (going) {
+			const href = goTo(e.key);
+			if (!href) return;
+			e.preventDefault();
+			goto(withFilter(href));
+		} else if (key === 'g') goUntil = Date.now() + GO_MS;
+		else if (key === 'n') ui.adding = true;
+		else if (key === 'c' || e.key === '/') ui.focusCommit = true;
+		else if (e.key === '?') ui.keys = true;
+		else return;
+		if (!going) e.preventDefault();
+		if (ui.focusCommit && page.url.pathname !== '/') goto(withFilter('/'));
 	}
 </script>
 
@@ -165,13 +188,14 @@
 		<div class="toast" class:notice={ui.notice.tone !== 'error'} role={ui.notice.tone === 'error' ? 'alert' : 'status'}>
 			<Icon name={ui.notice.tone === 'error' ? 'alert' : 'check'} size={16} />
 			<p>{ui.notice.text}</p>
-			{#if ui.notice.undo}
+			{#if ui.notice.undo || ui.notice.redo}
 				<button
 					class="btn btn-ghost"
 					onclick={() => {
-						ui.notice?.undo?.();
+						const n = ui.notice;
 						ui.notice = null;
-					}}>{m.common_undo()}</button
+						(n?.undo ?? n?.redo)?.();
+					}}>{ui.notice.undo ? m.common_undo() : m.common_redo()}</button
 				>
 			{/if}
 			<button class="btn btn-ghost icon-btn" aria-label={m.common_dismiss()} onclick={() => (ui.notice = null)}><Icon name="x" size={16} /></button>
@@ -179,11 +203,13 @@
 	{/if}
 
 	<AddItemDialog />
+	<Shortcuts />
 
 	<div id="account" class="account" popover aria-label={m.nav_account()}>
 		{#if email}<p class="email">{email}</p>{/if}
 		<button class="btn btn-ghost" onclick={toggleTheme}>{@render themeIcon()}{theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode()}</button>
 		<LanguagePicker />
+		<button class="btn btn-ghost" onclick={() => { document.getElementById('account')?.hidePopover(); ui.keys = true; }}><Icon name="keys" size={16} />{m.kb_title()}</button>
 		<a class="btn btn-ghost" href="/settings" onclick={() => document.getElementById('account')?.hidePopover()}><Icon name="settings" size={16} />{m.nav_settings()}</a>
 		<button class="btn btn-ghost" onclick={signOut}><Icon name="logout" size={16} />{m.set_sign_out()}</button>
 	</div>

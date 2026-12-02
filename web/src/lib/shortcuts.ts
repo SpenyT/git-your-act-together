@@ -1,0 +1,20 @@
+import { m } from './paraglide/messages.js';
+
+/** "G" then a key goes to a page. Letters are the first of the page's name, except where two share one. */
+export const GO: { key: string; href: string; label: () => string }[] = [
+	{ key: 'h', href: '/', label: m.nav_today },
+	{ key: 's', href: '/study', label: m.nav_timer },
+	{ key: 'c', href: '/calendar', label: m.nav_calendar },
+	{ key: 't', href: '/timeline', label: m.nav_timeline },
+	{ key: 'i', href: '/import', label: m.nav_import },
+	{ key: ',', href: '/settings', label: m.nav_settings }
+];
+
+/** How long "G" waits for the key after it. */
+export const GO_MS = 1500;
+
+/** Where "G" then `key` goes, if anywhere. */
+export const goTo = (key: string) => GO.find((g) => g.key === key.toLowerCase())?.href;
+
+/** True where typing happens: a shortcut must leave those keys alone. */
+export const typing = (el: EventTarget | null) => el instanceof Element && !!el.closest('input, textarea, select, [contenteditable]');

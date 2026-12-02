@@ -7,7 +7,7 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
 	import { filters } from '#lib/state/filters.svelte.js';
-	import { notify, ui } from '#lib/state/ui.svelte.js';
+	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { lastWorkDay } from '#lib/metrics.js';
 	import { daysBetween, fmtMinutes, localDate, relativeDay, shortWeekday } from '#lib/date.js';
 	import type { Row } from '#lib/supabase.js';
@@ -59,7 +59,7 @@
 
 	function skipToday(itemId: string) {
 		void data.skip(itemId, today);
-		notify(m.today_skipped_toast({ title: label(itemOf(itemId)) }), () => data.unskip(itemId, today));
+		act(m.today_skipped_toast({ title: label(itemOf(itemId)) }), { undo: () => data.unskip(itemId, today), redo: () => data.skip(itemId, today) });
 	}
 	// Most urgent first, then the bigger block.
 	const open = $derived(

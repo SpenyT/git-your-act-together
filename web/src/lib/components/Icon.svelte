@@ -22,6 +22,7 @@
 		| 'play'
 		| 'pause'
 		| 'dice'
+		| 'keys'
 		| 'user';
 </script>
 
@@ -59,6 +60,8 @@
 		<path d="M12 4L21 19.5H3z" /><path d="M12 10v4" /><circle cx="12" cy="16.8" r="0.4" fill="currentColor" />
 	{:else if name === 'trash'}
 		<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />
+	{:else if name === 'keys'}
+		<rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7 14h10" />
 	{:else if name === 'user'}
 		<circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5" />
 	{:else if name === 'logout'}

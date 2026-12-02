@@ -29,6 +29,13 @@ export interface ItemSnapshot {
 	parent?: { id: string; est_minutes: number };
 }
 
+/** Where some items' sessions are: their pins, and where the planner last put the rest. Kept so a move can be undone and redone. */
+export interface Placement {
+	ids: string[];
+	pins: Row<'pins'>[];
+	prev: { item_id: string; date: string; minutes: number }[];
+}
+
 /** A save step that found nothing to do. */
 const OK = { error: null };
 
@@ -660,6 +667,26 @@ class AppData {
 				return supabase.from('pins').upsert(row);
 			},
 			{ message: `move: ${this.itemById.get(itemId)?.title ?? ''} to ${to}`, item: itemId }
+		);
+	}
+
+	/** Where these items' sessions are right now (see `setPlacement`). */
+	placement(ids: string[]): Placement {
+		return { ids, pins: this.pins.filter((p) => ids.includes(p.item_id)), prev: this.prev.filter((c) => ids.includes(c.item_id)) };
+	}
+
+	/** Put these items' sessions back where `placement` saw them: the undo and redo of a move. */
+	setPlacement(at: Placement) {
+		const ids = new Set(at.ids);
+		return this.save(
+			() => {
+				this.pins = [...this.pins.filter((p) => !ids.has(p.item_id)), ...at.pins];
+				this.prev = [...this.prev.filter((c) => !ids.has(c.item_id)), ...at.prev];
+			},
+			async () => {
+				const r = await supabase.from('pins').delete().in('item_id', at.ids);
+				return r.error || !at.pins.length ? r : supabase.from('pins').insert(at.pins);
+			}
 		);
 	}
 

@@ -1,11 +1,15 @@
 import type { Kind } from '../engine/index.js';
+import { m } from '../paraglide/messages.js';
+import { record, redo, undo } from './history.js';
 
 /**
  * UI state shared across screens.
  * - adding: the item sheet opens empty (sidebar, top bar, "N", empty states).
  * - editing: the item sheet opens on this item (click a title anywhere).
+ * - keys: the list of keyboard shortcuts is open.
+ * - focusCommit: the commit bar should take the keyboard as soon as it is on screen.
  * - intro: charts grow in on the first screen of a session only; after that pages paint at rest.
- * - notice: a short message with an optional undo, shown by the app shell. A confirmation by default,
+ * - notice: a short message with an optional undo (or redo), shown by the app shell. A confirmation by default,
  *   or a warning (tone "error") for something that was refused.
  * - now: the clock, ticking each second while the study timer runs.
  * - prefill: what the commit bar already understood, for the sheet when it opens empty.
@@ -15,11 +19,13 @@ export const ui = $state<{
 	adding: boolean;
 	prefill?: { title: string; minutes?: number; due?: string; courseId?: string; kind?: Kind } | null;
 	editing: string | null;
+	keys: boolean;
+	focusCommit: boolean;
 	intro: boolean;
-	notice: { text: string; undo?: () => void; tone?: 'error' } | null;
+	notice: { text: string; undo?: () => void; redo?: () => void; tone?: 'error' } | null;
 	now: number;
 	head: { course: string | null; branch: string | null };
-}>({ adding: false, editing: null, intro: true, notice: null, now: Date.now(), head: readHead() });
+}>({ adding: false, editing: null, keys: false, focusCommit: false, intro: true, notice: null, now: Date.now(), head: readHead() });
 
 function readHead(): { course: string | null; branch: string | null } {
 	try {
@@ -41,8 +47,8 @@ export function setHead(course: string | null, branch: string | null = null) {
 
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 /** Show a confirmation for a few seconds (replacing any current notice). */
-export function notify(text: string, undo?: () => void, tone?: 'error') {
-	ui.notice = { text, undo, tone };
+export function notify(text: string, undo?: () => void, tone?: 'error', redo?: () => void) {
+	ui.notice = { text, undo, redo, tone };
 	clearTimeout(noticeTimer);
 	noticeTimer = setTimeout(() => (ui.notice = null), 6000);
 }
@@ -50,4 +56,27 @@ export function notify(text: string, undo?: () => void, tone?: 'error') {
 /** Tell the person something was refused. Unlike notify it reads as a problem: alert icon and colour, announced as an alert. */
 export function warn(text: string) {
 	notify(text, undefined, 'error');
+}
+
+/**
+ * Something the person did that can be taken back: it's remembered for Ctrl+Z / Ctrl+Y, and the
+ * toast offers Undo for it. `text` is what the toast says, and what is reported when it's undone.
+ */
+export function act(text: string, step: { undo: () => unknown; redo: () => unknown }) {
+	record({ label: text, ...step });
+	notify(text, undoLast);
+}
+
+/** Ctrl+Z, or the toast's Undo. */
+export function undoLast() {
+	const step = undo();
+	if (!step) return notify(m.undo_nothing());
+	notify(m.undo_done({ label: step.label }), undefined, undefined, redoLast);
+}
+
+/** Ctrl+Y / Ctrl+Shift+Z, or the toast's Redo. */
+export function redoLast() {
+	const step = redo();
+	if (!step) return notify(m.redo_nothing());
+	notify(m.redo_done({ label: step.label }), undoLast);
 }

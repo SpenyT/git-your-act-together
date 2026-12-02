@@ -5,8 +5,10 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
 	import { filters } from '#lib/state/filters.svelte.js';
-	import { ui, warn } from '#lib/state/ui.svelte.js';
-	import { slide } from 'svelte/transition';
+	import { act, ui, warn } from '#lib/state/ui.svelte.js';
+	import { canPin } from '#lib/calendar.js';
+	import { tick } from 'svelte';
+	import { fade, slide } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { courseColor } from '#lib/color.js';
@@ -218,26 +220,61 @@
 		if (afterDrag) afterDrag = false;
 		else openDay(e.currentTarget as HTMLElement, s.i);
 	}
-	function laterBy(itemId: string, date: string, minutes: number, pinned: boolean) {
-		const next = addDays(date, 1);
-		const it = data.itemById.get(itemId);
-		const last = it ? (it.kind === 'exam' ? addDays(localDate(it.due_at), -1) : localDate(it.due_at)) : next;
-		if (next > last) return warn(m.tl_move_past_due());
-		void data.pinSession(itemId, date, next, minutes, pinned);
+	// ---- Moving work to another day: by dragging a node, with the arrow keys, or from the day's popover ----
+	interface Move {
+		id: string;
+		from: string;
+		to: string;
+		minutes: number;
+		pinned: boolean;
+	}
+	/** Say no, and report that nothing moved. */
+	function refuse(text: string): false {
+		warn(text);
+		return false;
+	}
+	/**
+	 * Move sessions to another day and pin them there. One step to undo, whatever the number of
+	 * items. Refused before today and after the last day the work can happen (the calendar's rule).
+	 */
+	function move(moves: Move[], title: string): boolean {
+		if (!moves.length) return false;
+		const to = moves[0].to;
+		if (to < today) return refuse(m.tl_move_before_today());
+		if (moves.some((x) => !canPin(data.itemById.get(x.id)!, to, today))) return refuse(m.tl_move_past_due());
+		const ids = [...new Set(moves.map((x) => x.id))];
+		const before = data.placement(ids);
+		for (const x of moves) void data.pinSession(x.id, x.from, x.to, x.minutes, x.pinned);
+		const after = data.placement(ids);
+		act(m.tl_moved_toast({ title, date: dayMonth(to) }), { undo: () => data.setPlacement(before), redo: () => data.setPlacement(after) });
+		return true;
+	}
+	/** What a node stands for on day `i`: its item's session, or for a parent each subtask's. */
+	function sessionsOn(it: Line, i: number, to: string): Move[] {
+		const ids = it.kids ? data.items.filter((k) => k.parent_id === it.item.id && isOpen(k)).map((k) => k.id) : [it.item.id];
+		return ids.flatMap((id) => {
+			const s = stations.get(id)?.find((x) => x.i === i);
+			return s ? [{ id, from: addDays(today, i), to, minutes: s.minutes, pinned: s.pinned }] : [];
+		});
+	}
+	const shift = (it: Line, i: number, by: number) => move(sessionsOn(it, i, addDays(today, i + by)), label(it.item));
+	function laterBy(itemId: string, date: string, minutes: number, pinned: boolean, by: number) {
+		const item = data.itemById.get(itemId);
+		if (item) move([{ id: itemId, from: date, to: addDays(date, by), minutes, pinned }], label(item));
 	}
 
-	// ---- Drag a node to a later day ----
-	let drag = $state<{ id: string; from: number; minutes: number; pinned: boolean; limit: number; x0: number; dx: number; moved: boolean } | null>(null);
+	// ---- Drag a node to another day ----
+	let drag = $state<{ it: Line; from: number; x0: number; dx: number; moved: boolean } | null>(null);
 	const dayWidth = () => (tl ? parseFloat(getComputedStyle(tl).getPropertyValue('--day')) || 42 : 42);
 	/** A drag ends in a click too; that one must not open the day. */
 	let afterDrag = false;
 	function down(e: PointerEvent, it: Line, s: Station) {
 		afterDrag = false;
-		if (e.button !== 0 || it.kids) return;
+		if (e.button !== 0) return;
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-		drag = { id: it.item.id, from: s.i, minutes: s.minutes, pinned: s.pinned, limit: it.item.kind === 'exam' ? it.dueIdx - 1 : it.dueIdx, x0: e.clientX, dx: 0, moved: false };
+		drag = { it, from: s.i, x0: e.clientX, dx: 0, moved: false };
 	}
-	function move(e: PointerEvent) {
+	function dragMove(e: PointerEvent) {
 		if (!drag) return;
 		drag.dx = e.clientX - drag.x0;
 		if (Math.abs(drag.dx) > 5) drag.moved = true;
@@ -247,10 +284,17 @@
 		drag = null;
 		if (!d?.moved) return; // a plain click opens the day (onclick)
 		afterDrag = true;
-		const to = d.from + Math.round(d.dx / dayWidth());
-		if (to <= d.from) return; // only later
-		if (to > d.limit) return warn(m.tl_move_past_due());
-		void data.pinSession(d.id, dates[d.from], dates[to], d.minutes, d.pinned);
+		const by = Math.round(d.dx / dayWidth());
+		if (by) shift(d.it, d.from, by);
+	}
+	/** Left and right arrows on a focused node move it a day, and keep the keyboard on it. */
+	async function key(e: KeyboardEvent, it: Line, s: Station) {
+		if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.ctrlKey || e.metaKey || e.altKey) return;
+		e.preventDefault();
+		const by = e.key === 'ArrowRight' ? 1 : -1;
+		if (!shift(it, s.i, by)) return;
+		await tick();
+		tl?.querySelector<HTMLElement>(`[data-line="${it.item.id}"] [data-i="${s.i + by}"]`)?.focus();
 	}
 </script>
 
@@ -274,15 +318,15 @@
 		<div class="scroller card" tabindex="-1">
 			<div class="tl" class:intro={ui.intro} style="--days: {span}" bind:this={tl}>
 				<svg class="edges" aria-hidden="true">
-					{#each edges as e (e.key)}<path d={e.d} stroke={e.color} />{/each}
+					{#each edges as e (e.key)}<path d={e.d} style:d="path('{e.d}')" stroke={e.color} />{/each}
 				</svg>
 				<div class="daygrid" aria-hidden="true">
-					{#each dates as d, i (d)}<i class:now={i === 0}></i>{/each}
+					{#each dates as d, i (d)}<i class:now={i === 0} in:fade|local={{ duration: prefersReducedMotion.current ? 0 : 260 }}></i>{/each}
 				</div>
 				<div class="corner"></div>
 				<div class="scale" aria-hidden="true">
 					{#each dates as d, i (d)}
-						<span class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)}>
+						<span class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} in:fade|local={{ duration: prefersReducedMotion.current ? 0 : 260 }}>
 							{#if i === 0 || d.endsWith('-01')}<b class="mon">{monthName(d)}</b>{/if}
 							<span class="wd">{parseDay(d).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span>
 							<span class="dn num">{parseDay(d).getDate()}</span>
@@ -331,19 +375,20 @@
 							<i class="line"></i>
 							{#if it.short}<i class="over"></i>{/if}
 							{#each it.st as s (s.i)}
-								{@const dragging = drag?.id === it.item.id && drag.from === s.i && drag.moved}
+								{@const dragging = drag?.it.item.id === it.item.id && drag.from === s.i && drag.moved}
 								<button
 									type="button"
 									class="st"
 									class:pin={s.pinned}
 									class:dragging
-									class:fixed={!!it.kids}
+									data-i={s.i}
 									style="--i: {s.i}; --m: {Math.min(s.minutes, 120)}; --dx: {dragging && drag ? drag.dx : 0}px"
-									aria-label={(it.kids ? m.tl_node : m.tl_node_drag)({ title: label(it.item), date: dayMonth(dates[s.i] ?? today), time: fmtMinutes(s.minutes) })}
+									aria-label={m.tl_node_drag({ title: label(it.item), date: dayMonth(dates[s.i] ?? today), time: fmtMinutes(s.minutes) })}
 									onpointerdown={(e) => down(e, it, s)}
-									onpointermove={move}
+									onpointermove={dragMove}
 									onpointerup={up}
 									onpointercancel={() => (drag = null)}
+									onkeydown={(e) => key(e, it, s)}
 									onclick={(e) => click(e, s)}
 								></button>
 							{/each}
@@ -385,7 +430,8 @@
 							{#if !c.pinned}
 								<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_skip({ title: item?.title ?? '' })} title={m.today_skip_title()} onclick={() => data.skip(c.item_id, popPlan.date)}><Icon name="x" size={14} /></button>
 							{/if}
-							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} title={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned)}><Icon name="right" size={14} /></button>
+							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_earlier({ title: item?.title ?? '' })} title={m.tl_day_earlier({ title: item?.title ?? '' })} disabled={popPlan.date <= today} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, -1)}><Icon name="left" size={14} /></button>
+							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} title={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, 1)}><Icon name="right" size={14} /></button>
 						</div>
 					</li>
 				{:else}
@@ -768,6 +814,13 @@
 		stroke-width: 1.75;
 		stroke-linecap: round;
 		opacity: 0.85;
+		/* a curve glides to its new shape when a move or an edit redraws it (where the browser can animate a path) */
+		transition: d 0.5s var(--ease-out-expo);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.edges path {
+			transition: none;
+		}
 	}
 	.br {
 		margin-left: 6px;
@@ -801,9 +854,6 @@
 		content: '';
 		position: absolute;
 		inset: -9px; /* a thumb-sized target around a small dot */
-	}
-	button.st.fixed {
-		cursor: pointer;
 	}
 	button.st.pin {
 		background: var(--c);

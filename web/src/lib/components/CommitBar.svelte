@@ -11,7 +11,7 @@
 	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
-	import { notify, setHead, ui } from '#lib/state/ui.svelte.js';
+	import { act, notify, setHead, ui } from '#lib/state/ui.svelte.js';
 	import { buildPlanInput } from '#lib/state/plan-input.js';
 	import { commitContext, plan as computePlan, type CommitCompletion, type CommitDiag, type CommitParse, type CommitSuggestion, type Kind } from '#lib/engine/index.js';
 	import { buildContext, lintMessage, segments } from '#lib/commit.js';
@@ -33,6 +33,14 @@
 	let arrowed = $state(false);
 	let up = $state(false);
 	let field = $state<HTMLElement>();
+
+	// "C" or "/" anywhere lands here: take the keyboard as soon as the bar is on screen.
+	$effect(() => {
+		if (ui.focusCommit && input) {
+			ui.focusCommit = false;
+			input.focus();
+		}
+	});
 
 	// A reader built from the student's data; rebuilt (and the old one freed) whenever it changes.
 	let reader = $state.raw<ReturnType<typeof commitContext>>();
@@ -277,21 +285,24 @@
 			if (!courseId) return; // the line already says why (it needs a course code)
 			const id = crypto.randomUUID();
 			const branch = p.new_branch ? data.addBranch(courseId, p.new_branch) : p.branch_id;
-			void data.addItems([
-				{
-					id,
-					course_id: courseId,
-					kind: p.kind as Kind,
-					title: p.title,
-					due_at: new Date(`${p.due}T23:59`).toISOString(),
-					est_minutes: p.minutes,
-					difficulty: p.difficulty,
-					parent_id: p.parent_id,
-					branch_id: branch
-				}
-			]);
-			for (const a of p.after) void data.addDep(id, a);
-			notify(m.commit_toast({ sha: sha(id), title: p.title }), () => data.deleteItem(id));
+			const input = {
+				id,
+				course_id: courseId,
+				kind: p.kind as Kind,
+				title: p.title,
+				due_at: new Date(`${p.due}T23:59`).toISOString(),
+				est_minutes: p.minutes,
+				difficulty: p.difficulty,
+				parent_id: p.parent_id,
+				branch_id: branch
+			};
+			const after = [...p.after];
+			const make = () => {
+				void data.addItems([input]);
+				for (const a of after) void data.addDep(id, a);
+			};
+			make();
+			act(m.commit_toast({ sha: sha(id), title: p.title }), { undo: () => data.deleteItem(id), redo: make });
 		} else if (p.action === 'checkout' && p.course_id) {
 			const branch = p.new_branch ? data.addBranch(p.course_id, p.new_branch) : (p.branch_id ?? null);
 			setHead(p.course_id, branch);
