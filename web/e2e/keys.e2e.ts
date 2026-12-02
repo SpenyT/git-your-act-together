@@ -32,7 +32,9 @@ test('? lists the shortcuts, G then a letter goes to a page, C goes to the commi
 
 	// capital letters count too (Caps Lock, or Shift held): Shift pressed on its own does not cancel the G
 	await blur(page); // the commit bar still has the keyboard
-	await page.keyboard.press('Shift+/'); // ? is Shift and the slash key
+	await page.keyboard.down('Shift'); // a real ? is the Shift key going down, then the ? key
+	await page.keyboard.press('?');
+	await page.keyboard.up('Shift');
 	await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await page.keyboard.press('Shift+G');
