@@ -317,17 +317,15 @@
 		border: 0;
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--bg), var(--text) 4.5%);
-		transition:
-			background-color 0.18s,
-			box-shadow 0.18s;
+		transition: background-color 0.18s;
 	}
 	.find input:hover {
 		background: color-mix(in srgb, var(--bg), var(--text) 7%);
 	}
 	.find input:focus-visible {
 		outline: none;
+		box-shadow: none;
 		background: color-mix(in srgb, var(--bg), var(--text) 7%);
-		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-text) 60%, transparent);
 	}
 	.find input::-webkit-search-cancel-button {
 		opacity: 0.45;
