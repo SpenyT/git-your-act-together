@@ -1,0 +1,9 @@
+# Git Your Act Together
+
+> A free time planner for deadlines. Commit what's due and the hours you have; it plans every day, never past your limit, and warns you early when something won't fit.
+
+The app itself is behind sign-in; these are the public pages.
+
+- [Welcome](https://www.gityouracttogether.com/welcome): what it does and how it plans
+- [Privacy](https://www.gityouracttogether.com/privacy): what is stored and who can read it
+- [Terms](https://www.gityouracttogether.com/terms): terms of use

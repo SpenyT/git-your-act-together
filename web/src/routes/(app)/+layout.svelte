@@ -136,6 +136,11 @@
 	}
 </script>
 
+<svelte:head>
+	<!-- open the connection to Supabase while the app's code loads, before the first query -->
+	<link rel="preconnect" href={import.meta.env.VITE_SUPABASE_URL} crossorigin="" />
+</svelte:head>
+
 <svelte:window {onkeydown} />
 <!-- a tab coming back from the background may have missed changes while it slept -->
 <svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && data.refresh()} />

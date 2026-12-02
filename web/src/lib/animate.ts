@@ -16,7 +16,7 @@ if (typeof window !== 'undefined') window.addEventListener('resize', () => (resi
  */
 export function smoothHeight(node: HTMLElement, opts: { clip?: boolean } = {}) {
 	const box = () => node.getBoundingClientRect();
-	let height = box().height;
+	let height = -1; // measured by the first ResizeObserver callback, so mounting forces no layout
 	let anim: Animation | undefined;
 
 	function run(from: number, to: number) {
@@ -33,9 +33,10 @@ export function smoothHeight(node: HTMLElement, opts: { clip?: boolean } = {}) {
 		};
 	}
 
-	const ro = new ResizeObserver(() => {
+	const ro = new ResizeObserver(([e]) => {
 		if (anim) return; // our own animation resizes the block every frame
-		const now = box().height;
+		const now = e.borderBoxSize[0].blockSize;
+		if (height < 0) return void (height = now);
 		const calm = !matchMedia('(prefers-reduced-motion: reduce)').matches && !ui.intro && performance.now() - resizedAt > 250;
 		if (Math.abs(now - height) >= 2 && calm) run(height, now);
 		height = now;

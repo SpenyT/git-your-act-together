@@ -69,6 +69,8 @@
 
 	// Import dialog: the same "Your calendars" section as in Settings.
 	let importDialog: HTMLDialogElement;
+	// its contents mount on first open, so Google's script (~100 KB) loads only for someone who imports
+	let importOpened = $state(false);
 
 	/** Download upcoming study sessions and deadlines (for the courses shown) as an .ics file. */
 	function exportIcs() {
@@ -98,7 +100,7 @@
 		</div>
 		<div class="tools">
 			<FilterChips />
-			<button class="btn" onclick={() => importDialog.showModal()} title={m.cal_import_title()}>
+			<button class="btn" onclick={() => ((importOpened = true), importDialog.showModal())} title={m.cal_import_title()}>
 				<Icon name="calendar" size={15} />{m.nav_import()}
 			</button>
 			<button class="btn" onclick={exportIcs} title={m.cal_export_title()}>
@@ -119,7 +121,7 @@
 				<span class="meta">{data.calendars.length}</span>
 				<button class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={() => importDialog.close()}><Icon name="x" size={16} /></button>
 			</header>
-			<CalendarSources />
+			{#if importOpened}<CalendarSources />{/if}
 		</div>
 	</dialog>
 

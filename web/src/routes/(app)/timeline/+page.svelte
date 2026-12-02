@@ -200,7 +200,7 @@
 			}
 			edges = out;
 		};
-		measure();
+		// a new observer reports once after layout, before paint: measuring there forces no extra layout
 		const ro = new ResizeObserver(measure);
 		ro.observe(el);
 		return () => ro.disconnect();

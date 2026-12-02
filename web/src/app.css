@@ -77,8 +77,8 @@
 	--accent-fill: #64a000; /* lime is ~1.3:1 on white; this holds 3:1 for chart fills */
 	--accent-wash: rgb(140 200 30 / 0.14);
 
-	--ok: #12a150;
-	--warn: #b7791f;
+	--ok: #0b7f3d; /* ?4.5:1 on white: also used as text */
+	--warn: #94600f;
 	--danger: #d93d3d;
 	--danger-wash: rgb(217 61 61 / 0.07);
 

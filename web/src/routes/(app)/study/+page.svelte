@@ -26,6 +26,7 @@
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import StudyTodo from '#lib/components/StudyTodo.svelte';
 
 	const s = $derived(data.study);
 	const now = $derived(s.started_at ? ui.now : Date.now()); // the layout ticks ui.now while running
@@ -179,9 +180,7 @@
 		</fieldset>
 	</section>
 
-	{#await import('#lib/components/StudyTodo.svelte') then { default: Todo }}
-		<Todo {itemId} {locked} pick={(id) => data.setStudy({ patch: { item_id: id } })} />
-	{/await}
+	<StudyTodo {itemId} {locked} pick={(id) => data.setStudy({ patch: { item_id: id } })} />
 
 	<section class="card" aria-labelledby="method-h">
 		<div class="card-h"><h2 id="method-h">{m.timer_method()}</h2><span class="meta">{preset?.name ?? m.timer_custom()}</span></div>
