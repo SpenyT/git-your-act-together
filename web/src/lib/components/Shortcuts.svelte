@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { GO } from '#lib/shortcuts.js';
+	import { GO, MOD } from '#lib/shortcuts.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import Icon from './Icon.svelte';
 
@@ -10,13 +10,14 @@
 		else if (!ui.keys && dialog.open) dialog.close();
 	});
 
-	const mod = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+	const mod = MOD;
 	// each shortcut: its keys (a list is a sequence, "or" lets either work) and what it does
 	const groups: { title: () => string; rows: { keys: string[][]; what: () => string }[] }[] = [
 		{
 			title: m.kb_group_anywhere,
 			rows: [
 				{ keys: [['N']], what: m.nav_new_item },
+				{ keys: [[mod, 'K']], what: m.search_open },
 				{ keys: [['C'], ['/']], what: m.kb_commit },
 				{ keys: [[mod, 'Z']], what: m.common_undo },
 				{ keys: [[mod, 'Y'], [mod, 'Shift', 'Z']], what: m.common_redo },

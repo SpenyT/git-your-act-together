@@ -7,6 +7,7 @@ import { record, redo, undo } from './history.js';
  * - adding: the item sheet opens empty (sidebar, top bar, "N", empty states).
  * - editing: the item sheet opens on this item (click a title anywhere).
  * - keys: the list of keyboard shortcuts is open.
+ * - search: the app-wide search (Ctrl+K) is open.
  * - focusCommit: the commit bar should take the keyboard as soon as it is on screen.
  * - intro: charts grow in on the first screen of a session only; after that pages paint at rest.
  * - notice: a short message with an optional undo (or redo), shown by the app shell. A confirmation by default,
@@ -20,12 +21,13 @@ export const ui = $state<{
 	prefill?: { title: string; minutes?: number; due?: string; courseId?: string; kind?: Kind } | null;
 	editing: string | null;
 	keys: boolean;
+	search: boolean;
 	focusCommit: boolean;
 	intro: boolean;
 	notice: { text: string; undo?: () => void; redo?: () => void; tone?: 'error' } | null;
 	now: number;
 	head: { course: string | null; branch: string | null };
-}>({ adding: false, editing: null, keys: false, focusCommit: false, intro: true, notice: null, now: Date.now(), head: readHead() });
+}>({ adding: false, editing: null, keys: false, search: false, focusCommit: false, intro: true, notice: null, now: Date.now(), head: readHead() });
 
 function readHead(): { course: string | null; branch: string | null } {
 	try {

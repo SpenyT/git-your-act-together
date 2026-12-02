@@ -16,7 +16,9 @@
 	import { vault } from '#lib/state/vault.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import { fold, matches } from '#lib/search.js';
+	import { matches } from '#lib/search.js';
+	import { settingsSections } from '#lib/settings-index.js';
+	import { page } from '$app/state';
 
 	// Monday-first week; 2026-11-29 is a Sunday, so addDays(SUNDAY, wd) lands on weekday wd.
 	const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -48,20 +50,16 @@
 	// Search: what each card is about (its headings and help, a few words people would type for it, and
 	// your own course and calendar names), folded once per change, so a keystroke only compares strings.
 	let q = $state('');
-	const about = $derived<Record<string, string>>(
-		Object.fromEntries(
-			Object.entries({
-				hours: [m.set_weekly_hours(), m.set_weekly_help(), m.set_every_day(), m.set_kw_hours()],
-				off: [m.set_days_off(), m.set_days_off_help(), m.set_kw_off()],
-				cal: [m.cal_your_calendars(), m.set_kw_cal(), ...data.calendars.map((c) => c.name)],
-				courses: [m.courses_title(), m.set_courses_help(), m.set_kw_courses(), ...data.courses.flatMap((c) => [c.code, c.name])],
-				vault: [m.set_vault_title(), m.set_kw_vault()],
-				export: [m.set_export_title(), m.set_export_help(), m.set_kw_export()],
-				delete: [m.set_delete_account(), m.set_delete_account_help(), m.set_kw_delete()],
-				account: [m.set_account(), m.nav_light_mode(), m.nav_dark_mode(), m.set_sign_out(), m.set_kw_account()]
-			}).map(([id, ws]) => [id, fold(ws.join(' '))])
-		)
-	);
+	// A link to a card (from the search) scrolls there and lights it for a moment.
+	$effect(() => {
+		const el = document.getElementById(page.url.hash.slice(1));
+		if (!el) return;
+		el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+		el.classList.add('hit');
+		const t = setTimeout(() => el.classList.remove('hit'), 1600);
+		return () => clearTimeout(t);
+	});
+	const about = $derived<Record<string, string>>(Object.fromEntries(settingsSections().map((s) => [s.id, s.hay])));
 	const visible = (id: string) => matches(q, about[id]);
 	const none = $derived(!Object.keys(about).some(visible));
 
@@ -330,6 +328,20 @@
 	.find input::-webkit-search-cancel-button {
 		opacity: 0.45;
 		cursor: pointer;
+	}
+	:global(section.hit) {
+		animation: hit 1.6s var(--ease-out-expo);
+	}
+	@keyframes -global-hit {
+		from {
+			box-shadow: 0 0 0 4px var(--accent-wash);
+			border-color: var(--accent-text);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		:global(section.hit) {
+			animation: none;
+		}
 	}
 	section[id] {
 		scroll-margin-top: 72px; /* clear of the phone's top bar when a link lands on a card */

@@ -7,8 +7,9 @@
 	import { vault } from '#lib/state/vault.svelte.js';
 	import VaultGate from '#lib/components/VaultGate.svelte';
 	import { redoLast, ui, undoLast } from '#lib/state/ui.svelte.js';
-	import { GO_MS, goTo, typing } from '#lib/shortcuts.js';
+	import { GO_MS, MOD, goTo, typing } from '#lib/shortcuts.js';
 	import Shortcuts from '#lib/components/Shortcuts.svelte';
+	import type { Component } from 'svelte';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
@@ -90,11 +91,23 @@
 		return () => clearTimeout(t);
 	});
 
+	// The search box is loaded the first time it is asked for, so it costs nothing until then.
+	let Search = $state<Component>();
+	$effect(() => {
+		if (ui.search && !Search) void import('#lib/components/Search.svelte').then((m) => (Search = m.default));
+	});
+
 	// Keyboard: N adds an item, C or / goes to the commit bar, "G" then a letter goes to a page, ? lists
 	// them all, Ctrl+Z / Ctrl+Y undo and redo. None of it applies while typing (the field has its own
 	// Ctrl+Z) or under a dialog.
 	let goUntil = 0;
 	function onkeydown(e: KeyboardEvent) {
+		// Ctrl+K opens the search from anywhere, a text field included (it means nothing there)
+		if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && !(e.target as Element).closest?.('dialog')) {
+			e.preventDefault();
+			ui.search = true;
+			return;
+		}
 		if (e.defaultPrevented || e.isComposing || typing(e.target) || (e.target as Element).closest?.('dialog')) return;
 		const key = e.key.toLowerCase();
 		if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {
@@ -144,6 +157,9 @@
 <div class="shell" inert={showGate}>
 	<aside class="side" aria-label={m.nav_app()}>
 		{@render brand()}
+		<button class="btn btn-ghost find-wide" onclick={() => (ui.search = true)}>
+			<Icon name="search" size={16} />{m.search_open()}<kbd>{MOD} K</kbd>
+		</button>
 		<button class="btn btn-primary add-wide" onclick={() => (ui.adding = true)}>
 			<Icon name="plus" size={16} />{m.nav_new_item()}<kbd>N</kbd>
 		</button>
@@ -162,6 +178,7 @@
 
 	<header class="top">
 		{@render brand()}
+		<button class="btn btn-ghost icon-btn" aria-label={m.search_open()} onclick={() => (ui.search = true)}><Icon name="search" size={18} /></button>
 		<button class="btn btn-ghost icon-btn" aria-label={m.nav_account()} popovertarget="account"><Icon name="user" size={18} /></button>
 		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.nav_new()}</button>
 	</header>
@@ -204,6 +221,7 @@
 
 	<AddItemDialog />
 	<Shortcuts />
+	{#if Search}<Search />{/if}
 
 	<div id="account" class="account" popover aria-label={m.nav_account()}>
 		{#if email}<p class="email">{email}</p>{/if}
@@ -428,6 +446,14 @@
 		}
 		.side .brand {
 			padding: 2px 6px 14px;
+		}
+		.find-wide {
+			justify-content: flex-start;
+			margin-bottom: 6px;
+			color: var(--muted);
+		}
+		.find-wide kbd {
+			background: color-mix(in srgb, var(--bg), var(--text) 7%);
 		}
 		.add-wide {
 			justify-content: flex-start;

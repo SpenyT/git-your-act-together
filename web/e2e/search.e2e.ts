@@ -28,3 +28,61 @@ test('searching Settings leaves only the cards that match, in any accent, and Es
 	await expect(find).toHaveValue('');
 	await expect(cards(page)).toHaveCount(total);
 });
+
+const line = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: /Commit a deadline/ });
+const box = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: /Search items/ });
+
+test('Ctrl+K finds an item and opens it, goes to a page, and goes to a settings card', async ({ signedIn: page }) => {
+	await page.keyboard.press('n');
+	const dialog = page.getByRole('dialog', { name: 'New item' });
+	await dialog.getByLabel('Title').fill('Organic chemistry lab');
+	await dialog.getByLabel('Course code').fill('CHEM 201');
+	await dialog.getByRole('button', { name: 'Add to plan' }).click();
+	await expect(dialog).toBeHidden();
+
+	// from the commit bar too: Ctrl+K means nothing in a text field, so it opens the search
+	await line(page).focus();
+	await page.keyboard.press('Control+k');
+	await expect(box(page)).toBeFocused();
+	await box(page).fill('organic');
+	await expect(page.getByRole('option', { name: /Organic chemistry lab/ })).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('dialog', { name: 'Edit item' })).toBeVisible();
+	await page.keyboard.press('Escape');
+
+	// pages
+	await page.keyboard.press('Control+k');
+	await box(page).fill('timel');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('heading', { name: 'Timeline', level: 1 })).toBeVisible();
+
+	// a settings card by something it is about, not its title
+	await page.keyboard.press('Control+k');
+	await box(page).fill('passphrase');
+	await expect(page.getByRole('option', { name: 'Encryption' })).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/settings#set-vault/);
+	await expect(page.locator('#set-vault')).toBeInViewport();
+
+	// courses filter the day, and nothing matching says so; Ctrl+K again closes it
+	await page.keyboard.press('Control+k');
+	await box(page).fill('chem');
+	await page.getByRole('group', { name: 'Courses' }).getByRole('option').click();
+	await expect(page).toHaveURL(/\?c=/);
+	await page.keyboard.press('Control+k');
+	await box(page).fill('zzzz nothing');
+	await expect(page.getByRole('status')).toContainText('Nothing matches');
+	await page.keyboard.press('Control+k');
+	await expect(box(page)).toBeHidden();
+});
+
+test('the search code is not downloaded until it is asked for', async ({ signedIn: page }) => {
+	const loaded: string[] = [];
+	page.on('request', (r) => r.url().includes('components/Search.svelte') && loaded.push(r.url()));
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await expect(page.getByRole('heading', { name: 'Timeline', level: 1 })).toBeVisible();
+	expect(loaded, 'nothing fetched before the first use').toEqual([]);
+	await page.keyboard.press('Control+k');
+	await expect(box(page)).toBeVisible();
+	expect(loaded.length).toBeGreaterThan(0);
+});

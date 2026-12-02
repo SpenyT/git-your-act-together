@@ -10,6 +10,9 @@ export const GO: { key: string; href: string; label: () => string }[] = [
 	{ key: ',', href: '/settings', label: m.nav_settings }
 ];
 
+/** The modifier key's name on this device. */
+export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+
 /** How long "G" waits for the key after it. */
 export const GO_MS = 1500;
 
