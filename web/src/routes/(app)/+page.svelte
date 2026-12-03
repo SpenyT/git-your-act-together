@@ -24,6 +24,7 @@
 	import NextDeadline from '#lib/components/dashboard/NextDeadline.svelte';
 	import Streak from '#lib/components/dashboard/Streak.svelte';
 	import TodayRing from '#lib/components/dashboard/TodayRing.svelte';
+	import TimerCard from '#lib/components/dashboard/TimerCard.svelte';
 	import { COLUMNS, GAP, ROW, UNIT, reset, resolveLayout, restore, rowSpan, visible, type CardId, type Device, type Slot } from '#lib/components/dashboard/cards.js';
 	import type LayoutBarT from '#lib/components/dashboard/LayoutBar.svelte';
 	import type TileChromeT from '#lib/components/dashboard/TileChrome.svelte';
@@ -33,6 +34,7 @@
 		next: UpNext,
 		ring: TodayRing,
 		streak: Streak,
+		timer: TimerCard,
 		due: NextDeadline,
 		log: CommitLog,
 		today: TodayCard,
@@ -48,6 +50,7 @@
 		next: m.next_title,
 		ring: m.ring_title,
 		streak: m.streak_title,
+		timer: m.timer_card_title,
 		due: m.due_title,
 		log: m.commit_log,
 		today: m.today_title,

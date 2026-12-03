@@ -282,7 +282,7 @@ test('a class schedule pasted from an AI becomes busy time and adds its courses'
 	await expect(page.getByText('3h of classes a week · busy time on 8 days')).toBeVisible(); // 4 Mondays + 4 Wednesdays
 
 	await page.getByRole('button', { name: 'Save schedule' }).click();
-	await expect(page.getByText('Schedule', { exact: true })).toBeVisible();
+	await expect(page.locator('#set-cal').getByText('Schedule', { exact: true })).toBeVisible();
 	await expect(page.getByText('8 busy days')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete SOEN 384' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete ENGR 371' })).toBeVisible();
