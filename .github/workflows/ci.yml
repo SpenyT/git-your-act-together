@@ -98,7 +98,7 @@ jobs:
           include-hidden-files: true
       # The mcp Edge Function imports the app's planner and the engine (gitignored copies), so deploy needs them.
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
         with:
           name: mcp-vendor
           path: supabase/functions/mcp/vendor
@@ -127,6 +127,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build:wasm
+      - run: npm run vendor:mcp # supabase start bundles every Edge Function, the mcp one included
 
       # Local Supabase in Docker, with the migrations in supabase/migrations applied.
       - uses: supabase/setup-cli@v1
@@ -235,6 +236,10 @@ jobs:
         run: supabase link --project-ref "${{ secrets.DEV_SUPABASE_PROJECT_REF }}"
       - name: Apply new migrations
         run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcp-vendor
+          path: supabase/functions/mcp/vendor
       - name: Deploy Edge Functions
         run: supabase functions deploy --project-ref "${{ secrets.DEV_SUPABASE_PROJECT_REF }}" --yes
 
