@@ -52,7 +52,7 @@ jobs:
           pip install --quiet lizard
           lizard engine/src web/src -x "*/paraglide/*" -i 9
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -120,7 +120,7 @@ jobs:
         with:
           tool: wasm-pack
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -198,7 +198,7 @@ jobs:
         with:
           name: site
           path: site
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Upload the site to Cloudflare Pages
@@ -247,7 +247,7 @@ jobs:
         with:
           name: site
           path: site
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Upload the site to Cloudflare Pages (dev branch)
