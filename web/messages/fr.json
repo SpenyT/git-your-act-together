@@ -1090,6 +1090,8 @@
 	"vault_wrong_recovery": "Cette clé de récupération n’a pas fonctionné.",
 	"vault_bad_recovery": "Cela ne ressemble pas à une clé de récupération.",
 	"vault_failed": "Une erreur est survenue. Réessayez.",
+	"vault_wrong_passkey": "Cette clé d’accès n’appartient pas à ce compte.",
+	"vault_passkey_unsupported": "Cette clé d’accès ne permet pas de déverrouiller le chiffrement. Essayez-en une autre.",
 	"vault_newpass_title": "Définir une nouvelle phrase secrète",
 	"vault_newpass_help": "Vous avez utilisé votre clé de récupération. Choisissez une nouvelle phrase secrète pour la prochaine fois.",
 	"vault_skip_newpass": "Pas maintenant",

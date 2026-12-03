@@ -1090,6 +1090,8 @@
 	"vault_wrong_recovery": "That recovery key didn't work.",
 	"vault_bad_recovery": "That doesn't look like a recovery key.",
 	"vault_failed": "Something went wrong. Try again.",
+	"vault_wrong_passkey": "That passkey doesn't belong to this account.",
+	"vault_passkey_unsupported": "This passkey can't unlock encryption. Try another one.",
 	"vault_newpass_title": "Set a new passphrase",
 	"vault_newpass_help": "You used your recovery key. Choose a new passphrase for next time.",
 	"vault_skip_newpass": "Not now",
