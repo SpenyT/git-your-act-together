@@ -81,14 +81,12 @@ test('Ctrl+K finds an item and opens it, goes to a page, and goes to a settings 
 });
 
 test('the search code is not downloaded until it is asked for', async ({ signedIn: page }) => {
-	// Chunk names are hashed in a build, so count scripts instead of looking for Search.svelte by name.
-	let scripts = 0;
-	page.on('request', (r) => r.resourceType() === 'script' && scripts++);
+	const loaded: string[] = [];
+	page.on('request', (r) => r.url().includes('components/Search.svelte') && loaded.push(r.url()));
 	await page.getByRole('link', { name: 'Timeline' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Timeline', level: 1 })).toBeVisible();
-	await page.waitForLoadState('networkidle');
-	const before = scripts;
+	expect(loaded, 'nothing fetched before the first use').toEqual([]);
 	await page.keyboard.press('Control+k');
 	await expect(box(page)).toBeVisible();
-	expect(scripts, 'the first use fetches the search code').toBeGreaterThan(before);
+	expect(loaded.length).toBeGreaterThan(0);
 });
