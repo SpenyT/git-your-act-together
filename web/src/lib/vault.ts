@@ -40,12 +40,12 @@ export interface VaultKeys {
 
 // --- encoding ---------------------------------------------------------------------------------
 
-function toB64u(bytes: Bytes): string {
+export function toB64u(bytes: Bytes): string {
 	let s = '';
 	for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); // chunked: long notes overflow a single spread
 	return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-const fromB64u = (s: string): Bytes => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+export const fromB64u = (s: string): Bytes => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
 async function encrypt(key: CryptoKey, aad: string, plain: Bytes): Promise<string> {
 	const iv = crypto.getRandomValues(new Uint8Array(12));
