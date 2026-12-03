@@ -18,7 +18,7 @@ export function toggleTheme() {
 	const apply = () => {
 		theme.current = next;
 		root.dataset.theme = next;
-		document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = next === 'light' ? '#f6f7f9' : '#0b0c0e';
+		document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = next === 'light' ? '#eceff3' : '#0b0c0e';
 		try {
 			localStorage.setItem('theme', next);
 		} catch {
