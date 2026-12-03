@@ -48,6 +48,7 @@
 	const SETTINGS_SUB = [
 		{ hash: 'set-hours', label: m.set_group_schedule },
 		{ hash: 'set-vault', label: m.set_group_privacy },
+		{ hash: 'set-apps', label: m.set_apps_title },
 		{ hash: 'set-export', label: m.set_group_data },
 		{ hash: 'set-account', label: m.set_account }
 	];
@@ -187,7 +188,7 @@
 				{#if n.href === '/settings' && current('/settings')}
 					<div class="sub">
 						{#each SETTINGS_SUB as s (s.hash)}
-							<a href="/settings#{s.hash}" aria-current={page.url.hash === `#${s.hash}` ? 'location' : undefined}>{s.label()}</a>
+							<a href="/settings#{s.hash}" aria-current={ui.settingsAt === s.hash ? 'location' : undefined}>{s.label()}</a>
 						{/each}
 					</div>
 				{/if}

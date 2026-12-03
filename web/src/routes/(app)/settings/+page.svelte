@@ -5,7 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { supabase } from '#lib/supabase.js';
 	import { data } from '#lib/state/data.svelte.js';
-	import { notify } from '#lib/state/ui.svelte.js';
+	import { notify, ui } from '#lib/state/ui.svelte.js';
 	import { DEFAULT_DAILY_MINUTES } from '#lib/state/plan-input.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
@@ -63,6 +63,22 @@
 		el.classList.add('hit');
 		const t = setTimeout(() => el.classList.remove('hit'), 2600);
 		return () => clearTimeout(t);
+	});
+	// Scroll spy: the last card whose top has passed the top of the page says which group the sidebar lights.
+	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-courses': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
+	function spy() {
+		const cards = [...document.querySelectorAll<HTMLElement>('section[id^="set-"]')];
+		const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+		const top = atEnd ? cards.at(-1) : cards.filter((c) => c.getBoundingClientRect().top <= 140).at(-1) ?? cards[0];
+		ui.settingsAt = top ? (GROUP[top.id] ?? top.id) : '';
+	}
+	$effect(() => {
+		spy();
+		addEventListener('scroll', spy, { passive: true });
+		return () => {
+			removeEventListener('scroll', spy);
+			ui.settingsAt = '';
+		};
 	});
 	const about = $derived<Record<string, string>>(Object.fromEntries(settingsSections().map((s) => [s.id, s.hay])));
 	const visible = (id: string) => matches(q, about[id]);

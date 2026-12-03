@@ -31,3 +31,15 @@ test('the sidebar groups under Settings jump to their card', async ({ signedIn: 
 	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Privacy & security' }).click();
 	await expect(page.locator('#set-vault')).toBeInViewport();
 });
+
+// The sidebar lights the group at the top of the page as you scroll.
+test('the sidebar lights the Settings group you are scrolled to', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1280, height: 600 });
+	await page.goto('/settings');
+	const nav = page.getByRole('navigation', { name: 'Main' });
+	await expect(nav.getByRole('link', { name: 'Schedule' })).toHaveAttribute('aria-current', 'location');
+	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Connected assistants' }).click();
+	await expect(nav.getByRole('link', { name: 'Connected assistants' })).toHaveAttribute('aria-current', 'location');
+	await page.mouse.wheel(0, 100000);
+	await expect(nav.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('aria-current', 'location');
+});
