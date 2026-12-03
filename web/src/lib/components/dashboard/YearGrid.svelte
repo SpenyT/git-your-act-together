@@ -77,13 +77,24 @@
 		font-size: 13px;
 		color: var(--muted);
 	}
+	/* The card is as tall as its tile, so the map takes what is left and its squares are as big as fit
+	   both ways: across (a year is ~53 weeks) and down (7 days). Nothing is cropped at any shape. */
+	.card {
+		display: flex;
+		flex-direction: column;
+	}
 	.map {
 		--gap: 2px;
+		flex: 1 1 0;
+		min-height: 0;
+		container-type: size;
 	}
 	.months,
 	.weeks {
+		--c: min(calc((100cqw - (var(--n, 53) - 1) * var(--gap)) / var(--n, 53)), calc((100cqh - 18px - 6 * var(--gap)) / 7));
 		display: grid;
-		grid-template-columns: repeat(var(--n, 53), minmax(0, 1fr));
+		grid-template-columns: repeat(var(--n, 53), var(--c));
+		justify-content: center;
 		gap: var(--gap);
 	}
 	.months {
@@ -99,15 +110,17 @@
 	}
 	.week {
 		display: grid;
-		grid-template-rows: repeat(7, auto);
+		grid-template-rows: repeat(7, var(--c));
 		gap: var(--gap);
 	}
 	.week i,
 	.scale i {
 		display: block;
-		aspect-ratio: 1;
 		border-radius: 2px;
 		background: var(--raised);
+	}
+	.scale i {
+		aspect-ratio: 1;
 	}
 	.week .void {
 		background: none;

@@ -23,6 +23,11 @@
 
 	let text = $state('');
 	let input = $state<HTMLInputElement>();
+	// The format guide folds away while Today is being arranged: the tiles are not meant to move around it.
+	let formats = $state<HTMLDetailsElement>();
+	$effect(() => {
+		if (ui.layoutEdit && formats) formats.open = false;
+	});
 	let scroll = $state(0);
 	let shake = $state(false);
 	let focused = $state(false);
@@ -424,7 +429,7 @@
 			</p>
 		{/if}
 
-		<details class="formats">
+		<details class="formats" bind:this={formats}>
 			<summary>{m.commit_formats()}</summary>
 			<div class="fmt">
 				<p class="k">{m.commit_easy()}</p>

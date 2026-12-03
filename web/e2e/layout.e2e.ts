@@ -81,7 +81,7 @@ test('Reset puts the default layout back, and Esc leaves edit mode', async ({ si
 	await edit(page);
 	await page.getByRole('button', { name: 'Remove Courses' }).click();
 	await page.getByRole('group', { name: /^Study year/ }).focus();
-	await page.keyboard.press('Shift+ArrowDown'); // year can only be 3-6 rows
+	await page.keyboard.press('Shift+ArrowDown'); // year can only be 4-6 rows
 	await page.getByRole('region', { name: 'Arranging Today' }).getByRole('button', { name: 'Reset' }).click();
 	expect(await order(page)).toEqual(start);
 	expect(await span(page, 'year')).toEqual(['span 5', 'span 4']);
@@ -130,4 +130,18 @@ test('with every card removed Today says so, and "git back to it" brings them al
 	await page.getByRole('button', { name: 'git back to it' }).click();
 	await expect(page.locator('[data-card]')).toHaveCount(8);
 	await expect(page.getByText('running away')).toHaveCount(0);
+});
+
+test('opening the format guide pushes the cards under the commit line down, and editing the layout folds it', async ({ signedIn: page }) => {
+	const card = page.locator('[data-card="commit"] .body > *');
+	const below = page.locator('[data-card="today"]');
+	const gap = async () => (await below.boundingBox())!.y - (await card.boundingBox())!.y - (await card.boundingBox())!.height;
+	await expect(card).toBeVisible();
+	await page.locator('details.formats summary').click();
+	await expect.poll(gap).toBeGreaterThanOrEqual(0); // nothing sits under the open guide
+	expect((await card.boundingBox())!.height).toBeGreaterThan(200);
+
+	await page.getByRole('button', { name: 'Edit layout' }).click();
+	await expect(page.locator('details.formats')).not.toHaveAttribute('open', '');
+	await expect.poll(async () => (await card.boundingBox())!.height).toBeLessThan(200);
 });
