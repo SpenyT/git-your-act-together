@@ -1,14 +1,12 @@
 <script lang="ts">
 	import { onDestroy, tick, type Component } from 'svelte';
-	import { flip } from 'svelte/animate';
-	import { expoOut } from 'svelte/easing';
-	import { prefersReducedMotion } from 'svelte/motion';
+		import { prefersReducedMotion } from 'svelte/motion';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getLocale } from '#lib/i18n.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { act, ui } from '#lib/state/ui.svelte.js';
-	import { glideBox, smoothHeight } from '#lib/animate.js';
+	import { glideTiles, smoothHeight } from '#lib/animate.js';
 	import { record } from '#lib/state/history.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import { parseDay } from '#lib/date.js';
@@ -22,7 +20,7 @@
 	import CourseProgress from '#lib/components/dashboard/CourseProgress.svelte';
 	import WorkloadAhead from '#lib/components/dashboard/WorkloadAhead.svelte';
 	import YearGrid from '#lib/components/dashboard/YearGrid.svelte';
-	import { COLUMNS, GAP, ROW, reset, resolveLayout, restore, visible, type CardId, type Device, type Slot } from '#lib/components/dashboard/cards.js';
+	import { COLUMNS, GAP, ROW, UNIT, reset, resolveLayout, restore, rowSpan, visible, type CardId, type Device, type Slot } from '#lib/components/dashboard/cards.js';
 	import type LayoutBarT from '#lib/components/dashboard/LayoutBar.svelte';
 	import type TileChromeT from '#lib/components/dashboard/TileChrome.svelte';
 
@@ -77,17 +75,31 @@
 	});
 	onDestroy(() => (ui.layoutEdit = false));
 
+	// Tiles that end up somewhere else after any change of layout slide there (see glideTiles). Growing from
+	// the commit line takes as long as the card's own edge, so the two move together and never overlap.
+	let gridEl = $state<HTMLElement>();
+	$effect(() => {
+		void list;
+		void commitRows;
+		void device;
+		if (!gridEl) return;
+		const ms = commitDriven ? 360 : 260;
+		commitDriven = false;
+		glideTiles(gridEl, gridEl.querySelector('.tile.lift'), ms);
+	});
+
 	// The commit line opens its format guide and its notes in place, so unlike the other cards it grows
 	// its tile (rows, from what it measures) instead of scrolling, and the tiles under it glide down.
-	let commitRows = $state(0);
+	let commitRows = $state(0); // in grid rows (UNIT tall)
+	let commitDriven = false; // the next layout change comes from the commit line growing
 	function grows(node: HTMLElement, id: string) {
 		const card = node.firstElementChild;
 		if (id !== 'commit' || !card) return;
 		// The card's own edge glides (smoothHeight); the tile takes the rows for the height it is heading
 		// for at once, so the tiles under it glide down alongside. Applied on the next frame: changing the
 		// grid inside an observer callback makes the browser log "ResizeObserver loop completed...".
-		// The tile is whole rows, so the card is topped up to fill them (--fill): without it the leftover of
-		// the last row (0 to 55px) would show as extra space above the tile below.
+		// The tile is whole rows, so the card is topped up to fill them (--fill): the leftover (under one row,
+		// UNIT px) would otherwise show as extra space above the tile below.
 		let frame = 0;
 		let fill = 0;
 		const sm = smoothHeight(card as HTMLElement, {
@@ -95,8 +107,9 @@
 				cancelAnimationFrame(frame);
 				frame = requestAnimationFrame(() => {
 					const natural = height - fill; // what the card needs without the top-up
-					const rows = Math.ceil((natural + GAP) / (ROW + GAP));
-					const next = Math.max(0, rows * ROW + (rows - 1) * GAP - natural);
+					const rows = Math.ceil((natural + GAP) / UNIT); // the tile has a GAP margin under it
+					const next = Math.max(0, rows * UNIT - GAP - natural);
+					if (rows !== commitRows) commitDriven = true;
 					commitRows = rows;
 					if (Math.abs(next - fill) >= 1) {
 						fill = next;
@@ -172,18 +185,16 @@
 		{/if}
 		<!-- Tiles: a width in columns and a height in rows each; the browser packs them. Only the cards
 		     that are on the page are mounted, so a removed card costs nothing. -->
-		<div class="tiles" style="--cols: {COLUMNS[device]}; --row: {ROW}px; --gap: {GAP}px">
+		<div class="tiles" bind:this={gridEl} style="--cols: {COLUMNS[device]}; --row: {ROW}px; --gap: {GAP}px; --unit: {UNIT}px">
 			{#each tiles as t (t.id)}
 				{@const Card = CARD[t.id]}
 				<div
-					use:glideBox
 					class="tile"
 					class:lift={lifted === t.id}
 					data-card={t.id}
 					style:grid-column="span {t.w}"
-					style:grid-row="span {t.id === 'commit' ? Math.max(t.h, commitRows) : t.h}"
+					style:grid-row="span {t.id === 'commit' ? Math.max(rowSpan(t.h), commitRows) : rowSpan(t.h)}"
 					style:--h={t.h}
-					animate:flip={{ duration: prefersReducedMotion.current || lifted === t.id ? 0 : 220, easing: expoOut }}
 				>
 					<div class="body" inert={editing} use:grows={t.id}><Card /></div>
 					{#if editing && Chrome}<Chrome cell={t} {list} {device} name={NAME[t.id]()} {set} {commit} {lift} />{/if}
@@ -233,9 +244,9 @@
 		position: relative; /* the tiles measure themselves against it while one is dragged */
 		display: grid;
 		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-		grid-auto-rows: var(--row);
+		grid-auto-rows: var(--unit);
 		grid-auto-flow: row dense;
-		gap: var(--gap);
+		column-gap: var(--gap);
 	}
 	.tools {
 		display: flex;
@@ -245,6 +256,7 @@
 		justify-content: flex-end;
 	}
 	.tile {
+		margin-bottom: var(--gap); /* the gap under it: the rows are finer than the gap, so it is not a row-gap */
 		position: relative;
 		min-width: 0;
 		min-height: 0;

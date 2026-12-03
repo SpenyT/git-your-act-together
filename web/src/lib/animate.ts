@@ -64,47 +64,44 @@ export function smoothHeight(node: HTMLElement, opts: { clip?: boolean; onsize?:
  * position is not touched: a tile that moves has its own glide (`animate:flip`). Same exceptions as
  * smoothHeight: reduced motion, the first screen, and the window being resized.
  */
-/** While a pointer is dragging or resizing a tile, boxes are not animated: the drag measures them. */
+
+const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const last = new WeakMap<HTMLElement, { x: number; y: number; w: number; h: number }>();
+
+/** While a pointer is dragging or resizing a tile, boxes are not resized by animation: the drag measures them. */
 export const glide = { held: 0 };
 
-export function glideBox(node: HTMLElement) {
-	let w = -1;
-	let h = -1;
-	let anim: Animation | undefined;
-
-	function run(fw: number, fh: number, tw: number, th: number) {
-		anim = node.animate(
-			{ width: [`${fw}px`, `${tw}px`], height: [`${fh}px`, `${th}px`] },
-			{ duration: 260, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+/**
+ * Call after the tiles of a grid were laid out again. A tile that is somewhere else than it was slides from
+ * where it was, and one whose size changed grows or shrinks from its old size, so a tile pushed down by one
+ * that grew, or aside by one being dragged, glides rather than jumps. `skip` is the tile the pointer is
+ * carrying. Svelte's `animate:flip` only runs when keyed items are reordered, not when a size change displaces
+ * them, and a ResizeObserver cannot see a tile move, which is why this is a function the page calls.
+ * A slide that is interrupted carries on from where the tile is drawn. Off under reduced motion, on the first
+ * screen, while the window is being resized, and (for size only) while a pointer resizes or drags a tile.
+ */
+export function glideTiles(grid: HTMLElement, skip: HTMLElement | null, ms: number) {
+	const calm = !matchMedia('(prefers-reduced-motion: reduce)').matches && !ui.intro && performance.now() - resizedAt > 250;
+	for (const el of Array.from(grid.children) as HTMLElement[]) {
+		const running = el.getAnimations().filter((a) => a.id === 'glide');
+		const drawn = { w: el.offsetWidth, h: el.offsetHeight }; // an earlier slide still shows in these
+		const shift = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+		for (const a of running) a.cancel();
+		const now = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; // where the layout puts it
+		const was = last.get(el);
+		last.set(el, now);
+		if (!was || !calm || el === skip) continue;
+		const from = running.length ? drawn : was;
+		const dx = was.x - now.x + (running.length ? shift.e : 0);
+		const dy = was.y - now.y + (running.length ? shift.f : 0);
+		const resized = !glide.held && (Math.abs(from.w - now.w) >= 2 || Math.abs(from.h - now.h) >= 2);
+		if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && !resized) continue;
+		el.animate(
+			{
+				transform: [`translate(${dx}px, ${dy}px)`, 'none'],
+				...(resized && { width: [`${from.w}px`, `${now.w}px`], height: [`${from.h}px`, `${now.h}px`] })
+			},
+			{ id: 'glide', duration: ms, easing: EASE }
 		);
-		anim.onfinish = anim.oncancel = () => {
-			anim = undefined;
-			const b = node.getBoundingClientRect(); // the grid may have moved on while it ran
-			if (Math.abs(b.width - tw) >= 2 || Math.abs(b.height - th) >= 2) run(tw, th, b.width, b.height);
-			w = b.width;
-			h = b.height;
-		};
 	}
-
-	const ro = new ResizeObserver(([e]) => {
-		if (anim) return;
-		const { inlineSize: nw, blockSize: nh } = e.borderBoxSize[0];
-		if (w < 0) {
-			w = nw;
-			h = nh;
-			return;
-		}
-		const calm = !matchMedia('(prefers-reduced-motion: reduce)').matches && !ui.intro && !glide.held && performance.now() - resizedAt > 250;
-		if (calm && (Math.abs(nw - w) >= 2 || Math.abs(nh - h) >= 2)) run(w, h, nw, nh);
-		w = nw;
-		h = nh;
-	});
-	ro.observe(node);
-	return {
-		destroy() {
-			ro.disconnect();
-			if (anim) anim.onfinish = anim.oncancel = null;
-			anim?.cancel();
-		}
-	};
 }
