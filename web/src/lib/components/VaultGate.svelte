@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
+	import { passkeysSupported } from '#lib/passkey.js';
 	import { vault, vaultMessage } from '#lib/state/vault.svelte.js';
 	import Notice from './Notice.svelte';
 	import PassphraseFields from './PassphraseFields.svelte';
@@ -46,6 +47,12 @@
 			else onready();
 		});
 	}
+
+	const unlockPasskey = () =>
+		run(async () => {
+			await vault.unlockWithPasskey();
+			onready();
+		});
 
 	function savePass(e: SubmitEvent) {
 		e.preventDefault();
@@ -92,13 +99,17 @@
 					<h2 id="gate-h">{m.vault_unlock_title()}</h2>
 					<p>{m.vault_unlock_help()}</p>
 				</div>
+				{#if vault.passkeys.length && passkeysSupported()}
+					<button type="button" class="btn btn-primary" disabled={busy} onclick={unlockPasskey}>{m.vault_passkey_unlock()}</button>
+					<p class="small">{m.vault_or_pass()}</p>
+				{/if}
 				<div class="field">
 					<label class="label" for="gate-secret">{useRecovery ? m.vault_recovery() : m.vault_pass()}</label>
 					<input id="gate-secret" class="input" type="password" bind:value={secret} autocomplete={useRecovery ? 'off' : 'current-password'} autocapitalize="none" spellcheck="false" required />
 				</div>
 				{#if err}<p class="err" role="alert">{err}</p>{/if}
 				<div class="actions">
-					<button class="btn btn-primary" disabled={busy || !secret}>{busy ? m.vault_unlocking() : m.vault_unlock()}</button>
+					<button class="btn" class:btn-primary={!vault.passkeys.length} disabled={busy || !secret}>{busy ? m.vault_unlocking() : m.vault_unlock()}</button>
 					<button type="button" class="btn btn-ghost" disabled={busy} onclick={() => ((useRecovery = !useRecovery), (secret = ''), (err = ''))}>
 						{useRecovery ? m.vault_use_pass() : m.vault_use_recovery()}
 					</button>

@@ -159,6 +159,7 @@
 			<h1>{m.common_app_name()}</h1>
 			<p class="lede">{m.common_tagline()}</p>
 			{#if page.url.searchParams.has('deleted')}<p class="gone" role="status">{m.login_deleted()}</p>{/if}
+			{#if page.url.searchParams.has('revoked')}<p class="gone" role="status">{m.login_revoked()}</p>{/if}
 			<div class="stage">
 			<div class="forms" class:hide={busy}>
 			{#if clientId}

@@ -4,7 +4,7 @@ import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput } from './plan-input.js';
 import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
-import { FIELDS, isSealed, openRow, sealRow, UNREADABLE, type Secret, type Table } from '../vault.js';
+import { FIELDS, isSealed, openRow, sealRow, UNREADABLE, type Table } from '../vault.js';
 import { vault } from './vault.svelte.js';
 
 type Rec = Record<string, unknown>;
@@ -608,14 +608,7 @@ class AppData {
 		await supabase.auth.signOut({ scope: 'global' });
 	}
 
-	/** A new key for the whole account (after a lost device). Returns the new recovery key, to be shown once. */
-	async rotateKey(current: Secret, next: string) {
-		const recoveryKey = await vault.beginRotation(current, next);
-		await this.finishRotation();
-		return recoveryKey;
-	}
-
-	/** Re-encrypts every row under the new key, then lets the old one go. Also resumes a rotation that was cut short. */
+	/** Re-encrypts every row under the new key (after `vault.beginRotation`), then lets the old one go. Also resumes a rotation that was cut short. */
 	async finishRotation() {
 		if (this.converting) return; // the next load picks it up
 		await this.convert('rotate');

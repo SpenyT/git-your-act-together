@@ -227,7 +227,7 @@ class Vault {
 	}
 
 	/** Makes a passkey and wraps the data key for it. `current` (passphrase or recovery key) proves who is asking. */
-	async addPasskey(current: Secret, label: string) {
+	async addPasskey(current: Secret, label = deviceLabel()) {
 		await this.verify(current); // before the passkey is made, so a wrong passphrase leaves nothing behind
 		const { data: auth } = await supabase.auth.getClaims();
 		const { credentialId, prf } = await createPasskey(this.userId, (auth?.claims.email as string | undefined) ?? this.userId);
