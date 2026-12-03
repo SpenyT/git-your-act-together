@@ -17,3 +17,15 @@ test('signed-in pages still get the engine (the plan appears)', async ({ signedI
 	// signedIn waits for Today, which renders from the planner: it only works if the engine started
 	await expect(page.getByRole('region', { name: "Today's plan" })).toBeVisible();
 });
+
+// The bare domain is what most visitors type. The app's own guard would send them to /welcome only
+// after downloading the whole app shell, so the saved-session check in theme.js does it up front: a
+// second document request for /welcome, rather than a client-side redirect inside the first page.
+test('a signed-out visit to / goes to the landing page before the app loads', async ({ page }) => {
+	const documents: string[] = [];
+	page.on('request', (r) => r.isNavigationRequest() && documents.push(new URL(r.url()).pathname));
+	await page.goto('/');
+	await expect(page).toHaveURL(/\/welcome$/);
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	expect(documents).toEqual(['/', '/welcome']);
+});

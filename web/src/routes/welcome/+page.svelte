@@ -100,7 +100,7 @@
 			</div>
 		</section>
 
-		<section
+		<div
 			class="demo mono"
 			role="img"
 			aria-label={m.land_demo_label()}
@@ -177,7 +177,7 @@
 					</div>
 				</div>
 			</div>
-		</section>
+		</div>
 
 		<a class="cue" class:drip href="#how" aria-label={m.land_scroll()} title={m.land_scroll()} onclick={nudge}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
@@ -560,7 +560,7 @@
 		border: 1px solid var(--line);
 		border-radius: 6px;
 		font-size: 9.5px;
-		color: var(--faint);
+		color: var(--muted);
 	}
 	.cell i {
 		height: 6px;
