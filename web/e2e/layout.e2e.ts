@@ -1,0 +1,120 @@
+import { test, expect, addFirstItem } from './fixtures.js';
+import type { Page } from '@playwright/test';
+
+const order = (page: Page) => page.locator('[data-card]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.card));
+const span = (page: Page, id: string) => page.locator(`[data-card="${id}"]`).evaluate((e) => [(e as HTMLElement).style.gridColumnStart, (e as HTMLElement).style.gridRowStart]);
+const edit = async (page: Page) => {
+	await page.getByRole('button', { name: 'Edit layout' }).click();
+	// the editing tools are a lazy chunk: the first time, the dev server has to compile it
+	await expect(page.getByRole('region', { name: 'Arranging Today' })).toBeVisible({ timeout: 20_000 });
+};
+const done = (page: Page) => page.getByRole('region', { name: 'Arranging Today' }).getByRole('button', { name: 'Done' }).click();
+
+test('a card can be removed, stays removed after a reload, and comes back from the tray', async ({ signedIn: page }) => {
+	await expect(page.getByRole('region', { name: 'Study year' })).toBeVisible();
+	await edit(page);
+	await page.getByRole('button', { name: 'Remove Study year' }).click();
+	await expect(page.locator('[data-card="year"]')).toHaveCount(0);
+	await done(page);
+	await expect(page.getByRole('region', { name: 'Study year' })).toHaveCount(0);
+
+	await page.waitForTimeout(500);
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	await expect(page.locator('[data-card="today"]')).toBeVisible();
+	await expect(page.locator('[data-card="year"]')).toHaveCount(0);
+
+	await edit(page);
+	await page.getByRole('group', { name: 'Add a card' }).getByRole('button', { name: 'Study year' }).click();
+	await expect(page.locator('[data-card="year"]')).toBeVisible();
+	await done(page);
+	await expect(page.getByRole('region', { name: 'Study year' })).toBeVisible();
+});
+
+test('arrow keys move a card and Shift with the arrows resizes it, inside its limits, and it is saved', async ({ signedIn: page }) => {
+	await edit(page);
+	const week = page.getByRole('group', { name: /^This week, 5 columns wide/ });
+	await week.focus();
+	await page.keyboard.press('Shift+ArrowRight');
+	await expect(page.getByRole('group', { name: /^This week, 6 columns wide/ })).toBeFocused();
+	for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight'); // the card stops at 8
+	await expect(page.getByRole('group', { name: /^This week, 8 columns wide/ })).toBeFocused();
+	expect(await span(page, 'week')).toEqual(['span 8', 'span 6']);
+
+	const before = await order(page);
+	await page.keyboard.press('ArrowLeft');
+	const after = await order(page);
+	expect(after.indexOf('week')).toBe(before.indexOf('week') - 1);
+	await expect(page.getByRole('group', { name: /^This week/ })).toBeFocused(); // focus survives the move
+
+	await done(page);
+	await page.waitForTimeout(500);
+	await page.reload();
+	await expect(page.locator('[data-card="week"]')).toBeVisible();
+	expect(await span(page, 'week')).toEqual(['span 8', 'span 6']);
+	expect(await order(page)).toEqual(after);
+});
+
+test('dragging a card by its handle reorders the page, and Ctrl+Z puts it back', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1280, height: 2000 }); // every card on screen, so the mouse can reach them all
+	await page.setViewportSize({ width: 1280, height: 1000 });
+	await edit(page);
+	const start = await order(page);
+	const grip = page.locator('[data-card="week"] .grip');
+	const target = (await page.locator('[data-card="log"]').boundingBox())!;
+	const from = (await grip.boundingBox())!;
+	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(from.x + 40, from.y - 40, { steps: 4 });
+	await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+	await page.waitForTimeout(250);
+	await page.mouse.up();
+	const moved = await order(page);
+	expect(moved.indexOf('week')).toBeLessThan(start.indexOf('week'));
+
+	await page.keyboard.press('Control+z');
+	await expect.poll(() => order(page)).toEqual(start);
+});
+
+test('Reset puts the default layout back, and Esc leaves edit mode', async ({ signedIn: page }) => {
+	const start = await order(page);
+	await edit(page);
+	await page.getByRole('button', { name: 'Remove Courses' }).click();
+	await page.getByRole('group', { name: /^Study year/ }).focus();
+	await page.keyboard.press('Shift+ArrowDown'); // year can only be 3-6 rows
+	await page.getByRole('region', { name: 'Arranging Today' }).getByRole('button', { name: 'Reset' }).click();
+	expect(await order(page)).toEqual(start);
+	expect(await span(page, 'year')).toEqual(['span 5', 'span 4']);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('region', { name: 'Arranging Today' })).toHaveCount(0);
+});
+
+test('a phone keeps its own layout, apart from the computer one', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(page.locator('[data-card="year"]')).toBeVisible();
+	await edit(page);
+	await page.getByRole('button', { name: 'Remove Study year' }).click();
+	await done(page);
+	await expect(page.locator('[data-card="year"]')).toHaveCount(0);
+	await page.waitForTimeout(500);
+
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await expect(page.locator('[data-card="year"]')).toBeVisible();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(page.locator('[data-card="year"]')).toHaveCount(0);
+});
+
+test('E opens edit mode on Today, and Ctrl+K finds it', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.locator('main').click({ position: { x: 4, y: 4 } });
+	await page.keyboard.press('e');
+	await expect(page.getByRole('region', { name: 'Arranging Today' })).toBeVisible({ timeout: 20_000 });
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('region', { name: 'Arranging Today' })).toHaveCount(0);
+
+	await page.keyboard.press('Control+k');
+	await page.getByRole('combobox', { name: /Search items/ }).fill('layout');
+	await expect(page.getByRole('option', { name: /Edit layout/ })).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('region', { name: 'Arranging Today' })).toBeVisible({ timeout: 20_000 });
+});
