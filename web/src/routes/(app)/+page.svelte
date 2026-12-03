@@ -259,12 +259,12 @@
 		height: 100%;
 		min-width: 0;
 	}
-	/* The card fills its tile and scrolls inside it when it has more than fits. */
+	/* The card fills its tile and scrolls inside it when it has more than fits. At its ends the wheel carries
+	   on to the page (no overscroll containment), and a card that fits captures nothing. */
 	.body > :global(*) {
 		height: 100%;
 		box-sizing: border-box;
 		overflow: auto;
-		overscroll-behavior: contain;
 		scrollbar-width: thin;
 	}
 	/* The commit line opens suggestions and messages below itself: over the tiles, not clipped. */
