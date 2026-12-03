@@ -240,7 +240,7 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'update_course',
-		"Rename a course, change its code or colour, or archive it (archived courses drop out of the plan's views but keep their items). Only the fields you give change.",
+		"Rename a course or change its code or colour. Only the fields you give change. `archived` only hides the course from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
 		{
 			course_id: z.string().uuid().describe('A course id from list_items.'),
 			code: z.string().trim().min(1).max(40).optional(),
@@ -255,7 +255,7 @@ export function registerWriteTools(kit: Kit) {
 			const r = await ctx.db.from('courses').update(await out('courses', set)).eq('id', course_id).select('id, code, name, color, archived');
 			must(r);
 			if (!r.data?.length) throw new ToolError('There is no such course. Use list_items for the ids.');
-			return { course: { ...r.data[0], ...set } }; // the stored text may be sealed: answer with what was sent
+			return { course: await kit.readable('courses', r.data[0]) }; // what was stored, opened if it is sealed
 		},
 		rewrite
 	);
