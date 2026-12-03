@@ -130,6 +130,36 @@ The privacy policy and terms give `privacy@gityouracttogether.com` as the contac
 2. Under **Routing rules → Create address**, forward `privacy` to that inbox. Leave the catch-all off.
 3. In DNS, add a TXT record `_dmarc` with the value `v=DMARC1; p=none;`. Gmail and Yahoo expect a DMARC record.
 
+## Dev site (only you can open it)
+
+A private copy for trying features, and migrations, before the public sees them. Pushing the `dev` branch deploys it; `main` is the only branch that reaches production.
+
+- **Site:** `https://dev.gityouracttogether.pages.dev`, the `dev` branch of the same Pages project, locked by Cloudflare Access.
+- **Data:** its own Supabase project, so a new migration is tried there first and production data is never touched.
+- **Edge Functions:** `ALLOWED_ORIGIN` already accepts `*.gityouracttogether.pages.dev`, and the CSP reads the Supabase address from the build, so neither needs a change.
+
+### One-time setup
+1. **Supabase.** Create a second project (name it `gityouracttogether-dev`, same region) and note its ref, URL, publishable key and database password. Under **Authentication → URL Configuration**, set the Site URL to `https://dev.gityouracttogether.pages.dev` and the Redirect URLs to that and `http://localhost:5173`. Sign in with a magic link: Supabase's built-in mail reaches you as a member of the team. Google sign-in and the captcha stay off on dev.
+2. **Cloudflare Access.** Open **Workers & Pages → gityouracttogether → Settings → General → Access policy → Enable**. Add a rule that allows only your email. This locks the preview deployments (the `dev` one included) and leaves production public.
+3. **GitHub.** Under **Settings → Secrets and variables → Actions**:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Secret | `DEV_SUPABASE_PROJECT_REF` | the dev project ref |
+| Secret | `DEV_SUPABASE_DB_PASSWORD` | the dev database password |
+| Variable | `DEV_VITE_SUPABASE_URL` | `https://<dev ref>.supabase.co` |
+| Variable | `DEV_VITE_SUPABASE_ANON_KEY` | the dev publishable key |
+| Variable | `DEV_DEPLOY_ENABLED` | `true` |
+
+   `SUPABASE_ACCESS_TOKEN`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are reused.
+4. **Calendar key** (only to try calendar subscriptions on dev): `npx supabase secrets set CALENDAR_KEY="$(openssl rand -base64 32)" --project-ref <dev ref>`.
+
+### Using it
+```sh
+git push origin <branch>:dev --force
+```
+CI runs the checks and the end-to-end tests, applies the migrations to the dev project, deploys the Edge Functions, and publishes the site. When it looks right, merge into `main`.
+
 ## Gotchas
 - **Use the GitHub website for secrets, not `gh secret set`.** If the hidden prompt gets an empty paste, it saves a blank secret without warning. The deploy log shows a blank secret as `NAME: ` with no `***`.
 - **CLI 3 runs `supabase db push` against the local database by default.** Add `--remote` to target production. The CI job already does.
