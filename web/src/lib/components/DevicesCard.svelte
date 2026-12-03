@@ -62,7 +62,7 @@
 	}
 	.list {
 		list-style: none;
-		margin: 0 0 14px;
+		margin: 0;
 		padding: 0;
 	}
 	.list li {

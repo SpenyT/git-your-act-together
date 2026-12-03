@@ -53,7 +53,7 @@
 	const nameOf = (g: Grant) => g.client_name || g.client_id;
 </script>
 
-<p class="help">{m.set_apps_help()}</p>
+<p class="help">{m.set_apps_help()} <a href="/assistants">{m.set_apps_learn()}</a></p>
 <div class="address">
 	<code>{address}</code>
 	<button class="btn copy" class:done={copied} onclick={copy} aria-label={m.set_apps_copy()}>
@@ -86,6 +86,9 @@
 		margin: -6px 0 14px;
 		color: var(--muted);
 		max-width: 62ch;
+	}
+	.help a {
+		color: var(--accent-text);
 	}
 	.address {
 		display: flex;

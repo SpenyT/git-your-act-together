@@ -26,7 +26,7 @@ const duration = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` $
 
 export function registerWriteTools(kit: Kit) {
 	const { tool, load, commit, status, ctx, today, out } = kit;
-	const write = { write: true } as const;
+	const write = { write: true, adds: true } as const; // only adds rows
 	const rewrite = { write: true, idempotent: true } as const;
 
 	/** A due date as the instant it means in the user's zone; refuses impossible dates and typo'd years. */
