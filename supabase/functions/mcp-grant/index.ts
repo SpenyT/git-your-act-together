@@ -6,7 +6,7 @@
 // POST { client_id, key } → { ok: true }     key: the 32-byte data key, base64
 //   The connection (its mcp_grants row) must already exist: the consent page makes it first.
 // Disconnecting deletes the row, and the copy with it. A trigger also clears every copy when
-// encryption is turned off (migration 20261210000000_mcp.sql).
+// encryption is turned off (migration 20261211000001_mcp.sql).
 import { seal } from '../_shared/seal.ts';
 import { callerId, cors, json, logFail, mcpKey } from '../_shared/auth.ts';
 
