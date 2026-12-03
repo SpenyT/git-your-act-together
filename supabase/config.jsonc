@@ -474,6 +474,12 @@
     // },
   },
 
+  "functions": {
+    // MCP clients send OAuth access tokens and need a 401 with a WWW-Authenticate header to find
+    // the login server. The gateway's own 401 has none, so the function checks the token itself.
+    "mcp": { "verify_jwt": false }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

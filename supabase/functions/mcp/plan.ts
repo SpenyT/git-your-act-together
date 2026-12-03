@@ -1,0 +1,74 @@
+// Loads a user's rows and computes their plan with the same code as the app: buildPlanInput and
+// the Rust engine, both copied into ./vendor by `npm run vendor:mcp` (web/scripts/vendor-mcp.mjs).
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { initSync, plan as wasmPlan } from './vendor/engine.js';
+import { WASM_BASE64 } from './vendor/engine-wasm.ts';
+import { buildPlanInput } from './vendor/plan-input.ts';
+
+// deno-lint-ignore no-explicit-any
+export type Row = Record<string, any>;
+
+export interface Plan {
+	days: { date: string; capacity: number; used: number; chunks: { item_id: string; minutes: number; pinned: boolean }[] }[];
+	overloaded: { item_id: string; minutes: number; reason: 'capacity' | 'waiting' }[];
+	cyclic: string[];
+}
+
+export interface Data {
+	courses: Row[];
+	items: Row[];
+	logs: Row[];
+	availability: Row[];
+	overrides: Row[];
+	pins: Row[];
+	deps: Row[];
+	skips: Row[];
+	busyByDate: Record<string, number>;
+}
+
+// Deno runs in UTC, but a user's days are in their own zone: these format a moment as the
+// calendar day (or time) it falls on there.
+const fmt = (tz: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', ...o });
+export const dayIn = (tz: string) => {
+	const f = fmt(tz, { year: 'numeric', month: '2-digit', day: '2-digit' });
+	return (d: Date | string = new Date()) => f.format(new Date(d));
+};
+export const timeIn = (tz: string) => {
+	const f = fmt(tz, { hour: '2-digit', minute: '2-digit' });
+	return (d: Date | string) => f.format(new Date(d));
+};
+export const validZone = (tz: unknown): tz is string => {
+	try {
+		return typeof tz === 'string' && !!new Intl.DateTimeFormat('en-CA', { timeZone: tz });
+	} catch {
+		return false;
+	}
+};
+
+let started = false;
+/** Starts the engine once per isolate. */
+function engine() {
+	if (started) return;
+	initSync({ module: Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)) });
+	started = true;
+}
+
+/** All of the user's planning rows (RLS limits every query to them). */
+export async function loadData(db: SupabaseClient): Promise<Data> {
+	// ponytail: PostgREST caps a response at 1000 rows, as in the app; page `logs` when a user nears it.
+	const q = (t: string) => db.from(t).select('*');
+	const res = await Promise.all(['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'item_deps', 'skips', 'calendars', 'busy_blocks'].map(q));
+	const failed = res.find((r) => r.error);
+	if (failed?.error) throw new Error(failed.error.message);
+	const [courses, items, logs, availability, overrides, pins, deps, skips, calendars, blocks] = res.map((r) => (r.data ?? []) as Row[]);
+	// busy minutes per day across enabled calendars, capped at a whole day (as data.svelte.ts)
+	const on = new Set(calendars.filter((c) => c.enabled).map((c) => c.id));
+	const busyByDate: Record<string, number> = {};
+	for (const b of blocks) if (on.has(b.calendar_id)) busyByDate[b.date] = Math.min(1440, (busyByDate[b.date] ?? 0) + b.minutes);
+	return { courses, items, logs, availability, overrides, pins, deps, skips, busyByDate };
+}
+
+export function computePlan(data: Data, today: string, tz: string): Plan {
+	engine();
+	return JSON.parse(wasmPlan(JSON.stringify(buildPlanInput(data, today, dayIn(tz)))));
+}

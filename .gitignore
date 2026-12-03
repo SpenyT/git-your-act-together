@@ -1,2 +1,4 @@
 engine/target
 web/src/lib/engine/pkg
+# copied from web/ by npm run vendor:mcp
+supabase/functions/mcp/vendor/
