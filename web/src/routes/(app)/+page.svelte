@@ -8,6 +8,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { act, ui } from '#lib/state/ui.svelte.js';
+	import { glideBox, smoothHeight } from '#lib/animate.js';
 	import { record } from '#lib/state/history.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import { parseDay } from '#lib/date.js';
@@ -82,19 +83,20 @@
 	function grows(node: HTMLElement, id: string) {
 		const card = node.firstElementChild;
 		if (id !== 'commit' || !card) return;
-		// Applied on the next frame: changing the grid inside the observer callback is what makes the browser
-		// log "ResizeObserver loop completed with undelivered notifications".
+		// The card's own edge glides (smoothHeight); the tile takes the rows for the height it is heading
+		// for at once, so the tiles under it glide down alongside. Applied on the next frame: changing the
+		// grid inside an observer callback makes the browser log "ResizeObserver loop completed...".
 		let frame = 0;
-		const ro = new ResizeObserver(([e]) => {
-			const rows = Math.ceil((e.borderBoxSize[0].blockSize + GAP) / (ROW + GAP));
-			cancelAnimationFrame(frame);
-			frame = requestAnimationFrame(() => (commitRows = rows));
+		const sm = smoothHeight(card as HTMLElement, {
+			onsize: (height) => {
+				cancelAnimationFrame(frame);
+				frame = requestAnimationFrame(() => (commitRows = Math.ceil((height + GAP) / (ROW + GAP))));
+			}
 		});
-		ro.observe(card);
 		return {
 			destroy() {
 				cancelAnimationFrame(frame);
-				ro.disconnect();
+				sm.destroy();
 			}
 		};
 	}
@@ -162,6 +164,7 @@
 			{#each tiles as t (t.id)}
 				{@const Card = CARD[t.id]}
 				<div
+					use:glideBox
 					class="tile"
 					class:lift={lifted === t.id}
 					data-card={t.id}

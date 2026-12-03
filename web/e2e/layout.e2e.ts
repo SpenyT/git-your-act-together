@@ -145,3 +145,32 @@ test('opening the format guide pushes the cards under the commit line down, and 
 	await expect(page.locator('details.formats')).not.toHaveAttribute('open', '');
 	await expect.poll(async () => (await card.boundingBox())!.height).toBeLessThan(200);
 });
+
+// Sample a tile's width every frame while it is resized: a smooth resize has frames between the old
+// and the new width, a snap has none.
+test('a tile glides to its new width instead of jumping', async ({ signedIn: page }) => {
+	await edit(page);
+	await page.waitForTimeout(600);
+	const week = page.getByRole('group', { name: /^This week, 5 columns wide/ });
+	await week.focus();
+	const samples = page.evaluate(
+		() =>
+			new Promise<number[]>((done) => {
+				const el = document.querySelector('[data-card="week"]')!;
+				const out: number[] = [];
+				const t0 = performance.now();
+				const tick = () => {
+					out.push(el.getBoundingClientRect().width);
+					if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+					else done(out);
+				};
+				tick();
+			})
+	);
+	await page.waitForTimeout(100);
+	await page.keyboard.press('Shift+ArrowRight');
+	const widths = await samples;
+	const [from, to] = [widths[0], widths.at(-1)!];
+	expect(to).toBeGreaterThan(from + 20);
+	expect(widths.some((w) => w > from + 5 && w < to - 5), 'a frame between the old and the new width').toBe(true);
+});
