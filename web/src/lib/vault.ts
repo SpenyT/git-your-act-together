@@ -40,12 +40,12 @@ export interface VaultKeys {
 
 // --- encoding ---------------------------------------------------------------------------------
 
-function toB64u(bytes: Bytes): string {
+export function toB64u(bytes: Bytes): string {
 	let s = '';
 	for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); // chunked: long notes overflow a single spread
 	return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-const fromB64u = (s: string): Bytes => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+export const fromB64u = (s: string): Bytes => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
 async function encrypt(key: CryptoKey, aad: string, plain: Bytes): Promise<string> {
 	const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -72,10 +72,22 @@ export async function sealField(key: CryptoKey, userId: string, column: string, 
 	return MARK + (await encrypt(key, `${userId}|${column}`, enc.encode(value)));
 }
 
-/** Decrypts one value; anything not marked as encrypted passes through unchanged. Throws if it was tampered with. */
-export async function openField(key: CryptoKey, userId: string, column: string, value: string): Promise<string> {
+/**
+ * Decrypts one value; anything not marked as encrypted passes through unchanged. Throws if it was tampered with.
+ * Several keys are tried in order, so rows under either key read correctly in the middle of a rotation.
+ */
+export async function openField(key: CryptoKey | CryptoKey[], userId: string, column: string, value: string): Promise<string> {
 	if (!isSealed(value)) return value;
-	return dec.decode(await decrypt(key, `${userId}|${column}`, value.slice(MARK.length)));
+	const keys = Array.isArray(key) ? key : [key];
+	let last: unknown;
+	for (const k of keys) {
+		try {
+			return dec.decode(await decrypt(k, `${userId}|${column}`, value.slice(MARK.length)));
+		} catch (e) {
+			last = e;
+		}
+	}
+	throw last;
 }
 
 /** A copy of the row (or partial patch) with its text columns encrypted. Other columns and nulls are untouched. */
@@ -89,7 +101,7 @@ export async function sealRow<T extends object>(key: CryptoKey, userId: string, 
 }
 
 /** A copy of the row with its text columns decrypted. A value that can't be read becomes {@link UNREADABLE}. */
-export async function openRow<T extends object>(key: CryptoKey, userId: string, table: Table, row: T): Promise<T> {
+export async function openRow<T extends object>(key: CryptoKey | CryptoKey[], userId: string, table: Table, row: T): Promise<T> {
 	const out = { ...(row as Record<string, unknown>) };
 	for (const f of FIELDS[table]) {
 		const v = out[f];
@@ -154,6 +166,8 @@ async function recoveryKey(secret: Bytes, userId: string) {
 
 const aadPass = (userId: string) => `${userId}|vault.passphrase`;
 const aadRecovery = (userId: string) => `${userId}|vault.recovery`;
+const aadPasskey = (userId: string) => `${userId}|vault.passkey`;
+const aadPrevious = (userId: string) => `${userId}|vault.previous`;
 
 /** The way back in the user gives: their passphrase, or their recovery key. */
 export type Secret = { passphrase: string } | { recovery: string };
@@ -183,14 +197,77 @@ async function wrap(userId: string, raw: Bytes, passphrase: string, recovery: By
 	return { kdf: 'argon2id', kdf_params: params, kdf_salt: toB64u(salt), wrapped_by_passphrase: byPass, wrapped_by_recovery: byRecovery };
 }
 
-/** A new vault: a fresh data key wrapped by `passphrase` and by a new recovery key (shown once). */
-export async function createVault(userId: string, passphrase: string, kdf: Kdf) {
+async function make(userId: string, passphrase: string, kdf: Kdf) {
 	const raw = crypto.getRandomValues(new Uint8Array(32));
 	const recovery = newRecoveryKey();
 	const keys = await wrap(userId, raw, passphrase, recovery.secret, kdf);
-	const dataKey = await aesKey(raw);
+	return { raw, keys, dataKey: await aesKey(raw), recoveryKey: recovery.text };
+}
+
+/** A new vault: a fresh data key wrapped by `passphrase` and by a new recovery key (shown once). */
+export async function createVault(userId: string, passphrase: string, kdf: Kdf) {
+	const { raw, ...vault } = await make(userId, passphrase, kdf);
 	raw.fill(0);
-	return { keys, dataKey, recoveryKey: recovery.text };
+	return vault;
+}
+
+/**
+ * A new data key, passphrase and recovery key, for a lost device: the old ones then open nothing new.
+ * `wrappedPrevious` is the old data key under the new one, kept until every row is encrypted again.
+ */
+export async function rotateVault(userId: string, keys: VaultKeys, current: Secret, nextPassphrase: string, kdf: Kdf) {
+	const old = await unwrapRaw(userId, keys, current, kdf);
+	const { raw, ...vault } = await make(userId, nextPassphrase, kdf);
+	const wrappedPrevious = await encrypt(vault.dataKey, aadPrevious(userId), old);
+	old.fill(0);
+	raw.fill(0);
+	return { ...vault, wrappedPrevious };
+}
+
+/** The old data key of a rotation that was cut short, opened with the new one. */
+export async function openPrevious(userId: string, newKey: CryptoKey, wrapped: string): Promise<CryptoKey> {
+	const raw = await decrypt(newKey, aadPrevious(userId), wrapped);
+	const key = await aesKey(raw);
+	raw.fill(0);
+	return key;
+}
+
+// --- passkey ----------------------------------------------------------------------------------
+
+/** The WebAuthn PRF input for this account. Nothing is stored: each credential still gives a different output. */
+export async function prfSalt(userId: string): Promise<Bytes> {
+	return new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(`gyat vault prf v1|${userId}`)));
+}
+
+async function passkeyKey(prf: Bytes, userId: string) {
+	const base = await crypto.subtle.importKey('raw', prf, 'HKDF', false, ['deriveKey']);
+	return crypto.subtle.deriveKey(
+		{ name: 'HKDF', hash: 'SHA-256', salt: enc.encode(userId), info: enc.encode('vault passkey v1') },
+		base,
+		{ name: 'AES-GCM', length: 256 },
+		false,
+		['encrypt', 'decrypt']
+	);
+}
+
+/** The data key wrapped by a passkey's PRF output. `current` proves who is asking. */
+export async function wrapForPasskey(userId: string, keys: VaultKeys, current: Secret, prf: Bytes, kdf: Kdf): Promise<string> {
+	const raw = await unwrapRaw(userId, keys, current, kdf);
+	const wrapped = await encrypt(await passkeyKey(prf, userId), aadPasskey(userId), raw);
+	raw.fill(0);
+	return wrapped;
+}
+
+/** The data key, from a passkey's PRF output. Throws "Wrong passkey." */
+export async function unlockWithPasskey(userId: string, wrapped: string, prf: Bytes): Promise<CryptoKey> {
+	try {
+		const raw = await decrypt(await passkeyKey(prf, userId), aadPasskey(userId), wrapped);
+		const key = await aesKey(raw);
+		raw.fill(0);
+		return key;
+	} catch {
+		throw new Error('Wrong passkey.');
+	}
 }
 
 /** The data key, for use in this browser (not extractable). Throws "Wrong passphrase." or "Wrong recovery key." */

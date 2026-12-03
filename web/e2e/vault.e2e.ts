@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { addFirstItem, expect, test } from './fixtures';
+import { addFirstItem, expect, signInAnother, test } from './fixtures';
 
 const PASS = 'correct horse battery staple';
 const today = (page: Page) => page.getByRole('heading', { name: 'Today', level: 1 });
@@ -200,4 +200,151 @@ test('turn on still animates when the card gets narrower at the same moment (a s
 	const h = await heights;
 	expect(new Set(h).size).toBeGreaterThan(3);
 	expect(h[h.length - 1]).toBeGreaterThan(h[0]);
+});
+
+// --- devices, passkeys and key rotation ------------------------------------------------------------
+
+const NEXT = 'a brand new passphrase for rotation';
+
+/** A virtual authenticator that does passkeys with PRF, standing in for Windows Hello, iCloud and the like. */
+async function virtualAuthenticator(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('WebAuthn.enable');
+	const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+		options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true }
+	});
+	return { cdp, authenticatorId };
+}
+
+async function unlockWith(page: Page, pass: string) {
+	await page.getByLabel('Passphrase').fill(pass);
+	await page.getByRole('button', { name: 'Unlock' }).click();
+	await expect(today(page)).toBeVisible();
+}
+
+/** How many keys this browser has cached for unlocking (the IndexedDB the vault uses). */
+const cachedKeys = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<number>((resolve) => {
+				const open = indexedDB.open('gyat-vault', 1);
+				open.onupgradeneeded = () => open.result.createObjectStore('keys');
+				open.onsuccess = () => {
+					const req = open.result.transaction('keys').objectStore('keys').count();
+					req.onsuccess = () => resolve(req.result);
+				};
+			})
+	);
+
+/** Settings â†’ Encryption â†’ Lost a device?, up to the point where the new recovery key is shown. */
+async function startRotation(page: Page, current: string, next: string) {
+	await page.goto('/settings');
+	await page.getByRole('button', { name: 'Lost a device?' }).click();
+	await page.getByLabel('Current passphrase').fill(current);
+	await page.getByLabel('New passphrase', { exact: true }).fill(next);
+	await page.getByLabel('Type it again').fill(next);
+	await page.getByRole('button', { name: 'Replace the key' }).click();
+	await page.getByLabel("I've saved my recovery key").check();
+}
+
+test('a passkey unlocks with one click, and removing it brings the passphrase back', async ({ unasked: { page, db, creds }, browser }) => {
+	await virtualAuthenticator(page);
+	await turnOn(page);
+	await addFirstItem(page, 'Passkey essay');
+	await page.goto('/settings');
+	await page.getByRole('button', { name: 'Add a passkey' }).click();
+	await page.getByLabel('Passphrase').fill(PASS);
+	await page.getByRole('button', { name: 'Add a passkey' }).click();
+	await expect(page.getByRole('heading', { name: 'Passkeys' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
+	expect((await db.from('vault_passkeys').select('wrapped_key')).data).toHaveLength(1);
+
+	// "Lock this browser" forgets the key, so the next visit looks like a browser that never had it.
+	// (Chromium's virtual authenticator can't hand its PRF secret to another browser, so the same one is used.)
+	await page.getByRole('button', { name: 'Lock this browser' }).click();
+	await page.getByRole('button', { name: 'Unlock with a passkey' }).click();
+	await expect(page.getByRole('dialog', { name: 'Unlock your data' })).toHaveCount(0);
+	await page.goto('/');
+	await expect(page.getByText('Passkey essay').first()).toBeVisible();
+	await page.goto('/settings');
+
+	await page.getByRole('button', { name: 'Remove' }).click();
+	await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+	const third = await signInAnother(browser, creds);
+	await expect(third.getByRole('heading', { name: 'Unlock your data' })).toBeVisible();
+	await expect(third.getByRole('button', { name: 'Unlock with a passkey' })).toHaveCount(0);
+});
+
+test('revoking a device signs it out and clears its key', async ({ unasked: { page, creds }, browser }) => {
+	await turnOn(page);
+	const other = await signInAnother(browser, creds);
+	await unlockWith(other, PASS);
+	expect(await cachedKeys(other)).toBe(1);
+
+	await page.goto('/settings');
+	const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Devices' }) });
+	await expect(card.getByText('This device')).toBeVisible();
+	page.once('dialog', (d) => d.accept());
+	await card.getByRole('button', { name: 'Revoke' }).click();
+	await expect(card.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
+
+	await other.reload();
+	await expect(other).toHaveURL(/\/(login\?revoked|welcome)/); // the ended session is usually noticed before the device row
+	expect(await cachedKeys(other)).toBe(0);
+});
+
+test('signing out everywhere ends every session', async ({ unasked: { page, creds }, browser }) => {
+	await turnOn(page);
+	const other = await signInAnother(browser, creds);
+	await unlockWith(other, PASS);
+
+	await page.goto('/settings');
+	page.once('dialog', (d) => d.accept());
+	await page.getByRole('button', { name: 'Sign out everywhere' }).click();
+	await expect(page).toHaveURL(/\/(login|welcome)/);
+	await other.reload();
+	await expect(other).toHaveURL(/\/(login|welcome)/);
+	expect(await cachedKeys(other)).toBe(0);
+});
+
+test('rotating the key signs other devices out, retires the old passphrase, and keeps every title readable', async ({ unasked: { page, db, creds }, browser }) => {
+	await turnOn(page);
+	await addFirstItem(page, 'Secret essay');
+	const other = await signInAnother(browser, creds);
+	await unlockWith(other, PASS);
+
+	await startRotation(page, PASS, NEXT);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByText('Encryption key replaced.')).toBeVisible();
+	await expect.poll(async () => (await db.from('vault').select('wrapped_previous')).data?.[0].wrapped_previous).toBeNull();
+
+	await other.reload();
+	await expect(other).toHaveURL(/\/(login|welcome)/);
+
+	const third = await signInAnother(browser, creds);
+	await third.getByLabel('Passphrase').fill(PASS);
+	await third.getByRole('button', { name: 'Unlock' }).click();
+	await expect(third.getByText("That passphrase didn't work.")).toBeVisible();
+	await unlockWith(third, NEXT);
+	await expect(third.getByText('Secret essay').first()).toBeVisible();
+});
+
+test('a rotation cut short resumes on the next load', async ({ unasked: { page, db, creds }, browser }) => {
+	await turnOn(page);
+	await addFirstItem(page, 'Secret essay');
+	await startRotation(page, PASS, NEXT);
+	// the courses are done, then the connection drops before the items are written
+	await page.route('**/rest/v1/items*', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByText('Something went wrong. Try again.')).toBeVisible();
+	expect((await db.from('vault').select('wrapped_previous')).data?.[0].wrapped_previous).not.toBeNull();
+
+	await page.unroute('**/rest/v1/items*');
+	await page.goto('/');
+	await expect(page.getByText('Secret essay').first()).toBeVisible();
+	await expect.poll(async () => (await db.from('vault').select('wrapped_previous')).data?.[0].wrapped_previous).toBeNull();
+
+	const other = await signInAnother(browser, creds);
+	await unlockWith(other, NEXT);
+	await expect(other.getByText('Secret essay').first()).toBeVisible();
 });

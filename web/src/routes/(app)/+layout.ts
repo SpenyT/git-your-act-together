@@ -12,12 +12,16 @@ export const load = async ({ url }) => {
 	} = await supabase.auth.getSession();
 	// A bare visit to the home page gets the landing page; anything else (deep links, a sign-in
 	// link that didn't work) goes straight to sign-in.
-	if (!session) redirect(307, url.pathname === '/' && !url.search ? '/welcome' : '/login');
+	if (!session) {
+		await vault.forgetAll();
+		redirect(307, url.pathname === '/' && !url.search ? '/welcome' : '/login');
+	}
 	// The planner and the passphrase hashing run in WASM; only signed-in visitors need to fetch it.
 	await initEngine();
 	// Optional encryption: the first sign-in asks about it, and a locked account asks for its
 	// passphrase. The layout shows that screen and starts the data itself once it's answered.
 	await vault.init(session.user.id);
+	if (vault.revoked) redirect(307, '/login?revoked'); // another device ended this session
 	if (!vault.gated) await data.start(session.user.id);
 	return { session };
 };

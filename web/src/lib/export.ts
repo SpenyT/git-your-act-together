@@ -37,7 +37,7 @@ export async function downloadMyData(userId: string, email: string): Promise<voi
 	for (const t of Object.keys(FIELDS) as Table[]) {
 		const rows = tables[t];
 		if (!vault.key && rows.some((r) => FIELDS[t].some((f) => isSealed(r[f])))) throw new Error('locked');
-		if (vault.key) tables[t] = await Promise.all(rows.map((r) => openRow(vault.key!, userId, t, r)));
+		if (vault.keys) tables[t] = await Promise.all(rows.map((r) => openRow(vault.keys!, userId, t, r)));
 	}
 	const { data: study, error } = await supabase.from('study').select('*').maybeSingle();
 	if (error) throw new Error(error.message);

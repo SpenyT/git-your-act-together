@@ -148,7 +148,7 @@ class AppData {
 			commits: qCommits.data ?? []
 		};
 		const tables = Object.keys(text) as Table[];
-		const key = vault.key;
+		const key = vault.keys;
 		const isPlain = (t: Table, r: Rec) => FIELDS[t].some((f) => typeof r[f] === 'string' && !isSealed(r[f]));
 		if (!key && tables.some((t) => text[t].some((r) => FIELDS[t].some((f) => isSealed(r[f]))))) {
 			void vault.recheck(); // encryption was turned on elsewhere: the layout asks for the passphrase
@@ -185,6 +185,8 @@ class AppData {
 		this.today = localDate();
 		// an older tab or device wrote plain text after encryption was turned on: finish the job
 		if (unfinished && !this.converting) void this.convert('seal').catch(() => undefined);
+		// a rotation was cut short on this account: finish re-encrypting the rest
+		if (vault.previous && !this.converting) void this.finishRotation().catch(() => undefined);
 	}
 
 	/** Load everything and start live sync and background calendar refresh. */
@@ -199,12 +201,12 @@ class AppData {
 
 	/**
 	 * Rewrites every text column on the server: `seal` encrypts what is still plain (turning
-	 * encryption on, or finishing it); `open` decrypts it all back (turning it off). Each page of
+	 * encryption on, or finishing it); `open` decrypts it all back (turning it off); `rotate` opens it with the old key too and seals it again with the new one (plain text never leaves the browser). Each page of
 	 * rows is read and written inside the save queue, so a user's own edits can't be overwritten
-	 * by an older copy. Returns how many rows couldn't be decrypted and were left alone (`open` only).
+	 * by an older copy. Returns how many rows couldn't be decrypted and were left alone (`open` and `rotate`).
 	 * ponytail: commits older than the 200 shown are only reached when this runs, not on every load.
 	 */
-	async convert(mode: 'seal' | 'open'): Promise<number> {
+	async convert(mode: 'seal' | 'open' | 'rotate'): Promise<number> {
 		const key = vault.key;
 		if (!key || this.converting) return 0;
 		this.converting = true;
@@ -224,6 +226,14 @@ class AppData {
 							for (const r of rows) {
 								if (mode === 'seal') {
 									if (FIELDS[table].some((f) => typeof r[f] === 'string' && !isSealed(r[f]))) out.push(await sealRow(key, this.userId, table, r));
+								} else if (mode === 'rotate') {
+									// a row that already opens with the new key alone is done (this is what makes a resumed rotation quick)
+									if (!FIELDS[table].some((f) => isSealed(r[f]))) continue;
+									const mine = await openRow(key, this.userId, table, r);
+									if (!FIELDS[table].some((f) => mine[f] === UNREADABLE)) continue;
+									const o = await openRow(vault.keys!, this.userId, table, r);
+									if (FIELDS[table].some((f) => o[f] === UNREADABLE)) unreadable++;
+									else out.push(await sealRow(key, this.userId, table, o));
 								} else if (FIELDS[table].some((f) => isSealed(r[f]))) {
 									const o = await openRow(key, this.userId, table, r);
 									if (FIELDS[table].some((f) => o[f] === UNREADABLE)) unreadable++;
@@ -588,6 +598,21 @@ class AppData {
 		this.unsubscribe();
 		await vault.forget(); // this browser forgets the key
 		await supabase.auth.signOut();
+	}
+
+	/** Signs out every device: each is flagged as revoked, and every session on the server ends. */
+	async signOutEverywhere() {
+		await vault.revokeAll();
+		this.unsubscribe();
+		await vault.forget();
+		await supabase.auth.signOut({ scope: 'global' });
+	}
+
+	/** Re-encrypts every row under the new key (after `vault.beginRotation`), then lets the old one go. Also resumes a rotation that was cut short. */
+	async finishRotation() {
+		if (this.converting) return; // the next load picks it up
+		await this.convert('rotate');
+		await vault.endRotation();
 	}
 
 	deleteItem(id: string) {

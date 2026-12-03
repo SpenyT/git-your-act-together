@@ -6,14 +6,18 @@ import {
 	MARK,
 	newRecoveryKey,
 	openField,
+	openPrevious,
 	openRow,
 	parseRecoveryKey,
 	replaceRecovery,
+	rotateVault,
 	sealField,
 	sealRow,
 	strength,
 	UNREADABLE,
 	unlock,
+	unlockWithPasskey,
+	wrapForPasskey,
 	type Kdf
 } from './vault.js';
 
@@ -129,4 +133,36 @@ test('passphrase strength: short is 0, longer and more varied is stronger', () =
 	expect(strength('abcdefghijkl')).toBe(1);
 	expect(strength('abcdefghijklmnopqr')).toBe(2);
 	expect(strength('correct horse battery staple')).toBe(4);
+});
+
+test('a passkey unlocks the data key, and the wrong PRF output or account is refused', async () => {
+	const { keys, dataKey } = await createVault(U, 'correct horse battery', kdf);
+	const prf = crypto.getRandomValues(new Uint8Array(32));
+	const wrapped = await wrapForPasskey(U, keys, { passphrase: 'correct horse battery' }, prf, kdf);
+	const sealed = await sealField(dataKey, U, 'items.title', 'Essay');
+	const key = await unlockWithPasskey(U, wrapped, prf);
+	expect(await openField(key, U, 'items.title', sealed)).toBe('Essay');
+
+	await expect(unlockWithPasskey(U, wrapped, crypto.getRandomValues(new Uint8Array(32)))).rejects.toThrow('Wrong passkey.');
+	await expect(unlockWithPasskey('user-b', wrapped, prf)).rejects.toThrow('Wrong passkey.');
+	await expect(wrapForPasskey(U, keys, { passphrase: 'not the passphrase' }, prf, kdf)).rejects.toThrow('Wrong passphrase.');
+});
+
+test('after a rotation the new secrets open the new key, the old ones fail, and old rows still read with [new, previous]', async () => {
+	const first = await createVault(U, 'correct horse battery', kdf);
+	const old = await sealField(first.dataKey, U, 'items.title', 'Midterm essay');
+	const next = await rotateVault(U, first.keys, { passphrase: 'correct horse battery' }, 'a brand new passphrase', kdf);
+
+	const fresh = await unlock(U, next.keys, { passphrase: 'a brand new passphrase' }, kdf);
+	await expect(openField(fresh, U, 'items.title', old)).rejects.toThrow(); // the new key alone can't read old rows
+	const previous = await openPrevious(U, fresh, next.wrappedPrevious);
+	expect(await openField([fresh, previous], U, 'items.title', old)).toBe('Midterm essay');
+	const again = await sealField(fresh, U, 'items.title', 'Midterm essay');
+	expect(await openField([fresh, previous], U, 'items.title', again)).toBe('Midterm essay');
+	expect(await openRow([fresh, previous], U, 'items', await sealRow(previous, U, 'items', { title: 'Old row' }))).toEqual({ title: 'Old row' });
+
+	await expect(unlock(U, next.keys, { passphrase: 'correct horse battery' }, kdf)).rejects.toThrow('Wrong passphrase.');
+	await expect(unlock(U, next.keys, { recovery: first.recoveryKey }, kdf)).rejects.toThrow('Wrong recovery key.');
+	expect((await unlock(U, next.keys, { recovery: next.recoveryKey }, kdf)).algorithm).toBeTruthy();
+	await expect(openPrevious(U, first.dataKey, next.wrappedPrevious)).rejects.toThrow(); // only the new key opens it
 });

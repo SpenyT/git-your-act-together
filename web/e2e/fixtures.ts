@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type Page } from '@playwright/test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 /** Supabase URL and anon key: from the environment (CI), else web/.env.local. */
@@ -20,7 +20,7 @@ function env() {
  * confirmation off), signed into the browser the same way a magic link would:
  * the session arrives in the URL hash.
  */
-export const test = base.extend<{ signedIn: Page; unasked: { page: Page; db: SupabaseClient } }>({
+export const test = base.extend<{ signedIn: Page; unasked: { page: Page; db: SupabaseClient; creds: Creds } }>({
 	// Already answered the encryption question (skipped), so the app opens straight to Today.
 	signedIn: async ({ page }, use) => {
 		await signUp(page, true);
@@ -29,30 +29,41 @@ export const test = base.extend<{ signedIn: Page; unasked: { page: Page; db: Sup
 	},
 	// A brand-new account: the first thing it sees is the encryption question. `db` is the same user's API client.
 	unasked: async ({ page }, use) => {
-		const { db } = await signUp(page, false);
+		const { db, creds } = await signUp(page, false);
 		await expect(page.getByRole('heading', { name: 'Add extra protection?' })).toBeVisible();
-		await use({ page, db });
+		await use({ page, db, creds });
 	}
 });
+
+type Creds = { email: string; password: string };
+
+const hashUrl = (s: { access_token: string; refresh_token: string; expires_in: number; expires_at?: number }) =>
+	`/#access_token=${s.access_token}&refresh_token=${s.refresh_token}&expires_in=${s.expires_in}&expires_at=${s.expires_at}&token_type=bearer&type=magiclink`;
+
+/** The same user signed in from another browser: a session and a device of its own, and no unlocked key. */
+export async function signInAnother(browser: Browser, creds: Creds) {
+	const { url, key } = env();
+	const { data, error } = await createClient(url, key, { auth: { persistSession: false } }).auth.signInWithPassword(creds);
+	if (error || !data.session) throw new Error(`sign-in failed: ${error?.message ?? 'no session'}`);
+	const page = await (await browser.newContext()).newPage();
+	await page.goto(hashUrl(data.session));
+	return page;
+}
 
 /** A fresh user, signed into the page. `asked`: record that the encryption question was answered. */
 async function signUp(page: Page, asked: boolean) {
 	const { url, key } = env();
 	const db = createClient(url, key, { auth: { persistSession: false } });
-	const { data, error } = await db.auth.signUp({
-		email: `e2e-${randomUUID().slice(0, 8)}@example.com`,
-		password: randomUUID()
-	});
+	const creds = { email: `e2e-${randomUUID().slice(0, 8)}@example.com`, password: randomUUID() };
+	const { data, error } = await db.auth.signUp(creds);
 	if (error || !data.session) throw new Error(`sign-up failed: ${error?.message ?? 'no session'}`);
 	if (asked) {
 		const r = await db.from('vault').insert({ user_id: data.user!.id });
 		if (r.error) throw new Error(`vault row failed: ${r.error.message}`);
 	}
 	const s = data.session;
-	await page.goto(
-		`/#access_token=${s.access_token}&refresh_token=${s.refresh_token}&expires_in=${s.expires_in}&expires_at=${s.expires_at}&token_type=bearer&type=magiclink`
-	);
-	return { db };
+	await page.goto(hashUrl(s));
+	return { db, creds };
 }
 
 export { expect };
