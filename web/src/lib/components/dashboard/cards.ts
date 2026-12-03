@@ -31,7 +31,7 @@ export const GAP = 16;
 
 const S = (w: Range, h: Range, def: { w: number; h: number }): Shape => ({ w, h, def });
 const SHAPES: Record<CardId, Record<Device, Shape>> = {
-	commit: { desktop: S([6, 12], [2, 3], { w: 7, h: 2 }), phone: S([2, 2], [2, 3], { w: 2, h: 2 }) },
+	commit: { desktop: S([6, 12], [2, 2], { w: 7, h: 2 }), phone: S([2, 2], [2, 2], { w: 2, h: 2 }) },
 	log: { desktop: S([4, 12], [2, 10], { w: 5, h: 4 }), phone: S([2, 2], [2, 10], { w: 2, h: 4 }) },
 	today: { desktop: S([5, 12], [4, 14], { w: 7, h: 7 }), phone: S([2, 2], [4, 16], { w: 2, h: 8 }) },
 	week: { desktop: S([4, 8], [5, 8], { w: 5, h: 6 }), phone: S([2, 2], [5, 10], { w: 2, h: 6 }) },

@@ -448,12 +448,19 @@
 	.commit {
 		font-family: ui-monospace, monospace;
 		font-variant-numeric: tabular-nums;
+		display: flex;
+		flex-direction: column;
+	}
+	/* the box takes the whole tile (the page sets the card's height), so its bottom edge is the tile's */
+	.commit > .term {
+		flex: 1;
 	}
 	/* the Today page tops the box up to whole grid rows, so the gap under it stays the grid's gap */
 	.term::after {
 		content: '';
 		display: block;
 		height: var(--fill, 0px);
+		margin-top: -8px; /* it is a flex item too: without this it adds a gap of its own, even at 0 */
 	}
 	.term {
 		border: 1px solid var(--line);
@@ -466,6 +473,11 @@
 		flex-direction: column;
 		gap: 8px;
 		padding: 12px;
+	}
+	/* Empty, it still sits in the flex column and would cost one 8px gap: that is what made the folded box a few
+	   pixels taller than two grid rows. It stays in the page (it is a live region), just takes no room. */
+	.lint:empty {
+		margin-top: -8px;
 	}
 	.row {
 		display: flex;
@@ -713,6 +725,7 @@
 	}
 	.formats summary {
 		cursor: pointer;
+		user-select: none; /* clicking it twice must not highlight the word */
 		width: fit-content;
 	}
 	.formats summary:hover {
