@@ -1,6 +1,6 @@
 <!-- Traduction française de privacy.en.svelte; garder les deux versions alignées. -->
 <h1>Politique de confidentialité</h1>
-<p class="meta">Dernière mise à jour&nbsp;: 1er décembre 2026</p>
+<p class="meta">Dernière mise à jour&nbsp;: 3 décembre 2026</p>
 
 <p>
 	Git your act together est un planificateur d’échéances et de temps, pour les étudiants comme pour toute autre personne qui a du travail à planifier. Cette page explique ce que l’application conserve à votre sujet,
@@ -74,6 +74,15 @@
 	Lorsque vous l’activez, vous recevez une clé de récupération. Si vous perdez à la fois votre phrase secrète et votre clé
 	de récupération, personne ne peut récupérer vos données chiffrées, nous non plus. Vous pouvez alors les supprimer et
 	repartir à zéro, et votre compte reste.
+</p>
+
+<p>
+	Une exception, et seulement si vous la choisissez&nbsp;: vous pouvez connecter un assistant IA (comme Claude) à votre compte dans
+	<b>Réglages → Assistants connectés</b>. Il peut alors lire votre plan et, quand vous le lui demandez, modifier vos éléments,
+	vos disponibilités et vos réglages. Si vous utilisez le chiffrement, l’écran d’autorisation vous demande si vous voulez
+	partager une copie de votre clé avec cet assistant. Dans ce cas, le serveur de l’application conserve cette copie, scellée par une clé secrète, aussi
+	longtemps que la connexion dure, et s’en sert uniquement pour lire et écrire votre texte au nom de l’assistant. Déconnecter
+	l’assistant, désactiver le chiffrement ou le réinitialiser supprime la copie. Cela n’annule pas ce que l’assistant a déjà lu.
 </p>
 
 <h2>Ce que nous ne faisons pas</h2>
