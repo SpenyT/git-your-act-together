@@ -126,6 +126,13 @@
 	<div class="page">
 		{#if editing && Bar}<Bar {off} onadd={add} onreset={startOver} ondone={() => (ui.layoutEdit = false)} />{/if}
 		<AlertBar />
+		{#if !editing && !tiles.length}
+			<!-- Every card was taken off. Say so, and give the way back. -->
+			<div class="bare">
+				<p>{m.layout_empty()}</p>
+				<button class="again" onclick={startOver}>{m.layout_empty_back()}</button>
+			</div>
+		{/if}
 		<!-- Tiles: a width in columns and a height in rows each; the browser packs them. Only the cards
 		     that are on the page are mounted, so a removed card costs nothing. -->
 		<div class="tiles" style="--cols: {COLUMNS[device]}; --row: {ROW}px; --gap: {GAP}px">
@@ -156,6 +163,32 @@
 		display: flex;
 		flex-direction: column;
 		gap: 20px;
+	}
+	.bare {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		padding: 18vh 0 8vh;
+		color: var(--muted);
+		text-align: center;
+	}
+	.bare p {
+		margin: 0;
+	}
+	/* A link, not a button: the way back is a joke, not a call to action. */
+	.again {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--text);
+		font: inherit;
+		text-decoration: underline dotted;
+		text-underline-offset: 4px;
+		cursor: pointer;
+	}
+	.again:hover {
+		color: var(--accent, var(--text));
 	}
 	.tiles {
 		position: relative; /* the tiles measure themselves against it while one is dragged */

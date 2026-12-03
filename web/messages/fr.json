@@ -88,6 +88,8 @@
 	"layout_removed": "{card} retirée d’Aujourd’hui",
 	"layout_added": "{card} ajoutée à Aujourd’hui",
 	"layout_reset_done": "Aujourd’hui retrouve sa disposition par défaut",
+	"layout_empty": "Je vois que vous fuyez vos problèmes.",
+	"layout_empty_back": "Retournez-y",
 	"card_commit": "Barre de validation",
 	"kb_edit_layout": "Modifier la disposition d’Aujourd’hui",
 	"common_cancel": "Annuler",

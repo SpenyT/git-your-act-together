@@ -88,6 +88,8 @@
 	"layout_removed": "Removed {card} from Today",
 	"layout_added": "Added {card} to Today",
 	"layout_reset_done": "Today is back to its default layout",
+	"layout_empty": "I see you're running away from your problems.",
+	"layout_empty_back": "git back to it",
 	"card_commit": "Commit line",
 	"kb_edit_layout": "Edit the layout of Today",
 	"common_cancel": "Cancel",
