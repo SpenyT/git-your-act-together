@@ -54,7 +54,10 @@
 	let q = $state('');
 	// A link to a card (from the search) scrolls there and lights it for a moment.
 	$effect(() => {
-		const el = document.getElementById(page.url.hash.slice(1));
+		const id = page.url.hash.slice(1);
+		if (!id.startsWith('set-')) return;
+		q = ''; // a search must not hide the card being jumped to
+		const el = document.getElementById(id);
 		if (!el) return;
 		el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 		el.classList.add('hit');

@@ -22,3 +22,12 @@ test('settings search finds the encryption, devices and assistants cards by what
 	await expect(page.getByRole('status')).toContainText('zzzzz');
 	await expect(page.locator('#set-vault')).toHaveCount(0);
 });
+
+// Under Settings in the sidebar, each group jumps to its first card, even past a search that hid it.
+test('the sidebar groups under Settings jump to their card', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1280, height: 600 });
+	await page.goto('/settings');
+	await page.getByRole('searchbox').fill('zzzzz');
+	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Privacy & security' }).click();
+	await expect(page.locator('#set-vault')).toBeInViewport();
+});

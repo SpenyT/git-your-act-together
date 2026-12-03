@@ -44,6 +44,13 @@
 		{ href: '/import', label: m.nav_import, icon: 'import', phone: false },
 		{ href: '/settings', label: m.nav_settings, icon: 'settings' }
 	];
+	// Under Settings while it is open: each group jumps to its first card.
+	const SETTINGS_SUB = [
+		{ hash: 'set-hours', label: m.set_group_schedule },
+		{ hash: 'set-vault', label: m.set_group_privacy },
+		{ hash: 'set-export', label: m.set_group_data },
+		{ hash: 'set-account', label: m.set_account }
+	];
 	const current = (href: string) => page.url.pathname === href;
 	// Keep the course filter when moving between Today and Timeline.
 	const withFilter = (href: string) =>
@@ -177,6 +184,13 @@
 					<Icon name={n.icon} />{n.label()}
 					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
+				{#if n.href === '/settings' && current('/settings')}
+					<div class="sub">
+						{#each SETTINGS_SUB as s (s.hash)}
+							<a href="/settings#{s.hash}" aria-current={page.url.hash === `#${s.hash}` ? 'location' : undefined}>{s.label()}</a>
+						{/each}
+					</div>
+				{/if}
 			{/each}
 		</nav>
 		<button class="btn btn-ghost account-row" popovertarget="account">
@@ -506,6 +520,34 @@
 		}
 		.side nav a[aria-current='page'] :global(svg) {
 			color: var(--accent-text);
+		}
+		/* the Settings groups, under the Settings link, lined up with its label */
+		.sub {
+			display: flex;
+			flex-direction: column;
+			gap: 2px;
+			margin: 2px 0 4px 18px;
+			padding-left: 8px;
+			border-left: 1px solid var(--line);
+			animation: sub-in 0.32s var(--ease-out-expo);
+		}
+		.side nav .sub a {
+			height: 30px;
+			font-size: 13px;
+		}
+		.side nav .sub a[aria-current='location'] {
+			color: var(--text);
+		}
+		@keyframes sub-in {
+			from {
+				opacity: 0;
+				transform: translateY(-4px);
+			}
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.sub {
+				animation: none;
+			}
 		}
 		.account-row {
 			margin-top: auto;

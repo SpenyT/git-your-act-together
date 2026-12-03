@@ -337,6 +337,8 @@
 	"next_title": "À faire maintenant",
 	"next_start": "Commencer",
 	"next_done": "Marquer comme fait",
+	"next_start_label": "Lancer le minuteur sur {title}",
+	"next_none": "Plus rien à faire aujourd’hui.",
 	"next_more": [
 		{
 			"declarations": [
@@ -404,6 +406,7 @@
 	"streak_none": "Notez du travail pour en commencer une",
 	"streak_week": "Les 7 derniers jours",
 	"ring_title": "Progrès du jour",
+	"timer_card_title": "Minuteur",
 	"ring_label": "{done} sur {total} faits aujourd’hui",
 	"year_prev": "Année précédente",
 	"year_next": "Année suivante",
@@ -875,6 +878,9 @@
 	"set_deleting": "Suppression…",
 	"set_delete_my_account": "Supprimer mon compte",
 	"set_account": "Compte",
+	"set_group_schedule": "Horaire",
+	"set_group_privacy": "Confidentialité et sécurité",
+	"set_group_data": "Vos données",
 	"set_search_placeholder": "Chercher dans les paramètres",
 	"set_search_none": "Aucun paramètre ne correspond à «\u00a0{q}\u00a0».",
 	"search_open": "Chercher",

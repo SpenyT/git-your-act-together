@@ -337,6 +337,8 @@
 	"next_title": "Up next",
 	"next_start": "Start",
 	"next_done": "Mark done",
+	"next_start_label": "Start {title} on the timer",
+	"next_none": "Nothing left to do today.",
 	"next_more": [
 		{
 			"declarations": [
@@ -404,6 +406,7 @@
 	"streak_none": "Log some work to start one",
 	"streak_week": "The last 7 days",
 	"ring_title": "Today's progress",
+	"timer_card_title": "Timer",
 	"ring_label": "{done} of {total} done today",
 	"year_prev": "Previous year",
 	"year_next": "Next year",
@@ -875,6 +878,9 @@
 	"set_deleting": "Deleting…",
 	"set_delete_my_account": "Delete my account",
 	"set_account": "Account",
+	"set_group_schedule": "Schedule",
+	"set_group_privacy": "Privacy & security",
+	"set_group_data": "Your data",
 	"set_search_placeholder": "Search settings",
 	"set_search_none": "No setting matches “{q}”.",
 	"search_open": "Search",
