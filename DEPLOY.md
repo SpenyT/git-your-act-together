@@ -139,7 +139,7 @@ A private copy for trying features, and migrations, before the public sees them.
 - **Edge Functions:** `ALLOWED_ORIGIN` already accepts `*.gityouracttogether.pages.dev`, and the CSP reads the Supabase address from the build, so neither needs a change.
 
 ### One-time setup
-1. **Supabase.** Create a second project (name it `gityouracttogether-dev`, same region) and note its ref, URL, publishable key and database password. Under **Authentication → URL Configuration**, set the Site URL to `https://dev.gityouracttogether.pages.dev` and the Redirect URLs to that and `http://localhost:5173`. Sign in with a magic link: Supabase's built-in mail reaches you as a member of the team. Google sign-in and the captcha stay off on dev.
+1. **Supabase.** Create a second project (name it `gityouracttogether-dev`, same region) and note its ref, URL, publishable key and database password. Under **Authentication → URL Configuration**, set the Site URL to `https://dev.gityouracttogether.pages.dev` and the Redirect URLs to that and `http://localhost:5173`. Sign in with a magic link: Supabase's built-in mail reaches you as a member of the team. The captcha stays off on dev. Google sign-in and Calendar use a separate OAuth client, `gityouracttogether - development` (step 3 below).
 2. **Cloudflare Access.** Open **Workers & Pages → gityouracttogether → Settings → General → Access policy → Enable**. Add a rule that allows only your email. This locks the preview deployments (the `dev` one included) and leaves production public.
 3. **GitHub.** Under **Settings → Secrets and variables → Actions**:
 
@@ -152,7 +152,10 @@ A private copy for trying features, and migrations, before the public sees them.
 | Variable | `DEV_DEPLOY_ENABLED` | `true` |
 
    `SUPABASE_ACCESS_TOKEN`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are reused.
-4. **Calendar key** (only to try calendar subscriptions on dev): `npx supabase secrets set CALENDAR_KEY="$(openssl rand -base64 32)" --project-ref <dev ref>`.
+
+   For Google on dev, also add the variable `DEV_VITE_GOOGLE_CLIENT_ID` (the development client's ID; public by design).
+4. **Google (development client).** In the same Google Cloud project as production, create a second OAuth client named `gityouracttogether - development`, with the JavaScript origin `https://dev.gityouracttogether.pages.dev` and the redirect URI `https://<dev ref>.supabase.co/auth/v1/callback`. Paste its ID and secret into the dev project's Google provider. To try Calendar on dev, also run `npx supabase secrets set GOOGLE_CLIENT_ID=<dev id> GOOGLE_CLIENT_SECRET=<dev secret> --project-ref <dev ref>`.
+5. **Calendar key** (only to try calendar subscriptions on dev): `npx supabase secrets set CALENDAR_KEY="$(openssl rand -base64 32)" --project-ref <dev ref>`.
 
 ### Using it
 ```sh

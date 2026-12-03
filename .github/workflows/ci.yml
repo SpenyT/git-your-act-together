@@ -77,7 +77,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
-      # The private dev site: its own Supabase project, no Google button, no captcha. A separate step
+      # The private dev site: its own Supabase project and Google client, no captcha. A separate step
       # (not a fallback) so a missing dev variable can never make the dev site talk to production.
       - name: Dev build
         if: github.ref == 'refs/heads/dev'
@@ -85,6 +85,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.DEV_VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.DEV_VITE_SUPABASE_ANON_KEY }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.DEV_VITE_GOOGLE_CLIENT_ID }}
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
         with:
