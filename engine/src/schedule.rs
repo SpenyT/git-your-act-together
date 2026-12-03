@@ -197,11 +197,12 @@ pub(crate) fn in_loops(deps: &[Vec<usize>]) -> Vec<bool> {
     alive
 }
 
-pub fn plan(input: &PlanInput) -> Result<Plan, String> {
-    let today = date(&input.today)?;
+type WindowPins<'a> = (Vec<(i64, &'a Pin)>, HashMap<&'a str, u32>);
 
-    // Pins inside the window, as (day offset, pin). Past pins are history (logs cover them); ones
-    // past the window can't be shown, so their minutes stay in the item's plan instead.
+/// Pins inside the window, as (day offset, pin), and the minutes pinned per item. Past pins are
+/// history (logs cover them); ones past the window can't be shown, so their minutes stay in the
+/// item's plan instead.
+fn window_pins(input: &PlanInput, today: i64) -> Result<WindowPins<'_>, String> {
     let mut pins = Vec::new();
     let mut pinned_minutes: HashMap<&str, u32> = HashMap::new();
     for p in &input.pins {
@@ -211,7 +212,10 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
             pins.push((d, p));
         }
     }
+    Ok((pins, pinned_minutes))
+}
 
+fn make_jobs<'a>(input: &'a PlanInput, today: i64, pinned_minutes: &HashMap<&str, u32>) -> Result<Vec<Job<'a>>, String> {
     let mut jobs = Vec::with_capacity(input.items.len());
     for it in &input.items {
         let due = date(&it.due)? - today;
@@ -221,12 +225,12 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
         let left = it.remaining.saturating_sub(pinned_minutes.get(it.id.as_str()).copied().unwrap_or(0));
         jobs.push(Job { it, end, left });
     }
-    let n = jobs.len();
-    let index: HashMap<&str, usize> = input.items.iter().enumerate().map(|(i, it)| (it.id.as_str(), i)).collect();
+    Ok(jobs)
+}
 
-    // Who waits on whom, among items that are in the plan.
-    let mut deps: Vec<Vec<usize>> = jobs
-        .iter()
+/// Who waits on whom, among items that are in the plan.
+fn wait_graph(jobs: &[Job], index: &HashMap<&str, usize>) -> Vec<Vec<usize>> {
+    jobs.iter()
         .enumerate()
         .map(|(j, job)| {
             if job.it.unblocked {
@@ -238,24 +242,28 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
             ds.dedup();
             ds
         })
-        .collect();
+        .collect()
+}
 
-    // Loops can't be ordered: report them and ignore the waits inside them.
-    let looped = in_loops(&deps);
-    let mut cyclic: Vec<String> = (0..n).filter(|&j| looped[j]).map(|j| jobs[j].it.id.clone()).collect();
+/// Loops can't be ordered: report them and ignore the waits inside them.
+fn drop_loops(jobs: &[Job], deps: &mut [Vec<usize>]) -> Vec<String> {
+    let looped = in_loops(deps);
+    let mut cyclic: Vec<String> = (0..jobs.len()).filter(|&j| looped[j]).map(|j| jobs[j].it.id.clone()).collect();
     cyclic.sort();
     for ds in deps.iter_mut() {
         ds.retain(|&d| !looped[d]);
     }
-    for j in (0..n).filter(|&j| looped[j]) {
+    for j in (0..jobs.len()).filter(|&j| looped[j]) {
         deps[j].clear();
     }
-    let rev = reverse(&deps);
+    cyclic
+}
 
-    // What something waits on must finish before it: pull deadlines earlier along the chain.
-    for _ in 0..n {
+/// What something waits on must finish before it: pull deadlines earlier along the chain.
+fn pull_deadlines(jobs: &mut [Job], deps: &[Vec<usize>]) {
+    for _ in 0..jobs.len() {
         let mut changed = false;
-        for j in 0..n {
+        for j in 0..jobs.len() {
             let want = (jobs[j].end - 1).max(0);
             for &d in &deps[j] {
                 if jobs[d].end > want {
@@ -268,103 +276,118 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
             break;
         }
     }
+}
 
-    let mut skipped: HashSet<(usize, usize)> = HashSet::new();
+fn skipped_days(input: &PlanInput, today: i64, index: &HashMap<&str, usize>) -> Result<HashSet<(usize, usize)>, String> {
+    let mut skipped = HashSet::new();
     for s in &input.skips {
         let d = date(&s.date)? - today;
         if let (Some(&j), true) = (index.get(s.item_id.as_str()), d >= 0) {
             skipped.insert((j, d as usize));
         }
     }
+    Ok(skipped)
+}
 
-    let horizon = jobs.iter().map(|j| j.end).chain(pins.iter().map(|p| p.0)).max().unwrap_or(0) + 1;
-    let mut days: Vec<Day> = (0..horizon)
-        .map(|i| {
-            let ds = fmt_date(today + i);
-            let capacity = input.overrides.get(&ds).copied().unwrap_or(input.weekly[weekday(today + i)]);
-            Day { date: ds, capacity, used: 0, chunks: vec![] }
-        })
-        .collect();
+/// The days being filled, and what is already on them.
+struct Board {
+    days: Vec<Day>,
+    /// Last day each item has work on, so what waits on it knows where to start.
+    last: Vec<Option<i64>>,
+    /// What the previous plan had, per item and in date order, cut to what's left to place. These
+    /// days are held back from other items until the item's turn, so a change moves only what it must.
+    keep: Vec<Vec<(usize, u32)>>,
+    reserved: Vec<u32>,
+    skipped: HashSet<(usize, usize)>,
+}
 
-    // Last day each item has work on, so what waits on it knows where to start.
-    let mut last: Vec<Option<i64>> = vec![None; n];
-    // Pins go in as-is, even past capacity: the user asked for it.
-    for (d, p) in &pins {
-        days[*d as usize].add(&p.item_id, p.minutes, true);
-        if let Some(&j) = index.get(p.item_id.as_str()) {
-            last[j] = last[j].max(Some(*d));
+impl Board {
+    fn new(input: &PlanInput, today: i64, jobs: &[Job], pins: &[(i64, &Pin)], index: &HashMap<&str, usize>, skipped: HashSet<(usize, usize)>) -> Self {
+        let n = jobs.len();
+        let horizon = jobs.iter().map(|j| j.end).chain(pins.iter().map(|p| p.0)).max().unwrap_or(0) + 1;
+        let mut days: Vec<Day> = (0..horizon)
+            .map(|i| {
+                let ds = fmt_date(today + i);
+                let capacity = input.overrides.get(&ds).copied().unwrap_or(input.weekly[weekday(today + i)]);
+                Day { date: ds, capacity, used: 0, chunks: vec![] }
+            })
+            .collect();
+
+        let mut last: Vec<Option<i64>> = vec![None; n];
+        // Pins go in as-is, even past capacity: the user asked for it.
+        for (d, p) in pins {
+            days[*d as usize].add(&p.item_id, p.minutes, true);
+            if let Some(&j) = index.get(p.item_id.as_str()) {
+                last[j] = last[j].max(Some(*d));
+            }
+        }
+
+        let mut board = Board { reserved: vec![0; days.len()], days, last, keep: vec![vec![]; n], skipped };
+        board.hold_previous(input, today, jobs, index);
+        board
+    }
+
+    fn hold_previous(&mut self, input: &PlanInput, today: i64, jobs: &[Job], index: &HashMap<&str, usize>) {
+        let mut offered: Vec<(i64, usize, u32)> = Vec::new();
+        for p in &input.prev {
+            if let (Some(&j), Ok(d)) = (index.get(p.item_id.as_str()), date(&p.date).map(|d| d - today))
+                && (0..=jobs[j].end).contains(&d)
+                && !self.skipped.contains(&(j, d as usize))
+            {
+                offered.push((d, j, p.minutes));
+            }
+        }
+        offered.sort_unstable();
+        for (d, j, minutes) in offered {
+            let kept: u32 = self.keep[j].iter().map(|c| c.1).sum();
+            let (d, left) = (d as usize, jobs[j].left - kept.min(jobs[j].left));
+            let m = minutes.min(left);
+            if m > 0 && self.days[d].free() >= self.reserved[d] + m {
+                self.reserved[d] += m;
+                self.keep[j].push((d, m));
+            }
         }
     }
 
-    // What the previous plan had, per item and in date order, cut to what's left to place. These
-    // days are held back from other items until the item's turn, so a change moves only what it must.
-    let mut keep: Vec<Vec<(usize, u32)>> = vec![vec![]; n];
-    let mut reserved: Vec<u32> = vec![0; days.len()];
-    let mut offered: Vec<(i64, usize, u32)> = Vec::new();
-    for p in &input.prev {
-        if let (Some(&j), Ok(d)) = (index.get(p.item_id.as_str()), date(&p.date).map(|d| d - today))
-            && (0..=jobs[j].end).contains(&d)
-            && !skipped.contains(&(j, d as usize))
-        {
-            offered.push((d, j, p.minutes));
-        }
-    }
-    offered.sort_unstable();
-    for (d, j, minutes) in offered {
-        let (d, left) = (d as usize, jobs[j].left - keep[j].iter().map(|c| c.1).sum::<u32>().min(jobs[j].left));
-        let m = minutes.min(left);
-        if m > 0 && days[d].free() >= reserved[d] + m {
-            reserved[d] += m;
-            keep[j].push((d, m));
-        }
+    fn put(&mut self, j: usize, id: &str, d: usize, minutes: u32) {
+        self.days[d].add(id, minutes, false);
+        self.last[j] = self.last[j].max(Some(d as i64));
     }
 
-    // Earliest deadline first, among items whose prerequisites are already placed.
-    let key = |jobs: &[Job], j: usize| Reverse((jobs[j].end, 255 - jobs[j].it.difficulty, jobs[j].it.id.clone(), j));
-    let mut waiting_on: Vec<usize> = deps.iter().map(Vec::len).collect();
-    let mut ready: BinaryHeap<_> = (0..n).filter(|&j| waiting_on[j] == 0).map(|j| key(&jobs, j)).collect();
-
-    let mut overloaded = vec![];
-    while let Some(Reverse((_, _, _, j))) = ready.pop() {
-        let (it, end, mut left) = (jobs[j].it, jobs[j].end, jobs[j].left);
-        let difficulty = it.difficulty.clamp(1, 5) as i64;
-        // Harder and bigger items start earlier: 4–12 days, or ≥1 day per hour of work.
-        let lead = (2 + 2 * difficulty).max(left.div_ceil(60) as i64);
-        let natural = (end - lead + 1).max(0);
-        // Not before what it waits on is done.
-        let floor = deps[j].iter().filter_map(|&d| last[d]).max().map_or(0, |d| d + 1);
-        let start = natural.max(floor);
-        let mut lastd: Option<i64> = None;
+    /// Place item `j` from day `start` to its deadline, never before `floor`. Returns the minutes
+    /// that did not fit.
+    fn place(&mut self, j: usize, job: &Job, start: i64, floor: i64) -> u32 {
+        let (it, end) = (job.it, job.end);
+        let mut left = job.left;
 
         // First its old days again, where they still fit and still come after what it waits on.
-        for &(d, m) in &keep[j] {
-            reserved[d] -= m;
-            if d as i64 >= floor && days[d].free() >= m {
-                days[d].add(&it.id, m, false);
-                lastd = lastd.max(Some(d as i64));
+        for (d, m) in std::mem::take(&mut self.keep[j]) {
+            self.reserved[d] -= m;
+            if d as i64 >= floor && self.days[d].free() >= m {
+                self.put(j, &it.id, d, m);
                 left -= m;
             }
         }
 
         // Round-robin one chunk per day. Exams fill from the exam backwards so the
         // leftover lands closest to it; everything else fills front to back.
-        let usable = |d: i64| !skipped.contains(&(j, d as usize));
+        let usable = |board: &Board, d: i64| !board.skipped.contains(&(j, d as usize));
         let window: Vec<usize> = if it.kind == Kind::Exam {
-            (start..=end).rev().filter(|&d| usable(d)).map(|d| d as usize).collect()
+            (start..=end).rev().filter(|&d| usable(self, d)).map(|d| d as usize).collect()
         } else {
-            (start..=end).filter(|&d| usable(d)).map(|d| d as usize).collect()
+            (start..=end).filter(|&d| usable(self, d)).map(|d| d as usize).collect()
         };
+        let spill: Vec<usize> = (floor..start).rev().filter(|&d| usable(self, d)).map(|d| d as usize).collect();
         // Days other items still hold from the previous plan are left alone, unless that's the
         // only way to fit: a second pass then takes them.
         for respect in [true, false] {
-            let room = |days: &[Day], d: usize| days[d].free().saturating_sub(if respect { reserved[d] } else { 0 });
+            let room = |board: &Board, d: usize| board.days[d].free().saturating_sub(if respect { board.reserved[d] } else { 0 });
             while left > 0 {
                 let mut placed = false;
                 for &d in &window {
                     let m = CHUNK.min(left);
-                    if left > 0 && room(&days, d) >= m {
-                        days[d].add(&it.id, m, false);
-                        lastd = lastd.max(Some(d as i64));
+                    if left > 0 && room(self, d) >= m {
+                        self.put(j, &it.id, d, m);
                         left -= m;
                         placed = true;
                     }
@@ -375,24 +398,55 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
             }
 
             // Window full: spill to earlier days (but not before the floor), nearest first.
-            for d in (floor..start).rev().filter(|&d| usable(d)) {
-                let d = d as usize;
-                let m = room(&days, d).min(left);
+            for &d in &spill {
+                let m = room(self, d).min(left);
                 if left == 0 {
                     break;
                 }
                 if m >= CHUNK.min(left) {
-                    days[d].add(&it.id, m, false);
-                    lastd = lastd.max(Some(d as i64));
+                    self.put(j, &it.id, d, m);
                     left -= m;
                 }
             }
         }
-        last[j] = last[j].max(lastd);
+        left
+    }
+}
 
-        if left > 0 {
+pub fn plan(input: &PlanInput) -> Result<Plan, String> {
+    let today = date(&input.today)?;
+    let (pins, pinned_minutes) = window_pins(input, today)?;
+    let mut jobs = make_jobs(input, today, &pinned_minutes)?;
+    let n = jobs.len();
+    let index: HashMap<&str, usize> = input.items.iter().enumerate().map(|(i, it)| (it.id.as_str(), i)).collect();
+
+    let mut deps = wait_graph(&jobs, &index);
+    let cyclic = drop_loops(&jobs, &mut deps);
+    let rev = reverse(&deps);
+    pull_deadlines(&mut jobs, &deps);
+
+    let skipped = skipped_days(input, today, &index)?;
+    let mut board = Board::new(input, today, &jobs, &pins, &index, skipped);
+
+    // Earliest deadline first, among items whose prerequisites are already placed.
+    let key = |jobs: &[Job], j: usize| Reverse((jobs[j].end, 255 - jobs[j].it.difficulty, jobs[j].it.id.clone(), j));
+    let mut waiting_on: Vec<usize> = deps.iter().map(Vec::len).collect();
+    let mut ready: BinaryHeap<_> = (0..n).filter(|&j| waiting_on[j] == 0).map(|j| key(&jobs, j)).collect();
+
+    let mut overloaded = vec![];
+    while let Some(Reverse((_, _, _, j))) = ready.pop() {
+        let (it, end, left) = (jobs[j].it, jobs[j].end, jobs[j].left);
+        let difficulty = it.difficulty.clamp(1, 5) as i64;
+        // Harder and bigger items start earlier: 4–12 days, or ≥1 day per hour of work.
+        let lead = (2 + 2 * difficulty).max(left.div_ceil(60) as i64);
+        let natural = (end - lead + 1).max(0);
+        // Not before what it waits on is done.
+        let floor = deps[j].iter().filter_map(|&d| board.last[d]).max().map_or(0, |d| d + 1);
+
+        let unplaced = board.place(j, &jobs[j], natural.max(floor), floor);
+        if unplaced > 0 {
             let reason = if floor > natural { Reason::Waiting } else { Reason::Capacity };
-            overloaded.push(Overload { item_id: it.id.clone(), minutes: left, reason });
+            overloaded.push(Overload { item_id: it.id.clone(), minutes: unplaced, reason });
         }
         for &k in &rev[j] {
             waiting_on[k] -= 1;
@@ -402,7 +456,7 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
         }
     }
 
-    Ok(Plan { days, overloaded, cyclic })
+    Ok(Plan { days: board.days, overloaded, cyclic })
 }
 
 #[cfg(test)]

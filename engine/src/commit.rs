@@ -813,19 +813,24 @@ impl Context {
     }
 
     fn finish_commit(&self, out: &mut Parsed, f: &mut Fields) {
-        let diags = &mut f.diags;
-        let mut add = |level: Level, code: &'static str, (start, end): (usize, usize), args: &[(&'static str, String)]| {
-            diags.push(Diag { level, code, start, end, args: args.iter().cloned().collect() });
-        };
         let span = f.span;
         out.title = f.titles.join(" ");
         if out.title.is_empty() {
-            add(Level::Error, "missing_title", span, &[]);
+            push(&mut f.diags, Level::Error, "missing_title", span, &[]);
         }
         let mut explicit = vec![];
+        let course = self.pick_course(out, f, &mut explicit);
+        self.check_parent(out, f, &mut explicit);
+        self.pick_due(out, f, &mut explicit);
+        self.pick_scalars(out, f, &mut explicit);
+        self.pick_branch(out, f, &mut explicit, course.as_ref());
+        self.check_waits(out, f, course.as_ref());
+        out.explicit = explicit;
+    }
 
-        // Course: typed, else the parent's, else HEAD's, else the only one there is.
-        let head_course = self.head_course();
+    /// Course: typed, else the parent's, else HEAD's, else the only one there is.
+    fn pick_course(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>) -> Option<String> {
+        let span = f.span;
         let course = if f.new_course.is_some() {
             None
         } else {
@@ -835,34 +840,38 @@ impl Context {
                     Some(c.id.clone())
                 }
                 (None, Some(p)) => Some(p.course_id.clone()),
-                _ => head_course.map(|c| c.id.clone()).or_else(|| self.courses.first().map(|c| c.id.clone())),
+                _ => self.head_course().map(|c| c.id.clone()).or_else(|| self.courses.first().map(|c| c.id.clone())),
             }
         };
         if let Some((code, s, e)) = &f.new_course {
             explicit.push("course");
             out.new_course = Some(code.clone());
-            add(Level::Hint, "new_course", (*s, *e), &[("code", code.clone())]);
+            push(&mut f.diags, Level::Hint, "new_course", (*s, *e), &[("code", code.clone())]);
             if let Some(p) = f.parent {
                 // a brand-new course has no items to be a subtask of
-                add(Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
+                push(&mut f.diags, Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
             }
         } else if course.is_none() {
-            add(Level::Error, "needs_course", span, &[]);
+            push(&mut f.diags, Level::Error, "needs_course", span, &[]);
         }
         out.course_id = course.clone();
+        course
+    }
 
-        if let Some(p) = f.parent {
-            explicit.push("parent");
-            out.parent_id = Some(p.id.clone());
-            if p.parent_id.is_some() {
-                add(Level::Error, "parent_is_subtask", span, &[("title", p.title.clone())]);
-            }
-            if f.course.is_some_and(|c| c.id != p.course_id) {
-                add(Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
-            }
+    fn check_parent(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>) {
+        let (span, Some(p)) = (f.span, f.parent) else { return };
+        explicit.push("parent");
+        out.parent_id = Some(p.id.clone());
+        if p.parent_id.is_some() {
+            push(&mut f.diags, Level::Error, "parent_is_subtask", span, &[("title", p.title.clone())]);
         }
+        if f.course.is_some_and(|c| c.id != p.course_id) {
+            push(&mut f.diags, Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
+        }
+    }
 
-        // Due: typed, else the parent's, else a week from today.
+    /// Due: typed, else the parent's, else a week from today.
+    fn pick_due(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>) {
         let today = f.today;
         let mut due_date = None;
         if let Some((fixed, s, e)) = &f.due {
@@ -871,27 +880,30 @@ impl Context {
             if f.dated && fixed.is_empty() {
                 due_date = self.resolve(f.parts);
                 if due_date.is_none() {
-                    add(Level::Error, "bad_date", (*s, *e), &[("text", String::new())]);
+                    push(&mut f.diags, Level::Error, "bad_date", (*s, *e), &[("text", String::new())]);
                 }
             }
             if let Some(d) = &due_date {
                 if parse_date(d).is_some_and(|z| z < today) {
-                    add(Level::Error, "date_past", (*s, *e), &[("date", d.clone())]);
+                    push(&mut f.diags, Level::Error, "date_past", (*s, *e), &[("date", d.clone())]);
                 } else if parse_date(d).is_some_and(|z| z - today > FAR_DAYS) {
                     // nearly always a mistyped year; the planner would only plan it at the edge of its window
-                    add(Level::Error, "date_far", (*s, *e), &[("date", d.clone())]);
+                    push(&mut f.diags, Level::Error, "date_far", (*s, *e), &[("date", d.clone())]);
                 }
             }
         }
         let default_due = f.parent.map_or_else(|| fmt_date(today + 7), |p| p.due.clone());
-        out.due = due_date.clone().unwrap_or(default_due);
+        out.due = due_date.unwrap_or(default_due);
+    }
 
+    /// Length, kind and difficulty: typed, else the parent's kind, else the defaults.
+    fn pick_scalars(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>) {
         out.minutes = if f.minutes > 0 { f.minutes } else { 120 };
         if f.minutes > 0 {
             explicit.push("minutes");
         }
         if f.minutes > 60_000 {
-            add(Level::Error, "bad_duration", span, &[("text", format!("{}m", f.minutes))]);
+            push(&mut f.diags, Level::Error, "bad_duration", f.span, &[("text", format!("{}m", f.minutes))]);
         }
         out.kind = f.kind.clone().or_else(|| f.parent.map(|p| p.kind.clone())).unwrap_or_else(|| "assignment".into());
         if f.kind.is_some() {
@@ -901,16 +913,18 @@ impl Context {
         if f.difficulty.is_some() {
             explicit.push("difficulty");
         }
+    }
 
-        // Branch: typed (created if new), else the parent's, else HEAD's when on this course.
-        match (&f.branch_name, &course) {
+    /// Branch: typed (created if new), else the parent's, else HEAD's when on this course.
+    fn pick_branch(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>, course: Option<&String>) {
+        match (&f.branch_name, course) {
             (Some((name, s, e)), Some(c)) => {
                 explicit.push("branch");
                 match self.branch_in(c, name) {
                     Some(b) => out.branch_id = Some(b.id.clone()),
                     None => {
                         out.new_branch = Some(name.clone());
-                        add(Level::Hint, "new_branch", (*s, *e), &[("name", name.clone())]);
+                        push(&mut f.diags, Level::Hint, "new_branch", (*s, *e), &[("name", name.clone())]);
                     }
                 }
             }
@@ -922,28 +936,35 @@ impl Context {
             (Some((name, s, e)), None) if f.new_course.is_some() => {
                 explicit.push("branch");
                 out.new_branch = Some(name.clone());
-                add(Level::Hint, "new_branch", (*s, *e), &[("name", name.clone())]);
+                push(&mut f.diags, Level::Hint, "new_branch", (*s, *e), &[("name", name.clone())]);
             }
             _ => {}
         }
+    }
 
-        // Waits.
+    /// Waits, and the warnings that come with them.
+    fn check_waits(&self, out: &mut Parsed, f: &mut Fields, course: Option<&String>) {
+        let span = f.span;
         out.after = f.after.iter().map(|a| a.id.clone()).collect();
         for a in &f.after {
             if a.due > out.due {
-                add(Level::Warning, "dep_due_later", span, &[("title", a.title.clone()), ("due", a.due.clone())]);
+                push(&mut f.diags, Level::Warning, "dep_due_later", span, &[("title", a.title.clone()), ("due", a.due.clone())]);
             }
         }
         if let Some(p) = f.parent.filter(|p| p.due < out.due) {
-            add(Level::Warning, "subtask_after_parent", span, &[("title", p.title.clone()), ("due", p.due.clone())]);
+            push(&mut f.diags, Level::Warning, "subtask_after_parent", span, &[("title", p.title.clone()), ("due", p.due.clone())]);
         }
         let duplicate = |c: &String| self.items.iter().any(|i| &i.course_id == c && norm(&i.title) == norm(&out.title) && !out.title.is_empty());
-        if course.as_ref().is_some_and(duplicate) {
-            add(Level::Warning, "duplicate_title", span, &[("title", out.title.clone())]);
+        if course.is_some_and(duplicate) {
+            push(&mut f.diags, Level::Warning, "duplicate_title", span, &[("title", out.title.clone())]);
         }
-        out.explicit = explicit;
     }
 }
+
+fn push(diags: &mut Vec<Diag>, level: Level, code: &'static str, (start, end): (usize, usize), args: &[(&'static str, String)]) {
+    diags.push(Diag { level, code, start, end, args: args.iter().cloned().collect() });
+}
+
 
 /// What the line has said so far, and what's wrong with it.
 #[derive(Default)]
