@@ -20,12 +20,20 @@
 	import CourseProgress from '#lib/components/dashboard/CourseProgress.svelte';
 	import WorkloadAhead from '#lib/components/dashboard/WorkloadAhead.svelte';
 	import YearGrid from '#lib/components/dashboard/YearGrid.svelte';
+	import UpNext from '#lib/components/dashboard/UpNext.svelte';
+	import NextDeadline from '#lib/components/dashboard/NextDeadline.svelte';
+	import Streak from '#lib/components/dashboard/Streak.svelte';
+	import TodayRing from '#lib/components/dashboard/TodayRing.svelte';
 	import { COLUMNS, GAP, ROW, UNIT, reset, resolveLayout, restore, rowSpan, visible, type CardId, type Device, type Slot } from '#lib/components/dashboard/cards.js';
 	import type LayoutBarT from '#lib/components/dashboard/LayoutBar.svelte';
 	import type TileChromeT from '#lib/components/dashboard/TileChrome.svelte';
 
 	const CARD: Record<CardId, Component> = {
 		commit: CommitBar,
+		next: UpNext,
+		ring: TodayRing,
+		streak: Streak,
+		due: NextDeadline,
 		log: CommitLog,
 		today: TodayCard,
 		week: WeekHours,
@@ -37,6 +45,10 @@
 
 	const NAME: Record<CardId, () => string> = {
 		commit: m.card_commit,
+		next: m.next_title,
+		ring: m.ring_title,
+		streak: m.streak_title,
+		due: m.due_title,
 		log: m.commit_log,
 		today: m.today_title,
 		week: m.week_title,

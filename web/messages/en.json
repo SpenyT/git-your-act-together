@@ -334,6 +334,77 @@
 			}
 		}
 	],
+	"next_title": "Up next",
+	"next_start": "Start",
+	"next_done": "Mark done",
+	"next_more": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} more today",
+				"countPlural=*": "{count} more today"
+			}
+		}
+	],
+	"due_title": "Next deadline",
+	"due_overdue": "Overdue",
+	"due_days_left": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "day left",
+				"countPlural=*": "days left"
+			}
+		}
+	],
+	"due_hours_left": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "hour left",
+				"countPlural=*": "hours left"
+			}
+		}
+	],
+	"streak_title": "Streak",
+	"streak_days": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "day in a row",
+				"countPlural=*": "days in a row"
+			}
+		}
+	],
+	"streak_keep": "Log today to keep it going",
+	"streak_none": "Log some work to start one",
+	"streak_week": "The last 7 days",
+	"ring_title": "Today's progress",
+	"ring_label": "{done} of {total} done today",
 	"year_prev": "Previous year",
 	"year_next": "Next year",
 	"year_grid": "Study time per day in {year}",
