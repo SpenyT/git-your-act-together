@@ -39,11 +39,11 @@
 			<button class="btn btn-ghost icon-btn" aria-label={m.today_mark_done({ title: item.title, time: fmtMinutes(next.minutes) })} title={m.next_done()} onclick={() => data.logWork(item.id, next.minutes)}>
 				<Icon name="check" size={15} />
 			</button>
-			<a class="btn btn-primary" href="/study?item={item.id}" aria-label={m.today_work_on({ title: item.title })}><Icon name="play" size={15} />{m.next_start()}</a>
+			<a class="btn btn-primary" href="/study?item={item.id}" aria-label={m.next_start_label({ title: item.title })}><Icon name="play" size={15} />{m.next_start()}</a>
 			</div>
 		</div>
 	{:else}
-		<p class="none">{data.items.length ? m.today_nothing() : m.today_empty()}</p>
+		<p class="none">{m.next_none()}</p>
 	{/if}
 </section>
 

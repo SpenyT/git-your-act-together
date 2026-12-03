@@ -6,7 +6,7 @@
  * Pure on purpose: no components or messages in here, so it is cheap to load and to test.
  */
 export type Device = 'desktop' | 'phone';
-export type CardId = 'commit' | 'next' | 'log' | 'ring' | 'streak' | 'today' | 'due' | 'week' | 'track' | 'courses' | 'load' | 'year';
+export type CardId = 'commit' | 'next' | 'log' | 'ring' | 'streak' | 'timer' | 'today' | 'due' | 'week' | 'track' | 'courses' | 'load' | 'year';
 export interface Slot {
 	id: CardId;
 	w: number;
@@ -22,7 +22,7 @@ export interface Shape {
 }
 
 /** In reading order, which is also the default order. */
-export const CARD_IDS: CardId[] = ['commit', 'next', 'log', 'ring', 'streak', 'today', 'due', 'week', 'track', 'courses', 'load', 'year'];
+export const CARD_IDS: CardId[] = ['commit', 'next', 'log', 'ring', 'streak', 'timer', 'today', 'due', 'week', 'track', 'courses', 'load', 'year'];
 
 /** Columns of the grid, and the height of one row and the gap, in px (the page's CSS reads these). */
 export const COLUMNS: Record<Device, number> = { desktop: 12, phone: 2 };
@@ -39,12 +39,13 @@ export const rowSpan = (h: number) => (h * (ROW + GAP)) / UNIT;
 const S = (w: Range, h: Range, def: { w: number; h: number }): Shape => ({ w, h, def });
 const SHAPES: Record<CardId, Record<Device, Shape>> = {
 	commit: { desktop: S([6, 12], [2, 2], { w: 7, h: 2 }), phone: S([2, 2], [2, 2], { w: 2, h: 2 }) },
-	next: { desktop: S([4, 12], [2, 4], { w: 7, h: 2 }), phone: S([2, 2], [2, 4], { w: 2, h: 3 }) },
-	log: { desktop: S([4, 12], [2, 10], { w: 5, h: 4 }), phone: S([2, 2], [2, 10], { w: 2, h: 4 }) },
-	// the ring and the streak are squares by default (3 columns is about 5 rows wide on a desktop)
+	next: { desktop: S([4, 12], [2, 4], { w: 7, h: 3 }), phone: S([2, 2], [2, 4], { w: 2, h: 3 }) },
+	log: { desktop: S([4, 12], [2, 10], { w: 5, h: 5 }), phone: S([2, 2], [2, 10], { w: 2, h: 4 }) },
+	// the ring, the streak and the timer are squares by default (3 columns is about 5 rows wide on a desktop)
 	ring: { desktop: S([2, 4], [3, 7], { w: 3, h: 5 }), phone: S([1, 2], [3, 6], { w: 1, h: 4 }) },
 	streak: { desktop: S([2, 4], [3, 7], { w: 3, h: 5 }), phone: S([1, 2], [3, 6], { w: 1, h: 4 }) },
-	due: { desktop: S([3, 6], [3, 6], { w: 6, h: 5 }), phone: S([1, 2], [3, 6], { w: 2, h: 4 }) },
+	timer: { desktop: S([2, 4], [3, 7], { w: 3, h: 5 }), phone: S([1, 2], [3, 6], { w: 1, h: 4 }) },
+	due: { desktop: S([3, 6], [3, 6], { w: 3, h: 5 }), phone: S([1, 2], [3, 6], { w: 1, h: 4 }) },
 	today: { desktop: S([5, 12], [4, 14], { w: 7, h: 7 }), phone: S([2, 2], [4, 16], { w: 2, h: 8 }) },
 	week: { desktop: S([4, 8], [5, 8], { w: 5, h: 6 }), phone: S([2, 2], [5, 10], { w: 2, h: 6 }) },
 	track: { desktop: S([6, 12], [4, 16], { w: 7, h: 14 }), phone: S([2, 2], [4, 24], { w: 2, h: 12 }) },

@@ -56,6 +56,7 @@
 		max-height: 180px;
 		min-height: 90px;
 		transform: rotate(-90deg);
+		pointer-events: none; /* rotated, its box can reach over the buttons below */
 	}
 	circle {
 		fill: none;
