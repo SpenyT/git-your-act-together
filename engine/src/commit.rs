@@ -289,6 +289,20 @@ fn flag(text: &str) -> Option<char> {
     FLAGS.iter().find(|(f, _)| *f == text).map(|(_, c)| *c)
 }
 
+/// The part of a commit a flag fills in (the key of `Parsed::spans`).
+fn part_of(flag: char) -> &'static str {
+    match flag {
+        'm' => "title",
+        'c' => "course",
+        'e' => "minutes",
+        'k' => "kind",
+        'D' => "difficulty",
+        'p' => "parent",
+        'a' => "after",
+        _ => "branch",
+    }
+}
+
 /// A course code on its own: 2 to 6 letters, then 2 to 4 digits and maybe a letter (MATH221, SOEN384, CS101A).
 fn code_like(w: &str) -> bool {
     let Some(at) = w.find(|c: char| c.is_ascii_digit()) else { return false };
@@ -324,6 +338,24 @@ fn duration(w: &str) -> Option<u32> {
 fn unit_duration(w: &str) -> Option<u32> {
     let l = w.to_lowercase();
     (l.contains('h') || l.ends_with('m') || l.ends_with("min")).then(|| duration(w)).flatten()
+}
+
+/// With no courses yet, a word that looks like a course code makes one: MATH221, or "MATH 221"
+/// written with a space (course numbers have three or four digits; "Lab 12" is a title).
+fn read_new_course(courses: &[CourseIn], f: &mut Fields, toks: &[Tok], i: usize) -> Option<usize> {
+    if !courses.is_empty() || f.new_course.is_some() {
+        return None;
+    }
+    let t = &toks[i];
+    if code_like(&t.text) {
+        f.new_course = Some((t.text.clone(), t.start, t.end));
+        f.mark("course", t.start, t.end);
+        return Some(i + 1);
+    }
+    let n = toks.get(i + 1).filter(|n| !n.quoted && n.text.chars().take_while(char::is_ascii_digit).count() >= 3 && code_like(&format!("{}{}", t.text, n.text)) && !code_like(&t.text))?;
+    f.new_course = Some((format!("{} {}", t.text, n.text), t.start, n.end));
+    f.mark("course", t.start, n.end);
+    Some(i + 2)
 }
 
 // ---- The parser --------------------------------------------------------------------------------
@@ -449,393 +481,330 @@ impl Context {
         self.branches.iter().find(|b| b.course_id == course && norm(&b.name) == norm(name))
     }
 
+    fn head_course(&self) -> Option<&CourseIn> {
+        let head = self.head.course.as_deref()?;
+        self.courses.iter().find(|c| c.id == head)
+    }
+
+    /// `git <command>`, `/<command>` or a bare line (a commit): the action, and where the rest of
+    /// the line starts. A word that isn't a command is the error to report.
+    fn command_of(toks: &[Tok]) -> Result<(&'static str, usize), Diag> {
+        let wrong = |t: &Tok, w: &str| Diag {
+            level: Level::Error,
+            code: "unknown_command",
+            start: t.start,
+            end: t.end,
+            args: HashMap::from([("word", t.text.clone()), ("suggestion", closest(w, COMMANDS).unwrap_or_default())]),
+        };
+        let first = &toks[0];
+        if !first.quoted && first.text.eq_ignore_ascii_case("git") {
+            let Some(t) = toks.get(1).filter(|t| !t.quoted && !is_flag(t)) else { return Ok(("commit", 1)) };
+            let w = t.text.to_lowercase();
+            return COMMANDS.iter().find(|c| **c == w).map(|c| (*c, 2)).ok_or_else(|| wrong(t, &w));
+        }
+        // `/checkout …` is `git checkout …`: the same four commands, one keystroke less
+        if !first.quoted && first.text.len() > 1 && first.text.starts_with('/') {
+            let w = first.text[1..].to_lowercase();
+            return COMMANDS.iter().find(|c| **c == w).map(|c| (*c, 1)).ok_or_else(|| wrong(first, &w));
+        }
+        Ok(("commit", 0))
+    }
+
+    /// An item for a ref token, saying why not when there isn't one.
+    fn item_ref<'a>(&'a self, f: &mut Fields<'a>, t: &Tok) -> Option<&'a ItemIn> {
+        match self.find_ref(&t.text) {
+            Ok(it) => Some(it),
+            Err((code, extra)) => {
+                let key = if code == "ambiguous_ref" { "candidates" } else { "suggestion" };
+                f.add(Level::Error, code, t.start, t.end, &[("text", t.text.clone()), (key, extra)]);
+                None
+            }
+        }
+    }
+
+    /// The flag at toks[i] and the value it takes; returns where reading goes on.
+    fn read_flag<'a>(&'a self, f: &mut Fields<'a>, toks: &[Tok], i: usize, action: &str) -> usize {
+        let t = &toks[i];
+        let Some(fl) = flag(&t.text) else {
+            let sug = if t.text.starts_with("--") { closest(&t.text, FLAGS.iter().map(|(name, _)| *name).chain(["--branch"])) } else { None };
+            f.add(Level::Error, "unknown_flag", t.start, t.end, &[("flag", t.text.clone()), ("suggestion", sug.unwrap_or_default())]);
+            return i + 1;
+        };
+        if action == "checkout" && fl == 'b' {
+            f.create = true;
+            return i + 1;
+        }
+        if fl == 'd' {
+            return self.read_due_flag(f, toks, i);
+        }
+        let Some(v) = toks.get(i + 1).filter(|v| !is_flag(v)) else {
+            f.add(Level::Error, "missing_value", t.start, t.end, &[("flag", t.text.clone())]);
+            return i + 1;
+        };
+        self.apply_flag(f, fl, v);
+        f.mark(part_of(fl), t.start, v.end);
+        i + 2
+    }
+
+    fn read_due_flag<'a>(&'a self, f: &mut Fields<'a>, toks: &[Tok], i: usize) -> usize {
+        let t = &toks[i];
+        let Some((p, rel, n)) = self.date_at(toks, i + 1) else {
+            match toks.get(i + 1).filter(|n| !is_flag(n)) {
+                Some(n) => f.add(Level::Error, "bad_date", n.start, n.end, &[("text", n.text.clone())]),
+                None => f.add(Level::Error, "missing_value", t.start, t.end, &[("flag", t.text.clone())]),
+            }
+            return i + 1;
+        };
+        f.set_due(p, rel, toks[i + 1].start, toks[i + n].end);
+        f.mark("due", t.start, toks[i + n].end);
+        i + 1 + n
+    }
+
+    fn apply_flag<'a>(&'a self, f: &mut Fields<'a>, fl: char, v: &Tok) {
+        match fl {
+            'm' => f.titles.push(v.text.clone()),
+            'c' => self.flag_course(f, v),
+            'e' => match duration(&v.text) {
+                Some(m) if m > 0 => f.minutes += m,
+                _ => f.add(Level::Error, "bad_duration", v.start, v.end, &[("text", v.text.clone())]),
+            },
+            'k' => match self.kind_of(&v.text) {
+                Some(k) => f.kind = Some(k),
+                None => {
+                    let all: Vec<&str> = self.names.kinds.keys().map(String::as_str).collect();
+                    let sug = closest(&v.text, all).unwrap_or_default();
+                    f.add(Level::Error, "bad_kind", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]);
+                }
+            },
+            'D' => f.set_difficulty(&v.text, v),
+            'p' => f.parent = self.item_ref(f, v).or(f.parent),
+            'a' => {
+                if let Some(it) = self.item_ref(f, v) {
+                    f.after.push(it);
+                }
+            }
+            _ => f.branch_name = Some((v.text.clone(), v.start, v.end)),
+        }
+    }
+
+    fn flag_course<'a>(&'a self, f: &mut Fields<'a>, v: &Tok) {
+        match self.course(&v.text) {
+            Some(c) => f.course = Some(c),
+            // a near miss of a course you have is a typo; anything else is a new course
+            None => match closest(&v.text, self.courses.iter().map(|c| c.code.as_str())) {
+                Some(sug) => f.add(Level::Error, "unknown_course", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]),
+                None => f.new_course = Some((v.text.clone(), v.start, v.end)),
+            },
+        }
+    }
+
+    /// A word of a commit line that isn't a flag (the easy dialect, or a title); returns where
+    /// reading goes on.
+    fn read_word<'a>(&'a self, f: &mut Fields<'a>, toks: &[Tok], i: usize) -> usize {
+        let t = &toks[i];
+        if t.quoted {
+            f.title(t);
+            return i + 1;
+        }
+        if let Some(next) = self.read_marked(f, toks, i) {
+            return next;
+        }
+        let next = toks.get(i + 1);
+        // course codes may contain a space: "MATH 221"
+        let joined = next.filter(|n| !n.quoted).and_then(|n| self.course(&format!("{}{}", t.text, n.text)));
+        if let Some(c) = joined {
+            f.course = Some(c);
+            f.mark("course", t.start, toks[i + 1].end);
+            return i + 2;
+        }
+        if let Some(c) = self.course(&t.text) {
+            f.course = Some(c);
+            f.mark("course", t.start, t.end);
+            return i + 1;
+        }
+        if let Some(m) = unit_duration(&t.text) {
+            f.minutes += m;
+            f.mark("minutes", t.start, t.end);
+            return i + 1;
+        }
+        if let Some((p, rel, n)) = self.date_at(toks, i) {
+            let end = toks[i + n - 1].end;
+            f.set_due(p, rel, t.start, end);
+            f.mark("due", t.start, end);
+            return i + n;
+        }
+        if let Some(k) = self.kind_of(&t.text).filter(|k| k != "other") {
+            f.kind = Some(k);
+            f.mark("kind", t.start, t.end);
+            return i + 1;
+        }
+        if let Some(next) = read_new_course(&self.courses, f, toks, i) {
+            return next;
+        }
+        f.title(t);
+        i + 1
+    }
+
+    /// A word with a marker: `in "x"`, `after "x"`, `#branch`, `!4`, `@CODE` / `@"MATH 221"`.
+    fn read_marked<'a>(&'a self, f: &mut Fields<'a>, toks: &[Tok], i: usize) -> Option<usize> {
+        let t = &toks[i];
+        let w = norm(&t.text);
+        let next = toks.get(i + 1);
+        let refish = |n: &Tok| n.quoted || (n.text.len() >= 4 && n.text.chars().all(|c| c.is_ascii_hexdigit()) && self.items.iter().any(|it| !it.hash.is_empty() && it.hash.starts_with(&n.text.to_lowercase())));
+        if let Some(n) = next.filter(|n| matches!(w.as_str(), "in" | "after") && refish(n)) {
+            if let Some(it) = self.item_ref(f, n) {
+                if w == "in" {
+                    f.parent = Some(it);
+                } else {
+                    f.after.push(it);
+                }
+            }
+            f.mark(if w == "in" { "parent" } else { "after" }, t.start, n.end);
+            return Some(i + 2);
+        }
+        if let Some(name) = t.text.strip_prefix('#').filter(|n| !n.is_empty()) {
+            f.branch_name = Some((name.to_string(), t.start, t.end));
+            f.mark("branch", t.start, t.end);
+            return Some(i + 1);
+        }
+        if let Some(d) = t.text.strip_prefix('!') {
+            f.mark("difficulty", t.start, t.end);
+            f.set_difficulty(d, t);
+            return Some(i + 1);
+        }
+        t.text.starts_with('@').then(|| self.read_at(f, toks, i))
+    }
+
+    /// `@CODE`, or `@"MATH 221"`: that course, made if you don't have it yet.
+    fn read_at<'a>(&'a self, f: &mut Fields<'a>, toks: &[Tok], i: usize) -> usize {
+        let t = &toks[i];
+        let next = toks.get(i + 1);
+        let (code, used) = match (t.text.len() > 1, next) {
+            (true, _) => (t.text[1..].to_string(), 1),
+            (false, Some(n)) if n.quoted => (n.text.clone(), 2),
+            _ => (String::new(), 1),
+        };
+        let end = toks[i + used - 1].end;
+        if code.is_empty() {
+            f.title(t);
+        } else {
+            match self.course(&code) {
+                Some(c) => f.course = Some(c),
+                None => f.new_course = Some((code, t.start, end)),
+            }
+            f.mark("course", t.start, end);
+        }
+        i + used
+    }
+
     pub fn parse(&self, text: &str) -> Parsed {
         let mut out = Parsed { action: "empty", ..Default::default() };
         let (toks, unterminated) = tokenize(text);
-        let mut diags: Vec<Diag> = vec![];
-        let mut add = |level: Level, code: &'static str, start: usize, end: usize, args: &[(&'static str, String)]| {
-            diags.push(Diag { level, code, start, end, args: args.iter().cloned().collect() });
-        };
+        let mut f = Fields { today: parse_date(&self.today).unwrap_or(0), ..Default::default() };
         if let Some((s, e)) = unterminated {
-            add(Level::Error, "unterminated_quote", s, e, &[]);
+            f.add(Level::Error, "unterminated_quote", s, e, &[]);
         }
         if toks.is_empty() {
-            out.diagnostics = diags;
+            out.diagnostics = f.diags;
             return out;
         }
-
-        // Command: `git <command> …`, or a bare line that is a commit.
-        let mut i = 0;
-        let git = !toks[0].quoted && toks[0].text.eq_ignore_ascii_case("git");
-        let mut action = "commit";
-        if git {
-            i = 1;
-            match toks.get(1) {
-                Some(t) if !t.quoted && !is_flag(t) => {
-                    let w = t.text.to_lowercase();
-                    if COMMANDS.contains(&w.as_str()) {
-                        action = COMMANDS.iter().find(|c| **c == w).copied().unwrap_or("commit");
-                        i = 2;
-                    } else {
-                        let sug = closest(&w, COMMANDS).unwrap_or_default();
-                        add(Level::Error, "unknown_command", t.start, t.end, &[("word", t.text.clone()), ("suggestion", sug)]);
-                        // nothing else on the line means anything until the command is right
-                        out.diagnostics = diags;
-                        return out;
-                    }
-                }
-                _ => {}
+        let (action, mut i) = match Self::command_of(&toks) {
+            Ok(command) => command,
+            Err(wrong) => {
+                // nothing else on the line means anything until the command is right
+                f.diags.push(wrong);
+                out.diagnostics = f.diags;
+                return out;
             }
-        }
+        };
 
-        // `/checkout …` is `git checkout …`: the same four commands, one keystroke less
-        if !git && !toks[0].quoted && toks[0].text.len() > 1 && toks[0].text.starts_with('/') {
-            let w = toks[0].text[1..].to_lowercase();
-            match COMMANDS.iter().find(|c| **c == w) {
-                Some(c) => {
-                    action = c;
-                    i = 1;
-                }
-                None => {
-                    let sug = closest(&w, COMMANDS).unwrap_or_default();
-                    add(Level::Error, "unknown_command", toks[0].start, toks[0].end, &[("word", toks[0].text.clone()), ("suggestion", sug)]);
-                    out.diagnostics = diags;
-                    return out;
-                }
-            }
-        }
-
-        let today = parse_date(&self.today).unwrap_or(0);
-        let (mut titles, mut minutes, mut kind, mut difficulty) = (Vec::<String>::new(), 0u32, None::<String>, None::<u8>);
-        let (mut course, mut parent, mut branch_name) = (None::<&CourseIn>, None::<&ItemIn>, None::<(String, usize, usize)>);
-        let mut new_course: Option<(String, usize, usize)> = None;
-        let mut after: Vec<&ItemIn> = vec![];
-        let mut due: Option<(String, usize, usize)> = None;
         let mut rest: Vec<&Tok> = vec![]; // positional arguments for checkout / branch / merge
-        let mut parts = DateParts::default();
-        let mut dated = false;
-        let mut create = false; // checkout -b
-        let mut spans: HashMap<&'static str, (usize, usize)> = HashMap::new();
-        // a part typed in several pieces (a title in words, "2h 30m") spans from the first to the last
-        macro_rules! span {
-            ($k:expr, $s:expr, $e:expr) => {
-                spans.entry($k).and_modify(|x| x.1 = $e).or_insert(($s, $e));
-            };
-        }
-
-        // Parse a ref token into an item, reporting why not.
-        macro_rules! item_ref {
-            ($t:expr) => {
-                match self.find_ref(&$t.text) {
-                    Ok(it) => Some(it),
-                    Err((code, extra)) => {
-                        let key = if code == "ambiguous_ref" { "candidates" } else { "suggestion" };
-                        add(Level::Error, code, $t.start, $t.end, &[("text", $t.text.clone()), (key, extra)]);
-                        None
-                    }
-                }
-            };
-        }
-
         while i < toks.len() {
-            let t = &toks[i];
-            let w = norm(&t.text);
-
-            if is_flag(t) {
-                let Some(f) = flag(&t.text) else {
-                    let sug = if t.text.starts_with("--") { closest(&t.text, FLAGS.iter().map(|(f, _)| *f).chain(["--branch"])) } else { None };
-                    add(Level::Error, "unknown_flag", t.start, t.end, &[("flag", t.text.clone()), ("suggestion", sug.unwrap_or_default())]);
-                    i += 1;
-                    continue;
-                };
-                if action == "checkout" && f == 'b' {
-                    create = true;
-                    i += 1;
-                    continue;
-                }
-                if f == 'd' {
-                    match self.date_at(&toks, i + 1) {
-                        Some((p, rel, n)) => {
-                            let (s, e) = (toks[i + 1].start, toks[i + n].end);
-                            if let Some(r) = rel {
-                                due = Some((fmt_date(today + r), s, e));
-                            } else {
-                                parts = p;
-                                dated = true;
-                                due = Some((String::new(), s, e));
-                            }
-                            span!("due", t.start, toks[i + n].end);
-                            i += 1 + n;
-                        }
-                        None => {
-                            match toks.get(i + 1).filter(|n| !is_flag(n)) {
-                                Some(n) => add(Level::Error, "bad_date", n.start, n.end, &[("text", n.text.clone())]),
-                                None => add(Level::Error, "missing_value", t.start, t.end, &[("flag", t.text.clone())]),
-                            }
-                            i += 1;
-                        }
-                    }
-                    continue;
-                }
-                let Some(v) = toks.get(i + 1).filter(|v| !is_flag(v)) else {
-                    add(Level::Error, "missing_value", t.start, t.end, &[("flag", t.text.clone())]);
-                    i += 1;
-                    continue;
-                };
-                match f {
-                    'm' => titles.push(v.text.clone()),
-                    'c' => match self.course(&v.text) {
-                        Some(c) => course = Some(c),
-                        None => {
-                            // a near miss of a course you have is a typo; anything else is a new course
-                            match closest(&v.text, self.courses.iter().map(|c| c.code.as_str())) {
-                                Some(sug) => add(Level::Error, "unknown_course", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]),
-                                None => new_course = Some((v.text.clone(), v.start, v.end)),
-                            }
-                        }
-                    },
-                    'e' => match duration(&v.text) {
-                        Some(m) if m > 0 => minutes += m,
-                        _ => add(Level::Error, "bad_duration", v.start, v.end, &[("text", v.text.clone())]),
-                    },
-                    'k' => match self.kind_of(&v.text) {
-                        Some(k) => kind = Some(k),
-                        None => {
-                            let all: Vec<&str> = self.names.kinds.keys().map(String::as_str).collect();
-                            let sug = closest(&v.text, all).unwrap_or_default();
-                            add(Level::Error, "bad_kind", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]);
-                        }
-                    },
-                    'D' => match v.text.parse::<u8>() {
-                        Ok(d) if (1..=5).contains(&d) => difficulty = Some(d),
-                        _ => add(Level::Error, "bad_difficulty", v.start, v.end, &[("text", v.text.clone())]),
-                    },
-                    'p' => {
-                        if let Some(it) = item_ref!(v) {
-                            parent = Some(it);
-                        }
-                    }
-                    'a' => {
-                        if let Some(it) = item_ref!(v) {
-                            after.push(it);
-                        }
-                    }
-                    _ => branch_name = Some((v.text.clone(), v.start, v.end)),
-                }
-                let key = match f {
-                    'm' => "title",
-                    'c' => "course",
-                    'e' => "minutes",
-                    'k' => "kind",
-                    'D' => "difficulty",
-                    'p' => "parent",
-                    'a' => "after",
-                    _ => "branch",
-                };
-                span!(key, t.start, v.end);
-                i += 2;
-                continue;
-            }
-
-            if action != "commit" {
-                rest.push(t);
-                i += 1;
-                continue;
-            }
-            if t.quoted {
-                span!("title", t.start, t.end);
-                titles.push(t.text.clone());
-                i += 1;
-                continue;
-            }
-
-            // Easy dialect words.
-            let next = toks.get(i + 1);
-            let refish = |n: &Tok| n.quoted || (n.text.len() >= 4 && n.text.chars().all(|c| c.is_ascii_hexdigit()) && self.items.iter().any(|it| !it.hash.is_empty() && it.hash.starts_with(&n.text.to_lowercase())));
-            if matches!(w.as_str(), "in" | "after") && next.is_some_and(refish) {
-                let n = next.unwrap();
-                if let Some(it) = item_ref!(n) {
-                    if w == "in" {
-                        parent = Some(it);
-                    } else {
-                        after.push(it);
-                    }
-                }
-                span!(if w == "in" { "parent" } else { "after" }, t.start, n.end);
-                i += 2;
-                continue;
-            }
-            if let Some(name) = t.text.strip_prefix('#').filter(|n| !n.is_empty()) {
-                branch_name = Some((name.to_string(), t.start, t.end));
-                span!("branch", t.start, t.end);
-                i += 1;
-                continue;
-            }
-            if let Some(d) = t.text.strip_prefix('!') {
-                span!("difficulty", t.start, t.end);
-                match d.parse::<u8>() {
-                    Ok(d) if (1..=5).contains(&d) => difficulty = Some(d),
-                    _ => add(Level::Error, "bad_difficulty", t.start, t.end, &[("text", t.text.clone())]),
-                }
-                i += 1;
-                continue;
-            }
-            // @CODE, or @"MATH 221": that course, made if you don't have it yet
-            if t.text.starts_with('@') {
-                let (code, used) = match (t.text.len() > 1, next) {
-                    (true, _) => (t.text[1..].to_string(), 1),
-                    (false, Some(n)) if n.quoted => (n.text.clone(), 2),
-                    _ => (String::new(), 1),
-                };
-                let named = !code.is_empty();
-                if code.is_empty() {
-                    span!("title", t.start, t.end);
-                    titles.push(t.text.clone());
-                } else if let Some(c) = self.course(&code) {
-                    course = Some(c);
-                } else {
-                    new_course = Some((code, t.start, toks[i + used - 1].end));
-                }
-                if named {
-                    span!("course", t.start, toks[i + used - 1].end);
-                }
-                i += used;
-                continue;
-            }
-            // course codes may contain a space: "MATH 221"
-            let joined = next.filter(|n| !n.quoted).and_then(|n| self.course(&format!("{}{}", t.text, n.text)));
-            if let Some(c) = joined {
-                course = Some(c);
-                span!("course", t.start, toks[i + 1].end);
-                i += 2;
-                continue;
-            }
-            if let Some(c) = self.course(&t.text) {
-                course = Some(c);
-                span!("course", t.start, t.end);
-                i += 1;
-                continue;
-            }
-            if let Some(m) = unit_duration(&t.text) {
-                minutes += m;
-                span!("minutes", t.start, t.end);
-                i += 1;
-                continue;
-            }
-            if let Some((p, rel, n)) = self.date_at(&toks, i) {
-                let (s, e) = (t.start, toks[i + n - 1].end);
-                if let Some(r) = rel {
-                    due = Some((fmt_date(today + r), s, e));
-                } else {
-                    parts = p;
-                    dated = true;
-                    due = Some((String::new(), s, e));
-                }
-                span!("due", t.start, toks[i + n - 1].end);
-                i += n;
-                continue;
-            }
-            if let Some(k) = self.kind_of(&t.text).filter(|k| k != "other") {
-                kind = Some(k);
-                span!("kind", t.start, t.end);
-                i += 1;
-                continue;
-            }
-            if self.courses.is_empty() && new_course.is_none() {
-                if code_like(&t.text) {
-                    new_course = Some((t.text.clone(), t.start, t.end));
-                    span!("course", t.start, t.end);
-                    i += 1;
-                    continue;
-                }
-                // "MATH 221" written with a space
-                // (course numbers have three or four digits; "Lab 12" is a title)
-                if let Some(n) = next.filter(|n| !n.quoted && n.text.chars().take_while(char::is_ascii_digit).count() >= 3 && code_like(&format!("{}{}", t.text, n.text)) && !code_like(&t.text)) {
-                    new_course = Some((format!("{} {}", t.text, n.text), t.start, n.end));
-                    span!("course", t.start, n.end);
-                    i += 2;
-                    continue;
-                }
-            }
-            span!("title", t.start, t.end);
-            titles.push(t.text.clone());
-            i += 1;
+            i = if is_flag(&toks[i]) {
+                self.read_flag(&mut f, &toks, i, action)
+            } else if action != "commit" {
+                rest.push(&toks[i]);
+                i + 1
+            } else {
+                self.read_word(&mut f, &toks, i)
+            };
         }
 
-        let span_all = (toks[0].start, toks[toks.len() - 1].end);
+        f.span = (toks[0].start, toks[toks.len() - 1].end);
         out.action = action;
-        out.spans = spans;
-
+        out.spans = std::mem::take(&mut f.spans);
         match action {
-            "checkout" | "branch" => {
-                let Some(target) = rest.first() else {
-                    if !create || branch_name.is_none() {
-                        add(Level::Error, "missing_value", span_all.0, span_all.1, &[("flag", action.to_string())]);
-                    }
-                    out.diagnostics = diags;
-                    return out;
-                };
-                let (c_part, b_part) = match target.text.split_once('/') {
-                    Some((c, b)) => (c, Some(b)),
-                    None => (target.text.as_str(), None),
-                };
-                // `git checkout labs` means a branch of the current course when there's no such course.
-                let head_course = self.head.course.as_deref();
-                let (c, b) = match (self.course(c_part), b_part) {
-                    (Some(c), b) => (Some(c), b),
-                    (None, None) if action == "checkout" && !create => (head_course.and_then(|h| self.courses.iter().find(|c| c.id == h)), Some(c_part)),
-                    (None, _) => (None, b_part.or(Some(c_part))),
-                };
-                let Some(c) = c.or(course).or_else(|| head_course.and_then(|h| self.courses.iter().find(|c| c.id == h))) else {
-                    let sug = closest(c_part, self.courses.iter().map(|c| c.code.as_str())).unwrap_or_default();
-                    add(Level::Error, "unknown_course", target.start, target.end, &[("text", c_part.to_string()), ("suggestion", sug)]);
-                    out.diagnostics = diags;
-                    return out;
-                };
-                out.course_id = Some(c.id.clone());
-                let name = b.map(str::to_string).or(branch_name.map(|b| b.0));
-                if let Some(name) = name {
-                    match self.branch_in(&c.id, &name) {
-                        Some(br) if action == "branch" => add(Level::Error, "branch_exists", target.start, target.end, &[("name", br.name.clone())]),
-                        Some(br) => out.branch_id = Some(br.id.clone()),
-                        None if action == "branch" || create => {
-                            out.new_branch = Some(name.clone());
-                            add(Level::Hint, "new_branch", target.start, target.end, &[("name", name)]);
-                        }
-                        None => {
-                            let sug = closest(&name, self.branches.iter().filter(|b| b.course_id == c.id).map(|b| b.name.as_str())).unwrap_or_default();
-                            add(Level::Error, "unknown_branch", target.start, target.end, &[("text", name), ("suggestion", sug)]);
-                        }
-                    }
-                }
+            "checkout" | "branch" => self.finish_checkout(&mut out, &mut f, &rest, action),
+            "merge" => self.finish_merge(&mut out, &mut f, &rest),
+            _ => self.finish_commit(&mut out, &mut f),
+        }
+        out.diagnostics = f.diags;
+        out
+    }
+
+    fn finish_checkout(&self, out: &mut Parsed, f: &mut Fields, rest: &[&Tok], action: &str) {
+        let (span_start, span_end) = f.span;
+        let Some(target) = rest.first() else {
+            if !f.create || f.branch_name.is_none() {
+                f.add(Level::Error, "missing_value", span_start, span_end, &[("flag", action.to_string())]);
             }
-            "merge" => match rest.as_slice() {
-                [a, b] => {
-                    let (src, dst) = (item_ref!(a), item_ref!(b));
-                    if let (Some(src), Some(dst)) = (src, dst) {
-                        if src.id == dst.id {
-                            add(Level::Error, "self_ref", a.start, b.end, &[("title", src.title.clone())]);
-                        } else if self.waits_on(&src.id, &dst.id) {
-                            add(Level::Error, "cycle", a.start, b.end, &[("title", dst.title.clone()), ("other", src.title.clone())]);
-                        } else {
-                            out.after = vec![src.id.clone()];
-                            out.item_id = Some(dst.id.clone());
-                            if self.deps.iter().any(|(i, d)| *i == dst.id && *d == src.id) {
-                                add(Level::Warning, "already_merged", a.start, b.end, &[("title", dst.title.clone()), ("other", src.title.clone())]);
-                            }
-                        }
-                    }
-                }
-                _ => add(Level::Error, "merge_needs_two", span_all.0, span_all.1, &[]),
-            },
-            _ => {
-                self.finish_commit(&mut out, &mut diags, CommitFields {
-                    titles, minutes, kind, difficulty, course, new_course, parent, branch_name, after, due, parts, dated, today, span: span_all,
-                });
+            return;
+        };
+        let (c_part, b_part) = match target.text.split_once('/') {
+            Some((c, b)) => (c, Some(b)),
+            None => (target.text.as_str(), None),
+        };
+        // `git checkout labs` means a branch of the current course when there's no such course.
+        let head_course = self.head_course();
+        let (c, b) = match (self.course(c_part), b_part) {
+            (Some(c), b) => (Some(c), b),
+            (None, None) if action == "checkout" && !f.create => (head_course, Some(c_part)),
+            (None, _) => (None, b_part.or(Some(c_part))),
+        };
+        let Some(c) = c.or(f.course).or(head_course) else {
+            let sug = closest(c_part, self.courses.iter().map(|c| c.code.as_str())).unwrap_or_default();
+            f.add(Level::Error, "unknown_course", target.start, target.end, &[("text", c_part.to_string()), ("suggestion", sug)]);
+            return;
+        };
+        out.course_id = Some(c.id.clone());
+        let Some(name) = b.map(str::to_string).or(f.branch_name.take().map(|b| b.0)) else { return };
+        self.checkout_branch(out, f, c, name, target, action);
+    }
+
+    fn checkout_branch(&self, out: &mut Parsed, f: &mut Fields, c: &CourseIn, name: String, target: &Tok, action: &str) {
+        match self.branch_in(&c.id, &name) {
+            Some(br) if action == "branch" => f.add(Level::Error, "branch_exists", target.start, target.end, &[("name", br.name.clone())]),
+            Some(br) => out.branch_id = Some(br.id.clone()),
+            None if action == "branch" || f.create => {
+                out.new_branch = Some(name.clone());
+                f.add(Level::Hint, "new_branch", target.start, target.end, &[("name", name)]);
+            }
+            None => {
+                let sug = closest(&name, self.branches.iter().filter(|b| b.course_id == c.id).map(|b| b.name.as_str())).unwrap_or_default();
+                f.add(Level::Error, "unknown_branch", target.start, target.end, &[("text", name), ("suggestion", sug)]);
             }
         }
-        out.diagnostics = diags;
-        out
+    }
+
+    fn finish_merge<'a>(&'a self, out: &mut Parsed, f: &mut Fields<'a>, rest: &[&Tok]) {
+        let (span_start, span_end) = f.span;
+        let [a, b] = rest else {
+            f.add(Level::Error, "merge_needs_two", span_start, span_end, &[]);
+            return;
+        };
+        let (src, dst) = (self.item_ref(f, a), self.item_ref(f, b));
+        let (Some(src), Some(dst)) = (src, dst) else { return };
+        if src.id == dst.id {
+            f.add(Level::Error, "self_ref", a.start, b.end, &[("title", src.title.clone())]);
+        } else if self.waits_on(&src.id, &dst.id) {
+            f.add(Level::Error, "cycle", a.start, b.end, &[("title", dst.title.clone()), ("other", src.title.clone())]);
+        } else {
+            out.after = vec![src.id.clone()];
+            out.item_id = Some(dst.id.clone());
+            if self.deps.iter().any(|(i, d)| *i == dst.id && *d == src.id) {
+                f.add(Level::Warning, "already_merged", a.start, b.end, &[("title", dst.title.clone()), ("other", src.title.clone())]);
+            }
+        }
     }
 
     fn kind_of(&self, text: &str) -> Option<String> {
@@ -843,7 +812,8 @@ impl Context {
         self.names.kinds.iter().find(|(k, words)| **k == w || words.iter().any(|x| norm(x) == w)).map(|(k, _)| k.clone())
     }
 
-    fn finish_commit(&self, out: &mut Parsed, diags: &mut Vec<Diag>, f: CommitFields) {
+    fn finish_commit(&self, out: &mut Parsed, f: &mut Fields) {
+        let diags = &mut f.diags;
         let mut add = |level: Level, code: &'static str, (start, end): (usize, usize), args: &[(&'static str, String)]| {
             diags.push(Diag { level, code, start, end, args: args.iter().cloned().collect() });
         };
@@ -855,7 +825,7 @@ impl Context {
         let mut explicit = vec![];
 
         // Course: typed, else the parent's, else HEAD's, else the only one there is.
-        let head_course = self.head.course.as_deref().and_then(|h| self.courses.iter().find(|c| c.id == h));
+        let head_course = self.head_course();
         let course = if f.new_course.is_some() {
             None
         } else {
@@ -975,7 +945,9 @@ impl Context {
     }
 }
 
-struct CommitFields<'a> {
+/// What the line has said so far, and what's wrong with it.
+#[derive(Default)]
+struct Fields<'a> {
     titles: Vec<String>,
     minutes: u32,
     kind: Option<String>,
@@ -989,7 +961,45 @@ struct CommitFields<'a> {
     parts: DateParts,
     dated: bool,
     today: i64,
+    /// The whole line.
     span: (usize, usize),
+    /// checkout -b
+    create: bool,
+    spans: HashMap<&'static str, (usize, usize)>,
+    diags: Vec<Diag>,
+}
+
+impl Fields<'_> {
+    fn add(&mut self, level: Level, code: &'static str, start: usize, end: usize, args: &[(&'static str, String)]) {
+        self.diags.push(Diag { level, code, start, end, args: args.iter().cloned().collect() });
+    }
+
+    /// A part typed in several pieces (a title in words, "2h 30m") spans from the first to the last.
+    fn mark(&mut self, key: &'static str, start: usize, end: usize) {
+        self.spans.entry(key).and_modify(|x| x.1 = end).or_insert((start, end));
+    }
+
+    fn title(&mut self, t: &Tok) {
+        self.mark("title", t.start, t.end);
+        self.titles.push(t.text.clone());
+    }
+
+    fn set_due(&mut self, p: DateParts, rel: Option<i64>, start: usize, end: usize) {
+        if let Some(r) = rel {
+            self.due = Some((fmt_date(self.today + r), start, end));
+        } else {
+            self.parts = p;
+            self.dated = true;
+            self.due = Some((String::new(), start, end));
+        }
+    }
+
+    fn set_difficulty(&mut self, digits: &str, t: &Tok) {
+        match digits.parse::<u8>() {
+            Ok(d) if (1..=5).contains(&d) => self.difficulty = Some(d),
+            _ => self.add(Level::Error, "bad_difficulty", t.start, t.end, &[("text", t.text.clone())]),
+        }
+    }
 }
 
 // ---- Suggestions -------------------------------------------------------------------------------

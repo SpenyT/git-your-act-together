@@ -133,14 +133,15 @@ class AppData {
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
+		const [qCourses, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits] = res;
 
 		// The text columns are decrypted here, so everything past this point (state, planner, pages) sees plain text.
 		const text: Record<Table, Rec[]> = {
-			courses: res[0].data ?? [],
-			items: res[1].data ?? [],
-			calendars: res[6].data ?? [],
-			branches: res[9].data ?? [],
-			commits: res[12].data ?? []
+			courses: qCourses.data ?? [],
+			items: qItems.data ?? [],
+			calendars: qCalendars.data ?? [],
+			branches: qBranches.data ?? [],
+			commits: qCommits.data ?? []
 		};
 		const tables = Object.keys(text) as Table[];
 		const key = vault.key;
@@ -164,17 +165,17 @@ class AppData {
 		[this.courses, this.items, this.logs, this.availability, this.overrides, this.pins] = [
 			text.courses as Row<'courses'>[],
 			text.items as Row<'items'>[],
-			res[2].data ?? [],
-			res[3].data ?? [],
-			res[4].data ?? [],
-			res[5].data ?? []
+			qLogs.data ?? [],
+			qAvailability.data ?? [],
+			qOverrides.data ?? [],
+			qPins.data ?? []
 		];
 		this.calendars = text.calendars as Row<'calendars'>[];
-		this.busyBlocks = res[7].data ?? [];
-		this.study = (res[8].data as Study | null) ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() };
+		this.busyBlocks = qBusyBlocks.data ?? [];
+		this.study = (qStudy.data as Study | null) ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() };
 		this.branches = text.branches as Row<'branches'>[];
-		this.deps = res[10].data ?? [];
-		this.skips = res[11].data ?? [];
+		this.deps = qDeps.data ?? [];
+		this.skips = qSkips.data ?? [];
 		this.commits = text.commits as Row<'commits'>[];
 		this.today = localDate();
 		// an older tab or device wrote plain text after encryption was turned on: finish the job
