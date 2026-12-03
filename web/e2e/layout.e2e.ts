@@ -128,20 +128,18 @@ test('E opens edit mode on Today, and Ctrl+K finds it', async ({ signedIn: page 
 
 test('with every card removed Today says so, and "git back to it" brings them all back', async ({ signedIn: page }) => {
 	await edit(page);
-	for (const name of ['Commit line', 'Git log', "Today's plan", 'This week', 'Deadlines', 'Courses', 'Next 4 weeks', 'Study year']) {
-		await page.getByRole('button', { name: `Remove ${name}` }).click();
-	}
+	for (let i = 0; i < CARD_IDS.length; i++) await page.getByRole('button', { name: /^Remove / }).first().click();
 	await expect(page.locator('[data-card]')).toHaveCount(0);
 	await done(page);
 	await expect(page.getByText("I see you're running away from your problems.")).toBeVisible();
 	await page.getByRole('button', { name: 'git back to it' }).click();
-	await expect(page.locator('[data-card]')).toHaveCount(8);
+	await expect(page.locator('[data-card]')).toHaveCount(CARD_IDS.length);
 	await expect(page.getByText('running away')).toHaveCount(0);
 });
 
 test('opening the format guide pushes the cards under the commit line down, and editing the layout folds it', async ({ signedIn: page }) => {
 	const card = page.locator('[data-card="commit"] .body > *');
-	const below = page.locator('[data-card="today"]');
+	const below = page.locator('[data-card="next"]'); // the card under the commit line
 	const gap = async () => (await below.boundingBox())!.y - (await card.boundingBox())!.y - (await card.boundingBox())!.height;
 	await expect(card).toBeVisible();
 	await page.locator('details.formats summary').click();
@@ -192,7 +190,7 @@ test('a tile glides to its new width instead of jumping', async ({ signedIn: pag
 test('clicking Formats quickly leaves the tile the size of what is shown, and selects no text', async ({ signedIn: page }) => {
 	const summary = page.locator('details.formats summary');
 	const card = page.locator('[data-card="commit"] .term');
-	const below = page.locator('[data-card="today"]');
+	const below = page.locator('[data-card="next"]'); // the card under the commit line
 	await expect(summary).toBeVisible();
 	await page.waitForTimeout(500);
 	const folded = (await card.boundingBox())!.height;
@@ -310,7 +308,7 @@ test('folding the format guide never lets the commit card cover the one below, a
 	const gap = () =>
 		page.evaluate(() => {
 			const a = document.querySelector('[data-card="commit"] .term')!.getBoundingClientRect();
-			const b = document.querySelector('[data-card="today"]')!.getBoundingClientRect();
+			const b = document.querySelector('[data-card="next"]')!.getBoundingClientRect();
 			const d = document.querySelector('details.formats')!.getBoundingClientRect();
 			return { between: b.top - a.bottom, inside: a.bottom - d.bottom };
 		});
@@ -326,7 +324,7 @@ test('folding the format guide never lets the commit card cover the one below, a
 				const t0 = performance.now();
 				const tick = () => {
 					const a = document.querySelector('[data-card="commit"] .term')!.getBoundingClientRect();
-					const b = document.querySelector('[data-card="today"]')!.getBoundingClientRect();
+					const b = document.querySelector('[data-card="next"]')!.getBoundingClientRect();
 					out.push(b.top - a.bottom);
 					if (performance.now() - t0 < 900) requestAnimationFrame(tick);
 					else done(out);

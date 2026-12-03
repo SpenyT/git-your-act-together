@@ -83,7 +83,12 @@
 		holding = on;
 		glide.held += on ? 1 : -1;
 	}
-	onDestroy(() => hold(false));
+	onDestroy(() => {
+		hold(false);
+		removeEventListener('pointermove', over);
+		removeEventListener('pointerup', drop);
+		removeEventListener('pointercancel', drop);
+	});
 
 	function down(e: PointerEvent) {
 		const t = e.target as HTMLElement;
@@ -91,7 +96,11 @@
 		if (e.pointerType === 'touch' && !t.closest('.grip')) return; // the rest of a tile still scrolls the page
 		const r = tile().getBoundingClientRect();
 		drag = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, gx: e.clientX - r.left, gy: e.clientY - r.top, x: e.clientX, y: e.clientY, started: false, before: list, moved: 0, raf: 0 };
-		root.setPointerCapture(e.pointerId);
+		// Followed on the window, not by pointer capture: when the list is re-ordered the tile's own node can
+		// be moved in the page, which drops the capture, and the release would then never arrive here.
+		addEventListener('pointermove', over);
+		addEventListener('pointerup', drop);
+		addEventListener('pointercancel', drop);
 	}
 	function over(e: PointerEvent) {
 		if (!drag || e.pointerId !== drag.pid) return;
@@ -140,6 +149,9 @@
 		if (!drag || e.pointerId !== drag.pid) return;
 		const d = drag;
 		drag = null;
+		removeEventListener('pointermove', over);
+		removeEventListener('pointerup', drop);
+		removeEventListener('pointercancel', drop);
 		cancelAnimationFrame(d.raf);
 		if (!d.started) return;
 		hold(false);
@@ -200,9 +212,6 @@
 	aria-label={m.layout_card_label({ card: name, w: cell.w, h: cell.h })}
 	onkeydown={key}
 	onpointerdown={down}
-	onpointermove={over}
-	onpointerup={drop}
-	onpointercancel={drop}
 >
 	<div class="top">
 		<span class="grip" title={m.layout_drag({ card: name })}>

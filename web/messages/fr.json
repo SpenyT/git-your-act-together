@@ -334,6 +334,77 @@
 			}
 		}
 	],
+	"next_title": "À faire maintenant",
+	"next_start": "Commencer",
+	"next_done": "Marquer comme fait",
+	"next_more": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "encore {count} aujourd’hui",
+				"countPlural=*": "encore {count} aujourd’hui"
+			}
+		}
+	],
+	"due_title": "Prochaine échéance",
+	"due_overdue": "En retard",
+	"due_days_left": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "jour restant",
+				"countPlural=*": "jours restants"
+			}
+		}
+	],
+	"due_hours_left": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "heure restante",
+				"countPlural=*": "heures restantes"
+			}
+		}
+	],
+	"streak_title": "Série",
+	"streak_days": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "jour d’affilée",
+				"countPlural=*": "jours d’affilée"
+			}
+		}
+	],
+	"streak_keep": "Travaillez aujourd’hui pour la poursuivre",
+	"streak_none": "Notez du travail pour en commencer une",
+	"streak_week": "Les 7 derniers jours",
+	"ring_title": "Progrès du jour",
+	"ring_label": "{done} sur {total} faits aujourd’hui",
 	"year_prev": "Année précédente",
 	"year_next": "Année suivante",
 	"year_grid": "Temps d’étude par jour en {year}",
