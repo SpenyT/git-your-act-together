@@ -67,20 +67,33 @@
 	}
 	.list li {
 		display: grid;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 12px;
 		align-items: center;
-		min-height: 46px;
+		padding: 12px 0;
 		border-top: 1px solid var(--line);
+	}
+	.v {
+		font-weight: 500;
+		overflow-wrap: anywhere;
 	}
 	.v small {
 		display: block;
 		font-size: 12.5px;
-		color: var(--faint);
+		font-weight: 400;
+		color: var(--muted);
 	}
 	.this {
+		padding: 3px 10px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--ok) 13%, transparent);
+		color: var(--ok);
 		font-size: 12.5px;
-		color: var(--muted);
+		font-weight: 600;
+	}
+	.actions {
+		padding-top: 14px;
+		border-top: 1px solid var(--line);
 	}
 	.err {
 		margin: 10px 0;
