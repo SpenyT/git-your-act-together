@@ -61,7 +61,7 @@
 	}
 	.plot {
 		position: relative;
-		height: 104px;
+		height: 142px;
 		border-bottom: 1px solid var(--line-strong);
 	}
 	.cap {

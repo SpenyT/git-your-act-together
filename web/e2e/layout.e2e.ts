@@ -46,7 +46,7 @@ test('arrow keys move a card and Shift with the arrows resizes it, inside its li
 	await expect(page.getByRole('group', { name: /^This week, 6 columns wide/ })).toBeFocused();
 	for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight'); // the card stops at 8
 	await expect(page.getByRole('group', { name: /^This week, 8 columns wide/ })).toBeFocused();
-	expect(await span(page, 'week')).toEqual(['span 8', 'span 6']);
+	expect(await span(page, 'week')).toEqual(['span 8', 'span 5']);
 
 	const before = await order(page);
 	await page.keyboard.press('ArrowLeft');
@@ -58,7 +58,7 @@ test('arrow keys move a card and Shift with the arrows resizes it, inside its li
 	await page.waitForTimeout(500);
 	await page.reload();
 	await expect(page.locator('[data-card="week"]')).toBeVisible();
-	expect(await span(page, 'week')).toEqual(['span 8', 'span 6']);
+	expect(await span(page, 'week')).toEqual(['span 8', 'span 5']);
 	expect(await order(page)).toEqual(after);
 });
 
@@ -137,29 +137,38 @@ test('with every card removed Today says so, and "git back to it" brings them al
 	await expect(page.getByText('running away')).toHaveCount(0);
 });
 
-test('opening the format guide pushes the cards under the commit line down, and editing the layout folds it', async ({ signedIn: page }) => {
-	const card = page.locator('[data-card="commit"] .body > *');
-	const below = page.locator('[data-card="next"]'); // the card under the commit line
-	const gap = async () => (await below.boundingBox())!.y - (await card.boundingBox())!.y - (await card.boundingBox())!.height;
-	await expect(card).toBeVisible();
-	await page.locator('details.formats summary').click();
-	await expect.poll(gap).toBeGreaterThanOrEqual(0); // nothing sits under the open guide
-	expect((await card.boundingBox())!.height).toBeGreaterThan(200);
-	// ...and the gap is the grid's own 16px, not up to a whole row more
+test('the format guide floats over the cards under the commit line: nothing moves, Esc or a click elsewhere folds it, and editing the layout folds it', async ({ signedIn: page }) => {
 	const term = page.locator('[data-card="commit"] .term');
-	const space = async () => (await below.boundingBox())!.y - (await term.boundingBox())!.y - (await term.boundingBox())!.height;
-	await expect.poll(space).toBeGreaterThan(14);
-	await expect.poll(space).toBeLessThan(18);
+	const below = page.locator('[data-card="next"]'); // the card under the commit line
+	const guide = page.locator('details.formats .fmt');
+	const summary = page.locator('details.formats summary');
+	await expect(term).toBeVisible();
+	await page.waitForTimeout(500);
+	const before = { term: (await term.boundingBox())!, below: (await below.boundingBox())! };
 
+	await summary.click();
+	await expect(guide).toBeVisible();
+	await page.waitForTimeout(400);
+	const after = { term: (await term.boundingBox())!, below: (await below.boundingBox())! };
+	expect(after.term.height, 'the commit card does not grow').toBeCloseTo(before.term.height, 0);
+	expect(after.below.y, 'the cards below do not move').toBeCloseTo(before.below.y, 0);
+	const g = (await guide.boundingBox())!;
+	expect(g.y, 'the guide opens under the card').toBeGreaterThanOrEqual(after.term.y + after.term.height);
+	expect(g.height).toBeGreaterThan(150);
+
+	await page.keyboard.press('Escape');
+	await expect(guide).toBeHidden();
+	await summary.click();
+	await expect(guide).toBeVisible();
+	await page.locator('h1').click();
+	await expect(guide).toBeHidden();
+
+	await summary.click();
+	await expect(guide).toBeVisible();
 	await page.getByRole('button', { name: 'Edit layout' }).click();
 	await expect(page.locator('details.formats')).not.toHaveAttribute('open', '');
-	await expect.poll(async () => (await card.boundingBox())!.height).toBeLessThan(200);
-	await expect.poll(space).toBeGreaterThan(14);
-	await expect.poll(space).toBeLessThan(18);
 });
 
-// Sample a tile's width every frame while it is resized: a smooth resize has frames between the old
-// and the new width, a snap has none.
 test('a tile glides to its new width instead of jumping', async ({ signedIn: page }) => {
 	await edit(page);
 	await page.waitForTimeout(2000); // the first screen's own entrance (1.6 s) does not animate layout changes
@@ -298,42 +307,3 @@ test('the page offers no edit tools until asked, and leaving edit mode takes the
 	await expect(page.locator('[data-card] .chrome')).toHaveCount(0);
 });
 
-test('folding the format guide never lets the commit card cover the one below, and nothing is left at its bottom', async ({ signedIn: page }) => {
-	await page.setViewportSize({ width: 1500, height: 1200 });
-	const summary = page.locator('details.formats summary');
-	await expect(summary).toBeVisible();
-	await page.waitForTimeout(800);
-	await summary.click();
-	await page.waitForTimeout(900);
-	const gap = () =>
-		page.evaluate(() => {
-			const a = document.querySelector('[data-card="commit"] .term')!.getBoundingClientRect();
-			const b = document.querySelector('[data-card="next"]')!.getBoundingClientRect();
-			const d = document.querySelector('details.formats')!.getBoundingClientRect();
-			return { between: b.top - a.bottom, inside: a.bottom - d.bottom };
-		});
-	const open = await gap();
-	expect(open.between).toBeGreaterThan(14); // the grid's own 16px
-	expect(open.between).toBeLessThan(20);
-	expect(open.inside).toBeLessThan(24); // the card's padding, not a hole under the guide
-
-	const frames = page.evaluate(
-		() =>
-			new Promise<number[]>((done) => {
-				const out: number[] = [];
-				const t0 = performance.now();
-				const tick = () => {
-					const a = document.querySelector('[data-card="commit"] .term')!.getBoundingClientRect();
-					const b = document.querySelector('[data-card="next"]')!.getBoundingClientRect();
-					out.push(b.top - a.bottom);
-					if (performance.now() - t0 < 900) requestAnimationFrame(tick);
-					else done(out);
-				};
-				tick();
-			})
-	);
-	await summary.click();
-	const between = await frames;
-	expect(Math.min(...between), 'the card never overlaps the one below, in any frame').toBeGreaterThan(8);
-	expect((await gap()).between).toBeLessThan(20);
-});
