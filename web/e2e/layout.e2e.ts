@@ -1,5 +1,6 @@
 import { test, expect, addFirstItem } from './fixtures.js';
 import type { Page } from '@playwright/test';
+import { CARD_IDS, shape } from '../src/lib/components/dashboard/cards.js';
 
 const order = (page: Page) => page.locator('[data-card]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.card));
 const span = (page: Page, id: string) => page.locator(`[data-card="${id}"]`).evaluate((e) => [(e as HTMLElement).style.gridColumnStart, (e as HTMLElement).style.gridRowStart]);
@@ -230,4 +231,65 @@ test('dragging the corner handle resizes a card with the mouse, in steps, and a 
 	await page.keyboard.press('Shift+ArrowDown');
 	await page.keyboard.press('Shift+ArrowDown');
 	expect((await span(page, 'commit'))[1]).toBe('span 2');
+});
+
+// ---- Driven by the card list, so a new card or a new page using the same layout gets these for free ----
+
+for (const id of CARD_IDS) {
+	test(`${id}: it can be removed and put back, and Shift with the arrows stops at its limits`, async ({ signedIn: page }) => {
+		await edit(page);
+		const tile = page.locator(`[data-card="${id}"]`);
+		const chrome = tile.locator('.chrome');
+		const sh = shape(id, 'desktop');
+		const size = async () => (await span(page, id)).map((s) => Number(s.replace('span ', '')));
+
+		await chrome.focus();
+		for (let i = 0; i < sh.w[1] + 2; i++) await page.keyboard.press('Shift+ArrowRight');
+		expect((await size())[0]).toBe(sh.w[1]);
+		for (let i = 0; i < sh.w[1] + 2; i++) await page.keyboard.press('Shift+ArrowLeft');
+		expect((await size())[0]).toBe(sh.w[0]);
+		for (let i = 0; i < sh.h[1] + 2; i++) await page.keyboard.press('Shift+ArrowDown');
+		expect((await size())[1]).toBeGreaterThanOrEqual(sh.h[1]); // the commit line may be taller: it grows with its text
+		for (let i = 0; i < sh.h[1] + 2; i++) await page.keyboard.press('Shift+ArrowUp');
+		expect((await size())[1]).toBeGreaterThanOrEqual(sh.h[0]);
+
+		await tile.getByRole('button', { name: /^Remove / }).click();
+		await expect(tile).toHaveCount(0);
+		await page.getByRole('group', { name: 'Add a card' }).getByRole('button').first().click();
+		await expect(page.locator('[data-card]')).toHaveCount(CARD_IDS.length);
+	});
+}
+
+test('a layout with junk in it still draws every card, inside its limits', async ({ unasked: { page, db } }) => {
+	const { data } = await db.auth.getUser();
+	const user_id = data.user!.id;
+	await db.from('vault').insert({ user_id });
+	const junk = [{ id: 'nope', w: 3, h: 3 }, { id: 'year', w: 999, h: -5 }, { id: 'year', w: 4, h: 4 }, 7, null, { id: 'week', w: 'wide', h: 2.6 }];
+	const saved = await db.from('layouts').upsert({ user_id, desktop: junk, phone: [{ id: 'today', w: 50, h: 50 }] });
+	expect(saved.error?.message ?? '').toBe(''); // the database accepts a list; the app must cope with what is in it
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	await expect(page.locator('[data-card]')).toHaveCount(CARD_IDS.length);
+	const [cols] = await span(page, 'year');
+	expect(Number(cols.replace('span ', ''))).toBe(shape('year', 'desktop').w[1]);
+});
+
+test('the layout follows the account: a change made in one tab shows up in another without a reload', async ({ signedIn: page, context }) => {
+	const other = await context.newPage();
+	await other.goto(page.url());
+	await expect(other.locator('[data-card="year"]')).toBeVisible();
+
+	await edit(page);
+	await page.getByRole('button', { name: 'Remove Study year' }).click();
+	await done(page);
+	await expect(other.locator('[data-card="year"]')).toHaveCount(0, { timeout: 10_000 });
+});
+
+test('the page offers no edit tools until asked, and leaving edit mode takes them away', async ({ signedIn: page }) => {
+	await expect(page.getByRole('region', { name: 'Arranging Today' })).toHaveCount(0);
+	await expect(page.locator('[data-card] .chrome')).toHaveCount(0);
+	await edit(page);
+	await expect(page.locator('[data-card] .chrome')).toHaveCount(CARD_IDS.length);
+	await done(page);
+	await expect(page.locator('[data-card] .chrome')).toHaveCount(0);
 });
