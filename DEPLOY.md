@@ -128,8 +128,9 @@ What to know when running it:
 Users can connect Claude (or any MCP client) to their account. The `mcp` Edge Function is the endpoint, `https://<ref>.supabase.co/functions/v1/mcp`; Supabase Auth is the OAuth server, and `/oauth/consent` on the site is where users approve.
 1. In Supabase, go to **Authentication → OAuth Server** and turn it on. Set **Authorization Path** to `/oauth/consent`, and turn on **Allow Dynamic OAuth Apps** (assistants register themselves). The Site URL from step 1 is where users land.
 2. OAuth access tokens are signed with the project's JWT signing keys: under **Project Settings → JWT Keys**, make sure an asymmetric key (ES256 or RS256) is the current one.
-3. Nothing else to set: the function reuses `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and CI copies the planner and the engine into it before deploy (`npm run vendor:mcp`).
-4. Check it: `curl https://<ref>.supabase.co/functions/v1/mcp/.well-known/oauth-protected-resource` returns JSON, and a POST without a token returns 401 with a `WWW-Authenticate` header. Then add the URL as a custom connector in Claude.
+3. Set the secret that seals an assistant's copy of an encrypted user's key (only used by people who turn on end-to-end encryption and choose to share their key): `npx supabase secrets set MCP_KEY=$(openssl rand -base64 32)`. Keep it separate from `CALENDAR_KEY` so either can be rotated alone. Without it, those users can still connect, but the assistant can't read their text. Changing it later makes every stored copy unreadable (assistants then ask the user to reconnect); nothing else is lost.
+4. The functions reuse `SUPABASE_URL` and `SUPABASE_ANON_KEY`. CI copies the planner and the engine into `mcp` before deploy (`npm run vendor:mcp`), and deploys `mcp-grant` (the one that seals the key) with the others.
+5. Check it: `curl https://<ref>.supabase.co/functions/v1/mcp/.well-known/oauth-protected-resource` returns JSON, and a POST without a token returns 401 with a `WWW-Authenticate` header. Then add the URL as a custom connector in Claude.
 
 ### 6. Mail to privacy@
 The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.

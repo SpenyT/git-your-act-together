@@ -201,6 +201,18 @@ export async function unlock(userId: string, keys: VaultKeys, secret: Secret, kd
 	return key;
 }
 
+/**
+ * The data key itself, as base64, for the one moment the user lets an assistant read their text
+ * (see supabase/functions/mcp-grant). Needs the passphrase or recovery key again: the copy kept in
+ * the browser can't be exported.
+ */
+export async function exportKey(userId: string, keys: VaultKeys, secret: Secret, kdf: Kdf): Promise<string> {
+	const raw = await unwrapRaw(userId, keys, secret, kdf);
+	const b64 = btoa(String.fromCharCode(...raw));
+	raw.fill(0);
+	return b64;
+}
+
 /** Re-wraps the same data key under a new passphrase (the recovery key is kept). `current` proves who is asking. */
 export async function changePassphrase(userId: string, keys: VaultKeys, current: Secret, next: string, kdf: Kdf): Promise<VaultKeys> {
 	const raw = await unwrapRaw(userId, keys, current, kdf);

@@ -5,7 +5,8 @@
 import { McpServer } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/webStandardStreamableHttp.js';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { logFail } from '../_shared/auth.ts';
+import { logFail, mcpKey } from '../_shared/auth.ts';
+import { open } from '../_shared/seal.ts';
 import { validZone } from './plan.ts';
 import { registerTools } from './tools.ts';
 
@@ -57,7 +58,7 @@ Deno.serve(async (req) => {
 	// also says what time zone "today" is in. Deleting the row (Disconnect) cuts the assistant
 	// off even before its token expires.
 	const clientId = clientIdOf(token);
-	const grant = clientId ? await db.from('mcp_grants').select('timezone, client_name').eq('client_id', clientId).maybeSingle() : null;
+	const grant = clientId ? await db.from('mcp_grants').select('timezone, client_name, sealed_key').eq('client_id', clientId).maybeSingle() : null;
 	if (!grant?.data) return unauthorized();
 	const tz = validZone(grant.data.timezone) ? grant.data.timezone : 'UTC';
 
@@ -69,7 +70,18 @@ Deno.serve(async (req) => {
 	);
 	// shown in the user's change log as "(via Claude)"; stripped so a hostile client name can't shape the line
 	const via = String(grant.data.client_name ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 40) || null;
-	registerTools(server, { db, userId: auth.user.id, tz, via });
+	// a user with end-to-end encryption may have shared their data key with this assistant (see mcp-grant)
+	let key: CryptoKey | null = null;
+	if (grant.data.sealed_key) {
+		try {
+			const sealKey = await mcpKey();
+			const raw = Uint8Array.from(atob(await open(grant.data.sealed_key, `${auth.user.id}|${clientId}`, sealKey!)), (c) => c.charCodeAt(0));
+			key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+		} catch {
+			logFail('mcp', 500, 'key-unreadable', started); // no key: encrypted text stays unreadable, the rest works
+		}
+	}
+	registerTools(server, { db, userId: auth.user.id, tz, via, key });
 	const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
 	await server.connect(transport);
 	try {

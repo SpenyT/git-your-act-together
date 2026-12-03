@@ -21,3 +21,19 @@ create policy owner_all on mcp_grants for all to authenticated
   with check (user_id = (select auth.uid()));
 revoke all on mcp_grants from anon;
 grant select, insert, update, delete on mcp_grants to authenticated;
+
+-- An assistant's copy of the data key must not outlive the encryption it opens. When encryption is
+-- turned off or the vault is deleted (a reset), every sealed copy goes with it, whatever the client did.
+-- Runs as the caller, so row-level security still applies (a user's own rows).
+create function mcp_drop_keys() returns trigger language plpgsql set search_path = '' as $$
+begin
+  update public.mcp_grants set sealed_key = null where user_id = old.user_id and sealed_key is not null;
+  return null;
+end $$;
+
+create trigger vault_turned_off after update on vault
+  for each row when (old.wrapped_by_passphrase is not null and new.wrapped_by_passphrase is null)
+  execute function mcp_drop_keys();
+create trigger vault_deleted after delete on vault
+  for each row when (old.wrapped_by_passphrase is not null)
+  execute function mcp_drop_keys();

@@ -11,6 +11,7 @@
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
+	import ConnectedApps from '#lib/components/ConnectedApps.svelte';
 	import EncryptionCard from '#lib/components/EncryptionCard.svelte';
 	import { smoothHeight } from '#lib/animate.js';
 	import { vault } from '#lib/state/vault.svelte.js';
@@ -248,6 +249,13 @@
 			<section id="set-vault" class="card" aria-labelledby="vault-h" use:smoothHeight={{ clip: true }}>
 				<div class="card-h"><h2 id="vault-h">{m.set_vault_title()}</h2></div>
 				<EncryptionCard />
+			</section>
+		{/if}
+
+		{#if visible('apps')}
+			<section id="set-apps" class="card" aria-labelledby="apps-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h"><h2 id="apps-h">{m.set_apps_title()}</h2></div>
+				<ConnectedApps />
 			</section>
 		{/if}
 

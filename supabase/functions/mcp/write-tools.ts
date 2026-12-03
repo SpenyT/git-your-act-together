@@ -25,7 +25,7 @@ const itemId = z.string().uuid().describe('An item id from list_items.');
 const duration = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${m}m`);
 
 export function registerWriteTools(kit: Kit) {
-	const { tool, load, commit, status, ctx, today } = kit;
+	const { tool, load, commit, status, ctx, today, out } = kit;
 	const write = { write: true } as const;
 	const rewrite = { write: true, idempotent: true } as const;
 
@@ -87,9 +87,9 @@ export function registerWriteTools(kit: Kit) {
 				else rows.push(row);
 				have.add(key);
 			}
-			if (created.length) must(await ctx.db.from('courses').insert(created));
+			if (created.length) must(await ctx.db.from('courses').insert(await Promise.all(created.map((c) => out('courses', c)))));
 			if (rows.length) {
-				must(await ctx.db.from('items').insert(rows));
+				must(await ctx.db.from('items').insert(await Promise.all(rows.map((r) => out('items', r)))));
 				await commit(rows.length === 1 ? `add: ${rows[0].title}` : `add: ${rows.length} items`, rows.length === 1 ? rows[0].id : null);
 			}
 			const code = new Map([...data.courses, ...created].map((c) => [c.id, c.code]));
@@ -135,7 +135,7 @@ export function registerWriteTools(kit: Kit) {
 				if (it.parent_id) parentTotal = data.items.filter((i) => i.parent_id === it.parent_id).reduce((s, i) => s + (i.id === it.id ? a.estimate_minutes! : i.est_minutes), 0);
 			}
 			if (!Object.keys(patch).length) throw new ToolError('Nothing to change: give at least one field besides item_id.');
-			must(await ctx.db.from('items').update(patch).eq('id', it.id));
+			must(await ctx.db.from('items').update(await out('items', patch)).eq('id', it.id));
 			if (parentTotal !== null) must(await ctx.db.from('items').update({ est_minutes: parentTotal }).eq('id', it.parent_id));
 			const verb = a.done === true ? 'done' : a.done === false && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
 			await commit(`${verb}: ${a.title ?? it.title}`, it.id);
@@ -231,10 +231,10 @@ export function registerWriteTools(kit: Kit) {
 			const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
 			if (!Object.keys(set).length) throw new ToolError('Nothing to change: give at least one field besides course_id.');
 			await kit.guard();
-			const r = await ctx.db.from('courses').update(set).eq('id', course_id).select('id, code, name, color, archived');
+			const r = await ctx.db.from('courses').update(await out('courses', set)).eq('id', course_id).select('id, code, name, color, archived');
 			must(r);
 			if (!r.data?.length) throw new ToolError('There is no such course. Use list_items for the ids.');
-			return { course: r.data[0] };
+			return { course: { ...r.data[0], ...set } }; // the stored text may be sealed: answer with what was sent
 		},
 		rewrite
 	);

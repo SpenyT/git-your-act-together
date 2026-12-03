@@ -5,6 +5,7 @@ import type { McpServer } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
 import { computePlan, dayIn, loadData, timeIn, type Data, type Plan, type Row } from './plan.ts';
+import { openRow, sealRow, type Table } from './vendor/vault.ts';
 
 export interface Ctx {
 	db: SupabaseClient;
@@ -13,6 +14,8 @@ export interface Ctx {
 	tz: string;
 	/** The assistant's name as the user saw it on the consent page, for the change log. */
 	via: string | null;
+	/** The user's data key, if they chose to share it with this assistant (end-to-end encrypted accounts only). */
+	key: CryptoKey | null;
 }
 
 /** Thrown for things the assistant should be told plainly (not a crash). */
@@ -43,21 +46,28 @@ export function makeKit(server: McpServer, ctx: Ctx) {
 	const time = timeIn(ctx.tz);
 	const today = day();
 
-	// ponytail: end-to-end encrypted accounts are refused until the key handoff exists
+	// End-to-end encryption: with it on, text is only readable here if the user shared their key
+	// with this assistant when they connected it. Without it, nothing is read or written.
+	let sealing: CryptoKey | null = null;
 	let checked: Promise<void> | undefined;
 	const guard = () =>
 		(checked ??= (async () => {
 			const vault = await ctx.db.from('vault').select('wrapped_by_passphrase').maybeSingle();
-			if (vault.data?.wrapped_by_passphrase)
-				throw new ToolError('This account uses end-to-end encryption, which assistants cannot read or write yet. Ask the user to turn it off in Settings to use this connector.');
+			if (!vault.data?.wrapped_by_passphrase) return;
+			if (!ctx.key)
+				throw new ToolError('This account uses end-to-end encryption, and the user did not let this assistant read it. Ask them to disconnect and connect again, and allow access to encrypted text on the consent page.');
+			sealing = ctx.key;
 		})());
+	/** A row as it is stored: with encryption on, its text columns are sealed (as the app does). */
+	const out = <T extends object>(table: Table, row: T): Promise<T> | T => (sealing ? sealRow(sealing, ctx.userId, table, row) : row);
+	const readable = (table: Table, row: Row): Promise<Row> => (sealing ? openRow(sealing, ctx.userId, table, row) : Promise.resolve(row));
 
 	let cached: Promise<{ data: Data; plan: Plan }> | undefined;
 	/** The user's rows and plan, loaded once per request (call invalidate() after a write). */
 	const load = () =>
 		(cached ??= (async () => {
 			await guard();
-			const data = await loadData(ctx.db);
+			const data = await loadData(ctx.db, readable);
 			return { data, plan: computePlan(data, today, ctx.tz) };
 		})());
 	const invalidate = () => (cached = undefined);
@@ -87,8 +97,10 @@ export function makeKit(server: McpServer, ctx: Ctx) {
 		const parent: string | null = latest.data?.hash ?? null;
 		const text = (ctx.via ? `${message} (via ${ctx.via})` : message).slice(0, 300);
 		const at = new Date().toISOString();
+		// with encryption on, a random salt keeps the hash from confirming a guessed message (as the app does)
+		const hash = await sha1(`${parent ?? ''}\n${text}\n${at}${sealing ? `\n${crypto.randomUUID()}` : ''}`);
 		// the log is a courtesy: a change that saved must not fail because its log line didn't
-		const r = await ctx.db.from('commits').insert({ hash: await sha1(`${parent ?? ''}\n${text}\n${at}`), parent_hash: parent, message: text, item_id: itemId, at });
+		const r = await ctx.db.from('commits').insert(await out('commits', { hash, parent_hash: parent, message: text, item_id: itemId, at }));
 		if (r.error) console.error('mcp commit log failed:', r.error.code);
 	}
 
@@ -104,5 +116,5 @@ export function makeKit(server: McpServer, ctx: Ctx) {
 		};
 	}
 
-	return { ctx, day, time, today, guard, load, invalidate, tool, commit, status };
+	return { ctx, day, time, today, guard, load, invalidate, tool, commit, status, out, readable };
 }

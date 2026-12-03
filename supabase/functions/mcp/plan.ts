@@ -54,13 +54,15 @@ function engine() {
 }
 
 /** All of the user's planning rows (RLS limits every query to them). */
-export async function loadData(db: SupabaseClient): Promise<Data> {
+export async function loadData(db: SupabaseClient, decrypt: (table: 'courses' | 'items', row: Row) => Promise<Row> = (_t, r) => Promise.resolve(r)): Promise<Data> {
 	// ponytail: PostgREST caps a response at 1000 rows, as in the app; page `logs` when a user nears it.
 	const q = (t: string) => db.from(t).select('*');
 	const res = await Promise.all(['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'item_deps', 'skips', 'calendars', 'busy_blocks'].map(q));
 	const failed = res.find((r) => r.error);
 	if (failed?.error) throw new Error(failed.error.message);
-	const [courses, items, logs, availability, overrides, pins, deps, skips, calendars, blocks] = res.map((r) => (r.data ?? []) as Row[]);
+	const [rawCourses, rawItems, logs, availability, overrides, pins, deps, skips, calendars, blocks] = res.map((r) => (r.data ?? []) as Row[]);
+	// text columns come back as ciphertext for an end-to-end encrypted account; `decrypt` opens them
+	const [courses, items] = await Promise.all([Promise.all(rawCourses.map((r) => decrypt('courses', r))), Promise.all(rawItems.map((r) => decrypt('items', r)))]);
 	// busy minutes per day across enabled calendars, capped at a whole day (as data.svelte.ts)
 	const on = new Set(calendars.filter((c) => c.enabled).map((c) => c.id));
 	const busyByDate: Record<string, number> = {};

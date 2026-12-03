@@ -6,7 +6,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
-	import { supabase } from '#lib/supabase.js';
+	import { callFunction, supabase } from '#lib/supabase.js';
+	import { vault, vaultMessage } from '#lib/state/vault.svelte.js';
 	import { rememberConsent } from '#lib/oauth-return.js';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 
@@ -14,6 +15,12 @@
 	let status = $state<'loading' | 'ask' | 'working' | 'invalid' | 'denied' | 'error'>('loading');
 	let request = $state<Request>();
 	let reason = $state('');
+	// With end-to-end encryption on, the assistant can only read text if the user shares their key with it.
+	let encrypted = $state(false);
+	let share = $state(true);
+	let useRecovery = $state(false);
+	let secret = $state('');
+	let problem = $state('');
 
 	onMount(async () => {
 		const id = page.url.searchParams.get('authorization_id');
@@ -25,6 +32,12 @@
 			// sign in first; the (app) guard brings the user back here
 			rememberConsent(page.url.pathname + page.url.search);
 			return void (await goto('/login'));
+		}
+		try {
+			await vault.init(session.user.id);
+			encrypted = vault.status === 'on' || vault.status === 'locked';
+		} catch {
+			/* can't tell: connect without the key, which is the safe side */
 		}
 		const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
 		if (error || !data) return void (status = 'invalid');
@@ -51,13 +64,34 @@
 
 	async function allow() {
 		if (!request) return;
+		problem = '';
+		let key: string | null = null;
+		if (encrypted && share) {
+			if (!secret) return void (problem = m.oauth_enc_need());
+			status = 'working';
+			try {
+				// the browser only keeps a key it can't export, so the user proves who they are again
+				key = await vault.shareKey(useRecovery ? { recovery: secret } : { passphrase: secret });
+			} catch (e) {
+				status = 'ask';
+				return void (problem = vaultMessage(e));
+			}
+		}
 		status = 'working';
 		// Remember the connection and the zone "today" is worked out in (what the assistant sees).
+		// sealed_key is cleared here: a reconnection without the key must not keep an old copy.
 		const grant = await supabase.from('mcp_grants').upsert(
-			{ client_id: request.clientId, client_name: request.client.slice(0, 200), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+			{ client_id: request.clientId, client_name: request.client.slice(0, 200), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, sealed_key: null },
 			{ onConflict: 'user_id,client_id' }
 		);
 		if (grant.error) return fail(grant.error.message);
+		if (key) {
+			try {
+				await callFunction('mcp-grant', { client_id: request.clientId, key }, m.oauth_enc_failed());
+			} catch (e) {
+				return fail(e instanceof Error ? e.message : m.oauth_enc_failed());
+			}
+		}
 		const { error } = await supabase.auth.oauth.approveAuthorization(request.id); // redirects the browser
 		if (error) fail(error.message);
 	}
@@ -93,6 +127,20 @@
 				<li>{m.oauth_can_plan()}</li>
 				<li>{m.oauth_can_write()}</li>
 			</ul>
+			{#if encrypted}
+				<div class="enc">
+					<label class="check"><input type="checkbox" bind:checked={share} disabled={status === 'working'} /> {m.oauth_enc_share()}</label>
+					{#if share}
+						<p class="fine">{m.oauth_enc_note()}</p>
+						<label class="label" for="enc-secret">{useRecovery ? m.vault_recovery() : m.vault_pass()}</label>
+						<input id="enc-secret" class="input" type="password" bind:value={secret} autocomplete={useRecovery ? 'off' : 'current-password'} autocapitalize="none" spellcheck="false" />
+						<button type="button" class="link" onclick={() => ((useRecovery = !useRecovery), (secret = ''), (problem = ''))}>{useRecovery ? m.vault_use_pass() : m.vault_use_recovery()}</button>
+						{#if problem}<p class="err" role="alert">{problem}</p>{/if}
+					{:else}
+						<p class="fine">{m.oauth_enc_without()}</p>
+					{/if}
+				</div>
+			{/if}
 			<p class="fine">{m.oauth_note()}</p>
 			<div class="actions">
 				<button class="btn btn-ghost" onclick={deny} disabled={status === 'working'}>{m.oauth_deny()}</button>
@@ -165,6 +213,34 @@
 		margin: 8px 0;
 		font-size: 13px;
 		color: var(--muted);
+	}
+	.enc {
+		margin: 4px 0 16px;
+		padding: 12px;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+	}
+	.check {
+		display: flex;
+		gap: 8px;
+		align-items: flex-start;
+		font-weight: 600;
+	}
+	.label {
+		display: block;
+		margin: 8px 0 4px;
+		font-size: 13px;
+	}
+	.link {
+		margin-top: 8px;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-size: 13px;
+		color: var(--muted);
+		text-decoration: underline;
+		cursor: pointer;
 	}
 	.err {
 		margin: 20px 0;

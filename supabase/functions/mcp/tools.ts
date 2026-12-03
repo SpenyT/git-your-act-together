@@ -106,7 +106,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 				weekday_minutes: Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((n, i) => [n, hours.get(i) ?? 120])),
 				day_changes: q[1].data ?? [],
 				study_timer: q[2].data ?? { focus_min: 25, short_min: 5, long_min: 15, long_every: 4, count_up: false, sound: 'chime' },
-				calendars: q[3].data ?? []
+				calendars: await Promise.all((q[3].data ?? []).map((c) => kit.readable('calendars', c)))
 			};
 		}
 	);

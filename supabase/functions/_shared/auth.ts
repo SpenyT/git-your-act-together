@@ -13,6 +13,17 @@ export async function calendarKey(): Promise<CryptoKey | null> {
 	}
 }
 
+let mcpSealKey: Promise<CryptoKey> | undefined;
+/** The key an assistant's copy of a user's data key is sealed with (the MCP_KEY secret), or null if it isn't set up. */
+export async function mcpKey(): Promise<CryptoKey | null> {
+	try {
+		return await (mcpSealKey ??= importKey(Deno.env.get('MCP_KEY') ?? ''));
+	} catch {
+		mcpSealKey = undefined;
+		return null;
+	}
+}
+
 // Only the app itself may call the functions from a browser: production, its Pages previews,
 // and local development.
 const ALLOWED_ORIGIN = /^(https:\/\/(www\.)?gityouracttogether\.com|https:\/\/[a-z0-9-]+\.gityouracttogether\.pages\.dev|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;

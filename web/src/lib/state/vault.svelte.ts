@@ -4,6 +4,7 @@ import { deriveKey, initEngine } from '../engine/index.js';
 import {
 	changePassphrase as rewrapPassphrase,
 	createVault,
+	exportKey,
 	replaceRecovery as rewrapRecovery,
 	unlock as unlockKey,
 	type Kdf,
@@ -142,6 +143,12 @@ class Vault {
 	async verify(secret: Secret) {
 		if (!this.keys) throw new Error('Encryption is not set up.');
 		await unlockKey(this.userId, this.keys, secret, kdf);
+	}
+
+	/** The data key as base64, for an assistant the user is connecting. Throws "Wrong passphrase." or "Wrong recovery key.". */
+	async shareKey(secret: Secret) {
+		if (!this.keys) throw new Error('Encryption is not set up.');
+		return exportKey(this.userId, this.keys, secret, kdf);
 	}
 
 	/** A new passphrase. `current` (the old passphrase or the recovery key) proves who is asking. */

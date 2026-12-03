@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
 	changePassphrase,
 	createVault,
+	exportKey,
 	generatePassphrase,
 	MARK,
 	newRecoveryKey,
@@ -129,4 +130,16 @@ test('passphrase strength: short is 0, longer and more varied is stronger', () =
 	expect(strength('abcdefghijkl')).toBe(1);
 	expect(strength('abcdefghijklmnopqr')).toBe(2);
 	expect(strength('correct horse battery staple')).toBe(4);
+});
+
+test('the exported key opens what the browser sealed, and the browser opens what the server seals', async () => {
+	const { keys, dataKey, recoveryKey } = await createVault(U, 'correct horse battery', kdf);
+	const sealed = await sealField(dataKey, U, 'items.title', 'Midterm essay');
+	for (const secret of [{ passphrase: 'correct horse battery' }, { recovery: recoveryKey }]) {
+		const b64 = await exportKey(U, keys, secret, kdf);
+		const server = await crypto.subtle.importKey('raw', Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+		expect(await openField(server, U, 'items.title', sealed)).toBe('Midterm essay');
+		expect(await openField(dataKey, U, 'items.title', await sealField(server, U, 'items.title', 'From the server'))).toBe('From the server');
+	}
+	await expect(exportKey(U, keys, { passphrase: 'wrong one' }, kdf)).rejects.toThrow('Wrong passphrase.');
 });
