@@ -8,6 +8,7 @@
 	import type { Secret } from '#lib/vault.js';
 	import PassphraseFields from './PassphraseFields.svelte';
 	import RecoveryKey from './RecoveryKey.svelte';
+	import SettingRow from './SettingRow.svelte';
 	import VaultSetup from './VaultSetup.svelte';
 
 	let setting = $state(false);
@@ -116,6 +117,7 @@
 {#if setting}
 	<VaultSetup oncomplete={() => (setting = false)} oncancel={() => (setting = false)} />
 {:else if vault.status === 'on'}
+	{#if !panel}<p class="status"><span class="dot" aria-hidden="true"></span>{m.set_vault_status_on()}</p>{/if}
 	<p class="help">{m.set_vault_on_help()}</p>
 	{#if panel === 'change'}
 		<form class="stack" onsubmit={change}>
@@ -206,17 +208,16 @@
 			</div>
 		</form>
 	{:else}
-		<div class="actions even">
-			<button class="btn" onclick={() => (panel = 'change')}>{m.set_vault_change()}</button>
-			<button class="btn" onclick={() => (panel = 'recovery')}>{m.set_vault_new_key()}</button>
-			<button class="btn" onclick={lock}>{m.set_vault_lock()}</button>
-			<button class="btn" onclick={backup}>{m.set_vault_backup()}</button>
-			<button class="btn btn-danger" onclick={() => (panel = 'off')}>{m.set_vault_turn_off()}</button>
-		</div>
-		{#if err}<p class="err" role="alert">{err}</p>{/if}
+		<SettingRow title={m.set_vault_row_pass()} hint={m.set_vault_row_pass_d()}>
+			<button class="btn" onclick={() => (panel = 'change')}>{m.set_vault_v_change()}</button>
+		</SettingRow>
+		<SettingRow title={m.set_vault_row_recovery()} hint={m.set_vault_row_recovery_d()}>
+			<button class="btn" onclick={() => (panel = 'recovery')}>{m.set_vault_v_replace()}</button>
+		</SettingRow>
 		{#if passkeysSupported()}
-			<h3 class="sub">{m.set_vault_passkeys()}</h3>
-			<p class="help">{m.set_vault_passkeys_help()}</p>
+			<SettingRow title={m.set_vault_passkeys()} hint={m.set_vault_passkeys_help()}>
+				<button class="btn" onclick={() => (panel = 'passkey')}>{m.set_vault_passkey_add()}</button>
+			</SettingRow>
 			{#if vault.passkeys.length}
 				<ul class="plist">
 					{#each vault.passkeys as p (p.credential_id)}
@@ -227,10 +228,23 @@
 					{/each}
 				</ul>
 			{/if}
-			<div class="actions"><button class="btn" onclick={() => (panel = 'passkey')}>{m.set_vault_passkey_add()}</button></div>
 		{/if}
-		<h3 class="sub">{m.set_vault_lost()}</h3>
-		<div class="actions"><button class="btn" onclick={() => (panel = 'lost')}>{m.set_vault_lost()}</button></div>
+		<SettingRow title={m.set_vault_row_browser()} hint={m.set_vault_row_browser_d()}>
+			<button class="btn" onclick={lock}>{m.set_vault_v_lock()}</button>
+		</SettingRow>
+		<SettingRow title={m.set_vault_row_backup()} hint={m.set_vault_row_backup_d()}>
+			<button class="btn" onclick={backup}>{m.set_vault_v_backup()}</button>
+		</SettingRow>
+		{#if err}<p class="err" role="alert">{err}</p>{/if}
+		<h3 class="sub">{m.set_vault_danger()}</h3>
+		<div class="danger">
+			<SettingRow title={m.set_vault_lost()} hint={m.set_vault_row_lost_d()}>
+				<button class="btn btn-danger" onclick={() => (panel = 'lost')}>{m.set_vault_v_lost()}</button>
+			</SettingRow>
+			<SettingRow title={m.set_vault_row_off()} hint={m.set_vault_row_off_d()}>
+				<button class="btn btn-danger" onclick={() => (panel = 'off')}>{m.set_vault_turn_off()}</button>
+			</SettingRow>
+		</div>
 	{/if}
 {:else}
 	<p class="help">{m.set_vault_off_help()}</p>
@@ -264,36 +278,52 @@
 		flex-wrap: wrap;
 		gap: 8px;
 	}
-	/* the four actions fill the card's width, one size with the same gap between them (two by two on a
-	   phone); Turn off sits apart on its own row at its usual size */
-	.actions.even {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+	.status {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		margin: 0 0 8px;
+		padding: 3px 10px 3px 9px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--ok) 13%, transparent);
+		color: var(--ok);
+		font-size: 12.5px;
+		font-weight: 600;
 	}
-	.actions.even .btn-danger {
-		grid-column: 1 / -1;
-		justify-self: start;
+	.dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: currentColor;
 	}
-	@media (max-width: 640px) {
-		.actions.even {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
+	/* the risky actions sit apart, in a card of their own */
 	.sub {
 		margin: 22px 0 8px;
-		font-size: 14px;
+		font-size: 12.5px;
 		font-weight: 600;
+		color: var(--muted);
+	}
+	.danger {
+		padding: 0 14px;
+		border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+		border-radius: 10px;
+	}
+	.danger :global(.row:first-child) {
+		border-top: 0;
 	}
 	.plist {
 		list-style: none;
-		margin: 0 0 12px;
-		padding: 0;
+		margin: -4px 0 4px;
+		padding: 0 0 0 14px;
+		border-left: 2px solid var(--line);
 	}
 	.plist li {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		min-height: 44px;
+		min-height: 42px;
+	}
+	.plist li + li {
 		border-top: 1px solid var(--line);
 	}
 	.saved {

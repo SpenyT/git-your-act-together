@@ -148,7 +148,7 @@ test('the encryption card grows and shrinks smoothly when a panel opens and clos
 	await turnOn(page);
 	await page.goto('/settings');
 	const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Encryption' }) });
-	await expect(card.getByRole('button', { name: 'Change passphrase' })).toBeVisible();
+	await expect(card.getByRole('button', { name: 'Change', exact: true })).toBeVisible();
 	await page.waitForTimeout(1800); // the entrance motion is over
 	const sample = () =>
 		card.evaluate(
@@ -164,7 +164,7 @@ test('the encryption card grows and shrinks smoothly when a panel opens and clos
 					tick();
 				})
 		);
-	for (const [open, grows] of [['Change passphrase', true], ['Back', false]] as const) {
+	for (const [open, grows] of [['Change', false], ['Back', true]] as const) {
 		const heights = sample();
 		await card.getByRole('button', { name: open, exact: true }).click();
 		const h = await heights;
@@ -239,7 +239,7 @@ const cachedKeys = (page: Page) =>
 /** Settings â†’ Encryption â†’ Lost a device?, up to the point where the new recovery key is shown. */
 async function startRotation(page: Page, current: string, next: string) {
 	await page.goto('/settings');
-	await page.getByRole('button', { name: 'Lost a device?' }).click();
+	await page.getByRole('button', { name: 'Reset keys' }).click();
 	await page.getByLabel('Current passphrase').fill(current);
 	await page.getByLabel('New passphrase', { exact: true }).fill(next);
 	await page.getByLabel('Type it again').fill(next);
@@ -261,7 +261,7 @@ test('a passkey unlocks with one click, and removing it brings the passphrase ba
 
 	// "Lock this browser" forgets the key, so the next visit looks like a browser that never had it.
 	// (Chromium's virtual authenticator can't hand its PRF secret to another browser, so the same one is used.)
-	await page.getByRole('button', { name: 'Lock this browser' }).click();
+	await page.getByRole('button', { name: 'Lock', exact: true }).click();
 	await page.getByRole('button', { name: 'Unlock with a passkey' }).click();
 	await expect(page.getByRole('dialog', { name: 'Unlock your data' })).toHaveCount(0);
 	await page.goto('/');
