@@ -132,10 +132,11 @@ jobs:
       # Local Supabase in Docker, with the migrations in supabase/migrations applied.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0 # pinned, like the deploys: a new CLI can't rename a service out from under -x
       - name: Start Supabase
         working-directory: .
-        run: supabase start
+        # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
+        run: supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy
       - name: Point the app at it
         working-directory: .
         run: |
