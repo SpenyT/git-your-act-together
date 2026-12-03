@@ -279,14 +279,38 @@ isOneToOne: false
                   ]
                 },"vault": {
                   Row: {
-                    "asked_at": string,"kdf": string | null,"kdf_params": Json | null,"kdf_salt": string | null,"user_id": string,"wrapped_by_passphrase": string | null,"wrapped_by_recovery": string | null
+                    "asked_at": string,"kdf": string | null,"kdf_params": Json | null,"kdf_salt": string | null,"user_id": string,"wrapped_by_passphrase": string | null,"wrapped_by_recovery": string | null,"wrapped_previous": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "asked_at"?: string,"kdf"?: string | null,"kdf_params"?: Json | null,"kdf_salt"?: string | null,"user_id"?: string,"wrapped_by_passphrase"?: string | null,"wrapped_by_recovery"?: string | null
+                    "asked_at"?: string,"kdf"?: string | null,"kdf_params"?: Json | null,"kdf_salt"?: string | null,"user_id"?: string,"wrapped_by_passphrase"?: string | null,"wrapped_by_recovery"?: string | null,"wrapped_previous"?: string | null
                   }
                   Update: {
-                    "asked_at"?: string,"kdf"?: string | null,"kdf_params"?: Json | null,"kdf_salt"?: string | null,"user_id"?: string,"wrapped_by_passphrase"?: string | null,"wrapped_by_recovery"?: string | null
+                    "asked_at"?: string,"kdf"?: string | null,"kdf_params"?: Json | null,"kdf_salt"?: string | null,"user_id"?: string,"wrapped_by_passphrase"?: string | null,"wrapped_by_recovery"?: string | null,"wrapped_previous"?: string | null
+                  }
+                  Relationships: []
+                },"devices": {
+                  Row: {
+                    "created_at": string,"id": string,"label": string,"last_seen_at": string,"revoked_at": string | null,"session_id": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"label": string,"last_seen_at"?: string,"revoked_at"?: string | null,"session_id"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"label"?: string,"last_seen_at"?: string,"revoked_at"?: string | null,"session_id"?: string | null,"user_id"?: string
+                  }
+                  Relationships: []
+                },"vault_passkeys": {
+                  Row: {
+                    "created_at": string,"credential_id": string,"label": string,"user_id": string,"wrapped_key": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"credential_id": string,"label": string,"user_id"?: string,"wrapped_key": string
+                  }
+                  Update: {
+                    "created_at"?: string,"credential_id"?: string,"label"?: string,"user_id"?: string,"wrapped_key"?: string
                   }
                   Relationships: []
                 }
@@ -295,7 +319,9 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "ping":
+            "revoke_device":
+{ Args: { "device": string }; Returns: undefined
+                           },"ping":
 { Args: Record<PropertyKey, never>; Returns: number
                            }
           }
