@@ -65,8 +65,16 @@
 		color: var(--text);
 		max-width: 68ch;
 	}
-	.doc :global(ul) {
+	.doc :global(ul),
+	.doc :global(ol) {
 		padding-left: 20px;
+	}
+	.doc :global(code) {
+		padding: 1px 6px;
+		border-radius: 6px;
+		background: var(--raised);
+		font-size: 0.92em;
+		overflow-wrap: anywhere;
 	}
 	.doc :global(li + li) {
 		margin-top: 6px;

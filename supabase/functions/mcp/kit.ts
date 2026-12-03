@@ -6,6 +6,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
 import { computePlan, dayIn, loadData, timeIn, type Data, type Plan, type Row } from './plan.ts';
 import { openRow, sealRow, type Table } from './vendor/vault.ts';
+import { TITLES } from './meta.ts';
 
 export interface Ctx {
 	db: SupabaseClient;
@@ -78,10 +79,11 @@ export function makeKit(server: McpServer, ctx: Ctx) {
 		description: string,
 		shape: S,
 		run: (args: z.infer<z.ZodObject<S>>) => Promise<unknown>,
-		opts: { write?: boolean; idempotent?: boolean } = {}
+		opts: { write?: boolean; idempotent?: boolean; adds?: boolean } = {}
 	) {
-		const annotations = opts.write ? { readOnlyHint: false, destructiveHint: false, idempotentHint: !!opts.idempotent } : { readOnlyHint: true };
-		server.registerTool(name, { description, inputSchema: shape, annotations }, async (args: z.infer<z.ZodObject<S>>) => {
+		// a tool that only adds rows is not destructive; one that changes values already saved is
+		const annotations = opts.write ? { readOnlyHint: false, destructiveHint: !opts.adds, idempotentHint: !!opts.idempotent } : { readOnlyHint: true };
+		server.registerTool(name, { title: TITLES[name] ?? name, description, inputSchema: shape, annotations }, async (args: z.infer<z.ZodObject<S>>) => {
 			try {
 				return { content: [{ type: 'text' as const, text: JSON.stringify(await run(args)) }] };
 			} catch (e) {
