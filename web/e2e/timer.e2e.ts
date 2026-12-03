@@ -56,8 +56,11 @@ test('the timer page lists the work planned today: tick it there, or pick it to 
 	// "Time this" picks it for the timer, and it is the one marked
 	const rows = todo.getByRole('listitem');
 	const warm = rows.filter({ hasText: 'Warm-up' });
-	await rows.getByRole('button', { name: /^Time /, disabled: false }).click(); // the one not already timed
-	await expect(warm).toHaveAttribute('aria-current', 'true');
+	// the one not already timed: which that is depends on the planner's tie-break, so read it first
+	const other = rows.filter({ has: page.getByRole('button', { name: /^Time /, disabled: false }) });
+	const picked = (await other.locator('.t').textContent())!;
+	await other.getByRole('button').click();
+	await expect(rows.filter({ hasText: picked })).toHaveAttribute('aria-current', 'true');
 
 	// ticking it here is the same as ticking it on Today
 	await warm.getByRole('checkbox', { name: /^Mark Warm-up done/ }).click();
