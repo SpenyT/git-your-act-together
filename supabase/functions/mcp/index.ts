@@ -14,7 +14,8 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 // Where clients reach this function and Supabase Auth from outside. Inside the local container
 // SUPABASE_URL is an internal address, so local development sets MCP_PUBLIC_URL.
 const PUBLIC_URL = (Deno.env.get('MCP_PUBLIC_URL') ?? `${SUPABASE_URL}/functions/v1/mcp`).replace(/\/$/, '');
-const AUTH_URL = `${new URL(PUBLIC_URL).origin}/auth/v1`;
+// Behind a proxy (gityouracttogether.com/mcp) the sign-in server is still Supabase Auth: set MCP_AUTH_URL to it.
+const AUTH_URL = Deno.env.get('MCP_AUTH_URL') ?? `${new URL(PUBLIC_URL).origin}/auth/v1`;
 const METADATA_PATH = '/.well-known/oauth-protected-resource';
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>

@@ -139,7 +139,12 @@ Users can connect Claude (or any MCP client) to their account. The `mcp` Edge Fu
    ```
    To rotate: set a new `MCP_GATE`, then `delete from private.mcp_gate;` and insert the new hash. Until both exist, assistants get 401 and nothing else is affected. New tables must be gated too: end their migration with `select private.gate('table_name');` (a test fails if it is missing).
 5. The functions reuse `SUPABASE_URL` and `SUPABASE_ANON_KEY`. CI copies the planner and the engine into `mcp` before deploy (`npm run vendor:mcp`), and deploys `mcp-grant` (the one that seals the key) with the others.
-6. Check it: `curl https://<ref>.supabase.co/functions/v1/mcp/.well-known/oauth-protected-resource` returns JSON, and a POST without a token returns 401 with a `WWW-Authenticate` header. Then add the URL as a custom connector in Claude.
+6. Production connector address: `https://gityouracttogether.com/mcp`. `functions/mcp/[[path]].js` (a Cloudflare Pages Function, deployed with the site) passes it through to the Edge Function, and only answers on the production domain. Tell the Edge Function its public address and where sign-in lives:
+   ```
+   npx supabase secrets set MCP_PUBLIC_URL=https://gityouracttogether.com/mcp MCP_AUTH_URL=https://<ref>.supabase.co/auth/v1
+   ```
+   Set these before anyone connects: assistants remember the address, and changing it later makes them reconnect. Dev keeps the `supabase.co` address.
+7. Check it: `curl https://<ref>.supabase.co/functions/v1/mcp/.well-known/oauth-protected-resource` returns JSON, and a POST without a token returns 401 with a `WWW-Authenticate` header. Then add the URL as a custom connector in Claude.
 
 ### 6. Mail to privacy@
 The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.
