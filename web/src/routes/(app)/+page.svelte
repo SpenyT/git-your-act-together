@@ -86,11 +86,23 @@
 		// The card's own edge glides (smoothHeight); the tile takes the rows for the height it is heading
 		// for at once, so the tiles under it glide down alongside. Applied on the next frame: changing the
 		// grid inside an observer callback makes the browser log "ResizeObserver loop completed...".
+		// The tile is whole rows, so the card is topped up to fill them (--fill): without it the leftover of
+		// the last row (0 to 55px) would show as extra space above the tile below.
 		let frame = 0;
+		let fill = 0;
 		const sm = smoothHeight(card as HTMLElement, {
 			onsize: (height) => {
 				cancelAnimationFrame(frame);
-				frame = requestAnimationFrame(() => (commitRows = Math.ceil((height + GAP) / (ROW + GAP))));
+				frame = requestAnimationFrame(() => {
+					const natural = height - fill; // what the card needs without the top-up
+					const rows = Math.ceil((natural + GAP) / (ROW + GAP));
+					const next = Math.max(0, rows * ROW + (rows - 1) * GAP - natural);
+					commitRows = rows;
+					if (Math.abs(next - fill) >= 1) {
+						fill = next;
+						(card as HTMLElement).style.setProperty('--fill', `${next}px`);
+					}
+				});
 			}
 		});
 		return {
@@ -247,12 +259,12 @@
 		height: 100%;
 		min-width: 0;
 	}
-	/* The card fills its tile and scrolls inside it when it has more than fits. */
+	/* The card fills its tile and scrolls inside it when it has more than fits. At its ends the wheel carries
+	   on to the page (no overscroll containment), and a card that fits captures nothing. */
 	.body > :global(*) {
 		height: 100%;
 		box-sizing: border-box;
 		overflow: auto;
-		overscroll-behavior: contain;
 		scrollbar-width: thin;
 	}
 	/* The commit line opens suggestions and messages below itself: over the tiles, not clipped. */
