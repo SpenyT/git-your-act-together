@@ -42,3 +42,36 @@ test('the landing demo is sized by CSS and fits its column', async ({ page }) =>
 	const [f, scene] = await Promise.all([frame.boundingBox(), page.locator('.scene').boundingBox()]);
 	expect(f && scene && scene.width <= f.width + 1).toBe(true);
 });
+
+// The tools for rearranging Today (drag, resize, the add tray) are only needed by people who press
+// Edit, so their code is fetched then and not with the page.
+test('the layout tools are fetched when Edit is pressed, not before', async ({ signedIn: page }) => {
+	const tools: string[] = [];
+	page.on('request', (r) => /TileChrome|LayoutBar/.test(r.url()) && tools.push(r.url()));
+	await expect(page.locator('[data-card="today"]')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	expect(tools, 'not fetched with Today').toEqual([]);
+	await page.getByRole('button', { name: 'Edit layout' }).click();
+	await expect(page.getByRole('group', { name: /^Today's plan, / })).toBeVisible();
+	expect(tools.length).toBeGreaterThan(0);
+});
+
+test('dragging a card across Today keeps every frame under a long task (50 ms)', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1280, height: 2000 });
+	await page.getByRole('button', { name: 'Edit layout' }).click();
+	await expect(page.getByRole('group', { name: /^Study year, / })).toBeVisible();
+	await page.evaluate(() => {
+		const w = window as unknown as { long: number[] };
+		w.long = [];
+		new PerformanceObserver((l) => l.getEntries().forEach((e) => w.long.push(e.duration))).observe({ type: 'longtask' });
+	});
+	const g = (await page.locator('[data-card="year"] .grip').boundingBox())!;
+	const t = (await page.locator('[data-card="commit"]').boundingBox())!;
+	await page.mouse.move(g.x + 20, g.y + 10);
+	await page.mouse.down();
+	await page.mouse.move(t.x + 100, t.y + 60, { steps: 40 });
+	await page.mouse.up();
+	await page.waitForTimeout(400);
+	const long = await page.evaluate(() => (window as unknown as { long: number[] }).long);
+	expect(Math.max(0, ...long), 'longest task while dragging').toBeLessThan(50);
+});

@@ -130,6 +130,7 @@
 		else if (key === 'n') ui.adding = true;
 		else if (key === 'c' || e.key === '/') ui.focusCommit = true;
 		else if (e.key === '?') ui.keys = true;
+		else if (key === 'e' && page.url.pathname === '/') ui.layoutEdit = !ui.layoutEdit;
 		else return;
 		if (!going) e.preventDefault();
 		if (ui.focusCommit && page.url.pathname !== '/') goto(withFilter('/'));

@@ -57,15 +57,14 @@ test('ticking a row moves it to Done and it does not come back today', async ({ 
 	await expect(today.getByRole('checkbox', { name: /Mark Warm-up done/ })).toHaveCount(0);
 });
 
-// The ticked row used to keep its place in the card while it flew to Done, so the card grew by a
-// row and then snapped back. It should only ever move from its old height to its new one.
-test('ticking a row does not make the card grow and snap back', async ({ signedIn: page }) => {
+// The card is a tile of a fixed height, so ticking a row moves rows inside it and never makes the
+// card (or what is under it) grow, snap back or jump.
+test('ticking a row does not change the size of the card', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	const today = page.getByRole('region', { name: "Today's plan" });
 	await expect(today.getByRole('checkbox', { name: /Mark Warm-up done/ })).toBeVisible();
 	await page.waitForTimeout(1800); // the entrance motion is over
-	const card = today.locator('xpath=..');
-	const samples = card.evaluate(
+	const samples = today.evaluate(
 		(el) =>
 			new Promise<number[]>((done) => {
 				const out: number[] = [];
@@ -80,8 +79,7 @@ test('ticking a row does not make the card grow and snap back', async ({ signedI
 	);
 	await today.getByRole('checkbox', { name: /Mark Warm-up done/ }).click();
 	const h = await samples;
-	expect(Math.max(...h)).toBeLessThanOrEqual(Math.max(h[0], h[h.length - 1]) + 2);
-	expect(h[0]).not.toBeCloseTo(h[h.length - 1], 0); // it did change, and by gliding
+	expect(Math.max(...h) - Math.min(...h)).toBeLessThanOrEqual(1);
 });
 
 test('the study year shows the time logged today', async ({ signedIn: page }) => {

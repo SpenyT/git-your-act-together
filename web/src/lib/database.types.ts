@@ -245,6 +245,18 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"layouts": {
+                  Row: {
+                    "desktop": Json | null,"phone": Json | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "desktop"?: Json | null,"phone"?: Json | null,"user_id"?: string
+                  }
+                  Update: {
+                    "desktop"?: Json | null,"phone"?: Json | null,"user_id"?: string
+                  }
+                  Relationships: []
                 },"study": {
                   Row: {
                     "count_up": boolean,"elapsed_ms": number,"extra_ms": number,"focus_min": number,"item_id": string | null,"long_every": number,"long_min": number,"phase": string,"round": number,"run_id": string,"short_min": number,"sound": string,"started_at": string | null,"user_id": string

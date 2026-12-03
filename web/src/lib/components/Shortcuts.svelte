@@ -33,6 +33,7 @@
 				{ keys: [['Esc']], what: m.kb_bar_esc }
 			]
 		},
+		{ title: m.nav_today, rows: [{ keys: [['E']], what: m.kb_edit_layout }] },
 		{ title: m.nav_timeline, rows: [{ keys: [['←'], ['→']], what: m.kb_tl_move }] }
 	];
 </script>

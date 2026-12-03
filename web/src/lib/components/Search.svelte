@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
@@ -50,6 +51,7 @@
 		const action = (id: string, title: string) => out.push({ group: 'actions', id, title, hay: fold(title), weight: 0 });
 		action('new', m.nav_new_item());
 		action('theme', theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode());
+		action('layout', m.layout_edit());
 		action('keys', m.kb_title());
 		return out;
 	});
@@ -73,6 +75,10 @@
 		else if (e.group === 'settings') void goto(`/settings#set-${e.id}`);
 		else if (e.id === 'new') ui.adding = true;
 		else if (e.id === 'theme') toggleTheme();
+		else if (e.id === 'layout') {
+			ui.layoutEdit = true;
+			if (page.url.pathname !== '/') void goto('/');
+		}
 		else ui.keys = true;
 	}
 
