@@ -1,11 +1,11 @@
 // MCP server: lets an AI assistant (Claude, ChatGPT, ...) read the signed-in user's plan.
 // One URL, `POST /functions/v1/mcp`; the tools are in tools.ts. Sign-in is OAuth: Supabase Auth
 // is the authorization server and issues the access token, which is the user's own session, so
-// row-level security limits every query to their rows. This function never uses a service key.
+// row-level security limits every query to their rows. This function never uses a service key; the `x-mcp-gate` header it adds is what the database's agent_gate policy checks, so a token used anywhere else gets nothing.
 import { McpServer } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/webStandardStreamableHttp.js';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { logFail, mcpKey } from '../_shared/auth.ts';
+import { jwtClaim, logFail, mcpGate, mcpKey } from '../_shared/auth.ts';
 import { open } from '../_shared/seal.ts';
 import { validZone } from './plan.ts';
 import { registerTools } from './tools.ts';
@@ -19,16 +19,6 @@ const METADATA_PATH = '/.well-known/oauth-protected-resource';
 
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
 	new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
-
-/** The `client_id` claim of an OAuth access token (it was already verified by Auth). */
-function clientIdOf(token: string): string | null {
-	try {
-		const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-		return typeof payload.client_id === 'string' ? payload.client_id : null;
-	} catch {
-		return null;
-	}
-}
 
 Deno.serve(async (req) => {
 	const started = performance.now();
@@ -47,8 +37,12 @@ Deno.serve(async (req) => {
 	const token = req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];
 	if (!token) return unauthorized();
 
+	if (!mcpGate()) {
+		logFail('mcp', 503, 'no-gate', started); // without the gate secret the database refuses every query
+		return reply(503, { error: 'This connector is not set up yet.' });
+	}
 	const db = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_ANON_KEY') ?? '', {
-		global: { headers: { Authorization: `Bearer ${token}` } },
+		global: { headers: { Authorization: `Bearer ${token}`, 'x-mcp-gate': mcpGate() } },
 		auth: { persistSession: false, autoRefreshToken: false }
 	});
 	const { data: auth, error } = await db.auth.getUser(token);
@@ -57,7 +51,7 @@ Deno.serve(async (req) => {
 	// Only a connection the user approved on the consent page works: it leaves a row here, which
 	// also says what time zone "today" is in. Deleting the row (Disconnect) cuts the assistant
 	// off even before its token expires.
-	const clientId = clientIdOf(token);
+	const clientId = jwtClaim(token, 'client_id');
 	const grant = clientId ? await db.from('mcp_grants').select('timezone, client_name, sealed_key').eq('client_id', clientId).maybeSingle() : null;
 	if (!grant?.data) return unauthorized();
 	const tz = validZone(grant.data.timezone) ? grant.data.timezone : 'UTC';

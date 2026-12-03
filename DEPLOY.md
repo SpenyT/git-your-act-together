@@ -129,8 +129,17 @@ Users can connect Claude (or any MCP client) to their account. The `mcp` Edge Fu
 1. In Supabase, go to **Authentication → OAuth Server** and turn it on. Set **Authorization Path** to `/oauth/consent`, and turn on **Allow Dynamic OAuth Apps** (assistants register themselves). The Site URL from step 1 is where users land.
 2. OAuth access tokens are signed with the project's JWT signing keys: under **Project Settings → JWT Keys**, make sure an asymmetric key (ES256 or RS256) is the current one.
 3. Set the secret that seals an assistant's copy of an encrypted user's key (only used by people who turn on end-to-end encryption and choose to share their key): `npx supabase secrets set MCP_KEY=$(openssl rand -base64 32)`. Keep it separate from `CALENDAR_KEY` so either can be rotated alone. Without it, those users can still connect, but the assistant can't read their text. Changing it later makes every stored copy unreadable (assistants then ask the user to reconnect); nothing else is lost.
-4. The functions reuse `SUPABASE_URL` and `SUPABASE_ANON_KEY`. CI copies the planner and the engine into `mcp` before deploy (`npm run vendor:mcp`), and deploys `mcp-grant` (the one that seals the key) with the others.
-5. Check it: `curl https://<ref>.supabase.co/functions/v1/mcp/.well-known/oauth-protected-resource` returns JSON, and a POST without a token returns 401 with a `WWW-Authenticate` header. Then add the URL as a custom connector in Claude.
+4. Set the gate. An assistant's access token is the user's own session, so on its own it could call the database API directly; a restrictive policy on every table blocks that unless the request carries a secret only the `mcp` function knows. Pick the secret once, give it to the function, and give its hash to the database (SQL editor):
+   ```
+   G=$(openssl rand -hex 32); echo $G
+   npx supabase secrets set MCP_GATE=$G
+   ```
+   ```sql
+   insert into private.mcp_gate values (encode(sha256(convert_to('<the same value>', 'utf8')), 'hex'));
+   ```
+   To rotate: set a new `MCP_GATE`, then `delete from private.mcp_gate;` and insert the new hash. Until both exist, assistants get 401 and nothing else is affected. New tables must be gated too: end their migration with `select private.gate('table_name');` (a test fails if it is missing).
+5. The functions reuse `SUPABASE_URL` and `SUPABASE_ANON_KEY`. CI copies the planner and the engine into `mcp` before deploy (`npm run vendor:mcp`), and deploys `mcp-grant` (the one that seals the key) with the others.
+6. Check it: `curl https://<ref>.supabase.co/functions/v1/mcp/.well-known/oauth-protected-resource` returns JSON, and a POST without a token returns 401 with a `WWW-Authenticate` header. Then add the URL as a custom connector in Claude.
 
 ### 6. Mail to privacy@
 The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.

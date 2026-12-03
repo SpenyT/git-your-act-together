@@ -24,6 +24,9 @@ export async function mcpKey(): Promise<CryptoKey | null> {
 	}
 }
 
+/** The secret header only the `mcp` function sends, which the database checks (see the mcp_gate migration). */
+export const mcpGate = () => Deno.env.get('MCP_GATE') ?? '';
+
 // Only the app itself may call the functions from a browser: production, its Pages previews,
 // and local development.
 const ALLOWED_ORIGIN = /^(https:\/\/(www\.)?gityouracttogether\.com|https:\/\/[a-z0-9-]+\.gityouracttogether\.pages\.dev|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
@@ -48,6 +51,16 @@ export function logFail(fn: string, status: number, reason: string, started: num
 	console.error(JSON.stringify({ fn, status, reason, ms: Math.round(performance.now() - started) }));
 }
 
+/** A claim of a JWT that Auth has already verified, or null. */
+export function jwtClaim(token: string, name: string): string | null {
+	try {
+		const v = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))[name];
+		return typeof v === 'string' ? v : null;
+	} catch {
+		return null;
+	}
+}
+
 /** The signed-in user's id, or null for anyone else. */
 export async function callerId(req: Request): Promise<string | null> {
 	const auth = req.headers.get('authorization');
@@ -56,6 +69,8 @@ export async function callerId(req: Request): Promise<string | null> {
 		headers: { Authorization: auth, apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? '' }
 	});
 	if (!res.ok) return null;
+	// an assistant's OAuth token (it has a client_id) reaches only the `mcp` function, never these
+	if (jwtClaim(auth.slice(7), 'client_id')) return null;
 	const user = (await res.json()) as { id?: string };
 	return user.id ?? null;
 }
