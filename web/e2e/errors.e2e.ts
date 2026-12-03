@@ -1,0 +1,32 @@
+import { test, expect } from './fixtures.js';
+
+// An unknown address gets our own page (not SvelteKit's bare "404 Not Found"), in the visitor's language.
+test('an address that matches no page shows the not-found page, with a way home', async ({ page }) => {
+	await page.goto('/no-such-page');
+	await expect(page.getByRole('heading', { name: 'Page not found', level: 1 })).toBeVisible();
+	await expect(page.getByText('Error 404')).toBeVisible();
+	await expect(page).toHaveTitle('Page not found · Git your act together');
+	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+	await expect(page.getByRole('button', { name: 'Reload' })).toHaveCount(0); // reloading can't help here
+	await page.getByRole('link', { name: 'Back to the start' }).click();
+	await expect(page).toHaveURL(/\/welcome$/); // signed out: the start is the landing page
+});
+
+test('the not-found page follows the saved language', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('PARAGLIDE_LOCALE', 'fr'));
+	await page.goto('/no-such-page');
+	await expect(page.getByRole('heading', { name: 'Page introuvable', level: 1 })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Retour à l’accueil' })).toBeVisible();
+});
+
+// The planner is a separate download; if it can't load, the app must say so and offer a retry, not sit blank.
+test('a signed-in visit whose planner fails to load shows the error page, and Reload recovers', async ({ signedIn: page }) => {
+	let block = true;
+	await page.route('**/*.wasm', (r) => (block ? r.abort() : r.continue()));
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Something went wrong', level: 1 })).toBeVisible();
+	await expect(page.getByText('Error 500')).toBeVisible();
+	block = false;
+	await page.getByRole('button', { name: 'Reload' }).click();
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+});

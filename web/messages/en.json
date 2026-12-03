@@ -1119,5 +1119,12 @@
 	"set_vault_current": "Current passphrase",
 	"set_vault_new": "New passphrase",
 	"set_vault_changed": "Passphrase changed.",
-	"set_vault_key_replaced": "Here's your new recovery key. The old one no longer works."
+	"set_vault_key_replaced": "Here's your new recovery key. The old one no longer works.",
+	"err_notfound_title": "Page not found",
+	"err_notfound_body": "That page doesn't exist, or it has moved. Check the address, or head back to the start.",
+	"err_title": "Something went wrong",
+	"err_body": "This page couldn't load. It is often a dropped connection, so reloading usually fixes it.",
+	"err_code": "Error {status}",
+	"err_reload": "Reload",
+	"err_home": "Back to the start"
 }

@@ -1119,5 +1119,12 @@
 	"set_vault_current": "Phrase secrète actuelle",
 	"set_vault_new": "Nouvelle phrase secrète",
 	"set_vault_changed": "Phrase secrète modifiée.",
-	"set_vault_key_replaced": "Voici votre nouvelle clé de récupération. L’ancienne ne fonctionne plus."
+	"set_vault_key_replaced": "Voici votre nouvelle clé de récupération. L’ancienne ne fonctionne plus.",
+	"err_notfound_title": "Page introuvable",
+	"err_notfound_body": "Cette page n’existe pas ou a été déplacée. Vérifiez l’adresse, ou retournez à l’accueil.",
+	"err_title": "Une erreur s’est produite",
+	"err_body": "Cette page n’a pas pu se charger. C’est souvent une connexion interrompue\u00a0: recharger la page suffit généralement.",
+	"err_code": "Erreur {status}",
+	"err_reload": "Recharger",
+	"err_home": "Retour à l’accueil"
 }
