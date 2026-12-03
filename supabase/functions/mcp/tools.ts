@@ -5,7 +5,7 @@
 import type { McpServer } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js';
 import { z } from 'npm:zod@3';
 import { type Ctx, labeller, makeKit, must } from './kit.ts';
-import { registerWriteTools } from './write-tools.ts';
+import { describeLayouts, registerWriteTools } from './write-tools.ts';
 
 export type { Ctx } from './kit.ts';
 
@@ -88,7 +88,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 
 	tool(
 		'get_settings',
-		"The user's planning settings: working minutes for each weekday, one-off day changes from today on, the study timer method, and imported calendars (which can be turned on or off to subtract their busy time).",
+		"The user's planning settings: working minutes for each weekday, one-off day changes from today on, the study timer method, imported calendars (which can be turned on or off to subtract their busy time), and how the cards of the Today page are arranged on desktop and on phone, with each card's size limits.",
 		{},
 		async () => {
 			await kit.guard();
@@ -96,7 +96,8 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 				ctx.db.from('availability').select('weekday, minutes'),
 				ctx.db.from('day_overrides').select('date, minutes').gte('date', today).order('date'),
 				ctx.db.from('study').select('focus_min, short_min, long_min, long_every, count_up, sound').maybeSingle(),
-				ctx.db.from('calendars').select('id, name, enabled').order('created_at') // never the address: it is a secret
+				ctx.db.from('calendars').select('id, name, enabled').order('created_at'), // never the address: it is a secret
+				ctx.db.from('layouts').select('desktop, phone').maybeSingle()
 			]);
 			for (const r of q) must(r);
 			const hours = new Map((q[0].data ?? []).map((a) => [a.weekday as number, a.minutes as number]));
@@ -106,7 +107,8 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 				weekday_minutes: Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((n, i) => [n, hours.get(i) ?? 120])),
 				day_changes: q[1].data ?? [],
 				study_timer: q[2].data ?? { focus_min: 25, short_min: 5, long_min: 15, long_every: 4, count_up: false, sound: 'chime' },
-				calendars: await Promise.all((q[3].data ?? []).map((c) => kit.readable('calendars', c)))
+				calendars: await Promise.all((q[3].data ?? []).map((c) => kit.readable('calendars', c))),
+				today_page_layout: describeLayouts(q[4].data)
 			};
 		}
 	);

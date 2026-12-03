@@ -12,5 +12,6 @@ export const TITLES: Record<string, string> = {
 	set_day_override: 'Change the hours of one day',
 	set_study_method: 'Set the study timer',
 	update_course: 'Change a course',
-	toggle_calendar: 'Turn a calendar on or off'
+	toggle_calendar: 'Turn a calendar on or off',
+	set_layout: 'Arrange the Today page'
 };

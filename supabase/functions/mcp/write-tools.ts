@@ -9,6 +9,27 @@ import { z } from 'npm:zod@3';
 import { type Kit, must, ToolError } from './kit.ts';
 import type { Row } from './plan.ts';
 import { daysBetween, LOCAL_TIME, MAX_DUE_DAYS, zonedToUtc } from './time.ts';
+import { CARD_IDS, type CardId, COLUMNS, type Device, resolveLayout, shape, type Slot } from './vendor/cards.ts';
+
+const DEVICES: Device[] = ['desktop', 'phone'];
+
+/** The Today page's arrangement per device, as an assistant reads it: the shown cards in order, the hidden ones, and every card's limits. */
+export function describeLayouts(saved: { desktop?: unknown; phone?: unknown } | null) {
+	return Object.fromEntries(
+		DEVICES.map((d) => {
+			const list = resolveLayout(saved?.[d], d);
+			return [
+				d,
+				{
+					columns: COLUMNS[d],
+					shown: list.filter((s) => !s.off).map((s) => ({ card: s.id, width: s.w, height: s.h })),
+					hidden: list.filter((s) => s.off).map((s) => s.id),
+					limits: Object.fromEntries(CARD_IDS.map((id) => [id, { width: shape(id, d).w, height: shape(id, d).h }]))
+				}
+			];
+		})
+	);
+}
 
 // the app's palette (web/src/lib/state/data.svelte.ts), for courses created here
 const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
@@ -249,6 +270,56 @@ export function registerWriteTools(kit: Kit) {
 			must(r);
 			if (!r.data?.length) throw new ToolError('There is no such calendar. Use get_settings for the ids.');
 			return { calendar_id, enabled, ...(await status()) };
+		},
+		rewrite
+	);
+
+	tool(
+		'set_layout',
+		"Arrange the cards of the Today page, on desktop, on phone, or on both at once. `cards` lists the cards to show, in reading order; a card left out is hidden (it can be listed again later). A size left out keeps the card's current one. Widths are in grid columns (12 on desktop, 2 on phone) and each card has limits: get_settings shows the current arrangement and the limits. reset puts the default arrangement back. The open app updates at once.",
+		{
+			device: z.enum(['desktop', 'phone', 'both']),
+			cards: z
+				.array(
+					z.object({
+						card: z.enum(CARD_IDS as [CardId, ...CardId[]]),
+						width: z.number().int().optional(),
+						height: z.number().int().optional().describe('In rows of 56 px.')
+					})
+				)
+				.max(CARD_IDS.length)
+				.optional(),
+			reset: z.boolean().optional()
+		},
+		async ({ device, cards, reset }) => {
+			if (!cards === !reset) throw new ToolError('Give either cards or reset: true.');
+			const ids = cards?.map((c) => c.card) ?? [];
+			if (new Set(ids).size !== ids.length) throw new ToolError('A card is listed twice.');
+			if (device === 'both' && cards?.some((c) => c.width !== undefined))
+				throw new ToolError('Widths differ between desktop (12 columns) and phone (2): set widths one device at a time.');
+			await kit.guard();
+			const devices = device === 'both' ? DEVICES : [device];
+			const q = await ctx.db.from('layouts').select('desktop, phone').maybeSingle();
+			must(q);
+			const saved: Partial<Record<Device, unknown>> = q.data ?? {};
+			const next: Partial<Record<Device, Slot[] | null>> = {};
+			for (const d of devices) {
+				if (reset) {
+					next[d] = null;
+					continue;
+				}
+				const now = resolveLayout(saved[d], d);
+				const size = (id: CardId, n: number | undefined, which: 'w' | 'h') => {
+					const [lo, hi] = shape(id, d)[which];
+					const v = n ?? now.find((s) => s.id === id)![which];
+					if (v < lo || v > hi) throw new ToolError(`On ${d}, the ${id} card's ${which === 'w' ? 'width' : 'height'} must be ${lo === hi ? lo : `${lo} to ${hi}`}.`);
+					return v;
+				};
+				const shown = cards!.map((c) => ({ id: c.card, w: size(c.card, c.width, 'w'), h: size(c.card, c.height, 'h') }));
+				next[d] = [...shown, ...now.filter((s) => !ids.includes(s.id)).map((s) => ({ id: s.id, w: s.w, h: s.h, off: true }))];
+			}
+			must(await ctx.db.from('layouts').upsert({ user_id: ctx.userId, ...next }));
+			return { today_page_layout: describeLayouts({ ...saved, ...next }) };
 		},
 		rewrite
 	);
