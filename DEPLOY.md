@@ -151,7 +151,7 @@ A private copy for trying features, and migrations, before the public sees them.
 | Variable | `DEV_VITE_SUPABASE_ANON_KEY` | the dev publishable key |
 | Variable | `DEV_DEPLOY_ENABLED` | `true` |
 
-   `SUPABASE_ACCESS_TOKEN`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are reused.
+   `SUPABASE_ACCESS_TOKEN`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are reused. If the dev project is in a different Supabase account or organization than production, linking fails with "does not have the necessary privileges": create an access token for the account that owns it and add it as the secret `DEV_SUPABASE_ACCESS_TOKEN`.
 
    For Google on dev, also add the variable `DEV_VITE_GOOGLE_CLIENT_ID` (the development client's ID; public by design).
 4. **Google (development client).** In the same Google Cloud project as production, create a second OAuth client named `gityouracttogether - development`, with the JavaScript origin `https://dev.gityouracttogether.pages.dev` and the redirect URI `https://<dev ref>.supabase.co/auth/v1/callback`. Paste its ID and secret into the dev project's Google provider. To try Calendar on dev, also run `npx supabase secrets set GOOGLE_CLIENT_ID=<dev id> GOOGLE_CLIENT_SECRET=<dev secret> --project-ref <dev ref>`.
