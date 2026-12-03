@@ -23,11 +23,22 @@
 
 	let text = $state('');
 	let input = $state<HTMLInputElement>();
-	// The format guide folds away while Today is being arranged: the tiles are not meant to move around it.
+	// The format guide floats over the tiles under the card, so opening it never moves the grid. It folds
+	// away on an outside click, on Esc, and while Today is being arranged.
 	let formats = $state<HTMLDetailsElement>();
 	$effect(() => {
 		if (ui.layoutEdit && formats) formats.open = false;
 	});
+	function closeFormats(e: Event) {
+		if (!formats?.open) return;
+		if (e instanceof KeyboardEvent) {
+			if (e.key !== 'Escape') return;
+			e.preventDefault();
+			e.stopPropagation(); // Esc closes the guide only, not the layout editor behind it
+			formats.querySelector('summary')?.focus();
+		} else if (formats.contains(e.target as Node)) return;
+		formats.open = false;
+	}
 	let scroll = $state(0);
 	let shake = $state(false);
 	let focused = $state(false);
@@ -429,7 +440,8 @@
 			</p>
 		{/if}
 
-		<details class="formats" bind:this={formats}>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<details class="formats" bind:this={formats} onkeydown={closeFormats}>
 			<summary>{m.commit_formats()}</summary>
 			<div class="fmt">
 				<p class="k">{m.commit_easy()}</p>
@@ -443,6 +455,7 @@
 		</details>
 	</form>
 </div>
+<svelte:window onpointerdown={closeFormats} />
 
 <style>
 	.commit {
@@ -463,6 +476,7 @@
 		margin-top: -8px; /* it is a flex item too: without this it adds a gap of its own, even at 0 */
 	}
 	.term {
+		position: relative; /* the format guide is placed against the card */
 		border: 1px solid var(--line);
 		border-radius: 12px;
 		background: var(--surface);
@@ -731,13 +745,37 @@
 	.formats summary:hover {
 		color: var(--text);
 	}
+	/* A panel under the card, over whatever is below it: the tile and the grid stay where they are. */
 	.fmt {
+		position: absolute;
+		z-index: 30;
+		top: calc(100% + 6px);
+		left: 0;
+		right: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		padding-top: 8px;
+		max-height: min(60vh, 440px);
+		overflow-y: auto;
+		padding: 12px;
+		border: 1px solid var(--line-strong);
+		border-radius: 12px;
+		background: var(--surface);
+		box-shadow: var(--shadow-pop);
 		font-family: inherit;
 		line-height: 1.5;
+		animation: fmt-in 0.22s var(--ease-out-expo);
+	}
+	@keyframes fmt-in {
+		from {
+			opacity: 0;
+			transform: translateY(-6px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.fmt {
+			animation: none;
+		}
 	}
 	.fmt p {
 		margin: 0;
