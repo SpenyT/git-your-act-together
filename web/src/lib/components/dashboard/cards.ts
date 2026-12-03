@@ -28,6 +28,13 @@ export const CARD_IDS: CardId[] = ['commit', 'log', 'today', 'week', 'track', 'c
 export const COLUMNS: Record<Device, number> = { desktop: 12, phone: 2 };
 export const ROW = 40;
 export const GAP = 16;
+/**
+ * The grid's rows are this tall, so that a tile that has to fit its content (the commit line) can end within
+ * a few px of it. A card height of `h` (ROW tall, with GAPs between) is `rowSpan(h)` of these rows, and the
+ * tile's own bottom gap is a margin. Whole card heights are the same 56px steps as before.
+ */
+export const UNIT = 8;
+export const rowSpan = (h: number) => (h * (ROW + GAP)) / UNIT;
 
 const S = (w: Range, h: Range, def: { w: number; h: number }): Shape => ({ w, h, def });
 const SHAPES: Record<CardId, Record<Device, Shape>> = {

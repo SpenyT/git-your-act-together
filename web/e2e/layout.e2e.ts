@@ -3,7 +3,13 @@ import type { Page } from '@playwright/test';
 import { CARD_IDS, shape } from '../src/lib/components/dashboard/cards.js';
 
 const order = (page: Page) => page.locator('[data-card]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.card));
-const span = (page: Page, id: string) => page.locator(`[data-card="${id}"]`).evaluate((e) => [(e as HTMLElement).style.gridColumnStart, (e as HTMLElement).style.gridRowStart]);
+// [columns, rows] as "span N". The grid's rows are 8px, and a card row is 7 of them (a 40px row and a 16px gap).
+const span = (page: Page, id: string) =>
+	page.locator(`[data-card="${id}"]`).evaluate((e) => {
+		const el = e as HTMLElement;
+		const rows = Number(el.style.gridRowStart.replace('span ', '')) / 7;
+		return [el.style.gridColumnStart, `span ${Number.isInteger(rows) ? rows : Math.ceil(rows)}`];
+	});
 const edit = async (page: Page) => {
 	await page.getByRole('button', { name: 'Edit layout' }).click();
 	// the editing tools are a lazy chunk: the first time, the dev server has to compile it
@@ -158,7 +164,7 @@ test('opening the format guide pushes the cards under the commit line down, and 
 // and the new width, a snap has none.
 test('a tile glides to its new width instead of jumping', async ({ signedIn: page }) => {
 	await edit(page);
-	await page.waitForTimeout(600);
+	await page.waitForTimeout(2000); // the first screen's own entrance (1.6 s) does not animate layout changes
 	const week = page.getByRole('group', { name: /^This week, 5 columns wide/ });
 	await week.focus();
 	const samples = page.evaluate(
@@ -292,4 +298,44 @@ test('the page offers no edit tools until asked, and leaving edit mode takes the
 	await expect(page.locator('[data-card] .chrome')).toHaveCount(CARD_IDS.length);
 	await done(page);
 	await expect(page.locator('[data-card] .chrome')).toHaveCount(0);
+});
+
+test('folding the format guide never lets the commit card cover the one below, and nothing is left at its bottom', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1500, height: 1200 });
+	const summary = page.locator('details.formats summary');
+	await expect(summary).toBeVisible();
+	await page.waitForTimeout(800);
+	await summary.click();
+	await page.waitForTimeout(900);
+	const gap = () =>
+		page.evaluate(() => {
+			const a = document.querySelector('[data-card="commit"] .term')!.getBoundingClientRect();
+			const b = document.querySelector('[data-card="today"]')!.getBoundingClientRect();
+			const d = document.querySelector('details.formats')!.getBoundingClientRect();
+			return { between: b.top - a.bottom, inside: a.bottom - d.bottom };
+		});
+	const open = await gap();
+	expect(open.between).toBeGreaterThan(14); // the grid's own 16px
+	expect(open.between).toBeLessThan(20);
+	expect(open.inside).toBeLessThan(24); // the card's padding, not a hole under the guide
+
+	const frames = page.evaluate(
+		() =>
+			new Promise<number[]>((done) => {
+				const out: number[] = [];
+				const t0 = performance.now();
+				const tick = () => {
+					const a = document.querySelector('[data-card="commit"] .term')!.getBoundingClientRect();
+					const b = document.querySelector('[data-card="today"]')!.getBoundingClientRect();
+					out.push(b.top - a.bottom);
+					if (performance.now() - t0 < 900) requestAnimationFrame(tick);
+					else done(out);
+				};
+				tick();
+			})
+	);
+	await summary.click();
+	const between = await frames;
+	expect(Math.min(...between), 'the card never overlaps the one below, in any frame').toBeGreaterThan(8);
+	expect((await gap()).between).toBeLessThan(20);
 });

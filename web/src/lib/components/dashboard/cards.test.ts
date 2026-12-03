@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_IDS, COLUMNS, defaults, move, nudge, remove, resize, resolveLayout, restore, reset, shape, visible, type Device, type Slot } from './cards.js';
+import { CARD_IDS, COLUMNS, GAP, ROW, UNIT, defaults, move, nudge, remove, resize, resolveLayout, restore, reset, rowSpan, shape, visible, type Device, type Slot } from './cards.js';
 
 const ids = (l: Slot[]) => l.map((s) => s.id);
 
@@ -222,5 +222,15 @@ describe('editing keeps a layout valid', () => {
 		const back = resolveLayout(saved, 'desktop');
 		expect(back.find((s) => s.id === 'year')!.off).toBe(true);
 		expect(visible(back).map((s) => s.id)).not.toContain('year');
+	});
+});
+
+describe('the grid row unit', () => {
+	it('divides a card row plus its gap, so every card height is a whole number of grid rows', () => {
+		expect((ROW + GAP) % UNIT).toBe(0);
+		for (const id of CARD_IDS) for (const device of DEVICES) for (const h of shape(id, device).h) expect(Number.isInteger(rowSpan(h))).toBe(true);
+	});
+	it('a tile of h card rows is as tall as h rows and the gaps between them', () => {
+		for (const h of [1, 2, 5, 14]) expect(rowSpan(h) * UNIT - GAP).toBe(h * ROW + (h - 1) * GAP);
 	});
 });
