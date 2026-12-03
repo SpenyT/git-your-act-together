@@ -11,14 +11,24 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
+	// Every core in CI (Playwright's default is half): each test signs up its own user, so they don't collide.
+	workers: process.env.CI ? '100%' : undefined,
 	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
 	use: {
 		baseURL: `http://localhost:${PORT}`,
 		trace: 'retain-on-failure'
 	},
 	projects: [
-		{ name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-		{ name: 'phone', use: { ...devices['Pixel 7'] }, grep: /@phone/ }
+		{ name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: 'perf.e2e.ts' },
+		{ name: 'phone', use: { ...devices['Pixel 7'] }, grep: /@phone/ },
+		// Frame-timing asserts (no long task over 50 ms): run last and alone, so parallel workers can't eat their CPU.
+		{
+			name: 'perf',
+			use: { ...devices['Desktop Chrome'] },
+			testMatch: 'perf.e2e.ts',
+			dependencies: ['desktop', 'phone'],
+			fullyParallel: false
+		}
 	],
 	webServer: {
 		command: `npm run dev -- --port ${PORT} --strictPort`,
