@@ -185,7 +185,7 @@
 		{/if}
 		<!-- Tiles: a width in columns and a height in rows each; the browser packs them. Only the cards
 		     that are on the page are mounted, so a removed card costs nothing. -->
-		<div class="tiles" bind:this={gridEl} style="--cols: {COLUMNS[device]}; --row: {ROW}px; --gap: {GAP}px; --unit: {UNIT}px">
+		<div class="tiles" class:fit={device === 'phone'} bind:this={gridEl} style="--cols: {COLUMNS[device]}; --row: {ROW}px; --gap: {GAP}px; --unit: {UNIT}px">
 			{#each tiles as t (t.id)}
 				{@const Card = CARD[t.id]}
 				<div
@@ -285,6 +285,26 @@
 		height: auto;
 		min-height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--gap));
 		overflow: visible;
+	}
+	/* On a phone the cards are one stack, so a fixed height only leaves empty space under short content:
+	   each card is as tall as what it shows, and its height is a ceiling past which it scrolls. */
+	.tiles.fit {
+		grid-auto-rows: auto;
+	}
+	.tiles.fit .tile {
+		grid-row: auto !important;
+	}
+	.tiles.fit .body > :global(*) {
+		height: auto;
+		max-height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--gap));
+	}
+	/* the year map sizes its squares from the room it is given, so it keeps its set height */
+	.tiles.fit .tile[data-card='year'] .body > :global(*) {
+		height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--gap));
+	}
+	.tiles.fit .tile[data-card='commit'] .body > :global(*) {
+		min-height: 0;
+		max-height: none;
 	}
 	.tile:focus-within {
 		position: relative;
