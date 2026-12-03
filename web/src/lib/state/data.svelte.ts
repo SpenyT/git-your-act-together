@@ -1,3 +1,4 @@
+import type { Json } from '../database.types.js';
 import { plan as computePlan, sha1 } from '../engine/index.js';
 import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
@@ -70,6 +71,8 @@ class AppData {
 	busyBlocks = $state<Row<'busy_blocks'>[]>([]);
 	/** The study timer: method and running state, shared by all your devices. */
 	study = $state<Study>({ ...DEFAULT_STUDY, run_id: crypto.randomUUID() });
+	/** How the Today page is arranged on each kind of device, as saved (see dashboard/cards.ts). */
+	layouts = $state<Record<'desktop' | 'phone', unknown>>({ desktop: null, phone: null });
 	today = $state(localDate());
 	/** Message from the last failed save, for the UI to show. */
 	error = $state('');
@@ -129,11 +132,12 @@ class AppData {
 			supabase.from('branches').select('*').order('created_at'),
 			supabase.from('item_deps').select('*'),
 			supabase.from('skips').select('*'),
-			supabase.from('commits').select('*').order('at', { ascending: false }).limit(200)
+			supabase.from('commits').select('*').order('at', { ascending: false }).limit(200),
+			supabase.from('layouts').select('*').maybeSingle()
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
-		const [qCourses, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits] = res;
+		const [qCourses, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits, qLayouts] = res;
 
 		// The text columns are decrypted here, so everything past this point (state, planner, pages) sees plain text.
 		const text: Record<Table, Rec[]> = {
@@ -173,6 +177,7 @@ class AppData {
 		this.calendars = text.calendars as Row<'calendars'>[];
 		this.busyBlocks = qBusyBlocks.data ?? [];
 		this.study = (qStudy.data as Study | null) ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() };
+		this.layouts = { desktop: qLayouts.data?.desktop ?? null, phone: qLayouts.data?.phone ?? null };
 		this.branches = text.branches as Row<'branches'>[];
 		this.deps = qDeps.data ?? [];
 		this.skips = qSkips.data ?? [];
@@ -334,7 +339,7 @@ class AppData {
 	/** Start listening for changes to this user's rows. Safe to call repeatedly. */
 	subscribe() {
 		if (this.channel) return;
-		const tables = ['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'branches', 'item_deps', 'skips', 'commits'] as const;
+		const tables = ['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'branches', 'item_deps', 'skips', 'commits', 'layouts'] as const;
 		let ch = supabase.channel(`sync:${this.userId}`);
 		for (const table of tables) {
 			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
@@ -818,6 +823,14 @@ class AppData {
 				}
 				return supabase.from('study').upsert({ ...next, user_id: this.userId });
 			}
+		);
+	}
+
+	/** Save how Today is arranged on this kind of device (once per change, never while dragging). */
+	setLayout(device: 'desktop' | 'phone', list: unknown[]) {
+		return this.save(
+			() => (this.layouts = { ...this.layouts, [device]: list }),
+			() => supabase.from('layouts').upsert(device === 'desktop' ? { user_id: this.userId, desktop: list as Json } : { user_id: this.userId, phone: list as Json })
 		);
 	}
 

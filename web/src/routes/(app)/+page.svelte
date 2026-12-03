@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { getLocale } from '#lib/i18n.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
@@ -12,10 +14,26 @@
 	import OnTrack from '#lib/components/dashboard/OnTrack.svelte';
 	import CourseProgress from '#lib/components/dashboard/CourseProgress.svelte';
 	import WorkloadAhead from '#lib/components/dashboard/WorkloadAhead.svelte';
-	import { smoothHeight } from '#lib/animate.js';
 	import YearGrid from '#lib/components/dashboard/YearGrid.svelte';
+	import { COLUMNS, GAP, ROW, resolveLayout, visible, type CardId, type Device } from '#lib/components/dashboard/cards.js';
+
+	const CARD: Record<CardId, Component> = {
+		commit: CommitBar,
+		log: CommitLog,
+		today: TodayCard,
+		week: WeekHours,
+		track: OnTrack,
+		courses: CourseProgress,
+		load: WorkloadAhead,
+		year: YearGrid
+	};
 
 	const date = $derived(parseDay(data.today).toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' }));
+
+	// A phone and a computer keep their own arrangement. The 900px line is the one the whole app uses.
+	const wide = new MediaQuery('(min-width: 900px)');
+	const device = $derived<Device>(wide.current ? 'desktop' : 'phone');
+	const tiles = $derived(visible(resolveLayout(data.layouts[device], device)));
 </script>
 
 <svelte:head><title>{m.dash_title()}</title></svelte:head>
@@ -29,22 +47,17 @@
 		<FilterChips />
 	</header>
 
-	<!-- Two independent columns on desktop, so a card growing (the commit line's lint messages, its
-	     formats list, the log opening) only moves what is under it in its own column. On phones the
-	     columns dissolve and `order` sets the reading order. -->
-	<div class="grid">
-		<div class="alertslot"><AlertBar /></div>
-		<div class="col">
-			<div class="k" use:smoothHeight><CommitBar /></div>
-			<div class="a" use:smoothHeight><TodayCard /></div>
-			<div class="c" use:smoothHeight><OnTrack /></div>
-		</div>
-		<div class="col">
-			<div class="l" use:smoothHeight><CommitLog /></div>
-			<div class="b" use:smoothHeight><WeekHours /></div>
-			<div class="d" use:smoothHeight><CourseProgress /></div>
-			<div class="e" use:smoothHeight><WorkloadAhead /></div>
-			<div class="y"><YearGrid /></div>
+	<div class="page">
+		<AlertBar />
+		<!-- Tiles: a width in columns and a height in rows each; the browser packs them. Only the cards
+		     that are on the page are mounted, so a removed card costs nothing. -->
+		<div class="tiles" style="--cols: {COLUMNS[device]}; --row: {ROW}px; --gap: {GAP}px">
+			{#each tiles as t (t.id)}
+				{@const Card = CARD[t.id]}
+				<div class="tile" data-card={t.id} style="grid-column: span {t.w}; grid-row: span {t.h}">
+					<Card />
+				</div>
+			{/each}
 		</div>
 	</div>
 </div>
@@ -54,63 +67,36 @@
 		margin: 2px 0 0;
 		color: var(--muted);
 	}
-	.grid {
+	.page {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 20px;
 	}
-	.col {
-		display: contents;
+	.tiles {
+		display: grid;
+		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+		grid-auto-rows: var(--row);
+		grid-auto-flow: row dense;
+		gap: var(--gap);
 	}
-	.col > div {
+	.tile {
 		min-width: 0;
+		min-height: 0;
 	}
-	.k {
-		order: 1;
+	/* The card fills its tile and scrolls inside it when it has more than fits. */
+	.tile > :global(*) {
+		height: 100%;
+		box-sizing: border-box;
+		overflow: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
 	}
-	.l {
-		order: 2;
+	/* The commit line opens suggestions and messages below itself: over the tiles, not clipped. */
+	.tile[data-card='commit'] > :global(*) {
+		overflow: visible;
 	}
-	.alertslot {
-		display: contents;
-	}
-	.alertslot > :global(*) {
-		order: 3;
-	}
-	.a {
-		order: 4;
-	}
-	.b {
-		order: 5;
-	}
-	.c {
-		order: 6;
-	}
-	.d {
-		order: 7;
-	}
-	.e {
-		order: 8;
-	}
-	.y {
-		order: 9;
-	}
-	@media (min-width: 900px) {
-		.grid {
-			display: grid;
-			grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-			gap: 20px;
-			align-items: start;
-		}
-		.col {
-			display: flex;
-			flex-direction: column;
-			gap: 20px;
-			min-width: 0;
-		}
-		.alertslot > :global(*) {
-			grid-column: 1 / -1;
-			order: 0;
-		}
+	.tile:focus-within {
+		position: relative;
+		z-index: 3;
 	}
 </style>
