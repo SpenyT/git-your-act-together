@@ -15,6 +15,8 @@ mkdirSync(out, { recursive: true });
 copyFileSync(join(lib, 'date-core.ts'), join(out, 'date-core.ts'));
 // the app's end-to-end encryption, so the function can read and write text for a user who shared their key
 copyFileSync(join(lib, 'vault.ts'), join(out, 'vault.ts'));
+// the Today tiles' rules (pure, no imports), so a layout set by an assistant is one the app accepts
+copyFileSync(join(lib, 'components', 'dashboard', 'cards.ts'), join(out, 'cards.ts'));
 
 // plan-input.ts: Deno needs real file extensions, and the two type-only imports point at app
 // modules that aren't copied (the function has its own row types), so they become loose aliases.

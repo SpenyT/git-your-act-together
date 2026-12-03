@@ -23,10 +23,10 @@
 <p>Other assistants that sign in through OAuth use the same address.</p>
 
 <h2>What it can do</h2>
-<p><b>Read:</b> today's plan, the days ahead, your courses and items, and your planning settings (weekly hours, days off, study timer, and the names of your imported calendars).</p>
+<p><b>Read:</b> today's plan, the days ahead, your courses and items, and your planning settings (weekly hours, days off, study timer, the names of your imported calendars, and how your Today page is arranged).</p>
 <p>
 	<b>Change, when you ask:</b> add courses and items, edit an item (deadline, estimate, notes, done), log time worked, set your weekly hours and one-off days off, set the study timer, rename, recolour or archive a course, and turn an
-	imported calendar's busy time on or off. After a change it tells you if anything no longer fits.
+	imported calendar's busy time on or off, and rearrange, resize or hide the cards of your Today page, on desktop and on phone. After a change it tells you if anything no longer fits.
 </p>
 <p>
 	<b>It cannot:</b> delete anything, change your account, email or encryption, read your calendar subscription addresses, or connect new calendars. Every change it makes is recorded in your change log, marked with the assistant's

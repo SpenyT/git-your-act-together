@@ -74,7 +74,7 @@
 
 	// Dragging. The tile follows the pointer by transform alone (no layout work); when the pointer is
 	// over another tile, the list is re-ordered live and the others glide aside (the page animates them).
-	let drag: { pid: number; x0: number; y0: number; gx: number; gy: number; x: number; y: number; started: boolean; before: Slot[]; moved: number; raf: number } | null = null;
+	let drag: { pid: number; x0: number; y0: number; gx: number; gy: number; x: number; y: number; started: boolean; before: Slot[]; moved: number; raf: number; last?: Slot['id'] } | null = null;
 
 	// While a pointer drags or resizes this tile, no tile's size is animated (see glide in animate.ts).
 	let holding = false;
@@ -117,15 +117,21 @@
 		el.style.transform = `translate3d(${x - d.gx - el.offsetLeft}px, ${y - d.gy - el.offsetTop}px, 0) ${prefersReducedMotion.current ? '' : 'scale(1.02)'}`;
 		const now = performance.now();
 		if (now - d.moved > 150) {
-			for (const o of Array.from(grid().children) as HTMLElement[]) {
-				if (o === el || x < o.offsetLeft || x >= o.offsetLeft + o.offsetWidth || y < o.offsetTop || y >= o.offsetTop + o.offsetHeight) continue;
-				const id = o.dataset.card as Slot['id'] | undefined;
-				const mv = id && move(list, cell.id, id);
-				if (mv) {
+			// Which tile's place is under the pointer (offsets are where tiles land, not where they glide).
+			const hit = (Array.from(grid().children) as HTMLElement[]).find(
+				(o) => o.dataset.card && x >= o.offsetLeft && x < o.offsetLeft + o.offsetWidth && y >= o.offsetTop && y < o.offsetTop + o.offsetHeight
+			);
+			const id = hit?.dataset.card as Slot['id'] | undefined;
+			// After a swap the other tile's new place can still be under the pointer, and swapping again
+			// would undo it, back and forth. So the tile just swapped with is skipped until the pointer leaves it.
+			if (id !== d.last) d.last = undefined;
+			if (id && id !== cell.id && id !== d.last) {
+				const mv = move(list, cell.id, id);
+				if (mv !== list) {
 					set(mv);
 					d.moved = now;
+					d.last = id;
 				}
-				break;
 			}
 		}
 		d.raf = requestAnimationFrame(frame);
