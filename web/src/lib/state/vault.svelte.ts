@@ -51,7 +51,8 @@ const cache = {
 	},
 	get: (userId: string) => cache.run<{ key: CryptoKey; fp: string }>('readonly', (s) => s.get(userId)),
 	put: (userId: string, key: CryptoKey, fp: string) => cache.run('readwrite', (s) => s.put({ key, fp }, userId)),
-	drop: (userId: string) => cache.run('readwrite', (s) => s.delete(userId))
+	drop: (userId: string) => cache.run('readwrite', (s) => s.delete(userId)),
+	clear: () => cache.run('readwrite', (s) => s.clear())
 };
 
 const toKeys = (r: Row<'vault'>): VaultKeys => ({
@@ -352,6 +353,11 @@ class Vault {
 		this.wrappedPrevious = null;
 		this.passkeys = [];
 		this.status = 'ask';
+	}
+
+	/** Signed out without us noticing (revoked, or signed out everywhere): no key may stay behind in this browser. */
+	forgetAll() {
+		return cache.clear();
 	}
 
 	/** On sign-out: this browser forgets the key. */
