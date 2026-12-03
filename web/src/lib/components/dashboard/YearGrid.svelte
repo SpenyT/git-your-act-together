@@ -88,6 +88,9 @@
 		flex: 1 1 0;
 		min-height: 0;
 		container-type: size;
+		/* when the squares are limited by width, the room left over is split above and below, not all under the map */
+		display: grid;
+		align-content: center;
 	}
 	.months,
 	.weeks {
