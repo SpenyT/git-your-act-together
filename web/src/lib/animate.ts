@@ -28,7 +28,10 @@ export function smoothHeight(node: HTMLElement, opts: { clip?: boolean; onsize?:
 			anim = undefined;
 			// something else changed while it ran: carry on from where it ended
 			const now = box().height;
-			if (Math.abs(now - to) >= 2) run(to, now);
+			if (Math.abs(now - to) >= 2) {
+				opts.onsize?.(now); // it changed again while it ran (a quick open and close): report where it ended
+				run(to, now);
+			}
 			height = now;
 		};
 	}
@@ -61,6 +64,9 @@ export function smoothHeight(node: HTMLElement, opts: { clip?: boolean; onsize?:
  * position is not touched: a tile that moves has its own glide (`animate:flip`). Same exceptions as
  * smoothHeight: reduced motion, the first screen, and the window being resized.
  */
+/** While a pointer is dragging or resizing a tile, boxes are not animated: the drag measures them. */
+export const glide = { held: 0 };
+
 export function glideBox(node: HTMLElement) {
 	let w = -1;
 	let h = -1;
@@ -88,7 +94,7 @@ export function glideBox(node: HTMLElement) {
 			h = nh;
 			return;
 		}
-		const calm = !matchMedia('(prefers-reduced-motion: reduce)').matches && !ui.intro && performance.now() - resizedAt > 250;
+		const calm = !matchMedia('(prefers-reduced-motion: reduce)').matches && !ui.intro && !glide.held && performance.now() - resizedAt > 250;
 		if (calm && (Math.abs(nw - w) >= 2 || Math.abs(nh - h) >= 2)) run(w, h, nw, nh);
 		w = nw;
 		h = nh;

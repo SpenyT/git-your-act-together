@@ -181,3 +181,53 @@ test('a tile glides to its new width instead of jumping', async ({ signedIn: pag
 	expect(to).toBeGreaterThan(from + 20);
 	expect(widths.some((w) => w > from + 5 && w < to - 5), 'a frame between the old and the new width').toBe(true);
 });
+
+test('clicking Formats quickly leaves the tile the size of what is shown, and selects no text', async ({ signedIn: page }) => {
+	const summary = page.locator('details.formats summary');
+	const card = page.locator('[data-card="commit"] .term');
+	const below = page.locator('[data-card="today"]');
+	await expect(summary).toBeVisible();
+	await page.waitForTimeout(500);
+	const folded = (await card.boundingBox())!.height;
+	// Clicks that land while the previous open/fold animation is still running (the tile used to keep the
+	// open height when the last one was missed), then a double click, which would select the word.
+	let open = false;
+	for (const wait of [30, 90, 150, 220, 300, 380, 60, 10, 250, 120, 40, 330, 180, 20]) {
+		await summary.click();
+		open = !open;
+		await page.waitForTimeout(wait);
+	}
+	if (open) await summary.click();
+	await summary.dblclick();
+	await summary.dblclick();
+	await expect(page.locator('details.formats')).not.toHaveAttribute('open', '');
+	await expect.poll(async () => (await card.boundingBox())!.height).toBeLessThan(folded + 4);
+	const space = async () => (await below.boundingBox())!.y - (await card.boundingBox())!.y - (await card.boundingBox())!.height;
+	await expect.poll(space, { timeout: 3000 }).toBeLessThan(18);
+	expect(await page.evaluate(() => String(getSelection()))).toBe('');
+});
+
+test('dragging the corner handle resizes a card with the mouse, in steps, and a short commit line cannot be made taller', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1400, height: 1400 });
+	await edit(page);
+	await page.waitForTimeout(500);
+	const grid = (await page.locator('.tiles').boundingBox())!;
+	const col = (grid.width - 16 * 11) / 12 + 16;
+	const handle = (await page.locator('[data-card="week"] .resize').boundingBox())!;
+	const x = handle.x + handle.width / 2;
+	const y = handle.y + handle.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + col * 1.1, y, { steps: 6 });
+	await page.mouse.move(x + col * 2.1, y, { steps: 6 });
+	await page.mouse.up();
+	// two columns wider (the tile also reflows upward as it widens, so its row count may shift a little)
+	const [cols] = await span(page, 'week');
+	expect(['span 7', 'span 8']).toContain(cols);
+
+	// the commit line is two rows, and that is all it can be
+	await page.getByRole('group', { name: /^Commit line/ }).focus();
+	await page.keyboard.press('Shift+ArrowDown');
+	await page.keyboard.press('Shift+ArrowDown');
+	expect((await span(page, 'commit'))[1]).toBe('span 2');
+});

@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { m } from '#lib/paraglide/messages.js';
 	import Icon from '../Icon.svelte';
+	import { glide } from '#lib/animate.js';
 	import { COLUMNS, GAP, ROW, move, nudge, remove, resize, shape, visible, type Device, type Slot } from './cards.js';
 
 	/**
@@ -75,6 +76,15 @@
 	// over another tile, the list is re-ordered live and the others glide aside (the page animates them).
 	let drag: { pid: number; x0: number; y0: number; gx: number; gy: number; x: number; y: number; started: boolean; before: Slot[]; moved: number; raf: number } | null = null;
 
+	// While a pointer drags or resizes this tile, no tile's size is animated (see glide in animate.ts).
+	let holding = false;
+	function hold(on: boolean) {
+		if (on === holding) return;
+		holding = on;
+		glide.held += on ? 1 : -1;
+	}
+	onDestroy(() => hold(false));
+
 	function down(e: PointerEvent) {
 		const t = e.target as HTMLElement;
 		if (e.button !== 0 || t.closest('button, .resize')) return;
@@ -89,6 +99,7 @@
 		drag.y = e.clientY;
 		if (!drag.started && Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > 4) {
 			drag.started = true;
+			hold(true);
 			lift(cell.id);
 			frame();
 		}
@@ -125,6 +136,7 @@
 		drag = null;
 		cancelAnimationFrame(d.raf);
 		if (!d.started) return;
+		hold(false);
 		const el = tile();
 		const from = el.style.transform;
 		el.style.transform = '';
@@ -139,6 +151,7 @@
 		if (e.button !== 0) return;
 		e.stopPropagation();
 		size = { pid: e.pointerId, before: list };
+		hold(true);
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 	}
 	function stretch(e: PointerEvent) {
@@ -167,6 +180,7 @@
 		const before = size.before;
 		size = null;
 		pushing = false;
+		hold(false);
 		commit(before, m.layout_resized({ card: name }));
 	}
 </script>
