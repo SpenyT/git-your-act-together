@@ -140,10 +140,17 @@ test('opening the format guide pushes the cards under the commit line down, and 
 	await page.locator('details.formats summary').click();
 	await expect.poll(gap).toBeGreaterThanOrEqual(0); // nothing sits under the open guide
 	expect((await card.boundingBox())!.height).toBeGreaterThan(200);
+	// ...and the gap is the grid's own 16px, not up to a whole row more
+	const term = page.locator('[data-card="commit"] .term');
+	const space = async () => (await below.boundingBox())!.y - (await term.boundingBox())!.y - (await term.boundingBox())!.height;
+	await expect.poll(space).toBeGreaterThan(14);
+	await expect.poll(space).toBeLessThan(18);
 
 	await page.getByRole('button', { name: 'Edit layout' }).click();
 	await expect(page.locator('details.formats')).not.toHaveAttribute('open', '');
 	await expect.poll(async () => (await card.boundingBox())!.height).toBeLessThan(200);
+	await expect.poll(space).toBeGreaterThan(14);
+	await expect.poll(space).toBeLessThan(18);
 });
 
 // Sample a tile's width every frame while it is resized: a smooth resize has frames between the old

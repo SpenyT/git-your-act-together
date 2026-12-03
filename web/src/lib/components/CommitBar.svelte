@@ -449,6 +449,12 @@
 		font-family: ui-monospace, monospace;
 		font-variant-numeric: tabular-nums;
 	}
+	/* the Today page tops the box up to whole grid rows, so the gap under it stays the grid's gap */
+	.term::after {
+		content: '';
+		display: block;
+		height: var(--fill, 0px);
+	}
 	.term {
 		border: 1px solid var(--line);
 		border-radius: 12px;
