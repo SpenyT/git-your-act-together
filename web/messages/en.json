@@ -1128,5 +1128,20 @@
 	"err_body": "This page couldn't load. It is often a dropped connection, so reloading usually fixes it.",
 	"err_code": "Error {status}",
 	"err_reload": "Reload",
-	"err_home": "Back to the start"
+	"err_home": "Back to the start",
+	"oauth_title": "Connect an assistant · Git your act together",
+	"oauth_heading": "Connect {client} to your plan?",
+	"oauth_lede": "{client} ({host}) is asking to use your account.",
+	"oauth_can_title": "If you allow it, it can",
+	"oauth_can_read": "Read your courses, items, logged time and weekly hours",
+	"oauth_can_plan": "See your plan for today and the days ahead",
+	"oauth_note": "You can disconnect it at any time in Settings. It stops working right away, but what it has already read stays with it.",
+	"oauth_signed_in_as": "Signed in as {email}",
+	"oauth_allow": "Allow",
+	"oauth_deny": "Deny",
+	"oauth_working": "Connecting…",
+	"oauth_loading": "Loading the request…",
+	"oauth_invalid": "This request is missing or has expired. Go back to the assistant and try again.",
+	"oauth_failed": "The connection could not be completed: {reason}",
+	"oauth_denied": "You denied the connection. You can close this page."
 }

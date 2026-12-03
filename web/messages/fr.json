@@ -1128,5 +1128,20 @@
 	"err_body": "Cette page n’a pas pu se charger. C’est souvent une connexion interrompue\u00a0: recharger la page suffit généralement.",
 	"err_code": "Erreur {status}",
 	"err_reload": "Recharger",
-	"err_home": "Retour à l’accueil"
+	"err_home": "Retour à l’accueil",
+	"oauth_title": "Connecter un assistant · Git your act together",
+	"oauth_heading": "Connecter {client} à votre plan ?",
+	"oauth_lede": "{client} ({host}) demande à utiliser votre compte.",
+	"oauth_can_title": "Si vous l’autorisez, il pourra",
+	"oauth_can_read": "Lire vos cours, vos tâches, le temps enregistré et vos heures hebdomadaires",
+	"oauth_can_plan": "Consulter votre plan du jour et des jours à venir",
+	"oauth_note": "Vous pouvez le déconnecter à tout moment dans les paramètres. Il cesse alors de fonctionner aussitôt, mais ce qu’il a déjà lu lui reste acquis.",
+	"oauth_signed_in_as": "Connecté en tant que {email}",
+	"oauth_allow": "Autoriser",
+	"oauth_deny": "Refuser",
+	"oauth_working": "Connexion en cours…",
+	"oauth_loading": "Chargement de la demande…",
+	"oauth_invalid": "Cette demande est introuvable ou a expiré. Retournez dans l’assistant et réessayez.",
+	"oauth_failed": "La connexion n’a pas pu aboutir : {reason}",
+	"oauth_denied": "Vous avez refusé la connexion. Vous pouvez fermer cette page."
 }

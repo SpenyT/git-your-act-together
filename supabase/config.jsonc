@@ -449,12 +449,12 @@
 
     // OAuth server configuration
     "oauth_server": {
-      // Enable OAuth server functionality
-      "enabled": false,
-      // Path for OAuth consent flow UI
+      // Lets AI assistants (Claude, ChatGPT, ...) connect to the mcp function (see DEPLOY.md)
+      "enabled": true,
+      // Path for OAuth consent flow UI (web/src/routes/oauth/consent)
       "authorization_url_path": "/oauth/consent",
-      // Allow dynamic client registration
-      "allow_dynamic_registration": false
+      // Assistants register themselves as OAuth clients
+      "allow_dynamic_registration": true
     }
   },
 

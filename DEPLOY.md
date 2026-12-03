@@ -124,6 +124,13 @@ What to know when running it:
 - **The passphrase is stretched with Argon2id in the WASM engine** (`engine/src/kdf.rs`, 19 MiB, 2 passes). The cost is stored per vault, so it can be raised later without locking anyone out.
 - **Calendar links and Google access are not end-to-end.** They stay sealed with `CALENDAR_KEY`, because the functions must read them. The privacy page says so.
 
+### 10. AI assistants (MCP)
+Users can connect Claude (or any MCP client) to their account. The `mcp` Edge Function is the endpoint, `https://<ref>.supabase.co/functions/v1/mcp`; Supabase Auth is the OAuth server, and `/oauth/consent` on the site is where users approve.
+1. In Supabase, go to **Authentication → OAuth Server** and turn it on. Set **Authorization Path** to `/oauth/consent`, and turn on **Allow Dynamic OAuth Apps** (assistants register themselves). The Site URL from step 1 is where users land.
+2. OAuth access tokens are signed with the project's JWT signing keys: under **Project Settings → JWT Keys**, make sure an asymmetric key (ES256 or RS256) is the current one.
+3. Nothing else to set: the function reuses `SUPABASE_URL` and `SUPABASE_ANON_KEY`, and CI copies the planner and the engine into it before deploy (`npm run vendor:mcp`).
+4. Check it: `curl https://<ref>.supabase.co/functions/v1/mcp/.well-known/oauth-protected-resource` returns JSON, and a POST without a token returns 401 with a `WWW-Authenticate` header. Then add the URL as a custom connector in Claude.
+
 ### 6. Mail to privacy@
 The privacy policy and terms give `privacy@gityouracttogether.com` as the contact.
 1. In Cloudflare, open **Email → Email Routing**, enable it, and add your own inbox under **Destination addresses**. Then click the link in the verification email it sends.
