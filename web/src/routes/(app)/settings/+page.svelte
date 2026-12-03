@@ -61,7 +61,7 @@
 		if (!el) return;
 		el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 		el.classList.add('hit');
-		const t = setTimeout(() => el.classList.remove('hit'), 1600);
+		const t = setTimeout(() => el.classList.remove('hit'), 2600);
 		return () => clearTimeout(t);
 	});
 	const about = $derived<Record<string, string>>(Object.fromEntries(settingsSections().map((s) => [s.id, s.hay])));
@@ -351,10 +351,12 @@
 		cursor: pointer;
 	}
 	:global(section.hit) {
-		animation: hit 1.6s var(--ease-out-expo);
+		animation: hit 2.6s ease-in-out;
 	}
+	/* eases in to the glow, holds a moment, then eases back out */
 	@keyframes -global-hit {
-		from {
+		35%,
+		55% {
 			box-shadow: 0 0 0 4px var(--accent-wash);
 			border-color: var(--accent-text);
 		}
