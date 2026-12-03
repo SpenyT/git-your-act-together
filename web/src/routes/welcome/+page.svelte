@@ -6,10 +6,12 @@
 	// Landing page for signed-out visitors (the (app) guard sends a bare "/" here).
 	// The demo on the right is a looping illustration with sample data, not the live planner.
 
-	// Scale the fixed-size 3D stage down to whatever width the column has.
+	// The fixed-size 3D stage scales down to the width of its column. CSS does it (see .frame), so the
+	// first paint is already the right size; this is only for browsers that can't divide lengths there.
 	const STAGE_W = 640;
 	function fit(node: HTMLElement) {
-		const ro = new ResizeObserver(([e]) => node.style.setProperty('--s', String(Math.min(1, e.contentRect.width / STAGE_W))));
+		if (CSS.supports('opacity', 'calc(1px / 1px)')) return;
+		const ro = new ResizeObserver(([e]) => node.style.setProperty('--fit', String(Math.min(1, e.contentRect.width / STAGE_W))));
 		ro.observe(node);
 		return { destroy: () => ro.disconnect() };
 	}
@@ -424,6 +426,7 @@
 		align-items: stretch;
 		gap: 24px;
 		min-width: 0;
+		container-type: inline-size; /* .frame scales to this width */
 	}
 	.commit {
 		position: relative;
@@ -465,9 +468,14 @@
 	}
 
 	.frame {
-		--s: 1;
+		--s: var(--fit, 1);
 		position: relative;
 		height: calc(600px * var(--s));
+	}
+	@supports (opacity: calc(1px / 1px)) {
+		.frame {
+			--s: min(1, calc(100cqw / 640px));
+		}
 	}
 	.scene {
 		position: absolute;
@@ -484,6 +492,9 @@
 		inset: 0;
 		transform-style: preserve-3d;
 		transform: rotateX(56deg) rotateZ(-34deg);
+		/* The tilted panels sit right of their own box's center; this pulls them under the commit bar.
+		   Their offset shrinks as the stack turns, so @keyframes turn moves this to match. */
+		translate: -84px 0;
 	}
 	.pl {
 		position: absolute;
@@ -672,6 +683,7 @@
 	@keyframes turn {
 		to {
 			transform: rotateX(56deg) rotateZ(-28deg);
+			translate: -56px 0;
 		}
 	}
 	@keyframes type {

@@ -29,3 +29,16 @@ test('a signed-out visit to / goes to the landing page before the app loads', as
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	expect(documents).toEqual(['/', '/welcome']);
 });
+
+// The landing demo is a fixed 640px stage scaled to its column. It used to be scaled by JavaScript,
+// so it painted at full size and shrank once the app loaded. CSS does it now: it fits, and no script
+// sets a size on it.
+test('the landing demo is sized by CSS and fits its column', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto('/welcome');
+	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	const frame = page.locator('.frame');
+	await expect(frame).not.toHaveAttribute('style', /--(s|fit)/);
+	const [f, scene] = await Promise.all([frame.boundingBox(), page.locator('.scene').boundingBox()]);
+	expect(f && scene && scene.width <= f.width + 1).toBe(true);
+});
