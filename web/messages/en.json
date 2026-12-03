@@ -1135,6 +1135,7 @@
 	"oauth_can_title": "If you allow it, it can",
 	"oauth_can_read": "Read your courses, items, logged time and weekly hours",
 	"oauth_can_plan": "See your plan for today and the days ahead",
+	"oauth_can_write": "Add and change your items, log time you worked, and change your weekly hours and timer settings. It can't delete anything.",
 	"oauth_note": "You can disconnect it at any time in Settings. It stops working right away, but what it has already read stays with it.",
 	"oauth_signed_in_as": "Signed in as {email}",
 	"oauth_allow": "Allow",

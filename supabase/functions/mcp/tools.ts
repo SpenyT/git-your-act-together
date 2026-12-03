@@ -1,58 +1,17 @@
-// The tools an assistant can call. To add one: another `tool(...)` call below. It gets the
-// request's context (the user's database client, their zone), RLS limits every query to their
-// own rows, and a thrown Error comes back to the assistant as a readable tool error.
+// The tools an assistant can call. To add one: another `tool(...)` call. It gets the request's
+// context (the user's database client, their zone), RLS limits every query to their own rows,
+// and a thrown ToolError comes back to the assistant as a readable message.
+// Read tools are here; the ones that change data are in write-tools.ts.
 import type { McpServer } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js';
-import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
-import { computePlan, dayIn, loadData, timeIn, type Data, type Plan, type Row } from './plan.ts';
+import { type Ctx, labeller, makeKit, must } from './kit.ts';
+import { registerWriteTools } from './write-tools.ts';
 
-export interface Ctx {
-	db: SupabaseClient;
-	/** IANA zone the user's days are in. */
-	tz: string;
-}
-
-/** Thrown for things the assistant should be told plainly (not a crash). */
-class ToolError extends Error {}
+export type { Ctx } from './kit.ts';
 
 export function registerTools(server: McpServer, ctx: Ctx) {
-	const today = dayIn(ctx.tz)();
-	const time = timeIn(ctx.tz);
-	const day = dayIn(ctx.tz);
-	let cached: Promise<{ data: Data; plan: Plan }> | undefined;
-
-	/** The user's rows and plan, loaded once per request. */
-	const load = () =>
-		(cached ??= (async () => {
-			// ponytail: end-to-end encrypted accounts are refused until the key handoff exists
-			const vault = await ctx.db.from('vault').select('wrapped_by_passphrase').maybeSingle();
-			if (vault.data?.wrapped_by_passphrase)
-				throw new ToolError('This account uses end-to-end encryption, which assistants cannot read yet. Ask the user to turn it off in Settings to use this connector.');
-			const data = await loadData(ctx.db);
-			return { data, plan: computePlan(data, today, ctx.tz) };
-		})());
-
-	/** Registers a read-only tool whose result is sent as JSON. */
-	function tool<S extends z.ZodRawShape>(name: string, description: string, shape: S, run: (args: z.infer<z.ZodObject<S>>) => Promise<unknown>) {
-		server.registerTool(name, { description, inputSchema: shape, annotations: { readOnlyHint: true } }, async (args: z.infer<z.ZodObject<S>>) => {
-			try {
-				return { content: [{ type: 'text' as const, text: JSON.stringify(await run(args)) }] };
-			} catch (e) {
-				if (!(e instanceof ToolError)) console.error('mcp tool failed:', name, e instanceof Error ? e.message : e);
-				return { isError: true, content: [{ type: 'text' as const, text: e instanceof ToolError ? e.message : 'Something went wrong reading your plan. Try again.' }] };
-			}
-		});
-	}
-
-	// What an item or course is called in answers.
-	const label = ({ courses, items }: Data) => {
-		const course = new Map(courses.map((c) => [c.id, c]));
-		const item = new Map(items.map((i) => [i.id, i]));
-		return (id: string) => {
-			const i = item.get(id) as Row | undefined;
-			return { item_id: id, title: i?.title ?? null, course: course.get(i?.course_id)?.code ?? null };
-		};
-	};
+	const kit = makeKit(server, ctx);
+	const { tool, load, today, day, time } = kit;
 
 	tool(
 		'get_today',
@@ -60,7 +19,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 		{},
 		async () => {
 			const { data, plan } = await load();
-			const name = label(data);
+			const name = labeller(data);
 			const d = plan.days.find((x) => x.date === today);
 			const doneToday = new Map<string, number>();
 			for (const l of data.logs) if (l.date === today) doneToday.set(l.item_id, (doneToday.get(l.item_id) ?? 0) + l.minutes);
@@ -83,7 +42,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 		{ days: z.number().int().min(1).max(60).default(14).describe('How many days to show, starting today.') },
 		async ({ days }) => {
 			const { data, plan } = await load();
-			const name = label(data);
+			const name = labeller(data);
 			return {
 				today,
 				time_zone: ctx.tz,
@@ -104,7 +63,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 			for (const l of data.logs) logged.set(l.item_id, (logged.get(l.item_id) ?? 0) + l.minutes);
 			return {
 				time_zone: ctx.tz,
-				courses: data.courses.map((c) => ({ id: c.id, code: c.code, name: c.name, archived: c.archived })),
+				courses: data.courses.map((c) => ({ id: c.id, code: c.code, name: c.name, color: c.color, archived: c.archived })),
 				items: data.items
 					.filter((i) => include_done || !i.done_at)
 					.sort((a, b) => a.due_at.localeCompare(b.due_at))
@@ -126,4 +85,31 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 			};
 		}
 	);
+
+	tool(
+		'get_settings',
+		"The user's planning settings: working minutes for each weekday, one-off day changes from today on, the study timer method, and imported calendars (which can be turned on or off to subtract their busy time).",
+		{},
+		async () => {
+			await kit.guard();
+			const q = await Promise.all([
+				ctx.db.from('availability').select('weekday, minutes'),
+				ctx.db.from('day_overrides').select('date, minutes').gte('date', today).order('date'),
+				ctx.db.from('study').select('focus_min, short_min, long_min, long_every, count_up, sound').maybeSingle(),
+				ctx.db.from('calendars').select('id, name, enabled').order('created_at') // never the address: it is a secret
+			]);
+			for (const r of q) must(r);
+			const hours = new Map((q[0].data ?? []).map((a) => [a.weekday as number, a.minutes as number]));
+			return {
+				time_zone: ctx.tz,
+				// a weekday the user never set counts as 120
+				weekday_minutes: Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((n, i) => [n, hours.get(i) ?? 120])),
+				day_changes: q[1].data ?? [],
+				study_timer: q[2].data ?? { focus_min: 25, short_min: 5, long_min: 15, long_every: 4, count_up: false, sound: 'chime' },
+				calendars: q[3].data ?? []
+			};
+		}
+	);
+
+	registerWriteTools(kit);
 }

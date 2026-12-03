@@ -1,0 +1,255 @@
+// The tools that change a user's data. Rules every one follows:
+// - validate everything before the first write, so a bad request changes nothing;
+// - write as the user (row-level security), never past a database constraint;
+// - record the change in their commit log, marked "(via <assistant>)", like the app does;
+// - answer with what no longer fits before its deadline, so the assistant can say so at once.
+// Deliberately absent: deleting anything, end-to-end encryption, the passphrase, connecting
+// calendars (their address is a secret), and the account itself. Those stay in the app.
+import { z } from 'npm:zod@3';
+import { type Kit, must, ToolError } from './kit.ts';
+import type { Row } from './plan.ts';
+import { daysBetween, LOCAL_TIME, MAX_DUE_DAYS, zonedToUtc } from './time.ts';
+
+// the app's palette (web/src/lib/state/data.svelte.ts), for courses created here
+const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
+const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const when = z.string().regex(LOCAL_TIME, 'Use YYYY-MM-DD or YYYY-MM-DDTHH:MM, in the user\'s own time zone.');
+const day = z.string().regex(DAY, 'Use YYYY-MM-DD.');
+const itemId = z.string().uuid().describe('An item id from list_items.');
+
+/** 90 → "1h 30", 120 → "2h", 45 → "45m": how the app words a duration in the log. */
+const duration = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${m}m`);
+
+export function registerWriteTools(kit: Kit) {
+	const { tool, load, commit, status, ctx, today } = kit;
+	const write = { write: true } as const;
+	const rewrite = { write: true, idempotent: true } as const;
+
+	/** A due date as the instant it means in the user's zone; refuses impossible dates and typo'd years. */
+	function dueAt(text: string): string {
+		const at = zonedToUtc(text, ctx.tz);
+		if (!at) throw new ToolError(`"${text}" is not a real date.`);
+		if (daysBetween(today, kit.day(at)) > MAX_DUE_DAYS) throw new ToolError(`"${text}" is more than three years away. Is the year a typo?`);
+		return at.toISOString();
+	}
+	const realDay = (text: string) => {
+		if (!zonedToUtc(text, 'UTC')) throw new ToolError(`"${text}" is not a real date.`);
+		return text;
+	};
+
+	tool(
+		'add_items',
+		'Add deadlines (exams, assignments, readings, projects) to the plan, creating a course the first time its code is used. Safe to retry: an item with the same course, title and due date is skipped. The reply says what no longer fits before its deadline.',
+		{
+			items: z
+				.array(
+					z.object({
+						course: z.string().trim().min(1).max(40).describe('Course code such as "SOEN 384", or a course id from list_items. A new code creates the course.'),
+						course_name: z.string().trim().max(200).optional().describe('Full name, used only when the course is new.'),
+						title: z.string().trim().min(1).max(300),
+						kind: z.enum(KINDS).default('assignment'),
+						due: when.describe('Deadline in the user\'s own time zone; a bare date means 23:59 that day.'),
+						estimate_minutes: z.number().int().min(1).max(60000).describe('Total working time needed, in minutes.'),
+						difficulty: z.number().int().min(1).max(5).default(3).describe('1 easy to 5 hard; harder work starts earlier.'),
+						notes: z.string().max(10000).optional()
+					})
+				)
+				.min(1)
+				.max(50)
+		},
+		async ({ items }) => {
+			const { data } = await load();
+			const byCode = new Map<string, Row>(data.courses.map((c) => [c.code.trim().toLowerCase(), c]));
+			const byId = new Map<string, Row>(data.courses.map((c) => [c.id, c]));
+			const created: Row[] = [];
+			const course = (ref: string, name?: string): Row => {
+				const known = UUID.test(ref) ? byId.get(ref.toLowerCase()) : byCode.get(ref.toLowerCase());
+				if (known) return known;
+				if (UUID.test(ref)) throw new ToolError(`There is no course with id ${ref}.`);
+				const c = { id: crypto.randomUUID(), code: ref.slice(0, 40), name: name || ref, color: PALETTE[(data.courses.length + created.length) % PALETTE.length] };
+				created.push(c);
+				byCode.set(c.code.toLowerCase(), c);
+				return c;
+			};
+			// the database writes a time as +00:00 and dueAt() as Z: compare them as instants
+			const have = new Set(data.items.map((i) => `${i.course_id}|${i.title.trim().toLowerCase()}|${new Date(i.due_at).toISOString()}`));
+			const skipped: string[] = [];
+			const rows: Row[] = [];
+			for (const i of items) {
+				const c = course(i.course, i.course_name);
+				const row = { id: crypto.randomUUID(), course_id: c.id, kind: i.kind, title: i.title, due_at: dueAt(i.due), est_minutes: i.estimate_minutes, difficulty: i.difficulty, notes: i.notes ?? null };
+				const key = `${row.course_id}|${row.title.toLowerCase()}|${row.due_at}`;
+				if (have.has(key)) skipped.push(row.title);
+				else rows.push(row);
+				have.add(key);
+			}
+			if (created.length) must(await ctx.db.from('courses').insert(created));
+			if (rows.length) {
+				must(await ctx.db.from('items').insert(rows));
+				await commit(rows.length === 1 ? `add: ${rows[0].title}` : `add: ${rows.length} items`, rows.length === 1 ? rows[0].id : null);
+			}
+			const code = new Map([...data.courses, ...created].map((c) => [c.id, c.code]));
+			return {
+				added: rows.map((r) => ({ id: r.id, title: r.title, course: code.get(r.course_id), due: r.due_at })),
+				already_existed: skipped,
+				created_courses: created.map((c) => c.code),
+				...(await status())
+			};
+		},
+		write
+	);
+
+	tool(
+		'update_item',
+		'Change an item: its title, notes, deadline, estimate, difficulty or kind, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it.',
+		{
+			item_id: itemId,
+			title: z.string().trim().min(1).max(300).optional(),
+			notes: z.string().max(10000).nullable().optional().describe('null clears the notes.'),
+			due: when.optional(),
+			estimate_minutes: z.number().int().min(1).max(60000).optional().describe('Not for an item split into subtasks: its estimate is their total.'),
+			difficulty: z.number().int().min(1).max(5).optional(),
+			kind: z.enum(KINDS).optional(),
+			done: z.boolean().optional()
+		},
+		async (a) => {
+			const { data } = await load();
+			const it = data.items.find((i) => i.id === a.item_id);
+			if (!it) throw new ToolError('There is no such item. Use list_items for the ids.');
+			const patch: Row = {};
+			if (a.title !== undefined) patch.title = a.title;
+			if (a.notes !== undefined) patch.notes = a.notes;
+			if (a.due !== undefined) patch.due_at = dueAt(a.due);
+			if (a.difficulty !== undefined) patch.difficulty = a.difficulty;
+			if (a.kind !== undefined) patch.kind = a.kind;
+			if (a.done !== undefined) patch.done_at = a.done ? new Date().toISOString() : null;
+			let parentTotal: number | null = null;
+			if (a.estimate_minutes !== undefined) {
+				if (data.items.some((i) => i.parent_id === it.id)) throw new ToolError('This item is split into subtasks, so its estimate is their total. Change a subtask instead.');
+				patch.est_minutes = a.estimate_minutes;
+				// a subtask's parent always shows the sum of its subtasks
+				if (it.parent_id) parentTotal = data.items.filter((i) => i.parent_id === it.parent_id).reduce((s, i) => s + (i.id === it.id ? a.estimate_minutes! : i.est_minutes), 0);
+			}
+			if (!Object.keys(patch).length) throw new ToolError('Nothing to change: give at least one field besides item_id.');
+			must(await ctx.db.from('items').update(patch).eq('id', it.id));
+			if (parentTotal !== null) must(await ctx.db.from('items').update({ est_minutes: parentTotal }).eq('id', it.parent_id));
+			const verb = a.done === true ? 'done' : a.done === false && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
+			await commit(`${verb}: ${a.title ?? it.title}`, it.id);
+			return { updated: { id: it.id, title: a.title ?? it.title, fields: Object.keys(patch) }, ...(await status()) };
+		},
+		rewrite
+	);
+
+	tool(
+		'log_work',
+		'Record time the user worked on an item. The plan shrinks by that much. Use only for work the user says they did.',
+		{
+			item_id: itemId,
+			minutes: z.number().int().min(1).max(1440),
+			date: day.optional().describe("The day it was worked, in the user's time zone; today if omitted. Not in the future.")
+		},
+		async ({ item_id, minutes, date }) => {
+			const { data } = await load();
+			const it = data.items.find((i) => i.id === item_id);
+			if (!it) throw new ToolError('There is no such item. Use list_items for the ids.');
+			const on = date ? realDay(date) : today;
+			if (on > today) throw new ToolError('Work can only be logged for today or earlier.');
+			const r = await ctx.db.from('logs').insert({ item_id, date: on, minutes }).select('id').single();
+			must(r);
+			await commit(`push: ${duration(minutes)} ${it.title}`, it.id);
+			const total = data.logs.filter((l) => l.item_id === item_id).reduce((s, l) => s + l.minutes, 0) + minutes;
+			return { logged: { id: r.data?.id, item: it.title, minutes, date: on }, remaining_minutes: Math.max(0, it.est_minutes - total), ...(await status()) };
+		},
+		write
+	);
+
+	tool(
+		'set_availability',
+		'Set how many minutes the user can work on each weekday. Give only the weekdays that change. The whole plan is recomputed.',
+		{
+			hours: z.array(z.object({ weekday: z.enum(WEEKDAYS), minutes: z.number().int().min(0).max(1440) })).min(1).max(7)
+		},
+		async ({ hours }) => {
+			await kit.guard();
+			const rows = hours.map((h) => ({ user_id: ctx.userId, weekday: WEEKDAYS.indexOf(h.weekday), minutes: h.minutes }));
+			must(await ctx.db.from('availability').upsert(rows));
+			return { set: hours, ...(await status()) };
+		},
+		rewrite
+	);
+
+	tool(
+		'set_day_override',
+		"Change the working minutes of one specific date (0 for a day off), or put it back to its weekday's normal hours with minutes = null.",
+		{ date: day, minutes: z.number().int().min(0).max(1440).nullable() },
+		async ({ date, minutes }) => {
+			await kit.guard();
+			realDay(date);
+			must(minutes === null ? await ctx.db.from('day_overrides').delete().eq('date', date) : await ctx.db.from('day_overrides').upsert({ user_id: ctx.userId, date, minutes }));
+			return { date, minutes, ...(await status()) };
+		},
+		rewrite
+	);
+
+	tool(
+		'set_study_method',
+		'Change the study timer: focus, short break and long break lengths in minutes (focus 0 is an open-ended stopwatch with no breaks), how many focus runs before a long break, counting up instead of down, and the end sound. Only the fields you give change.',
+		{
+			focus_min: z.number().int().min(0).max(600).optional(),
+			short_min: z.number().int().min(1).max(120).optional(),
+			long_min: z.number().int().min(1).max(120).optional(),
+			long_every: z.number().int().min(1).max(12).optional(),
+			count_up: z.boolean().optional(),
+			sound: z.enum(['chime', 'bell', 'beeps', 'none']).optional()
+		},
+		async (patch) => {
+			await kit.guard();
+			const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+			if (!Object.keys(set).length) throw new ToolError('Nothing to change: give at least one field.');
+			const r = await ctx.db.from('study').upsert({ user_id: ctx.userId, ...set }).select('focus_min, short_min, long_min, long_every, count_up, sound').single();
+			must(r);
+			return { study_timer: r.data };
+		},
+		rewrite
+	);
+
+	tool(
+		'update_course',
+		"Rename a course, change its code or colour, or archive it (archived courses drop out of the plan's views but keep their items). Only the fields you give change.",
+		{
+			course_id: z.string().uuid().describe('A course id from list_items.'),
+			code: z.string().trim().min(1).max(40).optional(),
+			name: z.string().trim().min(1).max(200).optional(),
+			color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour such as #6E8BFF.').optional(),
+			archived: z.boolean().optional()
+		},
+		async ({ course_id, ...patch }) => {
+			const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+			if (!Object.keys(set).length) throw new ToolError('Nothing to change: give at least one field besides course_id.');
+			await kit.guard();
+			const r = await ctx.db.from('courses').update(set).eq('id', course_id).select('id, code, name, color, archived');
+			must(r);
+			if (!r.data?.length) throw new ToolError('There is no such course. Use list_items for the ids.');
+			return { course: r.data[0] };
+		},
+		rewrite
+	);
+
+	tool(
+		'toggle_calendar',
+		"Turn an imported calendar's busy time on or off in the plan, without deleting it. Calendar ids come from get_settings.",
+		{ calendar_id: z.string().uuid(), enabled: z.boolean() },
+		async ({ calendar_id, enabled }) => {
+			await kit.guard();
+			const r = await ctx.db.from('calendars').update({ enabled }).eq('id', calendar_id).select('id');
+			must(r);
+			if (!r.data?.length) throw new ToolError('There is no such calendar. Use get_settings for the ids.');
+			return { calendar_id, enabled, ...(await status()) };
+		},
+		rewrite
+	);
+}

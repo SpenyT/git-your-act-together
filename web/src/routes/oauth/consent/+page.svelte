@@ -91,6 +91,7 @@
 			<ul>
 				<li>{m.oauth_can_read()}</li>
 				<li>{m.oauth_can_plan()}</li>
+				<li>{m.oauth_can_write()}</li>
 			</ul>
 			<p class="fine">{m.oauth_note()}</p>
 			<div class="actions">

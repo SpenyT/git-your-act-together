@@ -1135,6 +1135,7 @@
 	"oauth_can_title": "Si vous l’autorisez, il pourra",
 	"oauth_can_read": "Lire vos cours, vos tâches, le temps enregistré et vos heures hebdomadaires",
 	"oauth_can_plan": "Consulter votre plan du jour et des jours à venir",
+	"oauth_can_write": "Ajouter et modifier vos tâches, enregistrer le temps travaillé, et modifier vos heures hebdomadaires et les réglages du minuteur. Il ne peut rien supprimer.",
 	"oauth_note": "Vous pouvez le déconnecter à tout moment dans les paramètres. Il cesse alors de fonctionner aussitôt, mais ce qu’il a déjà lu lui reste acquis.",
 	"oauth_signed_in_as": "Connecté en tant que {email}",
 	"oauth_allow": "Autoriser",
