@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
 	changePassphrase,
 	createVault,
+	exportKey,
 	generatePassphrase,
 	MARK,
 	newRecoveryKey,
@@ -165,4 +166,16 @@ test('after a rotation the new secrets open the new key, the old ones fail, and 
 	await expect(unlock(U, next.keys, { recovery: first.recoveryKey }, kdf)).rejects.toThrow('Wrong recovery key.');
 	expect((await unlock(U, next.keys, { recovery: next.recoveryKey }, kdf)).algorithm).toBeTruthy();
 	await expect(openPrevious(U, first.dataKey, next.wrappedPrevious)).rejects.toThrow(); // only the new key opens it
+});
+
+test('the exported key opens what the browser sealed, and the browser opens what the server seals', async () => {
+	const { keys, dataKey, recoveryKey } = await createVault(U, 'correct horse battery', kdf);
+	const sealed = await sealField(dataKey, U, 'items.title', 'Midterm essay');
+	for (const secret of [{ passphrase: 'correct horse battery' }, { recovery: recoveryKey }]) {
+		const b64 = await exportKey(U, keys, secret, kdf);
+		const server = await crypto.subtle.importKey('raw', Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+		expect(await openField(server, U, 'items.title', sealed)).toBe('Midterm essay');
+		expect(await openField(dataKey, U, 'items.title', await sealField(server, U, 'items.title', 'From the server'))).toBe('From the server');
+	}
+	await expect(exportKey(U, keys, { passphrase: 'wrong one' }, kdf)).rejects.toThrow('Wrong passphrase.');
 });

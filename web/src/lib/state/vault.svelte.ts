@@ -6,6 +6,7 @@ import {
 	changePassphrase as rewrapPassphrase,
 	createVault,
 	openPrevious,
+	exportKey,
 	replaceRecovery as rewrapRecovery,
 	rotateVault,
 	unlock as unlockKey,
@@ -291,6 +292,12 @@ class Vault {
 	async verify(secret: Secret) {
 		if (!this.wrapped) throw new Error('Encryption is not set up.');
 		await unlockKey(this.userId, this.wrapped, secret, kdf);
+	}
+
+	/** The data key as base64, for an assistant the user is connecting. Throws "Wrong passphrase." or "Wrong recovery key.". */
+	async shareKey(secret: Secret) {
+		if (!this.wrapped) throw new Error('Encryption is not set up.');
+		return exportKey(this.userId, this.wrapped, secret, kdf);
 	}
 
 	/** A new passphrase. `current` (the old passphrase or the recovery key) proves who is asking. */

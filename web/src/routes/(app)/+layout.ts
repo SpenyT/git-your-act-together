@@ -3,6 +3,7 @@ import { initEngine } from '#lib/engine/index.js';
 import { supabase } from '#lib/supabase.js';
 import { data } from '#lib/state/data.svelte.js';
 import { vault } from '#lib/state/vault.svelte.js';
+import { takeConsentReturn } from '#lib/oauth-return.js';
 
 // Guard for everything inside (app). getSession() also completes a magic-link
 // sign-in: supabase-js exchanges the ?code= in the URL before resolving.
@@ -16,6 +17,9 @@ export const load = async ({ url }) => {
 		await vault.forgetAll();
 		redirect(307, url.pathname === '/' && !url.search ? '/welcome' : '/login');
 	}
+	// Signed in because an assistant asked to connect: carry on to its consent page.
+	const consent = takeConsentReturn();
+	if (consent) redirect(307, consent);
 	// The planner and the passphrase hashing run in WASM; only signed-in visitors need to fetch it.
 	await initEngine();
 	// Optional encryption: the first sign-in asks about it, and a locked account asks for its

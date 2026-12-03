@@ -17,6 +17,7 @@ export function settingsSections(): { id: string; title: string; hay: string }[]
 		section('courses', m.courses_title(), [m.set_courses_help(), m.set_kw_courses(), ...data.courses.flatMap((c) => [c.code, c.name])]),
 		section('vault', m.set_vault_title(), [m.set_kw_vault()]),
 		section('devices', m.set_devices_title(), [m.set_devices_help(), m.set_kw_devices()]),
+		section('apps', m.set_apps_title(), [m.set_apps_help(), m.set_kw_apps()]),
 		section('export', m.set_export_title(), [m.set_export_help(), m.set_kw_export()]),
 		section('delete', m.set_delete_account(), [m.set_delete_account_help(), m.set_kw_delete()]),
 		section('account', m.set_account(), [m.nav_light_mode(), m.nav_dark_mode(), m.set_sign_out(), m.set_kw_account()])

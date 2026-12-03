@@ -1,6 +1,6 @@
 import type { PlanInput } from '../engine/index.js';
 import type { Row } from '../supabase.js';
-import { localDate, parseDay } from '../date.js';
+import { localDate, parseDay } from '../date-core.js';
 
 /** Daily study minutes for a weekday the user hasn't set yet. */
 export const DEFAULT_DAILY_MINUTES = 120;
@@ -30,8 +30,12 @@ export function capacityOn(rows: Pick<Rows, 'availability' | 'overrides' | 'busy
 	return Math.max(0, base - (rows.busyByDate?.[date] ?? 0));
 }
 
-/** Turns stored rows into the engine's input. The plan itself is never stored. */
-export function buildPlanInput(rows: Rows, today: string): PlanInput {
+/**
+ * Turns stored rows into the engine's input. The plan itself is never stored.
+ * `dayOf` maps a due timestamp to its calendar day: the browser's own zone by default, the
+ * user's saved zone on the server (the `mcp` function).
+ */
+export function buildPlanInput(rows: Rows, today: string, dayOf: (iso: string) => string = localDate): PlanInput {
 	const logged = new Map<string, number>();
 	let doneToday = 0;
 	// Items already worked on today: their session for today is done, so they aren't planned again
@@ -76,7 +80,7 @@ export function buildPlanInput(rows: Rows, today: string): PlanInput {
 		for (const d of rows.deps ?? []) if (chain.has(d.item_id)) for (const l of leaves(d.depends_on)) if (open.has(l) && l !== i.id) waitsOn.add(l);
 		return {
 			id: i.id,
-			due: localDate(i.due_at),
+			due: dayOf(i.due_at),
 			remaining,
 			difficulty: i.difficulty,
 			kind: root(i.id).kind === 'exam' ? ('exam' as const) : i.kind,

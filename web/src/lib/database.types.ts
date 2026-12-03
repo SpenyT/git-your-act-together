@@ -225,6 +225,18 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"mcp_grants": {
+                  Row: {
+                    "client_id": string,"client_name": string | null,"created_at": string,"sealed_key": string | null,"timezone": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id": string,"client_name"?: string | null,"created_at"?: string,"sealed_key"?: string | null,"timezone"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "client_id"?: string,"client_name"?: string | null,"created_at"?: string,"sealed_key"?: string | null,"timezone"?: string,"user_id"?: string
+                  }
+                  Relationships: []
                 },"skips": {
                   Row: {
                     "date": string,"item_id": string,"user_id": string

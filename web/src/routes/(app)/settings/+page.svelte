@@ -11,6 +11,7 @@
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
+	import ConnectedApps from '#lib/components/ConnectedApps.svelte';
 	import EncryptionCard from '#lib/components/EncryptionCard.svelte';
 	import DevicesCard from '#lib/components/DevicesCard.svelte';
 	import { smoothHeight } from '#lib/animate.js';
@@ -256,6 +257,13 @@
 			<section id="set-devices" class="card" aria-labelledby="devices-h" use:smoothHeight={{ clip: true }}>
 				<div class="card-h"><h2 id="devices-h">{m.set_devices_title()}</h2></div>
 				<DevicesCard />
+			</section>
+		{/if}
+
+		{#if visible('apps')}
+			<section id="set-apps" class="card" aria-labelledby="apps-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h"><h2 id="apps-h">{m.set_apps_title()}</h2></div>
+				<ConnectedApps />
 			</section>
 		{/if}
 

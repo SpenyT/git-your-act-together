@@ -62,6 +62,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Build the WASM engine
         run: npm run build:wasm
+      - name: Copy the planner and engine into the mcp function
+        run: npm run vendor:mcp
       - name: Lint
         run: npm run lint
       - name: Unit tests
@@ -94,6 +96,13 @@ jobs:
           retention-days: 7
           # v4 skips dot-folders by default, which would drop /.well-known/security.txt from the deploy
           include-hidden-files: true
+      # The mcp Edge Function imports the app's planner and the engine (gitignored copies), so deploy needs them.
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: mcp-vendor
+          path: supabase/functions/mcp/vendor
+          retention-days: 7
 
   e2e:
     name: End-to-end (Playwright + local Supabase)
@@ -177,6 +186,10 @@ jobs:
       # --remote: the linked production project (local is the default); --yes: no one to answer prompts
       - name: Apply new migrations
         run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcp-vendor
+          path: supabase/functions/mcp/vendor
       - name: Deploy Edge Functions
         run: supabase functions deploy --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}" --yes
 

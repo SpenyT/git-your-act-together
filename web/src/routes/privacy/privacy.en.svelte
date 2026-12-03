@@ -1,6 +1,6 @@
 <!-- English original. Translations live beside it (privacy.fr.svelte); keep them in step. -->
 <h1>Privacy policy</h1>
-<p class="meta">Last updated 1 December 2026</p>
+<p class="meta">Last updated 3 December 2026</p>
 
 <p>
 	Git your act together is a planner for deadlines and time, for students and for anyone else with work to plan. This page explains what it stores about you, who helps run it, and how to
@@ -65,6 +65,15 @@
 <p>
 	When you turn it on you get a recovery key. If you lose both your passphrase and your recovery key, your encrypted data
 	can't be recovered by anyone, including us. You can then delete it and start over, and your account stays.
+</p>
+
+<p>
+	One exception, and only if you choose it: you can connect an AI assistant (such as Claude) to your account in
+	<b>Settings → Connected assistants</b>. It can then read your plan and, when you ask it to, change your items,
+	availability and settings. If you use encryption, the approval screen asks whether to share a copy of your key with that
+	assistant. If you do, the app's server holds that copy, sealed with a secret key, for as long as the connection lasts, and
+	uses it only to read and write your text on the assistant's behalf. Disconnecting the assistant, turning encryption off or
+	resetting it deletes the copy. It can't undo what the assistant has already read.
 </p>
 
 <h2>What we don't do</h2>
