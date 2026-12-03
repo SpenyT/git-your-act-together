@@ -76,6 +76,29 @@
 	});
 	onDestroy(() => (ui.layoutEdit = false));
 
+	// The commit line opens its format guide and its notes in place, so unlike the other cards it grows
+	// its tile (rows, from what it measures) instead of scrolling, and the tiles under it glide down.
+	let commitRows = $state(0);
+	function grows(node: HTMLElement, id: string) {
+		const card = node.firstElementChild;
+		if (id !== 'commit' || !card) return;
+		// Applied on the next frame: changing the grid inside the observer callback is what makes the browser
+		// log "ResizeObserver loop completed with undelivered notifications".
+		let frame = 0;
+		const ro = new ResizeObserver(([e]) => {
+			const rows = Math.ceil((e.borderBoxSize[0].blockSize + GAP) / (ROW + GAP));
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => (commitRows = rows));
+		});
+		ro.observe(card);
+		return {
+			destroy() {
+				cancelAnimationFrame(frame);
+				ro.disconnect();
+			}
+		};
+	}
+
 	const set = (next: Slot[]) => (draft = next);
 	const lift = (id: string | null) => (lifted = id);
 	/** A change is done: save it once, and make it something Ctrl+Z can take back. */
@@ -143,10 +166,11 @@
 					class:lift={lifted === t.id}
 					data-card={t.id}
 					style:grid-column="span {t.w}"
-					style:grid-row="span {t.h}"
+					style:grid-row="span {t.id === 'commit' ? Math.max(t.h, commitRows) : t.h}"
+					style:--h={t.h}
 					animate:flip={{ duration: prefersReducedMotion.current || lifted === t.id ? 0 : 220, easing: expoOut }}
 				>
-					<div class="body" inert={editing}><Card /></div>
+					<div class="body" inert={editing} use:grows={t.id}><Card /></div>
 					{#if editing && Chrome}<Chrome cell={t} {list} {device} name={NAME[t.id]()} {set} {commit} {lift} />{/if}
 				</div>
 			{/each}
@@ -229,7 +253,10 @@
 		scrollbar-width: thin;
 	}
 	/* The commit line opens suggestions and messages below itself: over the tiles, not clipped. */
+	/* It is as tall as it needs (never less than its tile) and the tile follows it: see grows(). */
 	.tile[data-card='commit'] .body > :global(*) {
+		height: auto;
+		min-height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--gap));
 		overflow: visible;
 	}
 	.tile:focus-within {

@@ -38,7 +38,7 @@ const SHAPES: Record<CardId, Record<Device, Shape>> = {
 	track: { desktop: S([6, 12], [4, 16], { w: 7, h: 14 }), phone: S([2, 2], [4, 24], { w: 2, h: 12 }) },
 	courses: { desktop: S([3, 12], [2, 8], { w: 5, h: 3 }), phone: S([1, 2], [2, 8], { w: 2, h: 3 }) },
 	load: { desktop: S([4, 12], [4, 8], { w: 5, h: 6 }), phone: S([2, 2], [4, 10], { w: 2, h: 5 }) },
-	year: { desktop: S([5, 12], [3, 6], { w: 5, h: 4 }), phone: S([2, 2], [3, 6], { w: 2, h: 4 }) }
+	year: { desktop: S([5, 12], [4, 6], { w: 5, h: 4 }), phone: S([2, 2], [4, 6], { w: 2, h: 4 }) }
 };
 
 export const shape = (id: CardId, device: Device): Shape => SHAPES[id][device];
