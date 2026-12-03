@@ -146,8 +146,6 @@ jobs:
             echo "VITE_SUPABASE_ANON_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
           } > web/.env.local
 
-      - name: Build the site the tests run against
-        run: npm run build
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests

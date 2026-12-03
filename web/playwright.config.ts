@@ -31,9 +31,7 @@ export default defineConfig({
 		}
 	],
 	webServer: {
-		// CI tests the built site (the CI job builds it first): no on-demand compiling, so pages load
-		// faster and workers compete less for the CPU. Locally, the dev server is still what you run.
-		command: `npm run ${process.env.CI ? 'preview' : 'dev'} -- --port ${PORT} --strictPort`,
+		command: `npm run dev -- --port ${PORT} --strictPort`,
 		url: `http://localhost:${PORT}`,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000
