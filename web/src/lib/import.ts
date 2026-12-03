@@ -105,10 +105,13 @@ Read the syllabus at the end and list every graded or assessed item that has a d
 
 /** The example reply, with only the parts that are switched on. */
 function example(p: Parts, o: Required<Omit<PromptOptions, 'mine'>>): string {
-	const sub = (title: string, hours: number, more: object = {}) => ({ title, est_hours: hours, ...more });
-	const subtasks = p.waits
-		? [sub('Lecture 1: Vectors', 1.5, { ref: 'l1' }), sub('Lecture 2: Matrices', 1.5, { ref: 'l2', after: ['l1'] }), sub('Problem set 1 (lectures 1-2)', 3, { due: '2026-10-10', after: ['l1', 'l2'] })]
-		: [sub('Lecture 1: Vectors', 1.5), sub('Lecture 2: Matrices', 1.5), sub('Problem set 1 (lectures 1-2)', 3, { due: '2026-10-10' })];
+	const sub = (title: string, hours: number, more: object | false = {}) => ({ title, est_hours: hours, ...more });
+	const w = p.waits;
+	const subtasks = [
+		sub('Lecture 1: Vectors', 1.5, w && { ref: 'l1' }),
+		sub('Lecture 2: Matrices', 1.5, w && { ref: 'l2', after: ['l1'] }),
+		sub('Problem set 1 (lectures 1-2)', 3, { due: '2026-10-10', ...(w && { after: ['l1', 'l2'] }) })
+	];
 	const kind = o.scenario === 'problems' ? 'assignment' : o.scenario === 'project' ? 'project' : 'exam';
 	const main = {
 		...(p.waits && { ref: 'main' }),
