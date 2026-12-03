@@ -118,3 +118,16 @@ test('E opens edit mode on Today, and Ctrl+K finds it', async ({ signedIn: page 
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('region', { name: 'Arranging Today' })).toBeVisible({ timeout: 20_000 });
 });
+
+test('with every card removed Today says so, and "git back to it" brings them all back', async ({ signedIn: page }) => {
+	await edit(page);
+	for (const name of ['Commit line', 'Git log', "Today's plan", 'This week', 'Deadlines', 'Courses', 'Next 4 weeks', 'Study year']) {
+		await page.getByRole('button', { name: `Remove ${name}` }).click();
+	}
+	await expect(page.locator('[data-card]')).toHaveCount(0);
+	await done(page);
+	await expect(page.getByText("I see you're running away from your problems.")).toBeVisible();
+	await page.getByRole('button', { name: 'git back to it' }).click();
+	await expect(page.locator('[data-card]')).toHaveCount(8);
+	await expect(page.getByText('running away')).toHaveCount(0);
+});
