@@ -147,6 +147,7 @@
 		overflow-wrap: anywhere;
 	}
 	ul {
+		list-style: disc;
 		margin: 0 0 16px;
 		padding-left: 20px;
 	}
