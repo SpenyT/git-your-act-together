@@ -356,6 +356,9 @@
 	],
 	"due_title": "Next deadline",
 	"due_overdue": "Overdue",
+	"due_more_overdue": "{count} overdue",
+	"due_planned": "{planned} planned of {left} left",
+	"due_reschedule": "Reschedule",
 	"due_days_left": [
 		{
 			"declarations": [

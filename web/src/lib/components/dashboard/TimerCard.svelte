@@ -30,7 +30,7 @@
 <section class="card" class:brk={!focus} aria-labelledby="timer-card-h">
 	<div class="card-h">
 		<h2 id="timer-card-h"><a href="/study">{m.timer_card_title()}</a></h2>
-		<span class="meta">{status}</span>
+		<a class="btn btn-ghost icon-btn" href="/study" aria-label={m.nav_timer()} title={m.nav_timer()}><Icon name="arrow" size={16} /></a>
 	</div>
 	<div class="mid" style="--frac: {frac}">
 		<svg viewBox="0 0 100 100" aria-hidden="true">
@@ -130,7 +130,6 @@
 	}
 	/* half a phone: the clock and the one button that matters */
 	@container (max-width: 180px) {
-		.meta,
 		.what,
 		.acts .btn:not(.btn-primary) {
 			display: none;
