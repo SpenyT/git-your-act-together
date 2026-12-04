@@ -177,6 +177,16 @@ jobs:
           path: web/playwright-report
           retention-days: 7
 
+  # The branch rule on main requires a check with this exact name, and the shards above each have their own.
+  # This one passes only when every shard did.
+  e2e-all:
+    name: End-to-end (Playwright + local Supabase)
+    needs: e2e
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.e2e.result }}" = success
+
   # Production: database first, so the new site never talks to an old schema; then the server
   # function; then the site. Off until the repo variable DEPLOY_ENABLED is "true" (see DEPLOY.md).
   deploy:
