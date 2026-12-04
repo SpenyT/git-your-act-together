@@ -15,6 +15,7 @@ import { record, redo, undo } from './history.js';
  * - notice: a short message with an optional undo (or redo), shown by the app shell. A confirmation by default,
  *   or a warning (tone "error") for something that was refused.
  * - now: the clock, ticking each second while the study timer runs.
+ * - ringing: embed address of the YouTube song that is playing as the timer's ringer, shown until stopped.
  * - prefill: what the commit bar already understood, for the sheet when it opens empty.
  * - head: the course (and branch) new commits default to, like git's HEAD. Kept per device.
  */
@@ -30,8 +31,9 @@ export const ui = $state<{
 	intro: boolean;
 	notice: { text: string; undo?: () => void; redo?: () => void; tone?: 'error' } | null;
 	now: number;
+	ringing: string | null;
 	head: { course: string | null; branch: string | null };
-}>({ adding: false, editing: null, keys: false, search: false, focusCommit: false, layoutEdit: false, settingsAt: '', intro: true, notice: null, now: Date.now(), head: readHead() });
+}>({ adding: false, editing: null, keys: false, search: false, focusCommit: false, layoutEdit: false, settingsAt: '', intro: true, notice: null, now: Date.now(), ringing: null, head: readHead() });
 
 function readHead(): { course: string | null; branch: string | null } {
 	try {
