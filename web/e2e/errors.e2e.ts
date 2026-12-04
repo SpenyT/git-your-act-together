@@ -20,12 +20,13 @@ test('the not-found page follows the saved language', async ({ page }) => {
 });
 
 // The planner is a separate download; if it can't load, the app must say so and offer a retry, not sit blank.
-test('a signed-in visit whose planner fails to load shows the error page, and Reload recovers', async ({ signedIn: page }) => {
+// The app's frame (nav) is already drawn by then, so it says so in place of the page instead of on a page of its own.
+test('a signed-in visit whose planner fails to load says so in the page, and Reload recovers', async ({ signedIn: page }) => {
 	let block = true;
 	await page.route('**/*.wasm', (r) => (block ? r.abort() : r.continue()));
 	await page.reload();
-	await expect(page.getByRole('heading', { name: 'Something went wrong', level: 1 })).toBeVisible();
-	await expect(page.getByText('Error 500')).toBeVisible();
+	await expect(page.getByRole('main').getByText("This page couldn't load.")).toBeVisible();
+	await expect(page.getByRole('navigation').first()).toBeVisible(); // the frame stays, so the visitor can still go elsewhere
 	block = false;
 	await page.getByRole('button', { name: 'Reload' }).click();
 	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
