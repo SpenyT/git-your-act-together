@@ -81,6 +81,36 @@
 	.card {
 		display: flex;
 		flex-direction: column;
+		container-type: inline-size;
+	}
+	/* half a phone: the number, the bar and the title. The wording that goes with them is dropped, not wrapped. */
+	@container (max-width: 200px) {
+		.status,
+		.prog p,
+		.m span {
+			display: none;
+		}
+		.count {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 0;
+		}
+		.count b {
+			font-size: 32px;
+		}
+	}
+	/* one desktop column: too narrow for the heading, which stays for screen readers */
+	@container (max-width: 90px) {
+		.card-h h2 {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		.count span {
+			display: none;
+		}
 	}
 	.acts {
 		display: flex;
@@ -89,7 +119,7 @@
 		margin-top: 10px;
 	}
 	.prog {
-		margin-top: 10px;
+		margin-top: 8px;
 	}
 	.prog p {
 		margin: 4px 0 0;
@@ -110,7 +140,6 @@
 	}
 	.what {
 		margin-top: auto;
-		padding-top: 6px;
 	}
 	.status {
 		font-size: 12.5px;
@@ -132,9 +161,9 @@
 		gap: 6px;
 	}
 	.count b {
-		font-size: 44px;
+		font-size: 40px;
 		font-weight: 650;
-		line-height: 1.1;
+		line-height: 1;
 		letter-spacing: -0.02em;
 	}
 	.count b.late {
@@ -146,7 +175,7 @@
 		font-size: 13px;
 	}
 	.t {
-		margin: 6px 0 0;
+		margin: 4px 0 0;
 		font-weight: 500;
 		overflow: hidden;
 		text-overflow: ellipsis;

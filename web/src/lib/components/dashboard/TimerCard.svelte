@@ -30,7 +30,7 @@
 <section class="card" class:brk={!focus} aria-labelledby="timer-card-h">
 	<div class="card-h">
 		<h2 id="timer-card-h"><a href="/study">{m.timer_card_title()}</a></h2>
-		<a class="btn btn-ghost icon-btn" href="/study" aria-label={m.nav_timer()} title={m.nav_timer()}><Icon name="arrow" size={16} /></a>
+		<a class="btn btn-ghost icon-btn" href="/study" aria-label={m.nav_timer()} title={m.nav_timer()}><Icon name="external" size={16} /></a>
 	</div>
 	<div class="mid" style="--frac: {frac}">
 		<svg viewBox="0 0 100 100" aria-hidden="true">
