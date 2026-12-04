@@ -312,6 +312,8 @@
 		box-sizing: border-box;
 		overflow: auto;
 		scrollbar-width: thin;
+		/* the room for a scrollbar is kept on both sides, so a card that scrolls is not centred on a shifted middle */
+		scrollbar-gutter: stable both-edges;
 	}
 	/* The commit line opens suggestions and messages below itself: over the tiles, not clipped. */
 	/* It is as tall as it needs (never less than its tile) and the tile follows it: see grows(). */
