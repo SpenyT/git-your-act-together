@@ -130,7 +130,7 @@ jobs:
       - run: npm run vendor:mcp # supabase start bundles every Edge Function, the mcp one included
 
       # Local Supabase in Docker, with the migrations in supabase/migrations applied.
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.4.0 # pinned, like the deploys: a new CLI can't rename a service out from under -x
       - name: Start Supabase
@@ -180,7 +180,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Pinned: CLI 3 made `db push` local by default, so a new major must be adopted on purpose.
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.4.0
       - name: Link the production project
@@ -230,7 +230,7 @@ jobs:
       SUPABASE_DB_PASSWORD: ${{ secrets.DEV_SUPABASE_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.4.0
       - name: Link the dev project
