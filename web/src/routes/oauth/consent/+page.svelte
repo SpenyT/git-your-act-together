@@ -156,8 +156,10 @@
 	.consent {
 		min-height: 100dvh;
 		display: grid;
-		place-items: center;
-		padding: 24px 16px;
+		/* top-anchored, not centered: the loading state is short and the request is tall, and centering
+		   would slide the logo up when one replaces the other */
+		place-items: start center;
+		padding: clamp(24px, 12vh, 120px) 16px 24px;
 		box-sizing: border-box;
 		background: var(--bg);
 	}

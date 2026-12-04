@@ -356,6 +356,9 @@
 	],
 	"due_title": "Prochaine échéance",
 	"due_overdue": "En retard",
+	"due_more_overdue": "{count} en retard",
+	"due_planned": "{planned} prévues sur {left} restantes",
+	"due_reschedule": "Reprogrammer",
 	"due_days_left": [
 		{
 			"declarations": [
