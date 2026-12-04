@@ -21,12 +21,13 @@ export default defineConfig({
 	projects: [
 		{ name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: 'perf.e2e.ts' },
 		{ name: 'phone', use: { ...devices['Pixel 7'] }, grep: /@phone/ },
-		// Frame-timing asserts (no long task over 50 ms): run last and alone, so parallel workers can't eat their CPU.
+		// Frame-timing asserts (no long task over 50 ms): run last and alone (locally) or on a runner of its own (CI), so parallel workers can't eat their CPU.
 		{
 			name: 'perf',
 			use: { ...devices['Desktop Chrome'] },
 			testMatch: 'perf.e2e.ts',
-			dependencies: ['desktop', 'phone'],
+			// In CI perf is its own job instead: Playwright keeps a project and its dependencies in one shard.
+			dependencies: process.env.CI ? [] : ['desktop', 'phone'],
 			fullyParallel: false
 		}
 	],
