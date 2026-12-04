@@ -22,7 +22,7 @@ jobs:
     name: Engine, unit tests, types, build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -52,7 +52,7 @@ jobs:
           pip install --quiet lizard
           lizard engine/src web/src -x "*/paraglide/*" -i 9
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -88,7 +88,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.DEV_VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.DEV_VITE_SUPABASE_ANON_KEY }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.DEV_VITE_GOOGLE_CLIENT_ID }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
         with:
           name: site
@@ -97,7 +97,7 @@ jobs:
           # v4 skips dot-folders by default, which would drop /.well-known/security.txt from the deploy
           include-hidden-files: true
       # The mcp Edge Function imports the app's planner and the engine (gitignored copies), so deploy needs them.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
         with:
           name: mcp-vendor
@@ -105,10 +105,22 @@ jobs:
           retention-days: 7
 
   e2e:
-    name: End-to-end (Playwright + local Supabase)
+    name: End-to-end ${{ matrix.name }} (Playwright + local Supabase)
     runs-on: ubuntu-latest
+    # Each shard is its own runner with its own Supabase; tests sign up their own users, so none collide.
+    strategy:
+      fail-fast: false
+      matrix:
+        # Five shards of the functional tests, plus the frame-timing project alone on its own runner.
+        include:
+          - { name: 1/5, args: '--project=desktop --project=phone --shard=1/5' }
+          - { name: 2/5, args: '--project=desktop --project=phone --shard=2/5' }
+          - { name: 3/5, args: '--project=desktop --project=phone --shard=3/5' }
+          - { name: 4/5, args: '--project=desktop --project=phone --shard=4/5' }
+          - { name: 5/5, args: '--project=desktop --project=phone --shard=5/5' }
+          - { name: perf, args: '--project=perf' }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -120,23 +132,31 @@ jobs:
         with:
           tool: wasm-pack
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build:wasm
-      - run: npm run vendor:mcp # supabase start bundles every Edge Function, the mcp one included
+      - run: npm run vendor:mcp # supabase start bundles every Edge Function, the mcp one included, and delete-account is called by an e2e test
 
       # Local Supabase in Docker, with the migrations in supabase/migrations applied.
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.4.0 # pinned, like the deploys: a new CLI can't rename a service out from under -x
-      - name: Start Supabase
-        working-directory: .
-        # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
-        run: supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      # Supabase (about a minute) and Chromium don't depend on each other, so they start together.
+      - name: Start Supabase and install Chromium
+        run: |
+          # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
+          (cd .. && supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy) &
+          supabase=$!
+          npx playwright install --with-deps chromium
+          wait $supabase
       - name: Point the app at it
         working-directory: .
         run: |
@@ -145,16 +165,13 @@ jobs:
             echo "VITE_SUPABASE_URL=$API_URL"
             echo "VITE_SUPABASE_ANON_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
           } > web/.env.local
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
       - name: End-to-end tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- ${{ matrix.args }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ strategy.job-index }}
           path: web/playwright-report
           retention-days: 7
 
@@ -178,9 +195,9 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Pinned: CLI 3 made `db push` local by default, so a new major must be adopted on purpose.
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.4.0
       - name: Link the production project
@@ -188,18 +205,18 @@ jobs:
       # --remote: the linked production project (local is the default); --yes: no one to answer prompts
       - name: Apply new migrations
         run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: mcp-vendor
           path: supabase/functions/mcp/vendor
       - name: Deploy Edge Functions
         run: supabase functions deploy --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}" --yes
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: site
           path: site
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Upload the site to Cloudflare Pages
@@ -229,26 +246,26 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.DEV_SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.DEV_SUPABASE_DB_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: actions/checkout@v7
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.4.0
       - name: Link the dev project
         run: supabase link --project-ref "${{ secrets.DEV_SUPABASE_PROJECT_REF }}"
       - name: Apply new migrations
         run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: mcp-vendor
           path: supabase/functions/mcp/vendor
       - name: Deploy Edge Functions
         run: supabase functions deploy --project-ref "${{ secrets.DEV_SUPABASE_PROJECT_REF }}" --yes
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: site
           path: site
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Upload the site to Cloudflare Pages (dev branch)
