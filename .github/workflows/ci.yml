@@ -48,6 +48,9 @@ jobs:
       - name: Engine tests (Rust)
         working-directory: engine
         run: cargo test
+      - name: Engine time budget (release build, a busy term must plan in 20 ms)
+        working-directory: engine
+        run: cargo test --release budget_
       - name: Known vulnerabilities in Rust crates
         working-directory: engine
         run: cargo audit
