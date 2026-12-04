@@ -81,6 +81,7 @@
 	.card {
 		display: flex;
 		flex-direction: column;
+		aspect-ratio: 1; /* a square where its height is free (a phone); its tile decides elsewhere */
 		container-type: inline-size;
 	}
 	/* half a phone: the number, the bar and the title. The wording that goes with them is dropped, not wrapped. */
