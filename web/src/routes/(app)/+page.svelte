@@ -267,24 +267,26 @@
 	}
 	.tools {
 		display: flex;
-		flex-wrap: wrap;
+		flex: 1 1 auto; /* grows to the row, so the button reaches the right edge even when the chips wrap under the title */
+		flex-wrap: nowrap;
+		min-width: 0;
 		gap: 8px;
 		align-items: center;
-		justify-content: flex-end;
 	}
 	.tools > .btn {
 		flex: none;
-		margin-left: auto; /* flush right even when the filter chips fill the row */
+		margin-left: auto; /* flush right */
+	}
+	.tools :global(.filters) {
+		min-width: 0; /* with many projects the chips shrink and scroll sideways; the button stays put */
+		margin-left: auto; /* desktop: chips sit next to the button */
 	}
 	@media (max-width: 899px) {
-		/* Full-width row: the chips shrink and scroll sideways, the button stays pinned right. */
 		.tools {
-			flex: 1 1 100%;
-			flex-wrap: nowrap;
-			min-width: 0;
+			flex-basis: 100%; /* its own full-width row under the title */
 		}
 		.tools :global(.filters) {
-			min-width: 0;
+			margin-left: 0;
 		}
 	}
 	.tile {
