@@ -13,7 +13,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { courseColor } from '#lib/color.js';
 	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
-	import type { Item, Row } from '#lib/supabase.js';
+	import type { Item } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';

@@ -1,5 +1,5 @@
 // Month calendar helpers. Pure functions.
-import type { Item, Row } from './supabase.js';
+import type { Item } from './supabase.js';
 import { addDays, daysBetween } from './date.js';
 import { lastWorkDay, weekStart } from './metrics.js';
 

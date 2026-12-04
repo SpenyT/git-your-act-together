@@ -10,7 +10,7 @@
 	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { lastWorkDay } from '#lib/metrics.js';
 	import { daysBetween, fmtMinutes, localDate, relativeDay, shortWeekday } from '#lib/date.js';
-	import type { Item, Row } from '#lib/supabase.js';
+	import type { Item } from '#lib/supabase.js';
 	import CourseTag from '../CourseTag.svelte';
 	import Num from '../Num.svelte';
 	import Icon from '../Icon.svelte';
