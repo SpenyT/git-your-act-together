@@ -115,6 +115,7 @@
 	const bird = '<path d="M0 9Q7 0 14 9Q21 0 28 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>';
 </script>
 
+<!-- eslint-disable svelte/no-at-html-tags -- every {@html} here is SVG this file builds from its own numbers; nothing user-supplied reaches it -->
 {#snippet layer(html: string, cls: string)}
 	<div class="layer {cls}">
 		<svg viewBox="0 0 {W} 100" preserveAspectRatio="none">{@html html}</svg>
@@ -139,7 +140,7 @@
 		{@render layer(city.near, 'near')}
 		<div class="road"><i class="car" style="--n:0"></i><i class="car" style="--n:1"></i><i class="car" style="--n:2"></i></div>
 	{:else if scene === 'forest'}
-		<div class="sun"><svg viewBox="-50 -50 100 100">{#each Array(12) as _, i (i)}<path d="M-2.5 -22L0 -48L2.5 -22Z" transform="rotate({i * 30})" />{/each}</svg><i></i></div>
+		<div class="sun"><svg viewBox="-50 -50 100 100">{#each [...Array(12).keys()] as i (i)}<path d="M-2.5 -22L0 -48L2.5 -22Z" transform="rotate({i * 30})" />{/each}</svg><i></i></div>
 		{@render layer(forest.clouds, 'clouds')}
 		{@render layer(forest.far, 'far')}
 		{@render layer(forest.mid, 'mid')}
@@ -149,7 +150,7 @@
 	{:else if scene === 'beach'}
 		<i class="sunset"></i>
 		<div class="sea"></div>
-		<div class="glint">{#each Array(9) as _, i (i)}<i style="--i:{i}"></i>{/each}</div>
+		<div class="glint">{#each [...Array(9).keys()] as i (i)}<i style="--i:{i}"></i>{/each}</div>
 		{@render layer(wv[0].path, 'w0')}
 		{@render layer(wv[1].path, 'w1')}
 		{@render layer(wv[2].path, 'w2')}

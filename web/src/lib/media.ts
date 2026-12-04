@@ -24,7 +24,7 @@ export function embedOf(link: string, { autoplay = false } = {}): Embed | null {
 		return s ? { kind: 'spotify', src: `https://open.spotify.com/embed/${s[1]}/${s[2]}` } : null;
 	}
 
-	let id = '';
+	let id: string;
 	if (host === 'youtu.be') id = u.pathname.slice(1);
 	else if (host === 'youtube.com')
 		id = u.pathname === '/watch' ? (u.searchParams.get('v') ?? '') : (u.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]{11})/)?.[1] ?? '');
