@@ -23,6 +23,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the guard below diffs against the PR's base
+
+      - name: Guard (no skipped tests, ts-ignore, bare eslint-disable or invisible characters added)
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        run: node scripts/guard.mjs diff origin/${{ github.base_ref }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -41,6 +48,9 @@ jobs:
       - name: Engine tests (Rust)
         working-directory: engine
         run: cargo test
+      - name: Engine time budget (release build, a busy term must plan in 20 ms)
+        working-directory: engine
+        run: cargo test --release budget_
       - name: Known vulnerabilities in Rust crates
         working-directory: engine
         run: cargo audit
@@ -169,6 +179,13 @@ jobs:
           } > web/.env.local
       - name: End-to-end tests
         run: npm run test:e2e -- ${{ matrix.args }}
+      # The assistant tools against this same Supabase, once (it is not browser work, so one shard is enough).
+      # To pause them without deleting anything: set the repository variable SKIP_MCP_CONTRACT to true (Settings > Variables), and delete it to turn them back on.
+      - uses: denoland/setup-deno@v2
+        if: matrix.name == '1/5' && vars.SKIP_MCP_CONTRACT != 'true'
+      - name: Assistant tool contract tests
+        if: matrix.name == '1/5' && vars.SKIP_MCP_CONTRACT != 'true'
+        run: npm run test:mcp
 
       - uses: actions/upload-artifact@v7
         if: failure()

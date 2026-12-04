@@ -9,6 +9,8 @@ import ts from 'typescript-eslint';
 export default defineConfig(
 	// generated or built output
 	globalIgnores(['build/', '.svelte-kit/', 'node_modules/', 'src/lib/paraglide/', 'src/lib/engine/pkg/', 'test-results/', 'playwright-report/']),
+	// an eslint-disable that no longer suppresses anything is a leftover: fail instead of warn
+	{ linterOptions: { reportUnusedDisableDirectives: 'error' } },
 	js.configs.recommended,
 	ts.configs.recommended,
 	svelte.configs.recommended,
