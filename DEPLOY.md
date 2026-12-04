@@ -115,6 +115,15 @@ If Google ever reclassifies a scope as sensitive, the Verification Center asks f
 
 Until then, connecting would show a "Google hasn't verified this app" warning (*Advanced → Go to…* continues) and only the first 100 people could connect. Sign-in with Google isn't affected, and links pasted into "Or subscribe by address" work for everyone either way.
 
+### 8b. Connect YouTube (study music)
+On the timer page, **Connect YouTube** lists the person's own playlists so they pick study music instead of pasting a link. It uses the same OAuth client and shows only when `VITE_GOOGLE_CLIENT_ID` is set. It asks for one permission, `youtube.readonly` ("view your YouTube account"). Google's token popup gives the browser a one-hour access token that stays in memory; nothing is stored on the server, and no Edge Function is involved. Playback is YouTube's own embed. The list of connected services is `PROVIDERS` in `web/src/lib/music/index.ts`; another service is one file there plus one line.
+
+1. In Google Cloud Console, **APIs & Services → Library**, enable **YouTube Data API v3**.
+2. Under **Google Auth Platform → Data Access**, add `https://www.googleapis.com/auth/youtube.readonly`.
+3. **This scope is sensitive.** Until Google verifies it, connecting shows "Google hasn't verified this app" (*Advanced → Go to…* continues) and only 100 test users can connect. Sign-in and Calendar are not affected. For the review, give: why ("to let the person choose one of their own playlists as study music; read-only, nothing is stored"), a short screen recording from the button through consent to the list, and the privacy policy's Limited Use statement. Google API Services User Data Policy applies.
+4. The CSP already allows `https://www.googleapis.com/youtube/` (connect) and `https://i.ytimg.com` (thumbnails). The default quota (10,000 units a day) is plenty: listing costs 2 units.
+5. Without the connection, pasted YouTube and Spotify links keep working for everyone.
+
 ### 9. Optional end-to-end encryption
 Nothing to set up: no secret, no setting. The migration `20261207000000_vault.sql` adds the `vault` table and deploys with the rest. Data is already protected (HTTPS, row-level security); this is an extra layer. Every user is asked once on their next sign-in whether to add a passphrase to their text; skipping changes nothing for them.
 
