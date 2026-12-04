@@ -74,6 +74,8 @@ class AppData {
 	calendars = $state<Row<'calendars'>[]>([]);
 	busyBlocks = $state<Row<'busy_blocks'>[]>([]);
 	/** The study timer: method and running state, shared by all your devices. */
+	/** False until the first load finishes: the layout shows a skeleton instead of pages. */
+	loaded = $state(false);
 	study = $state<Study>({ ...DEFAULT_STUDY, run_id: crypto.randomUUID() });
 	/** How the Today page is arranged on each kind of device, as saved (see dashboard/cards.ts). */
 	layouts = $state<Record<'desktop' | 'phone', unknown>>({ desktop: null, phone: null });
@@ -188,6 +190,7 @@ class AppData {
 		this.skips = qSkips.data ?? [];
 		this.commits = text.commits as Row<'commits'>[];
 		this.today = localDate();
+		this.loaded = true;
 		// an older tab or device wrote plain text after encryption was turned on: finish the job
 		if (unfinished && !this.converting) void this.convert('seal').catch(() => undefined);
 		// a rotation was cut short on this account: finish re-encrypting the rest
@@ -610,6 +613,7 @@ class AppData {
 
 	async signOut() {
 		this.unsubscribe();
+		this.loaded = false; // the next account must not see this one's data while its own loads
 		await vault.forget(); // this browser forgets the key
 		await supabase.auth.signOut();
 	}
@@ -618,6 +622,7 @@ class AppData {
 	async signOutEverywhere() {
 		await vault.revokeAll();
 		this.unsubscribe();
+		this.loaded = false;
 		await vault.forget();
 		await supabase.auth.signOut({ scope: 'global' });
 	}

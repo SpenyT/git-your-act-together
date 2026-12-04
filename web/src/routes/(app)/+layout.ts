@@ -20,12 +20,19 @@ export const load = async ({ url }) => {
 	// Signed in because an assistant asked to connect: carry on to its consent page.
 	const consent = takeConsentReturn();
 	if (consent) redirect(307, consent);
+	// The slow part is not awaited, so the app's frame (nav, skeleton) paints at once; the layout
+	// waits on `ready` and shows the pages when `data.loaded`. Resolves false if another device
+	// ended this session.
 	// The planner and the passphrase hashing run in WASM; only signed-in visitors need to fetch it.
-	await initEngine();
-	// Optional encryption: the first sign-in asks about it, and a locked account asks for its
-	// passphrase. The layout shows that screen and starts the data itself once it's answered.
-	await vault.init(session.user.id);
-	if (vault.revoked) redirect(307, '/login?revoked'); // another device ended this session
-	if (!vault.gated) await data.start(session.user.id);
-	return { session };
+	const ready = (async () => {
+		await initEngine();
+		// Optional encryption: the first sign-in asks about it, and a locked account asks for its
+		// passphrase. The layout shows that screen and starts the data itself once it's answered.
+		await vault.init(session.user.id);
+		if (vault.revoked) return false;
+		if (!vault.gated) await data.start(session.user.id);
+		return true;
+	})();
+	ready.catch(() => undefined); // the layout reports it; this only keeps it from being "unhandled" before then
+	return { session, ready };
 };
