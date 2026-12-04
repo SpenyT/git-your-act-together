@@ -22,8 +22,7 @@
 	const f = $derived(all.find((x) => !late(x)) ?? overdue[0]);
 	const isLate = $derived(!!f && late(f));
 	const hours = $derived(f ? Math.floor((new Date(f.item.due_at).getTime() - now) / 3_600_000) : 0);
-	// time logged toward the estimate: empty at the start, full when it is all done
-	const bar = $derived(f ? f.pct / 100 : 0);
+	const bar = $derived(f && f.remaining > 0 ? Math.min(1, f.placed / f.remaining) : 0);
 
 	function markDone() {
 		if (!f) return;
@@ -81,37 +80,6 @@
 	.card {
 		display: flex;
 		flex-direction: column;
-		aspect-ratio: 1; /* a square where its height is free (a phone); its tile decides elsewhere */
-		container-type: inline-size;
-	}
-	/* half a phone: the number, the bar and the title. The wording that goes with them is dropped, not wrapped. */
-	@container (max-width: 200px) {
-		.status,
-		.prog p,
-		.m span {
-			display: none;
-		}
-		.count {
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 0;
-		}
-		.count b {
-			font-size: 32px;
-		}
-	}
-	/* one desktop column: too narrow for the heading, which stays for screen readers */
-	@container (max-width: 90px) {
-		.card-h h2 {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
-		}
-		.count span {
-			display: none;
-		}
 	}
 	.acts {
 		display: flex;
@@ -120,7 +88,7 @@
 		margin-top: 10px;
 	}
 	.prog {
-		margin-top: 8px;
+		margin-top: 10px;
 	}
 	.prog p {
 		margin: 4px 0 0;
@@ -136,11 +104,11 @@
 	.bar i {
 		display: block;
 		height: 100%;
-		background: var(--accent-fill);
-		transition: width 0.5s var(--ease-out-expo);
+		background: currentColor;
 	}
 	.what {
 		margin-top: auto;
+		padding-top: 6px;
 	}
 	.status {
 		font-size: 12.5px;
@@ -162,9 +130,9 @@
 		gap: 6px;
 	}
 	.count b {
-		font-size: 40px;
+		font-size: 44px;
 		font-weight: 650;
-		line-height: 1;
+		line-height: 1.1;
 		letter-spacing: -0.02em;
 	}
 	.count b.late {
@@ -176,7 +144,7 @@
 		font-size: 13px;
 	}
 	.t {
-		margin: 4px 0 0;
+		margin: 6px 0 0;
 		font-weight: 500;
 		overflow: hidden;
 		text-overflow: ellipsis;

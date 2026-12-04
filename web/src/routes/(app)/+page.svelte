@@ -313,10 +313,6 @@
 		overflow: auto;
 		scrollbar-width: thin;
 	}
-	/* On the wide grid a square card (aspect-ratio) would be as wide as it is tall, which is less than its column: it fills the column. */
-	.tiles:not(.fit) .body > :global(*) {
-		width: 100%;
-	}
 	/* The commit line opens suggestions and messages below itself: over the tiles, not clipped. */
 	/* It is as tall as it needs (never less than its tile) and the tile follows it: see grows(). */
 	.tile[data-card='commit'] .body > :global(*) {
@@ -334,8 +330,6 @@
 	}
 	.tiles.fit .body > :global(*) {
 		height: auto;
-		/* a square narrower than its column sits in the middle of it, not against the left edge */
-		margin-inline: auto;
 		max-height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--gap));
 	}
 	/* the year map sizes its squares from the room it is given, so it keeps its set height */
