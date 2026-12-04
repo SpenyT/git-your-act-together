@@ -56,10 +56,22 @@
 	$effect(() => {
 		const el = document.getElementById(page.url.hash.slice(1));
 		if (!el) return;
-		el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-		el.classList.add('hit');
-		const t = setTimeout(() => el.classList.remove('hit'), 1600);
-		return () => clearTimeout(t);
+		const go = () => el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+		go();
+		// The cards above are still growing as their data arrives (each glides for ~360ms), which moves the
+		// target mid-scroll: land again once they have settled, and light the card then, so it is seen.
+		const t1 = setTimeout(() => {
+			go();
+			el.classList.remove('hit');
+			void el.offsetWidth; // restart the animation if the card is already lit
+			el.classList.add('hit');
+		}, 420);
+		const t2 = setTimeout(() => el.classList.remove('hit'), 420 + 1600);
+		return () => {
+			clearTimeout(t1);
+			clearTimeout(t2);
+			el.classList.remove('hit'); // a card left lit would not flash again
+		};
 	});
 	const about = $derived<Record<string, string>>(Object.fromEntries(settingsSections().map((s) => [s.id, s.hay])));
 	const visible = (id: string) => matches(q, about[id]);
