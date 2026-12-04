@@ -59,10 +59,29 @@
 		q = ''; // a search must not hide the card being jumped to
 		const el = document.getElementById(id);
 		if (!el) return;
+<<<<<<< HEAD
 		el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 		el.classList.add('hit');
 		const t = setTimeout(() => el.classList.remove('hit'), 2600);
 		return () => clearTimeout(t);
+=======
+		const go = () => el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+		go();
+		// The cards above are still growing as their data arrives (each glides for ~360ms), which moves the
+		// target mid-scroll: land again once they have settled, and light the card then, so it is seen.
+		const t1 = setTimeout(() => {
+			go();
+			el.classList.remove('hit');
+			void el.offsetWidth; // restart the animation if the card is already lit
+			el.classList.add('hit');
+		}, 420);
+		const t2 = setTimeout(() => el.classList.remove('hit'), 420 + 2600);
+		return () => {
+			clearTimeout(t1);
+			clearTimeout(t2);
+			el.classList.remove('hit'); // a card left lit would not flash again
+		};
+>>>>>>> feat/timer-overhaul
 	});
 	// Scroll spy: the last card whose top has passed the top of the page says which group the sidebar lights.
 	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-courses': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };

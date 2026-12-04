@@ -4,7 +4,7 @@ export type Theme = 'dark' | 'light';
 export const theme = $state({ current: (document.documentElement.dataset.theme as Theme) ?? 'dark' });
 
 /** How long the theme bubble takes, both ways: one number so the two directions cannot drift apart. */
-const BUBBLE_MS = 600;
+const BUBBLE_MS = 800;
 
 /**
  * Switch light/dark with a circular bubble at the bottom-left corner: to light it grows from that
