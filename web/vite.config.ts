@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => {
 				// fresh instead of asking for code that the new deploy no longer has.
 				version: { pollInterval: 60_000 },
 				// Content-Security-Policy: only our own scripts (SvelteKit hashes its inline bootstrap),
-				// plus Google sign-in, Cloudflare's captcha and cookieless analytics. The rest of the
+				// plus Google sign-in, Cloudflare's captcha, cookieless analytics. The rest of the
 				// headers are in static/_headers.
 				csp: {
 					mode: 'hash',

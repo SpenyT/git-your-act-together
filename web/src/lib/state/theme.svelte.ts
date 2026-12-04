@@ -4,7 +4,7 @@ export type Theme = 'dark' | 'light';
 export const theme = $state({ current: (document.documentElement.dataset.theme as Theme) ?? 'dark' });
 
 /** How long the theme bubble takes, both ways: one number so the two directions cannot drift apart. */
-const BUBBLE_MS = 600;
+const BUBBLE_MS = 800;
 
 /**
  * Switch light/dark with a circular bubble at the bottom-left corner: to light it grows from that
@@ -30,7 +30,7 @@ export function toggleTheme() {
 	const toLight = next === 'light';
 	const at = `${0}px ${innerHeight}px`; // the bottom-left corner
 	const r = Math.hypot(innerWidth, innerHeight);
-	const past = Math.round(r * 0.08); // how far past the corner the shrinking bubble ends
+	const past = Math.round(r * 0.015); // how far past the corner the shrinking bubble ends
 	const beyond = `${-past}px ${innerHeight + past}px`;
 	const kind = toLight ? 'theming-light' : 'theming-dark';
 	root.classList.add('theming', kind);

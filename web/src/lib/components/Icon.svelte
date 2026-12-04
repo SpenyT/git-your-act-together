@@ -24,7 +24,9 @@
 		| 'dice'
 		| 'keys'
 		| 'search'
-		| 'user';
+		| 'user'
+	| 'expand'
+	| 'focus';
 </script>
 
 <script lang="ts">
@@ -67,6 +69,11 @@
 		<rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7 14h10" />
 	{:else if name === 'user'}
 		<circle cx="12" cy="8.5" r="3.5" /><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5" />
+	{:else if name === 'expand'}
+		<path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15" />
+	{:else if name === 'focus'}
+		<!-- a target: one thing in the middle -->
+		<circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1.1" fill="currentColor" />
 	{:else if name === 'logout'}
 		<path d="M14 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14M10 12h10M16.5 8.5L20 12l-3.5 3.5" />
 	{:else if name === 'sun'}

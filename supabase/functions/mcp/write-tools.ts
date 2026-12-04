@@ -225,7 +225,7 @@ export function registerWriteTools(kit: Kit) {
 			long_min: z.number().int().min(1).max(120).optional(),
 			long_every: z.number().int().min(1).max(12).optional(),
 			count_up: z.boolean().optional(),
-			sound: z.enum(['chime', 'bell', 'beeps', 'none']).optional()
+			sound: z.enum(['chime', 'bell', 'beep', 'none']).optional()
 		},
 		async (patch) => {
 			await kit.guard();
