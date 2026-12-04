@@ -330,13 +330,7 @@
 	}
 	.tiles.fit .body > :global(*) {
 		height: auto;
-		/* full width: a square card (aspect-ratio) capped by max-height would otherwise shrink to that height and leave the column half empty */
-		width: 100%;
 		max-height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--gap));
-	}
-	/* its text wraps more in a narrow column: it takes the height it needs instead of showing a scrollbar */
-	.tiles.fit .tile[data-card='next'] .body > :global(*) {
-		max-height: none;
 	}
 	/* the year map sizes its squares from the room it is given, so it keeps its set height */
 	.tiles.fit .tile[data-card='year'] .body > :global(*) {
