@@ -674,39 +674,6 @@
 	"timer_music_remove": "Remove",
 	"timer_music_bad": "That isn’t a Spotify, YouTube or YouTube Music link.",
 	"timer_music_terms": "The players are YouTube’s and Spotify’s own. Using them means accepting their terms:",
-	"music_connect": "Connect {name}",
-	"music_connecting": "Connecting…",
-	"music_connected": "{name} connected",
-	"music_pick": "Choose from your {name} playlists",
-	"music_disconnect": "Disconnect {name}",
-	"music_playlists": "Playlists",
-	"music_loading_lists": "Loading your playlists…",
-	"music_none": "No playlists found on this account.",
-	"music_help": "Read-only: it can see your playlists and nothing else. Remove access any time at myaccount.google.com/permissions.",
-	"music_cancelled": "Connection cancelled.",
-	"music_not_connected": "Couldn’t connect. Try again.",
-	"music_popup": "Allow pop-ups for this site to connect.",
-	"music_loading": "Google is still loading. Try again in a moment.",
-	"music_scope": "Allow viewing your YouTube account, or there is nothing to list.",
-	"music_liked": "Liked videos",
-	"music_items": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "{count} video",
-				"countPlural=*": "{count} videos"
-			}
-		}
-	],
-	"music_api_off": "YouTube refused the request. The app may not be set up for it yet.",
-	"music_failed": "Couldn’t load your playlists.",
-	"music_expired": "Your YouTube access ended. Choose again to reconnect.",
 	"imp_title": "Import · Git your act together",
 	"imp_h1": "Import a syllabus",
 	"imp_sub": "Turn a course outline into planned work time in about a minute. Works with ChatGPT, Claude, Gemini or any other AI chat.",

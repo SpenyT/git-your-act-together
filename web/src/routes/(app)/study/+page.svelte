@@ -10,7 +10,6 @@
 	import { embedOf } from '#lib/media.js';
 	import { prefs, savePrefs, type Scene } from '#lib/state/timer-prefs.svelte.js';
 	import FocusScene from '#lib/components/FocusScene.svelte';
-	import MusicConnect from '#lib/components/MusicConnect.svelte';
 	import {
 		PRESETS,
 		breakNow,
@@ -349,7 +348,6 @@
 			{/if}
 		</div>
 		{#if musicErr}<p class="err" role="alert">{musicErr}</p>{/if}
-		<MusicConnect current={prefs.music} onpick={(link) => ((musicText = link), saveMusic())} />
 		<p class="help sm">
 			{m.timer_music_terms()}
 			<a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a> ·

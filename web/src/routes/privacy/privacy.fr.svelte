@@ -117,8 +117,7 @@
 		<b>YouTube et Spotify</b> diffusent les lecteurs de musique, seulement si vous collez un lien de musique sur la page du minuteur. Leurs
 		lecteurs se chargent depuis leurs serveurs, qui voient alors votre adresse IP, selon les <a href="https://www.youtube.com/t/terms" rel="noopener noreferrer">conditions d’utilisation de YouTube</a>,
 		la <a href="https://policies.google.com/privacy" rel="noopener noreferrer">politique de confidentialité de Google</a> et les conditions de Spotify. Le lien reste sur votre appareil
-		(la chanson de la sonnerie du minuteur est enregistrée avec vos réglages du minuteur). Si vous choisissez <b>Connecter YouTube</b>, Google vous demande d’autoriser un accès en lecture seule
-		à votre compte YouTube. Votre navigateur lit le nom de vos listes de lecture sur YouTube pour vous les montrer&nbsp;; rien de cela n’arrive à nos serveurs ni n’est conservé, et vous pouvez retirer l’accès à tout moment sur <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer">myaccount.google.com/permissions</a>.
+		(la chanson de la sonnerie du minuteur est enregistrée avec vos réglages du minuteur).
 	</li>
 </ul>
 
