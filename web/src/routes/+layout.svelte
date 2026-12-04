@@ -32,7 +32,7 @@
 		inset: 0 0 auto;
 		height: 2px;
 		z-index: 90;
-		background: var(--ok);
+		background: var(--accent-fill);
 		transform-origin: left;
 		opacity: 0;
 		animation:

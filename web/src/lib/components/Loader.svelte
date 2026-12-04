@@ -23,7 +23,7 @@
 	}
 	.r,
 	.c {
-		stroke: var(--ok);
+		stroke: var(--accent-fill);
 		stroke-dasharray: 1 1;
 		animation: 2.4s infinite draw;
 	}
