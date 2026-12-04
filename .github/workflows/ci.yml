@@ -105,8 +105,13 @@ jobs:
           retention-days: 7
 
   e2e:
-    name: End-to-end (Playwright + local Supabase)
+    name: End-to-end ${{ matrix.shard }}/6 (Playwright + local Supabase)
     runs-on: ubuntu-latest
+    # Each shard is its own runner with its own Supabase; tests sign up their own users, so none collide.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
@@ -127,7 +132,6 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build:wasm
-      - run: npm run vendor:mcp # supabase start bundles every Edge Function, the mcp one included
 
       # Local Supabase in Docker, with the migrations in supabase/migrations applied.
       - uses: supabase/setup-cli@v1
@@ -135,8 +139,8 @@ jobs:
           version: 3.4.0 # pinned, like the deploys: a new CLI can't rename a service out from under -x
       - name: Start Supabase
         working-directory: .
-        # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
-        run: supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy
+        # -x: the services the tests never touch (dashboard, logs, storage, Edge Functions) aren't pulled or started.
+        run: supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy,edge-runtime
       - name: Point the app at it
         working-directory: .
         run: |
@@ -146,15 +150,19 @@ jobs:
             echo "VITE_SUPABASE_ANON_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
           } > web/.env.local
 
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/6
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: web/playwright-report
           retention-days: 7
 
