@@ -151,10 +151,10 @@ export function registerWriteTools(kit: Kit) {
 			if (a.difficulty !== undefined) patch.difficulty = a.difficulty;
 			if (a.kind !== undefined) patch.kind = a.kind;
 			// status and done_at say the same thing: setting one sets the other
-			const status = a.status ?? (a.done === undefined ? undefined : a.done ? 'done' : it.status === 'done' ? 'todo' : it.status);
-			if (status !== undefined) {
-				patch.status = status;
-				patch.done_at = status === 'done' ? (it.done_at ?? new Date().toISOString()) : null;
+			const column = a.status ?? (a.done === undefined ? undefined : a.done ? 'done' : it.status === 'done' ? 'todo' : it.status); // not `status`: that is the helper below
+			if (column !== undefined) {
+				patch.status = column;
+				patch.done_at = column === 'done' ? (it.done_at ?? new Date().toISOString()) : null;
 			}
 			if (a.priority !== undefined) patch.priority = a.priority;
 			if (a.labels !== undefined) patch.labels = [...new Set(a.labels)];

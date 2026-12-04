@@ -7,8 +7,9 @@ import { existsSync, readFileSync } from 'node:fs';
 const BAD = [
 	[/\.(skip|only|fixme)\(|\b(xit|xdescribe|fit|fdescribe)\(/, 'skipped or focused test: fix the test instead'],
 	[/@ts-(ignore|nocheck)/, 'ts-ignore/ts-nocheck: use @ts-expect-error with a description, or fix the type'],
-	[/eslint-disable(?!.*--\s*\S)/, 'eslint-disable needs a reason after " -- "'],
-	[/ |​|‌|‍|⁠|﻿/, 'invisible character (nbsp, zero-width, BOM): use a normal space or an entity']
+	// a directive comment only, not prose that names it
+	[/(\/\/|\/\*|<!--)\s*eslint-disable(?!.*--\s*\S)/, 'eslint-disable needs a reason after " -- "'],
+	[/\u00a0|\u200b|\u200c|\u200d|\u2060|\ufeff/, 'invisible character (nbsp, zero-width, BOM): use a normal space or an entity']
 ];
 const SKIP = /^(scripts\/guard\.mjs|CLAUDE\.md|.*\.md|web\/src\/invisible\.test\.ts)$/; // this file and docs name the patterns on purpose
 
