@@ -39,7 +39,7 @@ export const rowSpan = (h: number) => (h * (ROW + GAP)) / UNIT;
 const S = (w: Range, h: Range, def: { w: number; h: number }): Shape => ({ w, h, def });
 const SHAPES: Record<CardId, Record<Device, Shape>> = {
 	commit: { desktop: S([6, 12], [2, 2], { w: 7, h: 2 }), phone: S([2, 2], [2, 2], { w: 2, h: 2 }) },
-	next: { desktop: S([4, 12], [2, 4], { w: 7, h: 3 }), phone: S([2, 2], [2, 4], { w: 2, h: 3 }) },
+	next: { desktop: S([4, 12], [4, 4], { w: 7, h: 4 }), phone: S([2, 2], [4, 4], { w: 2, h: 4 }) },
 	log: { desktop: S([4, 12], [2, 10], { w: 5, h: 5 }), phone: S([2, 2], [2, 10], { w: 2, h: 4 }) },
 	// the ring, the streak and the timer are squares by default (3 columns is about 5 rows wide on a desktop)
 	ring: { desktop: S([2, 4], [3, 7], { w: 3, h: 5 }), phone: S([1, 2], [3, 6], { w: 1, h: 4 }) },
