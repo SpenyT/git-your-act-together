@@ -273,7 +273,19 @@
 		justify-content: flex-end;
 	}
 	.tools > .btn {
+		flex: none;
 		margin-left: auto; /* flush right even when the filter chips fill the row */
+	}
+	@media (max-width: 899px) {
+		/* Full-width row: the chips shrink and scroll sideways, the button stays pinned right. */
+		.tools {
+			flex: 1 1 100%;
+			flex-wrap: nowrap;
+			min-width: 0;
+		}
+		.tools :global(.filters) {
+			min-width: 0;
+		}
 	}
 	.tile {
 		margin-bottom: var(--gap); /* the gap under it: the rows are finer than the gap, so it is not a row-gap */
