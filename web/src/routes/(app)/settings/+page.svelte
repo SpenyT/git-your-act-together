@@ -79,16 +79,35 @@
 	// Scroll spy: the last card whose top has passed the top of the page says which group the sidebar lights.
 	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-courses': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
 	function spy() {
+		if (pinned) return;
 		const cards = [...document.querySelectorAll<HTMLElement>('section[id^="set-"]')];
-		const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
-		const top = atEnd ? cards.at(-1) : cards.filter((c) => c.getBoundingClientRect().top <= 140).at(-1) ?? cards[0];
+		// The page cannot scroll the last cards up to the top, so the line that a card must pass slides from the
+		// top towards the bottom of the window as the page nears its end: each card gets its turn on the way down.
+		const room = document.documentElement.scrollHeight - innerHeight;
+		const line = 140 + (room > 0 ? Math.min(1, Math.max(0, scrollY / room)) ** 3 : 1) * (innerHeight - 140);
+		const top = cards.filter((c) => c.getBoundingClientRect().top <= line).at(-1) ?? cards[0];
 		ui.settingsAt = top ? (GROUP[top.id] ?? top.id) : '';
 	}
+	// A link in the sidebar (or the search) names its group, and the spy keeps to it until the reader scrolls on their own.
+	let pinned = false;
+	$effect(() => {
+		const id = page.url.hash.slice(1);
+		if (!id.startsWith('set-')) return;
+		pinned = true;
+		ui.settingsAt = GROUP[id] ?? id;
+	});
 	$effect(() => {
 		spy();
+		const free = () => ((pinned = false), spy());
 		addEventListener('scroll', spy, { passive: true });
+		addEventListener('wheel', free, { passive: true });
+		addEventListener('touchmove', free, { passive: true });
+		addEventListener('keydown', free);
 		return () => {
 			removeEventListener('scroll', spy);
+			removeEventListener('wheel', free);
+			removeEventListener('touchmove', free);
+			removeEventListener('keydown', free);
 			ui.settingsAt = '';
 		};
 	});
