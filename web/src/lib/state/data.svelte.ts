@@ -16,12 +16,13 @@ type Rec = Record<string, unknown>;
  */
 const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
 
-type Item = Row<'items'>;
+type Ticket = Row<'items'>;
+type Item = Ticket & { due_at: string };
 
 /** What deleting an item takes with it, kept so the delete can be undone (see `snapshot` and `restore`). */
 export interface ItemSnapshot {
 	/** The item, then its subtasks. */
-	items: Item[];
+	items: Ticket[];
 	logs: Row<'logs'>[];
 	pins: Row<'pins'>[];
 	skips: Row<'skips'>[];
@@ -41,9 +42,9 @@ export interface Placement {
 const OK = { error: null };
 
 export type ItemInput = Pick<
-	Item,
+	Ticket,
 	'course_id' | 'kind' | 'title' | 'due_at' | 'est_minutes' | 'difficulty'
-> & { notes?: string | null; id?: string; parent_id?: string | null; branch_id?: string | null };
+> & { notes?: string | null; id?: string; parent_id?: string | null; branch_id?: string | null; status?: Ticket['status']; priority?: number; labels?: string[] };
 
 /**
  * All of the signed-in user's data, loaded once. Writes update the UI first and
@@ -52,7 +53,10 @@ export type ItemInput = Pick<
 class AppData {
 	userId = '';
 	courses = $state<Row<'courses'>[]>([]);
-	items = $state<Item[]>([]);
+	/** Every ticket: the planner's items, and the backlog tickets that have no due date. */
+	tickets = $state<Ticket[]>([]);
+	/** The tickets with a due date: what the planner, the calendar and the timeline see. */
+	items = $derived(this.tickets.filter((i): i is Item => !!i.due_at));
 	logs = $state<Row<'logs'>[]>([]);
 	availability = $state<Row<'availability'>[]>([]);
 	overrides = $state<Row<'day_overrides'>[]>([]);
@@ -105,6 +109,7 @@ class AppData {
 
 	courseById = $derived(new Map(this.courses.map((c) => [c.id, c])));
 	itemById = $derived(new Map(this.items.map((i) => [i.id, i])));
+	ticketById = $derived(new Map(this.tickets.map((i) => [i.id, i])));
 	/** Total minutes logged per item, for progress. */
 	loggedByItem = $derived(
 		this.logs.reduce((m, l) => m.set(l.item_id, (m.get(l.item_id) ?? 0) + l.minutes), new Map<string, number>())
@@ -166,7 +171,7 @@ class AppData {
 			this.refresh();
 			return;
 		}
-		[this.courses, this.items, this.logs, this.availability, this.overrides, this.pins] = [
+		[this.courses, this.tickets, this.logs, this.availability, this.overrides, this.pins] = [
 			text.courses as Row<'courses'>[],
 			text.items as Row<'items'>[],
 			qLogs.data ?? [],
@@ -396,7 +401,7 @@ class AppData {
 			() => {
 				this.courses = this.courses.filter((c) => c.id !== id);
 				this.branches = this.branches.filter((b) => b.course_id !== id);
-				this.drop(new Set(this.items.filter((i) => i.course_id === id).map((i) => i.id)));
+				this.drop(new Set(this.tickets.filter((i) => i.course_id === id).map((i) => i.id)));
 			},
 			() => supabase.from('courses').delete().eq('id', id),
 			{ message: `delete course: ${this.courseById.get(id)?.code ?? ''}` }
@@ -405,7 +410,7 @@ class AppData {
 
 	/** Remove items and everything that hangs off them, as the database's cascades do. */
 	private drop(gone: Set<string>) {
-		this.items = this.items.filter((i) => !gone.has(i.id));
+		this.tickets = this.tickets.filter((i) => !gone.has(i.id));
 		this.logs = this.logs.filter((l) => !gone.has(l.item_id));
 		this.pins = this.pins.filter((p) => !gone.has(p.item_id));
 		this.skips = this.skips.filter((s) => !gone.has(s.item_id));
@@ -416,8 +421,11 @@ class AppData {
 	}
 
 	addItems(inputs: ItemInput[]) {
-		const rows: Item[] = inputs.map((i) => ({
+		const rows: Ticket[] = inputs.map((i) => ({
 			...i,
+			status: i.status ?? 'todo',
+			priority: i.priority ?? 3,
+			labels: (i.labels ?? []).slice(0, 20),
 			title: i.title.slice(0, 300), // the database's limits
 			notes: i.notes?.slice(0, 10000) ?? null,
 			parent_id: i.parent_id ?? null,
@@ -429,23 +437,26 @@ class AppData {
 			created_at: new Date().toISOString()
 		}));
 		return this.save(
-			() => (this.items = [...this.items, ...rows]),
+			() => (this.tickets = [...this.tickets, ...rows]),
 			async () => supabase.from('items').insert(await this.outAll('items', rows)),
 			rows.length ? { message: `add: ${rows.length === 1 ? rows[0].title : `${rows.length} items`}`, item: rows.length === 1 ? rows[0].id : null } : undefined
 		);
 	}
 
-	updateItem(id: string, patch: Partial<Item>) {
-		const it = this.itemById.get(id);
+	/** Status and done_at say the same thing (the planner reads done_at, the board reads status), so a change to one sets the other. */
+	updateItem(id: string, patch: Partial<Ticket>) {
+		const it = this.ticketById.get(id);
 		const title = it?.title ?? '';
-		const verb = patch.done_at ? 'done' : patch.done_at === null && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
+		const verb = patch.done_at || patch.status === 'done' ? 'done' : (patch.done_at === null || (it?.status === 'done' && patch.status)) && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
+		if (patch.status && !('done_at' in patch)) patch = { ...patch, done_at: patch.status === 'done' ? (it?.done_at ?? new Date().toISOString()) : null };
+		else if ('done_at' in patch && !patch.status) patch = { ...patch, status: patch.done_at ? 'done' : it?.status === 'done' ? 'todo' : (it?.status ?? 'todo') };
 		// A parent's hours are the sum of its subtasks', so changing one changes the other.
 		const total = it?.parent_id && patch.est_minutes !== undefined ? this.sumKids(it.parent_id, { [id]: patch.est_minutes }) : null;
 		return this.save(
 			() => {
 				// a new deadline, size or difficulty plans it afresh; a new title or notes leave it where it was
 				if (['due_at', 'est_minutes', 'difficulty', 'kind'].some((k) => k in patch)) this.forget(id);
-				this.items = this.items.map((i) => (i.id === id ? { ...i, ...patch } : i.id === it?.parent_id && total ? { ...i, est_minutes: total } : i));
+				this.tickets = this.tickets.map((i) => (i.id === id ? { ...i, ...patch } : i.id === it?.parent_id && total ? { ...i, est_minutes: total } : i));
 			},
 			async () => {
 				const r = await supabase.from('items').update(await this.out('items', patch)).eq('id', id);
@@ -457,14 +468,14 @@ class AppData {
 
 	/** Total minutes of a parent's subtasks, with some of them swapped for other values. */
 	private sumKids(parentId: string, override: Record<string, number> = {}, without = ''): number {
-		return this.items.filter((i) => i.parent_id === parentId && i.id !== without).reduce((s, i) => s + (override[i.id] ?? i.est_minutes), 0);
+		return this.tickets.filter((i) => i.parent_id === parentId && i.id !== without).reduce((s, i) => s + (override[i.id] ?? i.est_minutes), 0);
 	}
 
 	/** Split a piece off an item as a subtask. The parent's hours become the sum of its subtasks. */
 	addSubtask(parentId: string, title: string, minutes: number): string | undefined {
-		const parent = this.itemById.get(parentId);
+		const parent = this.ticketById.get(parentId);
 		if (!parent || parent.parent_id || !(minutes > 0)) return; // one level only
-		const child: Item = {
+		const child: Ticket = {
 			id: crypto.randomUUID(),
 			user_id: this.userId,
 			course_id: parent.course_id,
@@ -475,6 +486,9 @@ class AppData {
 			difficulty: parent.difficulty,
 			notes: null,
 			done_at: null,
+			status: 'todo',
+			priority: parent.priority,
+			labels: [],
 			parent_id: parentId,
 			branch_id: parent.branch_id,
 			unblocked: false,
@@ -482,7 +496,7 @@ class AppData {
 		};
 		const total = this.sumKids(parentId) + minutes;
 		void this.save(
-			() => (this.items = [...this.items.map((i) => (i.id === parentId ? { ...i, est_minutes: total } : i)), child]),
+			() => (this.tickets = [...this.tickets.map((i) => (i.id === parentId ? { ...i, est_minutes: total } : i)), child]),
 			async () => {
 				const r = await supabase.from('items').insert(await this.out('items', child));
 				return r.error ? r : supabase.from('items').update({ est_minutes: total }).eq('id', parentId);
@@ -526,7 +540,7 @@ class AppData {
 	addDep(item: string, dependsOn: string) {
 		if (item === dependsOn || this.deps.some((d) => d.item_id === item && d.depends_on === dependsOn)) return;
 		const row: Row<'item_deps'> = { user_id: this.userId, item_id: item, depends_on: dependsOn, created_at: new Date().toISOString() };
-		const t = (id: string) => this.itemById.get(id)?.title ?? '';
+		const t = (id: string) => this.ticketById.get(id)?.title ?? '';
 		return this.save(
 			() => {
 				this.forget(item);
@@ -557,7 +571,7 @@ class AppData {
 				this.deps = this.deps.filter((d) => !(d.item_id === item && d.depends_on === dependsOn));
 			},
 			() => supabase.from('item_deps').delete().eq('item_id', item).eq('depends_on', dependsOn),
-			{ message: `unmerge: ${this.itemById.get(dependsOn)?.title ?? ''} from ${this.itemById.get(item)?.title ?? ''}`, item }
+			{ message: `unmerge: ${this.ticketById.get(dependsOn)?.title ?? ''} from ${this.ticketById.get(item)?.title ?? ''}`, item }
 		);
 	}
 
@@ -568,7 +582,7 @@ class AppData {
 		return this.save(
 			() => (this.skips = [...this.skips, row]),
 			() => supabase.from('skips').insert(row),
-			{ message: `skip: ${this.itemById.get(item)?.title ?? ''} ${date}`, item }
+			{ message: `skip: ${this.ticketById.get(item)?.title ?? ''} ${date}`, item }
 		);
 	}
 
@@ -587,10 +601,10 @@ class AppData {
 		return this.save(
 			() => {
 				this.forget(item);
-				this.items = this.items.map((i) => (i.id === item ? { ...i, unblocked: on } : i));
+				this.tickets = this.tickets.map((i) => (i.id === item ? { ...i, unblocked: on } : i));
 			},
 			() => supabase.from('items').update({ unblocked: on }).eq('id', item),
-			{ message: `${on ? 'bring along' : 'wait for deps'}: ${this.itemById.get(item)?.title ?? ''}`, item }
+			{ message: `${on ? 'bring along' : 'wait for deps'}: ${this.ticketById.get(item)?.title ?? ''}`, item }
 		);
 	}
 
@@ -616,15 +630,15 @@ class AppData {
 	}
 
 	deleteItem(id: string) {
-		const it = this.itemById.get(id);
+		const it = this.ticketById.get(id);
 		// what's left of its parent's subtasks (the parent keeps its last total if none remain)
 		const total = it?.parent_id ? this.sumKids(it.parent_id, {}, id) : 0;
 		const parentId = total ? it?.parent_id : undefined;
 		return this.save(
 			() => {
 				// its subtasks go with it
-				this.drop(new Set([id, ...this.items.filter((i) => i.parent_id === id).map((i) => i.id)]));
-				if (parentId) this.items = this.items.map((i) => (i.id === parentId ? { ...i, est_minutes: total } : i));
+				this.drop(new Set([id, ...this.tickets.filter((i) => i.parent_id === id).map((i) => i.id)]));
+				if (parentId) this.tickets = this.tickets.map((i) => (i.id === parentId ? { ...i, est_minutes: total } : i));
 			},
 			async () => {
 				const r = await supabase.from('items').delete().eq('id', id);
@@ -639,12 +653,12 @@ class AppData {
 	 * days and waits, and its parent's total), taken before the delete so `restore` can undo it.
 	 */
 	snapshot(id: string): ItemSnapshot | undefined {
-		const it = this.itemById.get(id);
+		const it = this.ticketById.get(id);
 		if (!it) return;
-		const gone = new Set([id, ...this.items.filter((i) => i.parent_id === id).map((i) => i.id)]);
-		const parent = it.parent_id ? this.itemById.get(it.parent_id) : undefined;
+		const gone = new Set([id, ...this.tickets.filter((i) => i.parent_id === id).map((i) => i.id)]);
+		const parent = it.parent_id ? this.ticketById.get(it.parent_id) : undefined;
 		return {
-			items: this.items.filter((i) => gone.has(i.id)).sort((a, b) => Number(!!a.parent_id) - Number(!!b.parent_id)), // parents first
+			items: this.tickets.filter((i) => gone.has(i.id)).sort((a, b) => Number(!!a.parent_id) - Number(!!b.parent_id)), // parents first
 			logs: this.logs.filter((l) => gone.has(l.item_id)),
 			pins: this.pins.filter((p) => gone.has(p.item_id)),
 			skips: this.skips.filter((s) => gone.has(s.item_id)),
@@ -656,13 +670,13 @@ class AppData {
 	/** Put back what `snapshot` took, in the order the database needs (items before what points at them). */
 	restore(s: ItemSnapshot) {
 		const first = s.items[0];
-		if (!first || this.itemById.has(first.id)) return; // nothing to restore, or already back
-		const here = (id: string) => s.items.some((i) => i.id === id) || this.itemById.has(id);
+		if (!first || this.ticketById.has(first.id)) return; // nothing to restore, or already back
+		const here = (id: string) => s.items.some((i) => i.id === id) || this.ticketById.has(id);
 		// a wait on something that has since been deleted can't come back
 		const deps = s.deps.filter((d) => here(d.item_id) && here(d.depends_on));
 		return this.save(
 			() => {
-				this.items = [...this.items.map((i) => (i.id === s.parent?.id ? { ...i, est_minutes: s.parent.est_minutes } : i)), ...s.items];
+				this.tickets = [...this.tickets.map((i) => (i.id === s.parent?.id ? { ...i, est_minutes: s.parent.est_minutes } : i)), ...s.items];
 				this.logs = [...this.logs, ...s.logs];
 				this.pins = [...this.pins, ...s.pins];
 				this.skips = [...this.skips, ...s.skips];
@@ -718,7 +732,7 @@ class AppData {
 				}
 				return supabase.from('pins').upsert(row);
 			},
-			{ message: `move: ${this.itemById.get(itemId)?.title ?? ''} to ${to}`, item: itemId }
+			{ message: `move: ${this.ticketById.get(itemId)?.title ?? ''} to ${to}`, item: itemId }
 		);
 	}
 
@@ -820,7 +834,7 @@ class AppData {
 		void this.save(
 			() => (this.logs = [...this.logs, row]),
 			() => supabase.from('logs').insert(row),
-			{ message: `push: ${fmtMinutes(minutes)} ${this.itemById.get(itemId)?.title ?? ''}`, item: itemId }
+			{ message: `push: ${fmtMinutes(minutes)} ${this.ticketById.get(itemId)?.title ?? ''}`, item: itemId }
 		);
 		return row.id; // so the caller can offer an undo
 	}

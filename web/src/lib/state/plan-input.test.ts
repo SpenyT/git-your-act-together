@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { buildPlanInput, DEFAULT_DAILY_MINUTES } from './plan-input.js';
-import type { Row } from '../supabase.js';
+import type { Item, Row } from '../supabase.js';
 
-const item = (id: string, over: Partial<Row<'items'>> = {}): Row<'items'> => ({
+const item = (id: string, over: Partial<Item> = {}): Item => ({
 	id,
 	user_id: 'u',
 	course_id: 'c',
@@ -17,6 +17,9 @@ const item = (id: string, over: Partial<Row<'items'>> = {}): Row<'items'> => ({
 	parent_id: null,
 	branch_id: null,
 	unblocked: false,
+	status: 'todo',
+	priority: 3,
+	labels: [],
 	created_at: '',
 	...over
 });

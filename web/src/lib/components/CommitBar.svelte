@@ -17,7 +17,7 @@
 	import { buildContext, lintMessage, segments } from '#lib/commit.js';
 	import { dayMonth, fmtMinutes, relativeDay, shortWeekday } from '#lib/date.js';
 	import { kindLabel } from '#lib/labels.js';
-	import type { Row } from '#lib/supabase.js';
+	import type { Item, Row } from '#lib/supabase.js';
 	import CourseTag from './CourseTag.svelte';
 	import Icon from './Icon.svelte';
 
@@ -203,7 +203,7 @@
 	// Would it fit? Plan the student's week with this item added and see if it comes back overloaded.
 	const fit = $derived.by(() => {
 		if (!p || p.action !== 'commit' || !p.title || !(p.course_id || p.new_course) || p.diagnostics.some((d) => d.level === 'error')) return null;
-		const draft: Row<'items'> = {
+		const draft: Item = {
 			id: '__draft',
 			user_id: '',
 			course_id: p.course_id ?? '__course',
@@ -217,6 +217,9 @@
 			parent_id: p.parent_id,
 			branch_id: p.branch_id,
 			unblocked: false,
+			status: 'todo',
+			priority: 3,
+			labels: [],
 			created_at: ''
 		};
 		const waits: Row<'item_deps'>[] = p.after.map((a) => ({ user_id: '', item_id: '__draft', depends_on: a, created_at: '' }));

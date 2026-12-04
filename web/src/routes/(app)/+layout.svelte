@@ -41,6 +41,7 @@
 		{ href: '/study', label: m.nav_timer, icon: 'timer' },
 		{ href: '/calendar', label: m.nav_calendar, icon: 'calendar' },
 		{ href: '/timeline', label: m.nav_timeline, icon: 'timeline' },
+		{ href: '/board', label: m.nav_board, icon: 'board', phone: false },
 		{ href: '/import', label: m.nav_import, icon: 'import', phone: false },
 		{ href: '/settings', label: m.nav_settings, icon: 'settings' }
 	];

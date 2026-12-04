@@ -3,7 +3,7 @@
 import type { ImportIssue, ImportItem, ImportResult, KnownItem, Kind } from './engine/index.js';
 import { m } from './paraglide/messages.js';
 import type { ItemInput } from './state/data.svelte.js';
-import type { Row } from './supabase.js';
+import type { Item, Row } from './supabase.js';
 import { localDate } from './date.js';
 
 const sentences = m as unknown as Record<string, ((args: Record<string, string>) => string) | undefined>;
@@ -41,8 +41,8 @@ export interface Mine {
 const MAX_MINE_ITEMS = 60;
 
 /** Short, stable names for the student's open top-level items: "x" and the start of the id, longer if two collide. */
-export function mineRefs(items: Row<'items'>[]): Map<string, Row<'items'>> {
-	const refs = new Map<string, Row<'items'>>();
+export function mineRefs(items: Item[]): Map<string, Item> {
+	const refs = new Map<string, Item>();
 	for (const i of items) {
 		if (i.done_at || i.parent_id) continue;
 		const hex = i.id.replace(/-/g, '').toLowerCase();
@@ -60,10 +60,10 @@ const localDateTime = (iso: string): string => {
 };
 
 /** The same items for the engine, so it can check `existing` and `after` against them. */
-export const knownOf = (refs: Map<string, Row<'items'>>): KnownItem[] => [...refs].map(([ref, i]) => ({ ref, due: localDateTime(i.due_at), difficulty: i.difficulty }));
+export const knownOf = (refs: Map<string, Item>): KnownItem[] => [...refs].map(([ref, i]) => ({ ref, due: localDateTime(i.due_at), difficulty: i.difficulty }));
 
 /** The courses and the next open items, as the prompt lists them. */
-export function mineOf(courses: Row<'courses'>[], refs: Map<string, Row<'items'>>): Mine {
+export function mineOf(courses: Row<'courses'>[], refs: Map<string, Item>): Mine {
 	const code = new Map(courses.map((c) => [c.id, c.code]));
 	const items = [...refs]
 		.sort(([, a], [, b]) => a.due_at.localeCompare(b.due_at))
@@ -229,9 +229,9 @@ export const rowMinutes = (r: Pick<ReviewRow, 'hours' | 'subtasks'>): number =>
 export function toReviewRows(
 	result: ImportResult,
 	courses: Row<'courses'>[],
-	items: Row<'items'>[],
+	items: Item[],
 	/** The refs the prompt gave the student's own items. */
-	mine: Map<string, Row<'items'>> = new Map()
+	mine: Map<string, Item> = new Map()
 ): ReviewRow[] {
 	const byCode = new Map(courses.map((c) => [norm(c.code), c]));
 	const existing = new Set(items.map((i) => `${i.course_id}|${norm(i.title)}|${localDate(i.due_at)}`));
@@ -274,7 +274,7 @@ const reviewSubs = (key: string, it: ImportItem): ReviewSub[] =>
 	});
 
 /** A reply entry that adds subtasks to one of the student's own items. */
-function existingRow(key: string, it: ImportItem, target: Row<'items'>, courses: Row<'courses'>[]): ReviewRow {
+function existingRow(key: string, it: ImportItem, target: Item, courses: Row<'courses'>[]): ReviewRow {
 	const course = courses.find((c) => c.id === target.course_id);
 	const [date, time] = localDateTime(target.due_at).split('T');
 	return {

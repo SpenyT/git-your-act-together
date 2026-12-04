@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
 import type { ImportItem, ImportResult } from './engine/index.js';
-import type { Row } from './supabase.js';
+import type { Item, Row } from './supabase.js';
 import { addSub, addWait, importPrompt, issueMessage, knownOf, mineOf, mineRefs, moveSub, newCourses, newRow, PRESETS, rowMinutes, toReviewRows, toSave } from './import.js';
 
 const math: Row<'courses'> = { id: 'm', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, created_at: '' };
-const existingMidterm: Row<'items'> = {
+const existingMidterm: Item = {
 	id: 'i1',
 	user_id: 'u',
 	course_id: 'm',
@@ -17,7 +17,7 @@ const existingMidterm: Row<'items'> = {
 	done_at: null,
 	parent_id: null,
 	branch_id: null,
-	unblocked: false,
+	unblocked: false, status: 'todo', priority: 3, labels: [],
 	created_at: ''
 };
 const item = (over: Partial<ImportItem>): ImportItem => ({

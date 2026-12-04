@@ -3,7 +3,7 @@ import type { Plan } from './engine/index.js';
 import type { Row } from './supabase.js';
 import { addDays, localDate, parseDay } from './date.js';
 
-type Item = Row<'items'>;
+type Item = import('./supabase.js').Item;
 type Log = Row<'logs'>;
 /** Minutes available on a date (override, else weekday hours). */
 type Capacity = (date: string) => number;
