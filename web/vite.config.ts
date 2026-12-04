@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => {
 				// fresh instead of asking for code that the new deploy no longer has.
 				version: { pollInterval: 60_000 },
 				// Content-Security-Policy: only our own scripts (SvelteKit hashes its inline bootstrap),
-				// plus Google sign-in, Cloudflare's captcha, cookieless analytics and the YouTube / Spotify players. The rest of the
+				// plus Google sign-in, Cloudflare's captcha, cookieless analytics. The rest of the
 				// headers are in static/_headers.
 				csp: {
 					mode: 'hash',
@@ -56,7 +56,7 @@ export default defineConfig(({ mode }) => {
 						// Svelte writes style attributes and Google's button injects styles
 						'style-src': ['self', 'unsafe-inline', 'https://accounts.google.com/gsi/style'],
 						'connect-src': ['self', api, ws, 'https://accounts.google.com/gsi/', 'https://cloudflareinsights.com'],
-						'frame-src': ['https://accounts.google.com/gsi/', 'https://challenges.cloudflare.com', 'https://www.youtube-nocookie.com', 'https://open.spotify.com'],
+						'frame-src': ['https://accounts.google.com/gsi/', 'https://challenges.cloudflare.com'],
 						'img-src': ['self', 'data:'],
 						'font-src': ['self'],
 						'object-src': ['none'],

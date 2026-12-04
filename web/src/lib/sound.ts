@@ -1,10 +1,7 @@
 import { m } from './paraglide/messages.js';
-import { embedOf } from './media.js';
 import { prefs } from './state/timer-prefs.svelte.js';
-import { ui } from './state/ui.svelte.js';
 // Ringers for the study timer, synthesised with Web Audio so there are no files to ship: soft
 // attacks, low-ish pitches and long fades, so the end of a run nudges rather than startles.
-// A stored https:// link is a song ringer instead (YouTube only: Spotify forbids alarm use).
 
 type Note = { f: number; at: number; dur: number; attack?: number; vol?: number };
 const SOUNDS: Record<string, { label: () => string; notes: Note[] }> = {
@@ -37,15 +34,9 @@ const SOUNDS: Record<string, { label: () => string; notes: Note[] }> = {
 };
 
 export const RINGERS = Object.entries(SOUNDS).map(([id, s]) => ({ id, get label() { return s.label(); } }));
-export const isSong = (id: string) => /^https?:\/\//.test(id);
 
 let ctx: AudioContext | undefined;
 export function ring(id: string) {
-	if (isSong(id)) {
-		const e = embedOf(id, { autoplay: true });
-		if (e?.kind === 'youtube') ui.ringing = e.src;
-		return;
-	}
 	const notes = (SOUNDS[id] ?? SOUNDS.chime).notes;
 	if (!notes.length || typeof AudioContext === 'undefined') return;
 	ctx ??= new AudioContext();

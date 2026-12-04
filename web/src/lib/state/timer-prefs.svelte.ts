@@ -1,11 +1,11 @@
 /**
  * Study-timer preferences kept on this device (not synced): the focus-mode scene, how fast it
- * moves and how dim it is, the study-music link and whether its player is open, and the ringer volume.
+ * moves and how dim it is, and the ringer volume.
  */
 export type Scene = 'city' | 'forest' | 'beach' | 'plain';
-type Prefs = { scene: Scene; speed: number; dim: number; music: string; musicOpen: boolean; volume: number };
+type Prefs = { scene: Scene; speed: number; dim: number; volume: number };
 
-const DEFAULTS: Prefs = { scene: 'city', speed: 0.5, dim: 0.25, music: '', musicOpen: false, volume: 0.6 };
+const DEFAULTS: Prefs = { scene: 'city', speed: 0.5, dim: 0.25, volume: 0.6 };
 
 export const prefs = $state<Prefs>(read());
 
