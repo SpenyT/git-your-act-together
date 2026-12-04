@@ -169,7 +169,7 @@ jobs:
           # hold the port a container is about to bind. Reserving them keeps outgoing connections off (a container can still bind them).
           sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329 || echo 'could not reserve the Supabase ports'
           # If it still happens, say who holds the port, so the next failure is evidence and not a guess. Then stop what half started and retry.
-          (cd .. && (supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy || { echo '--- sockets on 543xx:'; ss -tanp | grep -E ':543[0-9]{2}' || echo none; echo '--- reserved:'; cat /proc/sys/net/ipv4/ip_local_reserved_ports; docker ps -a; supabase stop --no-backup; docker ps -aq | xargs -r docker rm -f; sleep 5; supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy; })) &
+          (cd .. && (supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy || { echo '--- sockets on 543xx:'; ss -tanp | grep -E ':543[0-9][0-9]([^0-9]|$)' || echo none; echo '--- reserved:'; cat /proc/sys/net/ipv4/ip_local_reserved_ports; docker ps -a; supabase stop --no-backup; docker ps -aq | xargs -r docker rm -f; sleep 5; supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy; })) &
           supabase=$!
           npx playwright install --with-deps chromium
           wait $supabase

@@ -9,7 +9,7 @@ const BAD = [
 	[/@ts-(ignore|nocheck)/, 'ts-ignore/ts-nocheck: use @ts-expect-error with a description, or fix the type'],
 	// a directive comment only, not prose that names it
 	[/(\/\/|\/\*|<!--)\s*eslint-disable(?!.*--\s*\S)/, 'eslint-disable needs a reason after " -- "'],
-	[/\u00a0|\u200b|\u200c|\u200d|\u2060|\ufeff/, 'invisible character (nbsp, zero-width, BOM): use a normal space or an entity']
+	[/[\u0000-\u0008\u000b\u000c\u000e-\u001f]|\u00a0|\u200b|\u200c|\u200d|\u2060|\ufeff/, 'invisible character (control, nbsp, zero-width, BOM): use a normal space or an entity']
 ];
 const SKIP = /^(scripts\/guard\.mjs|CLAUDE\.md|.*\.md|web\/src\/invisible\.test\.ts)$/; // this file and docs name the patterns on purpose
 
@@ -50,7 +50,7 @@ if (mode === 'edit') {
 	// PostToolUse on Edit|Write: look only at the text this edit introduced
 	const { tool_input: t = {} } = payload();
 	const path = String(t.file_path ?? '').replace(/\\/g, '/');
-	if (!SKIP.test(path.split('/').slice(-3).join('/')) && !SKIP.test(path.split('/').pop())) {
+	if (![2, 1].some((n) => SKIP.test(path.split('/').slice(-n).join('/')))) {
 		const found = scan(String(t.new_string ?? t.content ?? ''), path.split('/').pop());
 		if (found.length) fail(['Guard: this edit weakens a check. Fix the cause instead.', ...found]);
 	}
