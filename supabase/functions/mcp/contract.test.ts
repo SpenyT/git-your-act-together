@@ -1,64 +1,9 @@
 // Contract test for the assistant tools: call each tool the way the MCP server does, then read the
 // database back and check that what the tool said is what was stored. The tools run in-process
-// (no HTTP, no OAuth): registerTools gets a stand-in server that only collects the handlers, and a
-// real signed-up user's Supabase client, so row-level security is the real thing. The OAuth and
-// gate path (index.ts) is not covered here.
+// (see harness.ts). The OAuth and gate path (index.ts) is not covered here.
 // Run: `npm run test:mcp` in web/ (needs local Supabase, `npm run vendor:mcp`, and Deno).
 import { assert, assertEquals, assertMatch, assertNotEquals } from 'jsr:@std/assert@1';
-import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { z } from 'npm:zod@3';
-import { registerTools } from './tools.ts';
-
-// the local stack's address and key: from the environment, else web/.env.local (as the Playwright tests do)
-const env = new Map<string, string>();
-try {
-	for (const line of Deno.readTextFileSync(new globalThis.URL('../../../web/.env.local', import.meta.url)).split(/\r?\n/)) {
-		const i = line.indexOf('=');
-		if (i > 0 && !line.startsWith('#')) env.set(line.slice(0, i).trim(), line.slice(i + 1).trim());
-	}
-} catch { /* no file: the environment has them */ }
-const get = (k: string) => Deno.env.get(k) ?? env.get(k);
-const URL = get('SUPABASE_URL') ?? get('VITE_SUPABASE_URL') ?? 'http://127.0.0.1:54321';
-const ANON = get('SUPABASE_ANON_KEY') ?? get('VITE_SUPABASE_ANON_KEY') ?? '';
-
-type Handler = (args: Record<string, unknown>) => Promise<{ isError?: boolean; content: { text: string }[] }>;
-
-/** A signed-up user and the tools as that user's assistant sees them. `key`: the shared data key of an encrypted account. */
-async function connect(opts: { encrypted?: boolean; share?: boolean } = {}) {
-	const db: SupabaseClient = createClient(URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
-	const { data, error } = await db.auth.signUp({ email: `mcp-${crypto.randomUUID().slice(0, 8)}@example.com`, password: crypto.randomUUID() });
-	if (error || !data.user) throw new Error(`sign-up failed: ${error?.message}`);
-	const userId = data.user.id;
-	let key: CryptoKey | null = null;
-	if (opts.encrypted) {
-		// the wrapped values are placeholders: the function only checks that a passphrase wrap exists
-		const v = await db.from('vault').insert({ user_id: userId, kdf: 'argon2id', kdf_params: {}, kdf_salt: 'x', wrapped_by_passphrase: 'x', wrapped_by_recovery: 'x' });
-		if (v.error) throw new Error(`vault failed: ${v.error.message}`);
-		if (opts.share) key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-	}
-	/** The tools as one request sees them: the real server is stateless and builds them anew for every request, so each call does too (no cache carries over). */
-	const register = () => {
-		const handlers = new Map<string, Handler>();
-		// like the SDK, check the arguments against the tool's schema (which also fills in defaults) before running it
-		const stand = {
-			registerTool: (name: string, meta: { inputSchema: z.ZodRawShape }, fn: Handler) =>
-				void handlers.set(name, (args) => {
-					const parsed = z.object(meta.inputSchema).safeParse(args);
-					return parsed.success ? fn(parsed.data) : Promise.resolve({ isError: true, content: [{ text: parsed.error.message }] });
-				})
-		};
-		registerTools(stand as never, { db, userId, tz: 'UTC', via: 'Contract test', key });
-		return handlers;
-	};
-	/** Calls a tool; returns what it sent back, parsed, and whether it was an error. */
-	const call = async (name: string, args: Record<string, unknown> = {}) => {
-		const r = await register().get(name)!(args);
-		const text = r.content[0].text;
-		return r.isError ? { error: true as const, text, data: null } : { error: false as const, text, data: JSON.parse(text) };
-	};
-	const handlers = register();
-	return { db, userId, call, handlers };
-}
+import { connect } from './harness.ts';
 
 const due = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
 

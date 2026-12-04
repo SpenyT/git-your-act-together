@@ -26,6 +26,9 @@ Run from the worktree root. Plain `npm`/`node` work for lint, vitest and scripts
 - `npm --prefix web run lint` / `npm --prefix web test` / `npm --prefix web run check`
 - `npm --prefix web run test:e2e` (needs local Supabase running)
 - `cargo test --manifest-path engine/Cargo.toml`
+- `cargo test --release --manifest-path engine/Cargo.toml budget_`: the engine time budget (a busy term must plan in 20 ms)
+- `npm --prefix web run test:mcp`: assistant-tool contract tests (needs Deno, local Supabase, `npm --prefix web run vendor:mcp`). Change a tool? Add or update a test there.
+- `npm --prefix web run eval:mcp`: does a model use the tools correctly (needs `ANTHROPIC_API_KEY`, costs money, not in CI). Run it after changing a tool's description or schema; `-- --dry` checks the graders offline.
 
 ## House rules
 - French copy is standard French: no Quebec forms, no anglicisms.
