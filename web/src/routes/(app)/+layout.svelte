@@ -273,6 +273,7 @@
 		<LanguagePicker />
 		<button class="btn btn-ghost" onclick={() => { document.getElementById('account')?.hidePopover(); ui.keys = true; }}><Icon name="keys" size={16} />{m.kb_title()}</button>
 		<a class="btn btn-ghost" href="/settings" onclick={() => document.getElementById('account')?.hidePopover()}><Icon name="settings" size={16} />{m.nav_settings()}</a>
+		<a class="btn btn-ghost" href="https://docs.gityouracttogether.com" target="_blank" rel="noopener"><Icon name="external" size={16} />{m.nav_help()}</a>
 		<button class="btn btn-ghost" onclick={signOut}><Icon name="logout" size={16} />{m.set_sign_out()}</button>
 	</div>
 </div>

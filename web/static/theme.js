@@ -17,12 +17,17 @@
 		}
 	}
 
-	// Theme before first paint: saved choice, else the system setting. No flash.
+	// Theme before first paint: the choice made on either site (a cookie shared with the docs), else
+	// the one saved here, else the system setting. No flash.
 	var t;
-	try {
-		t = localStorage.getItem('theme');
-	} catch {
-		// storage blocked (private window): use the system setting below
+	var c = /(?:^|; )theme=(dark|light)(?:;|$)/.exec(document.cookie);
+	if (c) t = c[1];
+	else {
+		try {
+			t = localStorage.getItem('theme');
+		} catch {
+			// storage blocked (private window): use the system setting below
+		}
 	}
 	if (t !== 'dark' && t !== 'light') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 	document.documentElement.dataset.theme = t;

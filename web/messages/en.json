@@ -131,6 +131,7 @@
 	"nav_to_dark": "Switch to dark mode",
 	"nav_save_failed": "Couldn't save that change, so the last saved version was reloaded.",
 	"nav_account": "Account",
+	"nav_help": "Help and guides",
 	"commit_label": "Commit a deadline",
 	"commit_placeholder": "\"Lab report\" 3h fri 19 MATH221",
 	"commit_button": "Commit",
