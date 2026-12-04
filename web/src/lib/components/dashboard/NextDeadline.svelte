@@ -22,7 +22,8 @@
 	const f = $derived(all.find((x) => !late(x)) ?? overdue[0]);
 	const isLate = $derived(!!f && late(f));
 	const hours = $derived(f ? Math.floor((new Date(f.item.due_at).getTime() - now) / 3_600_000) : 0);
-	const bar = $derived(f && f.remaining > 0 ? Math.min(1, f.placed / f.remaining) : 0);
+	// time logged toward the estimate: empty at the start, full when it is all done
+	const bar = $derived(f ? f.pct / 100 : 0);
 
 	function markDone() {
 		if (!f) return;
@@ -104,7 +105,8 @@
 	.bar i {
 		display: block;
 		height: 100%;
-		background: currentColor;
+		background: var(--accent-fill);
+		transition: width 0.5s var(--ease-out-expo);
 	}
 	.what {
 		margin-top: auto;
