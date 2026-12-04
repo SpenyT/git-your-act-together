@@ -7,7 +7,7 @@ import { takeConsentReturn } from '#lib/oauth-return.js';
 
 // Guard for everything inside (app). getSession() also completes a magic-link
 // sign-in: supabase-js exchanges the ?code= in the URL before resolving.
-export const load = async ({ url }) => {
+export const load = async ({ url, fetch }) => {
 	const {
 		data: { session }
 	} = await supabase.auth.getSession();
@@ -25,7 +25,7 @@ export const load = async ({ url }) => {
 	// ended this session.
 	// The planner and the passphrase hashing run in WASM; only signed-in visitors need to fetch it.
 	const ready = (async () => {
-		await initEngine();
+		await initEngine(fetch);
 		// Optional encryption: the first sign-in asks about it, and a locked account asks for its
 		// passphrase. The layout shows that screen and starts the data itself once it's answered.
 		await vault.init(session.user.id);

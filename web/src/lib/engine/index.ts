@@ -154,7 +154,8 @@ export interface CommitParse {
 
 let ready: Promise<unknown> | undefined;
 /** Call once before plan()/validateImport(); safe to call repeatedly. */
-export const initEngine = () => (ready ??= init());
+export const initEngine = (loadFetch: typeof fetch = fetch) =>
+	(ready ??= init({ module_or_path: loadFetch(new URL('./pkg/engine_bg.wasm', import.meta.url)) }));
 
 export const plan = (input: PlanInput): Plan => JSON.parse(wasmPlan(JSON.stringify(input)));
 /** A commit-line reader for this data. Call free() when the data changes or the page goes away. */
