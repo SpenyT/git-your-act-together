@@ -139,6 +139,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build:wasm
+      - run: npm run vendor:mcp # supabase start bundles every Edge Function, the mcp one included, and delete-account is called by an e2e test
 
       # Local Supabase in Docker, with the migrations in supabase/migrations applied.
       - uses: supabase/setup-cli@v3
@@ -146,8 +147,8 @@ jobs:
           version: 3.4.0 # pinned, like the deploys: a new CLI can't rename a service out from under -x
       - name: Start Supabase
         working-directory: .
-        # -x: the services the tests never touch (dashboard, logs, storage, Edge Functions) aren't pulled or started.
-        run: supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy,edge-runtime
+        # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
+        run: supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy
       - name: Point the app at it
         working-directory: .
         run: |

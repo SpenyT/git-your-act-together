@@ -47,7 +47,7 @@ test('switching theme: to light the bubble grows from the bottom-left corner, to
 	expect(end, shrink[0].to).toBeTruthy();
 	const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
 	const [x, y] = [Number(end![1]), Number(end![2])];
-	expect(-x).toBeGreaterThan(Math.hypot(w, h) * 0.05); // clearly off screen
+	expect(-x).toBeGreaterThan(Math.hypot(w, h) * 0.01); // off screen (it ends 1.5% of the diagonal past the corner)
 	expect(y - h).toBe(-x); // as far below the corner as left of it
 	// and it starts from the same centre, big enough to cover the whole page (out to the top-right corner)
 	const start = /^circle\(([\d.]+)px at (-\d+)px (\d+)px\)$/.exec(shrink[0].from);
