@@ -83,8 +83,9 @@
 		text-align: center;
 	}
 	.flame {
-		width: 44px;
-		height: 44px;
+		/* grows with the card: 44px when small, up to 96px when the tile is wide */
+		width: clamp(44px, 24cqw, 96px);
+		height: clamp(44px, 24cqw, 96px);
 		flex: none;
 		transition: color 0.4s ease-out;
 		--fire: var(--faint);
