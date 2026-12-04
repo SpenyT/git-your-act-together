@@ -155,7 +155,7 @@ jobs:
           # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
           # Once in a while a runner's Docker can't bind a port ("address already in use" on 54324) even though
           # nothing else is running; stopping what half started and trying again gets past it.
-          (cd .. && (supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy || { supabase stop --no-backup; supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy; })) &
+          (cd .. && (supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy || { supabase stop --no-backup; docker ps -aq | xargs -r docker rm -f; sleep 5; supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy; })) &
           supabase=$!
           npx playwright install --with-deps chromium
           wait $supabase
@@ -184,6 +184,9 @@ jobs:
     needs: e2e
     if: always()
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: . # no checkout here, so the workflow-wide web/ doesn't exist
     steps:
       - run: test "${{ needs.e2e.result }}" = success
 
