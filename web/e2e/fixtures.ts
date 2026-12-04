@@ -20,17 +20,22 @@ function env() {
  * confirmation off), signed into the browser the same way a magic link would:
  * the session arrives in the URL hash.
  */
+// The first page of a test is a cold start on the dev server: in CI, with every core running a test, its ~200
+// unbundled modules alone took about 5 s (traces of PR #17), so the sign-in waits allow more than the default 5 s.
+// They are setup, not a speed check: frame timing has its own test (perf.e2e.ts).
+const FIRST_PAGE = { timeout: 15_000 };
+
 export const test = base.extend<{ signedIn: Page; unasked: { page: Page; db: SupabaseClient; creds: Creds } }>({
 	// Already answered the encryption question (skipped), so the app opens straight to Today.
 	signedIn: async ({ page }, use) => {
 		await signUp(page, true);
-		await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible(FIRST_PAGE);
 		await use(page);
 	},
 	// A brand-new account: the first thing it sees is the encryption question. `db` is the same user's API client.
 	unasked: async ({ page }, use) => {
 		const { db, creds } = await signUp(page, false);
-		await expect(page.getByRole('heading', { name: 'Add extra protection?' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Add extra protection?' })).toBeVisible(FIRST_PAGE);
 		await use({ page, db, creds });
 	}
 });

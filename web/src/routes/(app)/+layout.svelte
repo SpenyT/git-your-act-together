@@ -6,6 +6,7 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault } from '#lib/state/vault.svelte.js';
 	import VaultGate from '#lib/components/VaultGate.svelte';
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { redoLast, ui, undoLast } from '#lib/state/ui.svelte.js';
 	import { GO_MS, MOD, goTo, typing } from '#lib/shortcuts.js';
 	import Shortcuts from '#lib/components/Shortcuts.svelte';
@@ -24,6 +25,17 @@
 	let showGate = $state(vault.gated);
 	$effect(() => {
 		if (vault.gated) showGate = true;
+	});
+	// The load hands back the slow start-up as a promise (see +layout.ts): another device may have ended
+	// this session, or the data couldn't be fetched.
+	let failed = $state(false);
+	$effect(() => {
+		pageData.ready.then(
+			(ok: boolean) => {
+				if (!ok) void goto('/login?revoked');
+			},
+			() => (failed = true)
+		);
 	});
 	async function ready() {
 		showGate = false;
@@ -207,7 +219,15 @@
 		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.nav_new()}</button>
 	</header>
 
-	<main>{@render children()}</main>
+	<main aria-busy={!data.loaded}>
+		{#if data.loaded}
+			{@render children()}
+		{:else if failed}
+			<p class="failed">{m.err_body()} <button class="btn btn-primary" onclick={() => location.reload()}>{m.err_reload()}</button></p>
+		{:else}
+			<Skeleton />
+		{/if}
+	</main>
 
 	<nav class="tabs" aria-label={m.nav_main()}>
 		{#each NAV.filter((n) => n.phone !== false) as n (n.href)}

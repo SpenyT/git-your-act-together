@@ -104,7 +104,7 @@
 	.bar i {
 		display: block;
 		height: 100%;
-		background: currentColor;
+		background: var(--accent-fill);
 	}
 	.what {
 		margin-top: auto;

@@ -69,7 +69,8 @@ if (mode === 'bash') {
 
 if (mode === 'stop') {
 	// Stop hook: fast gate on what changed, so a turn cannot end red. AGENT_GATE=off skips it.
-	const cwd = payload().cwd ?? process.cwd();
+	// Upper-case the drive letter: vitest fails every file when the cwd says `d:` but its own paths say `D:`.
+	const cwd = (payload().cwd ?? process.cwd()).replace(/^[a-z]:/, (d) => d.toUpperCase());
 	if (process.env.AGENT_GATE === 'off') process.exit(0);
 	// In an agent worktree the work is everything since dev. Anywhere else (a checkout somebody else is using, on whatever
 	// branch) only what is uncommitted counts, so the gate never blocks a turn over code it did not touch.
