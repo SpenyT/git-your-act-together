@@ -266,7 +266,7 @@
 		gap: 10px;
 	}
 	.gis {
-		min-height: 44px; /* Google's large button; holds the space while the script loads */
+		height: 40px; /* exactly Google's large button, so nothing below it moves when it loads */
 		/* Google's iframe paints an opaque white box unless its colour scheme matches the page around
 		   it; saying "light" here makes it transparent, so only the (themed) button shows */
 		color-scheme: light;

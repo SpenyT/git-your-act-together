@@ -415,7 +415,7 @@
 				</ul>
 			{/if}
 			</div>
-			<button type="button" class="btn btn-ghost icon-btn" aria-label={m.commit_more()} title={m.commit_more()} onclick={more}><Icon name="plus" size={16} /></button>
+			<button type="button" class="btn icon-btn" aria-label={m.commit_more()} title={m.commit_more()} onclick={more}><Icon name="plus" size={16} /></button>
 			<button class="btn btn-primary" disabled={!p || p.action === 'empty'}>{errors ? m.commit_errors({ count: errors }) : m.commit_button()}</button>
 		</div>
 
