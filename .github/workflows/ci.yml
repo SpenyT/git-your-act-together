@@ -153,7 +153,9 @@ jobs:
       - name: Start Supabase and install Chromium
         run: |
           # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
-          (cd .. && supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy) &
+          # Once in a while a runner's Docker can't bind a port ("address already in use" on 54324) even though
+          # nothing else is running; stopping what half started and trying again gets past it.
+          (cd .. && (supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy || { supabase stop --no-backup; supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy; })) &
           supabase=$!
           npx playwright install --with-deps chromium
           wait $supabase
