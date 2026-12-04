@@ -100,14 +100,6 @@
 		<b>Google</b> handles sign-in if you choose "Continue with Google", and provides your busy times if you connect Google
 		Calendar.
 	</li>
-	<li>
-		<b>YouTube and Spotify</b> serve the music players, only if you paste a music link on the timer page. Their players
-		load from their servers, which then see your IP address, under <a href="https://www.youtube.com/t/terms" rel="noopener noreferrer">YouTube's Terms of Service</a>, the
-		<a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google Privacy Policy</a> and Spotify's terms. The link itself stays on your device (the song for the timer's
-		ringer is saved with your timer settings). If you choose <b>Connect YouTube</b>, Google asks you to allow read-only access to your YouTube
-		account. Your browser reads your playlist names from YouTube to show you the list; nothing from it reaches our servers or is saved,
-		and you can remove the access at any time at <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer">myaccount.google.com/permissions</a>.
-	</li>
 </ul>
 
 <h2>Keeping and deleting your data</h2>

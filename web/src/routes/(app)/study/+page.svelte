@@ -6,11 +6,9 @@
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { record } from '#lib/state/history.js';
 	import { fmtMinutes } from '#lib/date.js';
-	import { RINGERS, isSong, ring } from '#lib/sound.js';
-	import { embedOf } from '#lib/media.js';
+	import { RINGERS, ring } from '#lib/sound.js';
 	import { prefs, savePrefs, type Scene } from '#lib/state/timer-prefs.svelte.js';
 	import FocusScene from '#lib/components/FocusScene.svelte';
-	import MusicConnect from '#lib/components/MusicConnect.svelte';
 	import {
 		PRESETS,
 		breakNow,
@@ -106,8 +104,7 @@
 		if (Number.isFinite(v)) setMethod({ [key]: Math.min(max, Math.max(min, v)) });
 	}
 
-	// Focus mode: the timer fills the screen over a looping scene. Fullscreen where the browser
-	// allows it; the fixed overlay is the whole thing where it doesn't.
+	// Focus mode: the timer fills the window over a looping scene. Fullscreen is a separate button.
 	let focusMode = $state(false);
 	const SCENES: { id: Scene; label: () => string }[] = [
 		{ id: 'city', label: m.timer_scene_city },
@@ -120,51 +117,25 @@
 		{ v: 0.5, label: m.timer_speed_calm },
 		{ v: 1, label: m.timer_speed_lively }
 	];
-	function enterFocus() {
-		focusMode = true;
-		void document.documentElement.requestFullscreen?.().catch(() => {});
-	}
+	let fullscreen = $state(false);
 	function exitFocus() {
 		focusMode = false;
 		if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
 	}
-	function onFullscreen() {
-		if (!document.fullscreenElement) focusMode = false; // Esc in fullscreen
+	function toggleFullscreen() {
+		if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+		else void document.documentElement.requestFullscreen?.().catch(() => {});
 	}
+	const onFullscreen = () => (fullscreen = !!document.fullscreenElement);
 	function onKey(e: KeyboardEvent) {
-		// no fullscreen to leave (iOS): Esc closes the overlay, unless it is closing the item list
-		if (e.key === 'Escape' && focusMode && !document.fullscreenElement && !document.querySelector(':popover-open')) exitFocus();
+		// in fullscreen the browser takes the first Esc; the next one closes focus mode (unless it is closing the item list)
+		if (e.key === 'Escape' && focusMode && !fullscreen && !document.querySelector(':popover-open')) exitFocus();
 	}
 	$effect(() => () => {
 		if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
 	});
 
-	// The ringer: a built-in tone, or a YouTube link played in a player that stays on screen.
-	let songPicked = $state(false);
-	const songMode = $derived(songPicked || isSong(s.sound));
-	let songText = $state(isSong(data.study.sound) ? data.study.sound : '');
-	let songErr = $state('');
-	function saveSong() {
-		const t = songText.trim();
-		if (!t) return (songErr = '');
-		const e = t.length <= 300 ? embedOf(t) : null;
-		if (!e) return (songErr = m.timer_song_bad());
-		if (e.kind === 'spotify') return (songErr = m.timer_song_spotify());
-		songErr = '';
-		data.setStudy({ patch: { sound: t } });
-	}
-	const previewTone = () => ring(isSong(s.sound) ? 'chime' : s.sound);
-
-	// Study music: a link kept on this device; the player lives in the app shell (MediaDock).
-	let musicText = $state(prefs.music);
-	let musicErr = $state('');
-	function saveMusic() {
-		const t = musicText.trim();
-		if (!t) return savePrefs({ music: '', musicOpen: false }), (musicErr = '');
-		if (t.length > 300 || !embedOf(t)) return (musicErr = m.timer_music_bad());
-		musicErr = '';
-		savePrefs({ music: t, musicOpen: true });
-	}
+	const previewTone = () => ring(s.sound);
 </script>
 
 <svelte:document onfullscreenchange={onFullscreen} />
@@ -195,10 +166,11 @@
 					{/each}
 				</fieldset>
 				<label class="dim"><span>{m.timer_dim()}</span><input type="range" min="0" max="0.7" step="0.05" value={prefs.dim} oninput={(e) => savePrefs({ dim: +e.currentTarget.value })} /></label>
+				<button class="btn" aria-pressed={fullscreen} onclick={toggleFullscreen}><Icon name="expand" size={16} />{fullscreen ? m.timer_fullscreen_exit() : m.timer_fullscreen()}</button>
 				<button class="btn" onclick={exitFocus}><Icon name="x" size={16} />{m.timer_focus_exit()}</button>
 			</div>
 		{:else}
-			<button class="btn btn-ghost icon-btn fm-btn" aria-label={m.timer_focus_mode()} title={m.timer_focus_mode()} onclick={enterFocus}><Icon name="expand" size={18} /></button>
+			<button class="btn btn-ghost icon-btn fm-btn" aria-label={m.timer_focus_mode()} title={m.timer_focus_mode()} onclick={() => (focusMode = true)}><Icon name="focus" size={18} /></button>
 		{/if}
 		<div class="stage" class:dark={focusMode}>
 
@@ -315,48 +287,17 @@
 			<legend class="sr-only">{m.timer_ringer()}</legend>
 			{#each RINGERS as r (r.id)}
 				<label>
-					<input type="radio" name="ring" checked={!songMode && s.sound === r.id} onchange={() => ((songPicked = false), data.setStudy({ patch: { sound: r.id } }), ring(r.id))} />
+					<input type="radio" name="ring" checked={s.sound === r.id} onchange={() => (data.setStudy({ patch: { sound: r.id } }), ring(r.id))} />
 					<span>{r.label}</span>
 				</label>
 			{/each}
-			<label>
-				<input type="radio" name="ring" checked={songMode} onchange={() => (songPicked = true)} />
-				<span>{m.timer_song()}</span>
-			</label>
 		</fieldset>
-		{#if songMode}
-			<div class="row">
-				<input class="input" type="url" aria-label={m.timer_song_label()} placeholder={m.timer_song_label()} bind:value={songText} onchange={saveSong} />
-				<button class="btn" disabled={!isSong(s.sound)} onclick={() => ring(s.sound)}>{m.timer_song_test()}</button>
-			</div>
-			{#if songErr}<p class="err" role="alert">{songErr}</p>{/if}
-			<p class="help sm">{m.timer_song_help()}</p>
-		{/if}
 		<label class="vol">
 			<span>{m.timer_volume()}</span>
 			<input type="range" min="0" max="1" step="0.05" value={prefs.volume} oninput={(e) => savePrefs({ volume: +e.currentTarget.value })} onchange={previewTone} />
 		</label>
 	</section>
 
-	<section class="card" aria-labelledby="music-h">
-		<div class="card-h"><h2 id="music-h">{m.timer_music()}</h2></div>
-		<p class="help">{m.timer_music_help()}</p>
-		<div class="row">
-			<input class="input" type="url" aria-label={m.timer_music_link()} placeholder={m.timer_music_link()} bind:value={musicText} onchange={saveMusic} />
-			{#if prefs.music}
-				<button class="btn" onclick={() => savePrefs({ musicOpen: !prefs.musicOpen })}>{prefs.musicOpen ? m.timer_music_close() : m.timer_music_open()}</button>
-				<button class="btn btn-ghost" onclick={() => ((musicText = ''), saveMusic())}>{m.timer_music_remove()}</button>
-			{/if}
-		</div>
-		{#if musicErr}<p class="err" role="alert">{musicErr}</p>{/if}
-		<MusicConnect current={prefs.music} onpick={(link) => ((musicText = link), saveMusic())} />
-		<p class="help sm">
-			{m.timer_music_terms()}
-			<a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a> ·
-			<a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a> ·
-			<a href="https://www.spotify.com/legal/end-user-agreement/" target="_blank" rel="noopener noreferrer">Spotify</a>
-		</p>
-	</section>
 </div>
 
 <style>
@@ -391,25 +332,6 @@
 		top: 10px;
 		right: 10px;
 		z-index: 1;
-	}
-	.row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		margin-bottom: 8px;
-	}
-	.row .input {
-		flex: 1 1 220px;
-		min-width: 0;
-	}
-	.err {
-		margin: 0 0 8px;
-		color: var(--danger);
-		font-size: 13px;
-	}
-	.help.sm {
-		margin: 4px 0 0;
-		font-size: 12.5px;
 	}
 	.vol {
 		display: flex;
