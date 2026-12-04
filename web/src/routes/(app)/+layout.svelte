@@ -15,6 +15,7 @@
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import { clock, elapsed, expire, phaseMs, remaining } from '#lib/timer.js';
 	import { ring } from '#lib/sound.js';
+	import MediaDock from '#lib/components/MediaDock.svelte';
 
 	let { children, data: pageData } = $props();
 	const email = $derived(pageData.session?.user.email ?? '');
@@ -230,6 +231,7 @@
 	<AddItemDialog />
 	<Shortcuts />
 	{#if Search}<Search />{/if}
+	<MediaDock />
 
 	<div id="account" class="account" popover aria-label={m.nav_account()}>
 		{#if email}<p class="email">{email}</p>{/if}

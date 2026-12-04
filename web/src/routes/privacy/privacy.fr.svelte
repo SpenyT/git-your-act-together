@@ -113,6 +113,12 @@
 	</li>
 	<li><b>Resend</b> envoie les e-mails de connexion&nbsp;; il reçoit donc votre adresse e-mail quand vous demandez un lien.</li>
 	<li><b>Google</b> gère la connexion si vous choisissez «&nbsp;Continuer avec Google&nbsp;».</li>
+	<li>
+		<b>YouTube et Spotify</b> diffusent les lecteurs de musique, seulement si vous collez un lien de musique sur la page du minuteur. Leurs
+		lecteurs se chargent depuis leurs serveurs, qui voient alors votre adresse IP, selon les <a href="https://www.youtube.com/t/terms" rel="noopener noreferrer">conditions d’utilisation de YouTube</a>,
+		la <a href="https://policies.google.com/privacy" rel="noopener noreferrer">politique de confidentialité de Google</a> et les conditions de Spotify. Le lien reste sur votre appareil
+		(la chanson de la sonnerie du minuteur est enregistrée avec vos réglages du minuteur).
+	</li>
 </ul>
 
 <h2>Conservation et suppression de vos données</h2>

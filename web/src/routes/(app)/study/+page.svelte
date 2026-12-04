@@ -6,7 +6,10 @@
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { record } from '#lib/state/history.js';
 	import { fmtMinutes } from '#lib/date.js';
-	import { RINGERS, ring } from '#lib/sound.js';
+	import { RINGERS, isSong, ring } from '#lib/sound.js';
+	import { embedOf } from '#lib/media.js';
+	import { prefs, savePrefs, type Scene } from '#lib/state/timer-prefs.svelte.js';
+	import FocusScene from '#lib/components/FocusScene.svelte';
 	import {
 		PRESETS,
 		breakNow,
@@ -101,7 +104,70 @@
 		const v = Math.round(+e.currentTarget.value);
 		if (Number.isFinite(v)) setMethod({ [key]: Math.min(max, Math.max(min, v)) });
 	}
+
+	// Focus mode: the timer fills the screen over a looping scene. Fullscreen where the browser
+	// allows it; the fixed overlay is the whole thing where it doesn't.
+	let focusMode = $state(false);
+	const SCENES: { id: Scene; label: () => string }[] = [
+		{ id: 'city', label: m.timer_scene_city },
+		{ id: 'forest', label: m.timer_scene_forest },
+		{ id: 'beach', label: m.timer_scene_beach },
+		{ id: 'plain', label: m.timer_scene_plain }
+	];
+	const SPEEDS: { v: number; label: () => string }[] = [
+		{ v: 0, label: m.timer_speed_still },
+		{ v: 0.5, label: m.timer_speed_calm },
+		{ v: 1, label: m.timer_speed_lively }
+	];
+	function enterFocus() {
+		focusMode = true;
+		void document.documentElement.requestFullscreen?.().catch(() => {});
+	}
+	function exitFocus() {
+		focusMode = false;
+		if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+	}
+	function onFullscreen() {
+		if (!document.fullscreenElement) focusMode = false; // Esc in fullscreen
+	}
+	function onKey(e: KeyboardEvent) {
+		// no fullscreen to leave (iOS): Esc closes the overlay, unless it is closing the item list
+		if (e.key === 'Escape' && focusMode && !document.fullscreenElement && !document.querySelector(':popover-open')) exitFocus();
+	}
+	$effect(() => () => {
+		if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+	});
+
+	// The ringer: a built-in tone, or a YouTube link played in a player that stays on screen.
+	let songPicked = $state(false);
+	const songMode = $derived(songPicked || isSong(s.sound));
+	let songText = $state(isSong(data.study.sound) ? data.study.sound : '');
+	let songErr = $state('');
+	function saveSong() {
+		const t = songText.trim();
+		if (!t) return (songErr = '');
+		const e = t.length <= 300 ? embedOf(t) : null;
+		if (!e) return (songErr = m.timer_song_bad());
+		if (e.kind === 'spotify') return (songErr = m.timer_song_spotify());
+		songErr = '';
+		data.setStudy({ patch: { sound: t } });
+	}
+	const previewTone = () => ring(isSong(s.sound) ? 'chime' : s.sound);
+
+	// Study music: a link kept on this device; the player lives in the app shell (MediaDock).
+	let musicText = $state(prefs.music);
+	let musicErr = $state('');
+	function saveMusic() {
+		const t = musicText.trim();
+		if (!t) return savePrefs({ music: '', musicOpen: false }), (musicErr = '');
+		if (t.length > 300 || !embedOf(t)) return (musicErr = m.timer_music_bad());
+		musicErr = '';
+		savePrefs({ music: t, musicOpen: true });
+	}
 </script>
+
+<svelte:document onfullscreenchange={onFullscreen} />
+<svelte:window onkeydown={onKey} />
 
 <svelte:head>
 	<title>{s.started_at ? m.timer_running_title({ clock: clock(shown), status }) : m.timer_page_title()}</title>
@@ -110,8 +176,30 @@
 <div class="app-page">
 	<h1>{m.nav_timer()}</h1>
 
-	<section class="card timer" class:break={!focus} aria-labelledby="timer-h">
+	<section class="card timer" class:break={!focus} class:focus-mode={focusMode} aria-labelledby="timer-h">
 		<h2 id="timer-h" class="sr-only">{m.timer_heading()}</h2>
+		{#if focusMode}
+			<FocusScene scene={prefs.scene} speed={prefs.speed} dim={prefs.dim} />
+			<div class="fm-bar dark">
+				<fieldset class="seg">
+					<legend class="sr-only">{m.timer_scene()}</legend>
+					{#each SCENES as sc (sc.id)}
+						<label><input type="radio" name="scene" checked={prefs.scene === sc.id} onchange={() => savePrefs({ scene: sc.id })} /><span>{sc.label()}</span></label>
+					{/each}
+				</fieldset>
+				<fieldset class="seg">
+					<legend class="sr-only">{m.timer_speed()}</legend>
+					{#each SPEEDS as sp (sp.v)}
+						<label><input type="radio" name="speed" checked={prefs.speed === sp.v} onchange={() => savePrefs({ speed: sp.v })} /><span>{sp.label()}</span></label>
+					{/each}
+				</fieldset>
+				<label class="dim"><span>{m.timer_dim()}</span><input type="range" min="0" max="0.7" step="0.05" value={prefs.dim} oninput={(e) => savePrefs({ dim: +e.currentTarget.value })} /></label>
+				<button class="btn" onclick={exitFocus}><Icon name="x" size={16} />{m.timer_focus_exit()}</button>
+			</div>
+		{:else}
+			<button class="btn btn-ghost icon-btn fm-btn" aria-label={m.timer_focus_mode()} title={m.timer_focus_mode()} onclick={enterFocus}><Icon name="expand" size={18} /></button>
+		{/if}
+		<div class="stage" class:dark={focusMode}>
 
 		<label class="field what">
 			<span class="label">{m.timer_working_on()}</span>
@@ -168,16 +256,17 @@
 			{/if}
 		</div>
 		{#if !itemId && openItems.length === 0}
-			<p class="hint">{m.timer_hint_add()}</p>
+			<p class="hint fm-hide">{m.timer_hint_add()}</p>
 		{:else if focus && !isIdle(s)}
-			<p class="hint">{m.timer_hint_running()}</p>
+			<p class="hint fm-hide">{m.timer_hint_running()}</p>
 		{/if}
 
-		<fieldset class="seg show" disabled={open}>
+		<fieldset class="seg show fm-hide" disabled={open}>
 			<legend class="sr-only">{m.timer_clock_shows()}</legend>
 			<label><input type="radio" name="show" checked={!s.count_up && !open} onchange={() => data.setStudy({ patch: { count_up: false } })} /><span>{m.timer_time_left()}</span></label>
 			<label><input type="radio" name="show" checked={s.count_up || open} onchange={() => data.setStudy({ patch: { count_up: true } })} /><span>{m.timer_time_spent()}</span></label>
 		</fieldset>
+		</div>
 	</section>
 
 	<StudyTodo {itemId} {locked} pick={(id) => data.setStudy({ patch: { item_id: id } })} />
@@ -225,11 +314,46 @@
 			<legend class="sr-only">{m.timer_ringer()}</legend>
 			{#each RINGERS as r (r.id)}
 				<label>
-					<input type="radio" name="ring" checked={s.sound === r.id} onchange={() => (data.setStudy({ patch: { sound: r.id } }), ring(r.id))} />
+					<input type="radio" name="ring" checked={!songMode && s.sound === r.id} onchange={() => ((songPicked = false), data.setStudy({ patch: { sound: r.id } }), ring(r.id))} />
 					<span>{r.label}</span>
 				</label>
 			{/each}
+			<label>
+				<input type="radio" name="ring" checked={songMode} onchange={() => (songPicked = true)} />
+				<span>{m.timer_song()}</span>
+			</label>
 		</fieldset>
+		{#if songMode}
+			<div class="row">
+				<input class="input" type="url" aria-label={m.timer_song_label()} placeholder={m.timer_song_label()} bind:value={songText} onchange={saveSong} />
+				<button class="btn" disabled={!isSong(s.sound)} onclick={() => ring(s.sound)}>{m.timer_song_test()}</button>
+			</div>
+			{#if songErr}<p class="err" role="alert">{songErr}</p>{/if}
+			<p class="help sm">{m.timer_song_help()}</p>
+		{/if}
+		<label class="vol">
+			<span>{m.timer_volume()}</span>
+			<input type="range" min="0" max="1" step="0.05" value={prefs.volume} oninput={(e) => savePrefs({ volume: +e.currentTarget.value })} onchange={previewTone} />
+		</label>
+	</section>
+
+	<section class="card" aria-labelledby="music-h">
+		<div class="card-h"><h2 id="music-h">{m.timer_music()}</h2></div>
+		<p class="help">{m.timer_music_help()}</p>
+		<div class="row">
+			<input class="input" type="url" aria-label={m.timer_music_link()} placeholder={m.timer_music_link()} bind:value={musicText} onchange={saveMusic} />
+			{#if prefs.music}
+				<button class="btn" onclick={() => savePrefs({ musicOpen: !prefs.musicOpen })}>{prefs.musicOpen ? m.timer_music_close() : m.timer_music_open()}</button>
+				<button class="btn btn-ghost" onclick={() => ((musicText = ''), saveMusic())}>{m.timer_music_remove()}</button>
+			{/if}
+		</div>
+		{#if musicErr}<p class="err" role="alert">{musicErr}</p>{/if}
+		<p class="help sm">
+			{m.timer_music_terms()}
+			<a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a> ·
+			<a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a> ·
+			<a href="https://www.spotify.com/legal/end-user-agreement/" target="_blank" rel="noopener noreferrer">Spotify</a>
+		</p>
 	</section>
 </div>
 
@@ -252,10 +376,136 @@
 	}
 
 	.timer {
+		position: relative;
+	}
+	.stage {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		gap: 14px;
+	}
+	.fm-btn {
+		position: absolute;
+		top: 10px;
+		right: 10px;
+		z-index: 1;
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-bottom: 8px;
+	}
+	.row .input {
+		flex: 1 1 220px;
+		min-width: 0;
+	}
+	.err {
+		margin: 0 0 8px;
+		color: var(--danger);
+		font-size: 13px;
+	}
+	.help.sm {
+		margin: 4px 0 0;
+		font-size: 12.5px;
+	}
+	.vol {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin-top: 14px;
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.vol input {
+		width: min(220px, 100%);
+		accent-color: var(--accent-fill);
+	}
+
+	/* focus mode: fills the screen over a scene; the timer sits on a frosted panel */
+	.dark {
+		--text: #f2f4f7;
+		--muted: #c6cbd3;
+		--faint: #c6cbd3;
+		--bg: rgb(0 0 0 / 0.32);
+		--raised: rgb(255 255 255 / 0.14);
+		--hover: rgb(255 255 255 / 0.18);
+		--line: rgb(255 255 255 / 0.22);
+		--line-strong: rgb(255 255 255 / 0.4);
+		--control-line: rgb(255 255 255 / 0.4);
+		--surface: rgb(12 14 24 / 0.7);
+		--accent-fill: #c8f65d;
+		color: var(--text);
+	}
+	.focus-mode {
+		position: fixed;
+		inset: 0;
+		z-index: 25;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin: 0;
+		padding: 64px 16px 16px;
+		border: 0;
+		border-radius: 0;
+		background: #0b0c0e;
+		overflow: hidden;
+	}
+	.focus-mode .stage {
+		position: relative;
+		z-index: 1;
+		width: min(100%, 460px);
+		max-height: 100%;
+		overflow-y: auto;
+		padding: 26px 22px;
+		border: 1px solid var(--line);
+		border-radius: 20px;
+		background: rgb(10 12 20 / 0.58);
+		backdrop-filter: blur(14px);
+	}
+	.focus-mode .dial {
+		width: min(340px, 70vw, 46vh);
+	}
+	.focus-mode .fm-hide {
+		display: none;
+	}
+	.fm-bar {
+		position: absolute;
+		top: 12px;
+		left: 12px;
+		right: 12px;
+		z-index: 2;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		color: var(--text);
+	}
+	.fm-bar .seg {
+		background: rgb(10 12 20 / 0.6);
+		backdrop-filter: blur(10px);
+	}
+	.fm-bar .btn {
+		background: rgb(10 12 20 / 0.6);
+		backdrop-filter: blur(10px);
+		color: var(--text);
+	}
+	.dim {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 0 12px;
+		height: 38px;
+		border: 1px solid var(--line);
+		border-radius: 9px;
+		background: rgb(10 12 20 / 0.6);
+		backdrop-filter: blur(10px);
+		font-size: 13px;
+	}
+	.dim input {
+		width: 90px;
+		accent-color: var(--accent-fill);
 	}
 	.what {
 		width: 100%;
