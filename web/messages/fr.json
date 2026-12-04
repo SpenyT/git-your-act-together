@@ -674,6 +674,39 @@
 	"timer_music_remove": "Retirer",
 	"timer_music_bad": "Ce n’est pas un lien Spotify, YouTube ou YouTube Music.",
 	"timer_music_terms": "Les lecteurs sont ceux de YouTube et de Spotify. Les utiliser, c’est accepter leurs conditions\u00a0:",
+	"music_connect": "Connecter {name}",
+	"music_connecting": "Connexion…",
+	"music_connected": "{name} connecté",
+	"music_pick": "Choisir parmi vos listes de lecture {name}",
+	"music_disconnect": "Déconnecter {name}",
+	"music_playlists": "Listes de lecture",
+	"music_loading_lists": "Chargement de vos listes de lecture…",
+	"music_none": "Aucune liste de lecture trouvée sur ce compte.",
+	"music_help": "Lecture seule\u00a0: elle voit vos listes de lecture, rien d’autre. Retirez l’accès à tout moment sur myaccount.google.com/permissions.",
+	"music_cancelled": "Connexion annulée.",
+	"music_not_connected": "Connexion impossible. Réessayez.",
+	"music_popup": "Autorisez les fenêtres contextuelles pour ce site afin de vous connecter.",
+	"music_loading": "Google se charge encore. Réessayez dans un instant.",
+	"music_scope": "Autorisez l’affichage de votre compte YouTube, sinon il n’y a rien à lister.",
+	"music_liked": "Vidéos aimées",
+	"music_items": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} vidéo",
+				"countPlural=*": "{count} vidéos"
+			}
+		}
+	],
+	"music_api_off": "YouTube a refusé la demande. L’application n’est peut-être pas encore configurée pour cela.",
+	"music_failed": "Impossible de charger vos listes de lecture.",
+	"music_expired": "Votre accès à YouTube a pris fin. Choisissez de nouveau pour vous reconnecter.",
 	"imp_title": "Importer · Git your act together",
 	"imp_h1": "Importer un syllabus",
 	"imp_sub": "Transformez un syllabus en temps de travail planifié en une minute environ. Fonctionne avec ChatGPT, Claude, Gemini ou tout autre assistant IA.",
