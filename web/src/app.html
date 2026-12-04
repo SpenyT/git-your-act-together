@@ -23,13 +23,13 @@
 		<!-- Theme before first paint (blocking on purpose, so no flash). -->
 		<script src="/theme.js"></script>
 		<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
-		<!-- Splash: paints with the HTML, before any script or the app's CSS. The root layout removes it. Same drawing as lib/components/Loader.svelte. -->
+		<!-- Splash: paints with the HTML, before any script or the app's CSS. The root layout removes it. -->
 		<style>
 			#splash{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#0b0c0e;--g:#c8f65d;--t:#2a2e36}
 			[data-theme=light] #splash{background:#eceff3;--g:#64a000;--t:#d3d8df}
 			#splash svg{width:64px;height:64px;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 			#splash .t{stroke:var(--t)}
-			#splash .r,#splash .c{stroke:var(--g);stroke-dasharray:1 1;animation:2.4s infinite splash}
+			#splash .r,#splash .c{stroke:var(--g);stroke-dasharray:1 1;animation:2.4s -0.912s infinite splash}
 			#splash .c{animation-name:splash-c}
 			@keyframes splash{0%{stroke-dashoffset:1}38%{stroke-dashoffset:0;animation-timing-function:ease-out}84%{stroke-dashoffset:0;animation-timing-function:ease-in}100%{stroke-dashoffset:-1}}
 			@keyframes splash-c{0%,36%{stroke-dashoffset:1;animation-timing-function:ease-out}50%{stroke-dashoffset:.68;animation-timing-function:linear}60%{stroke-dashoffset:.6;animation-timing-function:ease-in-out}72%,80%{stroke-dashoffset:0;animation-timing-function:ease-in}96%,100%{stroke-dashoffset:-1}}
