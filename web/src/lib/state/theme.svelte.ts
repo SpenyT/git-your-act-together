@@ -30,7 +30,7 @@ export function toggleTheme() {
 	const toLight = next === 'light';
 	const at = `${0}px ${innerHeight}px`; // the bottom-left corner
 	const r = Math.hypot(innerWidth, innerHeight);
-	const past = Math.round(r * 0.08); // how far past the corner the shrinking bubble ends
+	const past = Math.round(r * 0.015); // how far past the corner the shrinking bubble ends
 	const beyond = `${-past}px ${innerHeight + past}px`;
 	const kind = toLight ? 'theming-light' : 'theming-dark';
 	root.classList.add('theming', kind);

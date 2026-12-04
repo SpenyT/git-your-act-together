@@ -63,8 +63,10 @@
 
 	const date = $derived(parseDay(data.today).toLocaleDateString(getLocale(), { weekday: 'long', month: 'long', day: 'numeric' }));
 
-	// A phone and a computer keep their own arrangement. The 900px line is the one the whole app uses.
-	const wide = new MediaQuery('(min-width: 900px)');
+	// A phone and a computer keep their own arrangement. The 12-column grid needs ~900px of content to give
+	// its 3-column cards room (viewport minus the 240px sidebar and the page padding), so below 1200px
+	// (a half-width window) the cards stack in the 2-column layout instead of being squeezed.
+	const wide = new MediaQuery('(min-width: 1200px)');
 	const device = $derived<Device>(wide.current ? 'desktop' : 'phone');
 	const saved = $derived(resolveLayout(data.layouts[device], device));
 	/** The arrangement being changed right now (a drag in progress); null when it is just what is saved. */
@@ -269,6 +271,9 @@
 		gap: 8px;
 		align-items: center;
 		justify-content: flex-end;
+	}
+	.tools > .btn {
+		margin-left: auto; /* flush right even when the filter chips fill the row */
 	}
 	.tile {
 		margin-bottom: var(--gap); /* the gap under it: the rows are finer than the gap, so it is not a row-gap */
