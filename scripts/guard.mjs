@@ -2,14 +2,16 @@
 // `diff <base>`, so the same rules hold for people and for agents that run without hooks.
 // Hooks pass a JSON payload on stdin; exit 2 blocks the action and shows stderr to the agent.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const BAD = [
 	[/\.(skip|only|fixme)\(|\b(xit|xdescribe|fit|fdescribe)\(/, 'skipped or focused test: fix the test instead'],
 	[/@ts-(ignore|nocheck)/, 'ts-ignore/ts-nocheck: use @ts-expect-error with a description, or fix the type'],
 	// a directive comment only, not prose that names it
 	[/(\/\/|\/\*|<!--)\s*eslint-disable(?!.*--\s*\S)/, 'eslint-disable needs a reason after " -- "'],
-	[/\u00a0|\u200b|\u200c|\u200d|\u2060|\ufeff/, 'invisible character (nbsp, zero-width, BOM): use a normal space or an entity']
+	[/[\u0000-\u0008\u000b\u000c\u000e-\u001f]|\u00a0|\u200b|\u200c|\u200d|\u2060|\ufeff/, 'invisible character (control, nbsp, zero-width, BOM): use a normal space or an entity']
 ];
 const SKIP = /^(scripts\/guard\.mjs|CLAUDE\.md|.*\.md|web\/src\/invisible\.test\.ts)$/; // this file and docs name the patterns on purpose
 
@@ -50,7 +52,7 @@ if (mode === 'edit') {
 	// PostToolUse on Edit|Write: look only at the text this edit introduced
 	const { tool_input: t = {} } = payload();
 	const path = String(t.file_path ?? '').replace(/\\/g, '/');
-	if (!SKIP.test(path.split('/').slice(-3).join('/')) && !SKIP.test(path.split('/').pop())) {
+	if (![2, 1].some((n) => SKIP.test(path.split('/').slice(-n).join('/')))) {
 		const found = scan(String(t.new_string ?? t.content ?? ''), path.split('/').pop());
 		if (found.length) fail(['Guard: this edit weakens a check. Fix the cause instead.', ...found]);
 	}
@@ -69,7 +71,10 @@ if (mode === 'stop') {
 	// Stop hook: fast gate on what changed, so a turn cannot end red. AGENT_GATE=off skips it.
 	const cwd = payload().cwd ?? process.cwd();
 	if (process.env.AGENT_GATE === 'off') process.exit(0);
-	const changed = [run('git status --porcelain', cwd).stdout, run('git diff --name-only origin/dev...HEAD', cwd).stdout].join('\n');
+	// In an agent worktree the work is everything since dev. Anywhere else (a checkout somebody else is using, on whatever
+	// branch) only what is uncommitted counts, so the gate never blocks a turn over code it did not touch.
+	const mine = cwd.replace(/\\/g, '/').includes('/.claude/worktrees/');
+	const changed = [run('git status --porcelain', cwd).stdout, mine ? run('git diff --name-only origin/dev...HEAD', cwd).stdout : ''].join('\n');
 	const steps = [];
 	if (/(^|\s)web\//m.test(changed)) {
 		if (!existsSync(`${cwd}/web/node_modules`)) fail(['Gate: web/node_modules is missing in this worktree. Run npm ci in web/.']);
@@ -79,7 +84,14 @@ if (mode === 'stop') {
 		steps.push(['cargo test', 'cargo test --manifest-path engine/Cargo.toml'], ['clippy', 'cargo clippy --manifest-path engine/Cargo.toml -- -D warnings']);
 	}
 	for (const [name, cmd] of steps) {
-		const r = run(cmd, cwd);
-		if (r.status !== 0) fail([`Gate: ${name} failed (${cmd}). Fix it before finishing.`, ((r.stdout ?? '') + (r.stderr ?? '')).split('\n').slice(-40).join('\n')]);
+		let r = run(cmd, cwd);
+		// one retry: two runs in the same folder (a dev server, another session) can collide and fail every file at once
+		if (r.status !== 0) r = run(cmd, cwd);
+		if (r.status !== 0) {
+			const all = (r.stdout ?? '') + (r.stderr ?? '');
+			const log = join(tmpdir(), 'agent-gate.log'); // the hook output is cut short; the whole run is here
+			writeFileSync(log, `${new Date().toISOString()}\ncwd: ${cwd}\n${cmd}\n${all}`);
+			fail([`Gate: ${name} failed twice (${cmd}) in ${cwd}. Full output: ${log}`, all.split('\n').slice(-40).join('\n')]);
+		}
 	}
 }
