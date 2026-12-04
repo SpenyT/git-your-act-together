@@ -145,10 +145,18 @@ jobs:
       - uses: supabase/setup-cli@v3
         with:
           version: 3.4.0 # pinned, like the deploys: a new CLI can't rename a service out from under -x
-      - name: Start Supabase
-        working-directory: .
-        # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
-        run: supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      # Supabase (about a minute) and Chromium don't depend on each other, so they start together.
+      - name: Start Supabase and install Chromium
+        run: |
+          # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
+          (cd .. && supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy) &
+          supabase=$!
+          npx playwright install --with-deps chromium
+          wait $supabase
       - name: Point the app at it
         working-directory: .
         run: |
@@ -157,13 +165,6 @@ jobs:
             echo "VITE_SUPABASE_URL=$API_URL"
             echo "VITE_SUPABASE_ANON_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
           } > web/.env.local
-
-      - uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
       - name: End-to-end tests
         run: npm run test:e2e -- ${{ matrix.args }}
 
