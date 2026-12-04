@@ -13,7 +13,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { courseColor } from '#lib/color.js';
 	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
-	import type { Row } from '#lib/supabase.js';
+	import type { Item, Row } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import CourseTag from '#lib/components/CourseTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -51,7 +51,7 @@
 
 	/** One row of the chart: an item, or a parent summing up its subtasks (`kids` > 0). */
 	interface Line {
-		item: Row<'items'>;
+		item: Item;
 		due: string;
 		dueIdx: number;
 		start: number;
@@ -67,10 +67,10 @@
 		press: number;
 	}
 
-	const isOpen = (i: Row<'items'>) => !i.done_at && (data.loggedByItem.get(i.id) ?? 0) < i.est_minutes;
-	const branchOf = (i: Row<'items'>) => data.branches.find((b) => b.id === i.branch_id)?.name ?? '';
+	const isOpen = (i: Item) => !i.done_at && (data.loggedByItem.get(i.id) ?? 0) < i.est_minutes;
+	const branchOf = (i: Item) => data.branches.find((b) => b.id === i.branch_id)?.name ?? '';
 
-	function line(item: Row<'items'>, sub: boolean): Line {
+	function line(item: Item, sub: boolean): Line {
 		const kids = data.items.filter((k) => k.parent_id === item.id && isOpen(k));
 		let st = stations.get(item.id) ?? [];
 		if (kids.length) {
@@ -165,7 +165,7 @@
 	const isWeekend = (d: string) => [0, 6].includes(parseDay(d).getDay());
 	/** Days with no study time: routes skip them, so say why. */
 	const offDays = $derived(new Set(dates.filter((d) => capacityOn(data, d) === 0)));
-	const label = (item: Row<'items'>) => {
+	const label = (item: Item) => {
 		const parent = item.parent_id ? data.itemById.get(item.parent_id) : undefined;
 		return parent ? `${parent.title} › ${item.title}` : item.title;
 	};

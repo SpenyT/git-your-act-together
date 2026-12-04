@@ -59,9 +59,11 @@ export function buildPlanInput(rows: Rows, today: string, dayOf: (iso: string) =
 
 	// Subtasks: a parent with subtasks isn't planned itself, its subtasks are. They inherit its
 	// kind (an exam's study still ends the day before) and what it waits on.
-	const byId = new Map(rows.items.map((i) => [i.id, i]));
+	// Tickets with no due date are board-only: the planner never sees them.
+	const all = rows.items.filter((i): i is Row<'items'> & { due_at: string } => !!i.due_at);
+	const byId = new Map(all.map((i) => [i.id, i]));
 	const kids = new Map<string, string[]>();
-	for (const i of rows.items) if (i.parent_id) kids.set(i.parent_id, [...(kids.get(i.parent_id) ?? []), i.id]);
+	for (const i of all) if (i.parent_id) kids.set(i.parent_id, [...(kids.get(i.parent_id) ?? []), i.id]);
 	const leaves = (id: string): string[] => kids.get(id)?.flatMap(leaves) ?? [id];
 	const ancestors = (id: string): string[] => {
 		const parent = byId.get(id)?.parent_id;
@@ -69,7 +71,7 @@ export function buildPlanInput(rows: Rows, today: string, dayOf: (iso: string) =
 	};
 	const root = (id: string) => byId.get(ancestors(id).at(-1) ?? id) ?? byId.get(id)!;
 
-	const planned = rows.items
+	const planned = all
 		.filter((i) => !i.done_at && !kids.has(i.id))
 		.map((i) => ({ i, remaining: Math.max(0, i.est_minutes - (logged.get(i.id) ?? 0)) }))
 		.filter((x) => x.remaining > 0);

@@ -26,7 +26,8 @@
 		| 'search'
 		| 'user'
 	| 'expand'
-	| 'focus';
+	| 'focus'
+	| 'board';
 </script>
 
 <script lang="ts">
@@ -100,6 +101,8 @@
 		<path d="M8 5.5v13l10.5-6.5z" />
 	{:else if name === 'pause'}
 		<path d="M9 5.5v13M15 5.5v13" />
+	{:else if name === 'board'}
+		<rect x="3.5" y="4.5" width="4.5" height="15" rx="1.5" /><rect x="9.75" y="4.5" width="4.5" height="9.5" rx="1.5" /><rect x="16" y="4.5" width="4.5" height="12" rx="1.5" />
 	{:else if name === 'dice'}
 		<rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" />
 	{/if}

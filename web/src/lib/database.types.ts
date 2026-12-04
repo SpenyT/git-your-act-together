@@ -167,14 +167,14 @@ isOneToOne: false
                   ]
                 },"items": {
                   Row: {
-                    "course_id": string,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string,"est_minutes": number,"id": string,"kind": Database["public"]['Enums']["item_kind"],"notes": string | null,"title": string,"user_id": string,"parent_id": string | null,"branch_id": string | null,"unblocked": boolean
+                    "course_id": string,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string | null,"est_minutes": number,"id": string,"kind": Database["public"]['Enums']["item_kind"],"notes": string | null,"title": string,"user_id": string,"parent_id": string | null,"branch_id": string | null,"unblocked": boolean,"status": Database["public"]['Enums']["ticket_status"],"priority": number,"labels": string[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "course_id": string,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at": string,"est_minutes": number,"id"?: string,"kind": Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title": string,"user_id"?: string,"parent_id"?: string | null,"branch_id"?: string | null,"unblocked"?: boolean
+                    "course_id": string,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes": number,"id"?: string,"kind": Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title": string,"user_id"?: string,"parent_id"?: string | null,"branch_id"?: string | null,"unblocked"?: boolean,"status"?: Database["public"]['Enums']["ticket_status"],"priority"?: number,"labels"?: string[]
                   }
                   Update: {
-                    "course_id"?: string,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string,"est_minutes"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title"?: string,"user_id"?: string,"parent_id"?: string | null,"branch_id"?: string | null,"unblocked"?: boolean
+                    "course_id"?: string,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title"?: string,"user_id"?: string,"parent_id"?: string | null,"branch_id"?: string | null,"unblocked"?: boolean,"status"?: Database["public"]['Enums']["ticket_status"],"priority"?: number,"labels"?: string[]
                   }
                   Relationships: [
                     {
@@ -339,6 +339,7 @@ isOneToOne: false
           }
           Enums: {
             "item_kind": "exam"|"assignment"|"reading"|"project"|"other"
+            "ticket_status": "todo"|"doing"|"review"|"done"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -458,7 +459,8 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "item_kind": ["exam", "assignment", "reading", "project", "other"]
+            "item_kind": ["exam", "assignment", "reading", "project", "other"],
+            "ticket_status": ["todo", "doing", "review", "done"]
           }
         }
 } as const

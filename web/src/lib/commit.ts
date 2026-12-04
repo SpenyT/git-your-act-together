@@ -7,7 +7,7 @@ import { kindLabel } from './labels.js';
 import { m } from './paraglide/messages.js';
 import { localDate } from './date.js';
 import { fold } from './search.js';
-import type { Row } from './supabase.js';
+import type { Item, Row } from './supabase.js';
 
 const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
 const unique = (xs: string[]) => [...new Set(xs)];
@@ -29,7 +29,7 @@ interface Source {
 	today: string;
 	courses: Row<'courses'>[];
 	branches: Row<'branches'>[];
-	items: Row<'items'>[];
+	items: Item[];
 	deps: Row<'item_deps'>[];
 	/** Newest first. */
 	commits: Row<'commits'>[];

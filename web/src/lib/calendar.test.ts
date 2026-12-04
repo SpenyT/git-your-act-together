@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { Row } from './supabase.js';
+import type { Item } from './supabase.js';
 import { canPin, monthGrid, shiftMonth } from './calendar.js';
 
 test('month grid: 6 Monday-first weeks around the month', () => {
@@ -18,8 +18,8 @@ test('shiftMonth crosses years both ways', () => {
 
 test('pins allowed from today to the last work day only', () => {
 	const due = new Date(2026, 11, 4, 18, 0).toISOString(); // Fri Dec 4
-	const exam = { kind: 'exam', due_at: due } as Row<'items'>;
-	const lab = { kind: 'assignment', due_at: due } as Row<'items'>;
+	const exam = { kind: 'exam', due_at: due } as Item;
+	const lab = { kind: 'assignment', due_at: due } as Item;
 	const today = '2026-12-01';
 	expect(canPin(exam, '2026-11-30', today)).toBe(false); // past
 	expect(canPin(exam, '2026-12-03', today)).toBe(true);

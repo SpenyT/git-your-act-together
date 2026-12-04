@@ -31,7 +31,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 				minutes_still_available_today: Math.max(0, (d?.capacity ?? 0) - (d?.used ?? 0)),
 				done_today: [...doneToday].map(([id, minutes]) => ({ ...name(id), minutes })),
 				overloaded: plan.overloaded.map((o) => ({ ...name(o.item_id), short_by_minutes: o.minutes, reason: o.reason })),
-				overdue: data.items.filter((i) => !i.done_at && day(i.due_at) < today).map((i) => ({ ...name(i.id), due: day(i.due_at) }))
+				overdue: data.items.filter((i) => !i.done_at && i.due_at && day(i.due_at) < today).map((i) => ({ ...name(i.id), due: day(i.due_at) }))
 			};
 		}
 	);
@@ -66,7 +66,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 				courses: data.courses.map((c) => ({ id: c.id, code: c.code, name: c.name, color: c.color, archived: c.archived })),
 				items: data.items
 					.filter((i) => include_done || !i.done_at)
-					.sort((a, b) => a.due_at.localeCompare(b.due_at))
+					.sort((a, b) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9'))
 					.map((i) => ({
 						id: i.id,
 						course_id: i.course_id,
@@ -74,7 +74,10 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 						kind: i.kind,
 						title: i.title,
 						notes: i.notes,
-						due: `${day(i.due_at)} ${time(i.due_at)}`,
+						due: i.due_at ? `${day(i.due_at)} ${time(i.due_at)}` : null, // null: a backlog ticket, not in the plan
+						status: i.status,
+						priority: i.priority,
+						labels: i.labels,
 						estimate_minutes: i.est_minutes,
 						logged_minutes: logged.get(i.id) ?? 0,
 						remaining_minutes: Math.max(0, i.est_minutes - (logged.get(i.id) ?? 0)),
