@@ -1,0 +1,26 @@
+{
+	"permissions": {
+		"allow": [
+			"Bash(git status*)",
+			"Bash(git diff*)",
+			"Bash(git log*)",
+			"Bash(git fetch*)",
+			"Bash(git worktree *)",
+			"Bash(gh pr view*)",
+			"Bash(gh pr checks*)",
+			"Bash(gh pr create*)",
+			"Bash(npm --prefix web run lint)",
+			"Bash(npm --prefix web run check)",
+			"Bash(npm --prefix web test*)",
+			"Bash(cargo test*)",
+			"Bash(cargo clippy*)"
+		],
+		"ask": ["Bash(gh pr merge*)", "Bash(git merge*)", "Bash(git push*main*)", "Bash(git push*dev*)"],
+		"deny": ["Bash(git push --force*)", "Bash(git push -f*)"]
+	},
+	"hooks": {
+		"PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/guard.mjs\" bash" }] }],
+		"PostToolUse": [{ "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/guard.mjs\" edit" }] }],
+		"Stop": [{ "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/guard.mjs\" stop", "timeout": 300 }] }]
+	}
+}
