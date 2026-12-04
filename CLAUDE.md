@@ -32,3 +32,9 @@ Run from the worktree root. Plain `npm`/`node` work for lint, vitest and scripts
 - No invisible characters (BOM, zero-width, raw nbsp) in files or commit messages.
 - No `Co-Authored-By` trailer in commits.
 - Every new table needs `select private.gate('<table>')` in its migration (`mcp-gate.test.ts` fails otherwise).
+
+## Design mockups (impeccable)
+When the impeccable skill plans a design and builds the mockup page of variants:
+- The page has a **Saved** tab next to the variants. Every card has a **Save** button that copies it there. Saving never removes it from the variants, and a saved card can be removed again.
+- Saved cards persist (in the mocks folder or localStorage), so they survive reloads and later rounds.
+- **Reroll adds, never replaces:** new variants are appended after the existing ones. Nothing is removed unless the user does it. Number or label each round so cards can be told apart.
