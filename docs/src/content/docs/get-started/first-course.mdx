@@ -1,0 +1,54 @@
+---
+title: Add your first course
+description: Add items one at a time with the commit bar, or import a whole syllabus.
+---
+
+import TryIt from '../../../components/TryIt.astro';
+
+Every item belongs to a course. A course can be a class, a project or a client; you pick its code and, if you like, a name. Items can be an **exam**, **assignment**, **reading**, **project** or **other**, each with a due date, a time estimate and a difficulty from 1 to 5.
+
+<TryIt to="/" />
+
+## Add one item: the commit bar
+
+The line at the top of **Today** is the fastest way in. Type words in any order and choose **Commit** (or press Enter):
+
+```text
+"Lab report" 3h fri 19 MATH221
+```
+
+- Quotes keep a phrase together.
+- `3h` or `1h30` is the time estimate.
+- `fri 19` is the due date.
+- `MATH221` (or `@MATH221`) is the course. A course that does not exist yet is made for you.
+- Add a kind such as `exam`, or `!4` for a difficulty of 4.
+
+Press **C** or **/** anywhere to jump to the bar. Type `/` in it for the options, and **Tab** completes a suggestion. **Formats** under the bar lists them all, including a git-style form (`git commit -m "Lecture 7" -e 1h30 -d fri 19 -c MATH221`).
+
+The bar can also split work up:
+
+| You type | What it does |
+| --- | --- |
+| `in "Midterm 2"` | Makes the item a subtask of another item |
+| `after "Lecture 6"` | Makes it wait for another item |
+| `#labs` | Puts it on a branch |
+| `git branch labs` | Makes a branch |
+| `git checkout math221/labs` | Chooses where new items go |
+| `git merge "Lab 5" "Project"` | Makes Project wait for Lab 5 |
+
+For the full form, press **N** or choose **New item**.
+
+## Add a whole syllabus: Import
+
+Open **Import** (**G** then **I**).
+
+1. Choose what you are importing: **A whole syllabus**, **Exam prep**, **Problem set**, **Project**, or **By hand** (no AI).
+2. **Copy the prompt**, paste it into any AI chat together with your syllabus or brief, and ask for the answer.
+3. **Paste the reply** back. The app checks it and shows a preview you can edit: titles, kinds, dates, hours, difficulty, subtasks and what waits for what.
+4. **Review and add.** Items already in your plan are flagged so nothing is added twice.
+
+The app only receives the reply you paste back. What you give the AI chat is between you and that service.
+
+## Estimating
+
+An estimate does not need to be exact. The plan updates when you log real time, so a rough number is enough to start.

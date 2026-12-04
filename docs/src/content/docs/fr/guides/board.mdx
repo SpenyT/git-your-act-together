@@ -1,0 +1,33 @@
+---
+title: Tableau
+description: Chaque élément est un ticket sur un tableau, avec des statuts, des priorités et une réserve.
+---
+
+import TryIt from '../../../../components/TryIt.astro';
+
+Le **Tableau** affiche chaque élément sous forme de ticket, comme un outil de gestion de projet. Éléments et tickets sont la même chose&nbsp;: un ticket ajouté ici apparaît aussi dans le planificateur, dès qu’il a une échéance.
+
+<TryIt to="/board" />
+
+## Les colonnes
+
+Les tickets passent par quatre statuts&nbsp;: **À faire**, **En cours**, **En relecture** et **Terminé**. Faites glisser un ticket d’une colonne à l’autre, ou utilisez le clavier.
+
+## La ligne du planificateur
+
+Chaque ticket est soit **au-dessus de la ligne**, dans le planificateur, soit **en dessous**, en réserve.
+
+- **Au-dessus de la ligne&nbsp;:** il a une échéance, donc il est planifié.
+- **En dessous de la ligne&nbsp;:** **En réserve, sans échéance.** Il n’est pas planifié et reste hors de la liste d’Aujourd’hui, du Calendrier et de l’Échéancier.
+
+Faites glisser un ticket **au-dessus de la ligne** pour lui donner une échéance, ou **en dessous** pour la retirer. Utilisez **Tous**, **Planificateur** ou **En réserve** en haut pour filtrer.
+
+## Créer et modifier un ticket
+
+Appuyez sur **C** dans le Tableau, ou choisissez **Nouveau ticket**. Chaque ticket appartient à un cours&nbsp;: ajoutez d’abord un cours.
+
+Un ticket a un **Titre**, un **Cours**, un **Statut**, une **Priorité**, une **Échéance**, une **Durée estimée**, des **Étiquettes** et des **Notes**. Retirez l’échéance pour le mettre en réserve&nbsp;; fixez-en une pour le planifier.
+
+## Clavier
+
+Quand un ticket est sélectionné, des touches passent au ticket suivant ou précédent, changent de colonne, et fixent son statut, sa priorité et son échéance. Appuyez sur **?** dans le Tableau pour connaître les touches exactes.

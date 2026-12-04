@@ -1,0 +1,36 @@
+---
+title: Calendrier
+description: Voyez votre plan par mois, déplacez des séances, exportez-le et gardez le temps occupé hors de vos heures.
+---
+
+import TryIt from '../../../../components/TryIt.astro';
+
+Le **Calendrier** montre le mois, avec les échéances, les séances de travail et les jours de congé.
+
+<TryIt to="/calendar" />
+
+## Les jours
+
+Ouvrez un jour pour voir ses échéances et ses **Séances de travail**. Vous pouvez alors&nbsp;:
+
+- **Épingler ici** une séance ou la **Déplacer** à un autre jour, et la **Désépingler** ([Le plan](/fr/guides/plan/))&nbsp;;
+- **Marquer comme jour de congé**, ou **Revenir aux heures habituelles**.
+
+## Exporter
+
+**Exporter .ics** télécharge votre plan sous forme de fichier de calendrier&nbsp;: séances de travail, examens et échéances, prêts pour une autre application de calendrier.
+
+## Garder le temps occupé hors de vos heures
+
+Votre plan doit tenir compte de ce qui remplit déjà votre semaine. Deux moyens&nbsp;:
+
+**Vos calendriers.** Sous **Vos calendriers**&nbsp;:
+
+- **Connecter Google Agenda.** L’application lit seulement *quand vous êtes occupé*, jamais les détails des événements. Cochez les calendriers qui comptent comme occupés.
+- **Importer un fichier .ics**, ou **vous abonner par adresse** pour rester à jour.
+
+Seul le nombre de minutes occupées par jour est conservé. Les titres, heures et lieux des événements ne sont jamais enregistrés. L’adresse d’un abonnement est stockée scellée avec AES-256-GCM.
+
+**Importer un horaire.** Dans **Importer**, **Importer un horaire à partir d’une capture d’écran**&nbsp;: copiez le prompt dans un assistant IA avec une capture d’écran d’une semaine de votre horaire (ou la page enregistrée en HTML), collez la réponse, vérifiez les cours trouvés et enregistrez. Le temps occupé est alors retiré des jours concernés, avec des cours «&nbsp;une semaine sur deux&nbsp;» possibles et une période pouvant aller jusqu’à un an.
+
+Chaque calendrier connecté peut être désactivé sans être retiré.

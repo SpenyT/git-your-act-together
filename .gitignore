@@ -2,3 +2,12 @@ engine/target
 web/src/lib/engine/pkg
 # copied from web/ by npm run vendor:mcp
 supabase/functions/mcp/vendor/
+
+# docs site
+docs/node_modules
+docs/dist
+docs/.astro
+# generated from git tags by scripts/changelog.mjs
+docs/src/content/docs/changelog.md
+docs/src/content/docs/fr/changelog.md
+release-notes.md

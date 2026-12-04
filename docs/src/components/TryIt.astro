@@ -1,0 +1,30 @@
+---
+// A link into the app. Signed in, it opens the page; signed out, the app asks to sign in first and then
+// brings the visitor back to this very page.
+interface Props {
+	to: string;
+}
+const { to } = Astro.props;
+const lang = Astro.locals.starlightRoute.lang;
+const label = lang === 'fr' ? 'Essayer dans l’application' : 'Try it in the app';
+---
+
+<a class="try-it" href={`https://gityouracttogether.com${to}`} target="_blank" rel="noopener">{label} <span aria-hidden="true">&#8599;&#xFE0E;</span></a>
+
+<style>
+	.try-it {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.4rem 0.8rem;
+		border-radius: 0.5rem;
+		background: var(--sl-color-accent);
+		color: var(--sl-color-text-invert);
+		font-weight: 600;
+		font-size: var(--sl-text-sm);
+		text-decoration: none;
+	}
+	.try-it:hover {
+		background: var(--sl-color-accent-high);
+	}
+</style>

@@ -1,0 +1,33 @@
+---
+title: Board
+description: Every item as a ticket on a board, with statuses, priorities and a backlog.
+---
+
+import TryIt from '../../../components/TryIt.astro';
+
+The **Board** shows every item as a ticket, the way a project tool does. Items and tickets are the same thing: a ticket added here appears in the planner too, once it has a due date.
+
+<TryIt to="/board" />
+
+## Columns
+
+Tickets move through four statuses: **To do**, **Doing**, **Review** and **Done**. Drag a ticket between columns, or use the keyboard.
+
+## The planner line
+
+Each ticket is either **above the line**, in the planner, or **below it**, in the backlog.
+
+- **Above the line:** it has a due date, so it is planned.
+- **Below the line:** **Backlog, no due date.** It is not planned and stays out of the Today list, the Calendar and the Timeline.
+
+Drag a ticket **above the line** to give it a due date, or **below** it to clear the date. Use **All**, **Planner** or **Backlog** at the top to filter.
+
+## Create and edit a ticket
+
+Press **C** on the Board, or choose **New ticket**. Every ticket belongs to a course, so add a course first.
+
+A ticket has a **Title**, **Course**, **Status**, **Priority**, **Due** date, **Estimate**, **Labels** and **Notes**. Clear the due date to move it to the backlog; set one to plan it.
+
+## Keyboard
+
+With a ticket selected, keys move to the next or previous ticket, change column, and set its status, priority and due date. Press **?** on the Board for the exact keys.

@@ -1,0 +1,48 @@
+---
+title: Chiffrement de bout en bout
+description: Chiffrez le texte de vos cours et de vos éléments sur votre appareil, pour que le serveur ne puisse pas le lire.
+---
+
+import TryIt from '../../../../components/TryIt.astro';
+
+Toutes vos données sont chiffrées en transit et au repos. Le **chiffrement de bout en bout** va plus loin&nbsp;: une phrase secrète que vous seul connaissez chiffre le texte de vos cours et de vos éléments **dans votre navigateur**, de sorte que le serveur ne le voie jamais.
+
+<TryIt to="/settings" />
+
+## L’activer
+
+La première connexion le propose (**Ajouter une protection supplémentaire&nbsp;?**), et vous pouvez l’ajouter plus tard dans **Paramètres → Chiffrement**.
+
+1. Choisissez une **phrase secrète**. Vous pouvez en saisir une ou **En générer une**&nbsp;; l’indicateur de robustesse vous aide.
+2. **Conservez votre clé de récupération.** Copiez-la ou téléchargez-la, et gardez-la en lieu sûr.
+3. Vos données sont chiffrées sur votre appareil.
+
+## Déverrouiller
+
+Lors d’une nouvelle session, vous saisissez la phrase secrète pour **Déverrouiller vos données**. Si vous l’avez oubliée, utilisez plutôt votre **clé de récupération**, puis définissez une nouvelle phrase secrète.
+
+:::caution
+Si vous perdez **à la fois** votre phrase secrète et votre clé de récupération, personne ne peut récupérer vos données, nous non plus. **Repartir à zéro** supprime les données chiffrées pour que vous puissiez recommencer.
+:::
+
+## La gérer
+
+Une fois activé, **Paramètres → Chiffrement** vous permet de&nbsp;:
+
+- **Changer** votre phrase secrète, ou **Remplacer** votre clé de récupération (l’ancienne cesse de fonctionner).
+- **Verrouiller ce navigateur** tout de suite&nbsp;: le rouvrir demande la phrase secrète.
+- Ajouter une **clé d’accès**, pour déverrouiller n’importe quel navigateur avec votre empreinte, votre visage ou votre téléphone au lieu de saisir la phrase secrète.
+- **Télécharger une sauvegarde**&nbsp;: une copie en clair de tout, à garder avant un gros changement.
+- **Renouveler les clés** si un appareil est perdu ou volé&nbsp;: cela crée une nouvelle clé, une nouvelle phrase secrète et une nouvelle clé de récupération, et déconnecte tous les autres appareils.
+
+## Ce qui reste visible
+
+Le chiffrement couvre les noms de vos cours, les titres de vos éléments et vos notes. **Les dates, les heures et les couleurs restent lisibles**, pour que la planification continue de fonctionner. Les adresses d’abonnement aux calendriers sont toujours stockées scellées.
+
+## Assistants
+
+Quand le chiffrement est activé, connecter un assistant demande si vous voulez partager avec lui une copie de votre clé. Sinon, l’assistant voit encore les dates et les heures, mais pas votre texte. Voir [Connecter un assistant](/fr/assistants/connect/).
+
+## Le désactiver
+
+**Paramètres → Chiffrement → Désactiver** demande votre phrase secrète ou votre clé de récupération, puis enregistre de nouveau vos données en clair.

@@ -1,0 +1,32 @@
+---
+title: Git Your Act Together
+description: A planner that turns your deadlines and your available hours into a day-by-day plan.
+template: splash
+hero:
+  tagline: Deadlines and hours in, a plan for today out. Learn how to set it up, use it every day, and connect an AI assistant.
+  actions:
+    - text: Get started
+      link: /get-started/what-it-is/
+      icon: right-arrow
+    - text: Open the app
+      link: https://gityouracttogether.com
+      variant: minimal
+      icon: external
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid stagger>
+	<Card title="Get started" icon="rocket">
+		Sign in, add your first course and set the hours you can work. [Start here](/get-started/what-it-is/).
+	</Card>
+	<Card title="Daily use" icon="open-book">
+		The Today page, the plan, the board and the timer. [Read the guides](/guides/today/).
+	</Card>
+	<Card title="AI assistants" icon="puzzle">
+		Let Claude read your plan and change it when you ask. [Connect an assistant](/assistants/connect/).
+	</Card>
+	<Card title="What's new" icon="star">
+		Every release, with what was added and what was fixed. [Changelog](/changelog/).
+	</Card>
+</CardGrid>

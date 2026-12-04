@@ -1,0 +1,48 @@
+---
+title: End-to-end encryption
+description: Encrypt your course and item text on your own device, so the server cannot read it.
+---
+
+import TryIt from '../../../components/TryIt.astro';
+
+All your data is encrypted in transit and at rest. **End-to-end encryption** goes further: a passphrase only you know encrypts your course and item text **in your browser**, so the server never sees it.
+
+<TryIt to="/settings" />
+
+## Turn it on
+
+The first sign-in offers it (**Add extra protection?**), and you can add it later in **Settings → Encryption**.
+
+1. Choose a **passphrase**. You can type one or **Generate one**; the strength meter helps.
+2. **Save your recovery key.** Copy it or download it, and keep it somewhere safe.
+3. Your data is encrypted on your device.
+
+## Unlocking
+
+On a new session you enter the passphrase to **Unlock your data**. If you forget it, use your **recovery key** instead, and then set a new passphrase.
+
+:::caution
+If you lose **both** your passphrase and your recovery key, nobody can get your data back, including us. **Start over** deletes the encrypted data so you can begin again.
+:::
+
+## Manage it
+
+Once it is on, **Settings → Encryption** lets you:
+
+- **Change** your passphrase, or **Replace** your recovery key (the old one stops working).
+- **Lock this browser** now: opening it again asks for the passphrase.
+- Add a **passkey**, to unlock any browser with your fingerprint, face or phone instead of typing the passphrase.
+- **Download a backup**: a plain copy of everything, to keep before a big change.
+- **Reset keys** if a device is lost or stolen: it makes a new key, passphrase and recovery key, and signs every other device out.
+
+## What stays visible
+
+Encryption covers your course names, item titles and notes. **Dates, hours and colours stay readable**, so planning keeps working. Calendar subscription addresses are always stored sealed.
+
+## Assistants
+
+With encryption on, connecting an assistant asks whether to share a copy of your key with it. Without it, the assistant still sees dates and hours, but not your text. See [Connect an assistant](/assistants/connect/#if-you-use-encryption).
+
+## Turn it off
+
+**Settings → Encryption → Turn off** asks for your passphrase or recovery key, then saves your data as plain text again.
