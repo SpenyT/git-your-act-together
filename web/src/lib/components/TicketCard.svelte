@@ -1,0 +1,338 @@
+<script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
+	import { data } from '#lib/state/data.svelte.js';
+	import { courseColor } from '#lib/color.js';
+	import { blockers, type BoardTicket } from '#lib/board.js';
+	import { dayMonth, fmtMinutes, localDate } from '#lib/date.js';
+	import CourseTag from './CourseTag.svelte';
+	import Icon from './Icon.svelte';
+
+	/**
+	 * One ticket on the board. Simple: course, title, due date and priority. Detailed: the notes, labels,
+	 * time logged against the estimate, subtasks, difficulty and what it waits on. The course colour runs
+	 * down the left edge; a ticket that will not fit carries the red hatch.
+	 */
+	let {
+		t,
+		detailed = false,
+		sel = false,
+		dim = false,
+		ring = false,
+		pickup = false,
+		onopen,
+		ondragstart,
+		ondragend,
+		onpickup,
+		onhover
+	}: {
+		t: BoardTicket;
+		detailed?: boolean;
+		sel?: boolean;
+		/** Not a choice while picking tickets for After. */
+		dim?: boolean;
+		/** Something the hovered ticket waits on. */
+		ring?: boolean;
+		/** A backlog card: offers "Pick up" in place of a due date. */
+		pickup?: boolean;
+		onopen: () => void;
+		ondragstart: (e: DragEvent) => void;
+		ondragend: () => void;
+		onpickup?: () => void;
+		onhover?: (on: boolean) => void;
+	} = $props();
+
+	const LEVELS = [m.item_level_light, m.item_level_easy, m.item_level_medium, m.item_level_hard, m.item_level_hardest];
+	const course = $derived(data.courseById.get(t.course_id));
+	const today = $derived(localDate());
+	const late = $derived(t.status !== 'done' && !!t.due_at && localDate(t.due_at) < today);
+	const short = $derived(data.plan.overloaded.find((o) => o.item_id === t.id));
+	const waiting = $derived(blockers(t.id, data.deps, data.ticketById));
+	const waitTitles = $derived(waiting.map((id) => data.ticketById.get(id)?.title ?? '').join(', '));
+	const after = $derived(data.deps.filter((d) => d.item_id === t.id).map((d) => data.ticketById.get(d.depends_on)).filter((x) => !!x));
+	const kids = $derived(data.tickets.filter((k) => k.parent_id === t.id));
+	const logged = $derived(data.loggedByItem.get(t.id) ?? 0);
+	const pct = $derived(Math.min(100, Math.round((logged / Math.max(1, t.est_minutes)) * 100)));
+	const timeText = $derived(m.card_logged({ done: fmtMinutes(logged), est: fmtMinutes(t.est_minutes) }));
+</script>
+
+<div
+	class="tk"
+	class:sel
+	class:dim={dim || (waiting.length > 0 && !sel)}
+	class:ring
+	class:done={t.status === 'done'}
+	class:wf={!!short}
+	class:detailed
+	style="--c: {course ? courseColor(course.color) : 'var(--line-strong)'}"
+	role="button"
+	tabindex="0"
+	draggable="true"
+	aria-pressed={sel}
+	{ondragstart}
+	{ondragend}
+	onclick={onopen}
+	onmouseenter={() => onhover?.(true)}
+	onmouseleave={() => onhover?.(false)}
+	onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), onopen())}
+>
+	<div class="head">
+		<span class="who"><CourseTag {course} /></span>
+		<span class="when">
+			{#if waiting.length}<span class="lock" title={m.card_blocked({ titles: waitTitles })} role="img" aria-label={m.card_blocked({ titles: waitTitles })}><Icon name="lock" size={13} /></span>{/if}
+			{#if t.due_at}<span class="due num" class:late>{dayMonth(localDate(t.due_at))}</span>{/if}
+			<span class="p p{t.priority}" title={m.card_priority({ p: t.priority })}>P{t.priority}</span>
+		</span>
+	</div>
+
+	<span class="t">{t.title}</span>
+
+	{#if detailed}
+		{#if t.notes}<p class="notes">{t.notes}</p>{/if}
+		{#if t.labels.length}<span class="labels">{#each t.labels as l (l)}<span class="lb">{l}</span>{/each}</span>{/if}
+		{#if short}<span class="short" role="status">{m.card_short({ time: fmtMinutes(short.minutes), date: t.due_at ? dayMonth(localDate(t.due_at)) : '' })}</span>{/if}
+		<div class="foot">
+			<span class="bar" title={timeText} role="img" aria-label={timeText}><b style="width: {pct}%"></b></span>
+			<span class="nums">
+				<span class="num" title={timeText}>{fmtMinutes(logged)} / {fmtMinutes(t.est_minutes)}</span>
+				<span class="dots" title={m.item_difficulty({ level: LEVELS[t.difficulty - 1]?.() ?? t.difficulty })} role="img" aria-label={m.item_difficulty({ level: LEVELS[t.difficulty - 1]?.() ?? t.difficulty })}>
+					{#each [1, 2, 3, 4, 5] as i (i)}<i class:on={i <= t.difficulty}></i>{/each}
+				</span>
+				<span class="sp"></span>
+				{#if kids.length}<span class="num" title={m.card_subtasks({ done: kids.filter((k) => k.status === 'done' || k.done_at).length, total: kids.length })}>{kids.filter((k) => k.status === 'done' || k.done_at).length}/{kids.length}</span>{/if}
+			</span>
+			{#if after.length}<span class="labels">{#each after as a (a.id)}<span class="chip" title={m.card_after({ title: a.title })}>{m.card_after_short({ title: a.title })}</span>{/each}</span>{/if}
+		</div>
+	{/if}
+
+	{#if pickup}
+		<button class="pick" title={m.board_pickup_tip()} onclick={(e) => (e.stopPropagation(), onpickup?.())}>{m.board_pickup()}</button>
+	{/if}
+</div>
+
+<style>
+	.tk {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding: 10px 11px 10px 12px;
+		border: 1px solid var(--line);
+		border-left: 3px solid var(--c);
+		border-radius: 10px;
+		background: var(--raised);
+		cursor: grab;
+		transition:
+			background-color 0.15s ease-out,
+			opacity 0.15s ease-out;
+	}
+	.tk:hover {
+		background: var(--hover);
+	}
+	.tk:active {
+		cursor: grabbing;
+	}
+	.tk.sel {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 1px;
+	}
+	.tk.ring {
+		outline: 1.5px dashed var(--warn);
+		outline-offset: 1px;
+	}
+	.tk.dim {
+		opacity: 0.55;
+	}
+	.tk.done .t {
+		color: var(--faint);
+		text-decoration: line-through;
+	}
+	.tk.wf::before {
+		content: '';
+		position: absolute;
+		left: -3px;
+		top: 8px;
+		bottom: 8px;
+		width: 4px;
+		border-radius: 2px;
+		background: var(--hatch-danger);
+	}
+	/* simple: course and title on the left; the date with the priority under it on the right */
+	.tk:not(.detailed) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			'who when'
+			't when'
+			'pick pick';
+		gap: 6px 10px;
+	}
+	.tk:not(.detailed) .head {
+		display: contents;
+	}
+	.tk:not(.detailed) .who {
+		grid-area: who;
+	}
+	.tk:not(.detailed) .t {
+		grid-area: t;
+	}
+	.tk:not(.detailed) .when {
+		grid-area: when;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 5px;
+	}
+	.tk:not(.detailed) .pick {
+		grid-area: pick;
+	}
+	.head {
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+	}
+	.who {
+		flex: 1;
+		min-width: 0;
+	}
+	.when {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex: none;
+	}
+	.t {
+		font-weight: 500;
+		line-height: 1.35;
+		overflow-wrap: anywhere;
+	}
+	.due {
+		color: var(--text);
+		font-size: 12px;
+	}
+	.due.late {
+		color: var(--danger);
+	}
+	.lock {
+		display: grid;
+		color: var(--warn);
+	}
+	.p {
+		padding: 0 5px;
+		border: 1px solid var(--control-line);
+		border-radius: 4px;
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 16px;
+		color: var(--muted);
+	}
+	.p1 {
+		color: var(--danger);
+		border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+		background: var(--danger-wash);
+	}
+	.p2 {
+		color: var(--warn);
+		border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+	}
+	.notes {
+		margin: 0;
+		color: var(--muted);
+		font-size: 12.5px;
+		line-height: 1.45;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.labels {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 5px;
+	}
+	.lb {
+		padding: 0 7px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		color: var(--muted);
+		font-size: 11px;
+		line-height: 16px;
+	}
+	.chip {
+		max-width: 100%;
+		padding: 0 7px;
+		border: 1px solid var(--control-line);
+		border-radius: 6px;
+		color: var(--muted);
+		font-size: 11.5px;
+		line-height: 18px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.short {
+		padding: 4px 8px 4px 10px;
+		border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+		border-radius: 7px;
+		background: var(--danger-wash);
+		color: var(--danger);
+		font-size: 12px;
+	}
+	.foot {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin-top: 2px;
+		padding-top: 8px;
+		border-top: 1px solid var(--line);
+	}
+	.bar {
+		height: 3px;
+		border-radius: 2px;
+		background: var(--line);
+		overflow: hidden;
+	}
+	.bar b {
+		display: block;
+		height: 100%;
+		background: var(--accent-fill);
+		transition: width 0.4s var(--ease-out-expo);
+	}
+	.nums {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.sp {
+		flex: 1;
+	}
+	.dots {
+		display: inline-flex;
+		gap: 3px;
+	}
+	.dots i {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--line-strong);
+	}
+	.dots i.on {
+		background: var(--muted);
+	}
+	.pick {
+		align-self: flex-start;
+		height: 26px;
+		padding: 0 10px;
+		border: 1px solid var(--control-line);
+		border-radius: 7px;
+		background: transparent;
+		color: var(--text);
+		font: inherit;
+		font-size: 12.5px;
+		font-weight: 500;
+	}
+	.pick:hover {
+		background: var(--hover);
+	}
+</style>

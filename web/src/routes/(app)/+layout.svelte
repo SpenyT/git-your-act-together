@@ -65,6 +65,17 @@
 		{ hash: 'set-export', label: m.set_group_data },
 		{ hash: 'set-account', label: m.set_account }
 	];
+	// Under Board while it is open: My board and the Backlog are separate pages of one tab.
+	const BOARD_SUB = [
+		{ view: '', label: m.board_mine },
+		{ view: 'backlog', label: m.board_backlog }
+	];
+	const boardHref = (view: string) => {
+		const q = new URLSearchParams(page.url.search);
+		if (view) q.set('view', view);
+		else q.delete('view');
+		return '/board' + (q.size ? `?${q}` : '');
+	};
 	const current = (href: string) => page.url.pathname === href;
 	// Keep the course filter when moving between Today and Timeline.
 	const withFilter = (href: string) =>
@@ -198,6 +209,13 @@
 					<Icon name={n.icon} />{n.label()}
 					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
+				{#if n.href === '/board' && current('/board')}
+					<div class="sub">
+						{#each BOARD_SUB as s (s.view)}
+							<a href={boardHref(s.view)} aria-current={(page.url.searchParams.get('view') ?? '') === s.view ? 'location' : undefined}>{s.label()}</a>
+						{/each}
+					</div>
+				{/if}
 				{#if n.href === '/settings' && current('/settings')}
 					<div class="sub">
 						{#each SETTINGS_SUB as s (s.hash)}
