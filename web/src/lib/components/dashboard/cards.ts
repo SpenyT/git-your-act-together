@@ -6,7 +6,7 @@
  * Pure on purpose: no components or messages in here, so it is cheap to load and to test.
  */
 export type Device = 'desktop' | 'phone';
-export type CardId = 'commit' | 'next' | 'log' | 'ring' | 'streak' | 'timer' | 'today' | 'due' | 'week' | 'track' | 'courses' | 'load' | 'year';
+export type CardId = 'commit' | 'next' | 'log' | 'ring' | 'streak' | 'timer' | 'today' | 'due' | 'week' | 'track' | 'projects' | 'load' | 'year';
 export interface Slot {
 	id: CardId;
 	w: number;
@@ -22,7 +22,7 @@ export interface Shape {
 }
 
 /** In reading order, which is also the default order. */
-export const CARD_IDS: CardId[] = ['commit', 'next', 'log', 'ring', 'streak', 'timer', 'today', 'due', 'week', 'track', 'courses', 'load', 'year'];
+export const CARD_IDS: CardId[] = ['commit', 'next', 'log', 'ring', 'streak', 'timer', 'today', 'due', 'week', 'track', 'projects', 'load', 'year'];
 
 /** Columns of the grid, and the height of one row and the gap, in px (the page's CSS reads these). */
 export const COLUMNS: Record<Device, number> = { desktop: 12, phone: 2 };
@@ -49,7 +49,7 @@ const SHAPES: Record<CardId, Record<Device, Shape>> = {
 	today: { desktop: S([5, 12], [4, 14], { w: 7, h: 7 }), phone: S([2, 2], [4, 16], { w: 2, h: 8 }) },
 	week: { desktop: S([4, 8], [5, 8], { w: 5, h: 5 }), phone: S([2, 2], [5, 10], { w: 2, h: 6 }) },
 	track: { desktop: S([6, 12], [4, 16], { w: 7, h: 10 }), phone: S([2, 2], [4, 24], { w: 2, h: 12 }) },
-	courses: { desktop: S([3, 12], [2, 8], { w: 5, h: 3 }), phone: S([1, 2], [2, 8], { w: 2, h: 3 }) },
+	projects: { desktop: S([3, 12], [2, 8], { w: 5, h: 3 }), phone: S([1, 2], [2, 8], { w: 2, h: 3 }) },
 	load: { desktop: S([4, 12], [4, 8], { w: 5, h: 5 }), phone: S([2, 2], [4, 10], { w: 2, h: 5 }) },
 	year: { desktop: S([5, 12], [4, 6], { w: 5, h: 4 }), phone: S([2, 2], [4, 6], { w: 2, h: 4 }) }
 };

@@ -10,7 +10,7 @@
 	let picked = $state<number>();
 	const year = $derived(picked ?? thisYear);
 
-	const logs = $derived(data.logs.filter((l) => filters.visible(data.itemById.get(l.item_id)?.course_id)));
+	const logs = $derived(data.logs.filter((l) => filters.visible(data.itemById.get(l.item_id)?.project_id)));
 	const first = $derived(Math.min(thisYear, ...logs.map((l) => Number(l.date.slice(0, 4)))));
 	const a = $derived(yearActivity(logs, year, data.today));
 	// A month's name goes over the first week that holds its first days.

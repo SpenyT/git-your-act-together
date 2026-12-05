@@ -1,10 +1,10 @@
 import { test, expect, dayFromToday, addFirstItem } from './fixtures.js';
 
 // A v2 reply: an exam split into subtasks that waits for a lab, in a branch, and a report in
-// another course that waits for the exam.
+// another project that waits for the exam.
 const reply = JSON.stringify({
 	version: 2,
-	courses: [
+	projects: [
 		{
 			code: 'MATH 221',
 			name: 'Linear Algebra',
@@ -63,7 +63,7 @@ test('a v2 syllabus reply imports subtasks, waits and branches as one reviewed b
 test('problems with a syllabus reply are explained in the app language', async ({ signedIn: page }) => {
 	const bad = JSON.stringify({
 		version: 2,
-		courses: [{ code: 'MATH 221', name: 'Linear Algebra', items: [{ kind: 'quiz', title: 'Midterm 1', due: dayFromToday(10), est_hours: 2, difficulty: 3 }] }]
+		projects: [{ code: 'MATH 221', name: 'Linear Algebra', items: [{ kind: 'quiz', title: 'Midterm 1', due: dayFromToday(10), est_hours: 2, difficulty: 3 }] }]
 	});
 	await page.goto('/import');
 	await page.locator('textarea.reply').fill(bad);
@@ -99,7 +99,7 @@ test('choosing what you are importing changes the prompt, and its parts can stil
 	// exam prep names the exam in the prompt
 	await page.getByText('Exam prep', { exact: true }).click();
 	await expect(page.getByRole('checkbox', { name: 'Subtasks' })).toBeChecked(); // choosing again resets the parts
-	await page.getByLabel('Course code').fill('MATH 221');
+	await page.getByLabel('Project code').fill('MATH 221');
 	await page.getByLabel('Exam title').fill('Midterm 2');
 	await page.getByLabel('Exam date').fill('2026-12-10');
 	await expect(prompt).toContainText('prepare for an exam: "Midterm 2" in MATH 221 on 2026-12-10');
@@ -111,22 +111,22 @@ test('choosing what you are importing changes the prompt, and its parts can stil
 });
 
 test('the prompt lists what you already have, and a reply can add subtasks to one of your items', async ({ signedIn: page }) => {
-	await addFirstItem(page, 'Warm-up'); // makes the course TEST 101 and one open item
+	await addFirstItem(page, 'Warm-up'); // makes the project TEST 101 and one open item
 	await page.goto('/import');
 	const prompt = page.locator('pre.prompt');
-	await expect(prompt).toContainText('My courses (reuse these codes exactly):');
+	await expect(prompt).toContainText('My projects (reuse these codes exactly):');
 	await expect(prompt).toContainText('- TEST 101 ·');
 	const ref = /- (x[0-9a-f]{6}) · TEST 101 · assignment · \d{4}-\d{2}-\d{2} · Warm-up/.exec((await prompt.textContent()) ?? '')?.[1];
 	expect(ref, 'the open item is listed with a ref').toBeTruthy();
 
 	// switching the part off takes the lists out
-	await page.getByRole('checkbox', { name: 'My courses and items' }).uncheck();
+	await page.getByRole('checkbox', { name: 'My projects and items' }).uncheck();
 	await expect(prompt).not.toContainText('My open items');
-	await page.getByRole('checkbox', { name: 'My courses and items' }).check();
+	await page.getByRole('checkbox', { name: 'My projects and items' }).check();
 
 	const reply = JSON.stringify({
 		version: 2,
-		courses: [
+		projects: [
 			{
 				code: 'TEST 101',
 				name: 'Test',
@@ -151,19 +151,19 @@ test('the prompt lists what you already have, and a reply can add subtasks to on
 	await expect(log).toContainText(/merge: 1 dependenc/);
 });
 
-test('the review can be edited: all or none, another course, subtasks, waits (not loops), rows', async ({ signedIn: page }) => {
+test('the review can be edited: all or none, another project, subtasks, waits (not loops), rows', async ({ signedIn: page }) => {
 	await page.goto('/import');
 	await page.locator('textarea.reply').fill(reply);
 	const row = (title: string) => page.locator('form.review .r').filter({ has: page.getByRole('checkbox', { name: `Include ${title}` }) });
 
-	// all / none for a course
+	// all / none for a project
 	await page.getByRole('button', { name: 'Untick every item of PHYS 201' }).click();
 	await expect(page.getByRole('checkbox', { name: 'Include Report' })).not.toBeChecked();
 	await page.getByRole('button', { name: 'Tick every item of PHYS 201', exact: true }).click();
 	await expect(page.getByRole('checkbox', { name: 'Include Report' })).toBeChecked();
 
-	// a row moves to another course, and the groups follow
-	await row('Report').getByRole('button', { name: 'Course' }).click();
+	// a row moves to another project, and the groups follow
+	await row('Report').getByRole('button', { name: 'Project' }).click();
 	await page.getByRole('option', { name: /MATH 221/ }).click();
 	await expect(page.locator('.gh').filter({ hasText: 'PHYS 201' })).toHaveCount(0);
 
@@ -184,7 +184,7 @@ test('the review can be edited: all or none, another course, subtasks, waits (no
 	await row('Lab 2').getByLabel('Subtask name').fill('Extra');
 	await expect(row('Lab 2').getByLabel('Added up from the subtasks')).toHaveValue('3');
 
-	// a row is removed with an undo, and an item can be added to a course
+	// a row is removed with an undo, and an item can be added to a project
 	await row('Report').getByRole('button', { name: 'Remove Report' }).click();
 	await expect(page.getByRole('checkbox', { name: 'Include Report' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Undo' }).click();
@@ -198,16 +198,16 @@ test('the review can be edited: all or none, another course, subtasks, waits (no
 	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: 7 items');
 });
 
-test('by hand: no AI, add a course and items, make one wait for the other, and save', async ({ signedIn: page }) => {
+test('by hand: no AI, add a project and items, make one wait for the other, and save', async ({ signedIn: page }) => {
 	await page.goto('/import');
 	await page.getByText('By hand', { exact: true }).click();
 	await expect(page.getByRole('radio', { name: /By hand/ })).toBeChecked();
 	await expect(page.locator('pre.prompt')).toBeHidden(); // the prompt and the reply box are not needed
 	await expect(page.locator('textarea.reply')).toBeHidden();
 
-	await page.getByLabel('New course code').fill('ART 100');
-	await page.getByLabel('Course name (optional)').fill('Drawing');
-	await page.getByRole('button', { name: 'Add course' }).click();
+	await page.getByLabel('New project code').fill('ART 100');
+	await page.getByLabel('Project name (optional)').fill('Drawing');
+	await page.getByRole('button', { name: 'Add project' }).click();
 	const review = page.locator('form.review');
 	await expect(review.locator('.gh').getByText('Drawing')).toBeVisible();
 	await review.getByLabel('Title', { exact: true }).first().fill('Still life');
@@ -249,7 +249,7 @@ test('the import cards grow and shrink smoothly: the scenario card, and the revi
 	await expect(page.getByText('Whole syllabus', { exact: true })).toBeVisible();
 	await page.waitForTimeout(1800); // the entrance motion is over
 
-	// choosing exam prep opens the course, title and date fields in the scenario card
+	// choosing exam prep opens the project, title and date fields in the scenario card
 	const scenario = page.locator('section.scn');
 	let heights = heightsOf(scenario);
 	await page.getByText('Exam prep', { exact: true }).click();
@@ -259,8 +259,8 @@ test('the import cards grow and shrink smoothly: the scenario card, and the revi
 
 	// by hand: the review card grows as an item is added
 	await page.getByText('By hand', { exact: true }).click();
-	await page.getByLabel('New course code').fill('ART 100');
-	await page.getByRole('button', { name: 'Add course' }).click();
+	await page.getByLabel('New project code').fill('ART 100');
+	await page.getByRole('button', { name: 'Add project' }).click();
 	await expect(page.locator('form.review .r')).toHaveCount(1);
 	await page.waitForTimeout(700);
 	heights = heightsOf(page.locator('form.review'));

@@ -5,7 +5,7 @@ import { fold } from './search.js';
 /**
  * The cards on the Settings page, as the searches see them: an id (the card's `set-<id>` anchor), its
  * title, and everything it can be found by, folded: its headings and help text, a few words people
- * would type for it, and your own course and calendar names. Both the box on Settings and the app-wide
+ * would type for it, and your own project and calendar names. Both the box on Settings and the app-wide
  * search read this, so they always agree.
  */
 export function settingsSections(): { id: string; title: string; hay: string }[] {
@@ -14,7 +14,7 @@ export function settingsSections(): { id: string; title: string; hay: string }[]
 		section('hours', m.set_weekly_hours(), [m.set_weekly_help(), m.set_every_day(), m.set_kw_hours()]),
 		section('off', m.set_days_off(), [m.set_days_off_help(), m.set_kw_off()]),
 		section('cal', m.cal_your_calendars(), [m.set_kw_cal(), ...data.calendars.map((c) => c.name)]),
-		section('courses', m.courses_title(), [m.set_courses_help(), m.set_kw_courses(), ...data.courses.flatMap((c) => [c.code, c.name])]),
+		section('projects', m.projects_title(), [m.set_projects_help(), m.set_kw_projects(), ...data.projects.flatMap((c) => [c.code, c.name])]),
 		section('vault', m.set_vault_title(), [
 			m.set_kw_vault(),
 			m.set_vault_on_help(),

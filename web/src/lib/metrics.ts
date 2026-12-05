@@ -155,20 +155,20 @@ export function forecast(plan: Plan, items: Item[], logs: Log[], today: string, 
 		.sort((a, b) => a.item.due_at.localeCompare(b.item.due_at));
 }
 
-export interface CourseProgress {
-	course: Row<'courses'>;
+export interface ProjectProgress {
+	project: Row<'projects'>;
 	estimated: number;
 	done: number;
 	pct: number;
 	open: number;
 }
 
-/** Progress per course from the engine's totals (`data.facts.projects`): done is what no longer remains, so items marked done count fully and each minute counts once. */
-export function courseProgress(courses: Row<'courses'>[], totals: Record<string, Load>): CourseProgress[] {
-	return courses.map((course) => {
-		const t = totals[course.id] ?? { est: 0, logged: 0, remaining: 0, open: 0 };
+/** Progress per project from the engine's totals (`data.facts.projects`): done is what no longer remains, so items marked done count fully and each minute counts once. */
+export function projectProgress(projects: Row<'projects'>[], totals: Record<string, Load>): ProjectProgress[] {
+	return projects.map((project) => {
+		const t = totals[project.id] ?? { est: 0, logged: 0, remaining: 0, open: 0 };
 		const done = t.est - t.remaining;
-		return { course, estimated: t.est, done, pct: t.est ? Math.round((done / t.est) * 100) : 0, open: t.open };
+		return { project, estimated: t.est, done, pct: t.est ? Math.round((done / t.est) * 100) : 0, open: t.open };
 	});
 }
 

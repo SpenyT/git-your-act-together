@@ -33,19 +33,19 @@
 		for (const i of data.items) {
 			const parent = i.parent_id ? data.itemById.get(i.parent_id) : undefined;
 			const title = parent ? `${parent.title} › ${i.title}` : i.title;
-			const course = data.courseById.get(i.course_id);
+			const project = data.projectById.get(i.project_id);
 			const due = localDate(i.due_at);
 			out.push({
 				group: 'items',
 				id: i.id,
 				title,
-				hint: [course?.code, dayMonth(due)].filter(Boolean).join(' · '),
-				hay: fold(`${title} ${course?.code ?? ''} ${course?.name ?? ''} ${kindLabel(i.kind)}`),
+				hint: [project?.code, dayMonth(due)].filter(Boolean).join(' · '),
+				hay: fold(`${title} ${project?.code ?? ''} ${project?.name ?? ''} ${kindLabel(i.kind)}`),
 				// open work first, the soonest (or most overdue) deadline first
 				weight: i.done_at ? -1000 : 1000 - Math.min(999, Math.abs(daysBetween(data.today, due)))
 			});
 		}
-		for (const c of data.courses) out.push({ group: 'courses', id: c.id, title: c.code, hint: c.name, hay: fold(`${c.code} ${c.name}`), weight: 0 });
+		for (const c of data.projects) out.push({ group: 'projects', id: c.id, title: c.code, hint: c.name, hay: fold(`${c.code} ${c.name}`), weight: 0 });
 		for (const g of GO) out.push({ group: 'pages', id: g.href, title: g.label(), hay: fold(g.label()), weight: 0 });
 		for (const s of settingsSections()) out.push({ group: 'settings', id: s.id, title: s.title, hay: s.hay, weight: 0 });
 		const action = (id: string, title: string) => out.push({ group: 'actions', id, title, hay: fold(title), weight: 0 });
@@ -60,7 +60,7 @@
 	const flat = $derived(results.flatMap((g) => g.entries));
 	const label: Record<Group, () => string> = {
 		items: m.search_group_items,
-		courses: m.search_group_courses,
+		projects: m.search_group_projects,
 		pages: m.search_group_pages,
 		settings: m.search_group_settings,
 		actions: m.search_group_actions
@@ -70,7 +70,7 @@
 		if (!e) return;
 		ui.search = false;
 		if (e.group === 'items') ui.editing = e.id;
-		else if (e.group === 'courses') void goto(`/?c=${e.id}`);
+		else if (e.group === 'projects') void goto(`/?c=${e.id}`);
 		else if (e.group === 'pages') void goto(e.id);
 		else if (e.group === 'settings') void goto(`/settings#set-${e.id}`);
 		else if (e.id === 'new') ui.adding = true;

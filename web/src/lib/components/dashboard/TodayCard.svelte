@@ -11,7 +11,7 @@
 	import { lastWorkDay } from '#lib/metrics.js';
 	import { daysBetween, fmtMinutes, localDate, relativeDay, shortWeekday } from '#lib/date.js';
 	import type { Item } from '#lib/supabase.js';
-	import CourseTag from '../CourseTag.svelte';
+	import ProjectTag from '../ProjectTag.svelte';
 	import Num from '../Num.svelte';
 	import Icon from '../Icon.svelte';
 
@@ -39,7 +39,7 @@
 	const free = $derived(Math.max(0, capacity - plannedMin - doneMin));
 
 	const itemOf = (id: string) => data.itemById.get(id);
-	const visible = (itemId: string) => filters.visible(itemOf(itemId)?.course_id);
+	const visible = (itemId: string) => filters.visible(itemOf(itemId)?.project_id);
 	/** "Midterm 2 › Lecture 7" for a subtask. */
 	const label = (item: Item | undefined) => {
 		const parent = item?.parent_id ? itemOf(item.parent_id) : undefined;
@@ -125,7 +125,7 @@
 					</label>
 					<div class="main">
 						<p class="t"><button class="edit-link" onclick={() => (ui.editing = c.item_id)}>{label(item)}</button></p>
-						<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
+						<p class="m"><ProjectTag project={data.projectById.get(item?.project_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
 					</div>
 					<span class="min num">{fmtMinutes(c.minutes)}</span>
 					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label={m.today_work_on({ title: item?.title ?? '' })} title={m.today_work_on_title()}><Icon name="play" size={15} /></a>
@@ -152,7 +152,7 @@
 					<li class="row aside">
 						<div class="main">
 							<p class="t"><button class="edit-link" onclick={() => (ui.editing = w.id)}>{label(w)}</button></p>
-							<p class="m"><CourseTag course={data.courseById.get(w.course_id)} /><span>{m.today_waiting_for({ titles: waitsFor(w).map((x) => x.title).join(', ') })}</span></p>
+							<p class="m"><ProjectTag project={data.projectById.get(w.project_id)} /><span>{m.today_waiting_for({ titles: waitsFor(w).map((x) => x.title).join(', ') })}</span></p>
 						</div>
 						<button class="btn" onclick={() => data.bringAlong(w.id)}>{m.today_start_anyway()}</button>
 					</li>
@@ -186,7 +186,7 @@
 						</label>
 						<div class="main">
 							<p class="t"><button class="edit-link" onclick={() => (ui.editing = l.item_id)}>{item?.title}</button></p>
-							<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /></p>
+							<p class="m"><ProjectTag project={data.projectById.get(item?.project_id ?? '')} /></p>
 						</div>
 						<span class="min num">{fmtMinutes(l.minutes)}</span>
 					</li>

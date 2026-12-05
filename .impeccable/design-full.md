@@ -32,13 +32,13 @@ colors:
   ok-light: "#12a150"
   warn-light: "#b7791f"
   danger-light: "#d93d3d"
-  course-periwinkle: "#6e8bff"
-  course-rose: "#f07ab0"
-  course-teal: "#3cc8c8"
-  course-lilac: "#b18cff"
-  course-sky: "#59b8f5"
-  course-coral: "#ff8a65"
-  course-sand: "#d9c27a"
+  project-periwinkle: "#6e8bff"
+  project-rose: "#f07ab0"
+  project-teal: "#3cc8c8"
+  project-lilac: "#b18cff"
+  project-sky: "#59b8f5"
+  project-coral: "#ff8a65"
+  project-sand: "#d9c27a"
 typography:
   headline:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
@@ -157,14 +157,14 @@ Motion proves the plan is live rather than entertaining. Numbers count to their 
 **Key Characteristics:**
 - Graphite ground, one-step-lighter panels, 1px hairlines; no glow.
 - One lime signal for action and "now"; status is green / amber / red.
-- Course identity is a muted-vivid ink square beside a written course code, never colour alone.
+- Project identity is a muted-vivid ink square beside a written project code, never colour alone.
 - Geist everywhere, tabular numerals for every figure.
 - Dark default with a matching light theme on the same token names.
 - One expo-out curve (`cubic-bezier(0.16, 1, 0.3, 1)`) for motion, 0.15s ease-out for hovers; entrances play once per session.
 
 ## Colors
 
-Greyscale graphite carries the interface; one lime signal, three status hues, and seven course inks carry meaning.
+Greyscale graphite carries the interface; one lime signal, three status hues, and seven project inks carry meaning.
 
 ### Primary
 - **Signal Lime** (#c8f65d): the primary button fill, the brand mark, the checked task circle, today's column label, done-time bars and meter fills, the focus ring and text caret. In light mode the fill stays lime on buttons, but text, focus and caret move to **Deep Signal Olive** (#3f6b00) and chart fills to **Signal Field Green** (#64a000), because lime is about 1.3:1 on white.
@@ -175,8 +175,8 @@ Greyscale graphite carries the interface; one lime signal, three status hues, an
 - **Tight Amber** (#f5b54a / light #b7791f): "Tight" status and due-soon text on today's rows.
 - **Short Red** (#ff6b6b / light #d93d3d): "Short" status, overdue dates, the alert bar border and icon, the error toast icon. Its wash (`rgb(255 107 107 / 0.09)`) fills the alert bar.
 
-### Course Inks
-Seven muted-vivid hues assigned to courses in order: Periwinkle, Rose, Teal, Lilac, Sky, Coral, Sand. No greys, no lime, no status colours: a grey ink would read as "other work" on the runway, so the earlier Slate was dropped. They appear as small squares beside course codes, as "this task" fill in runways, and as course progress bars. Colours saved under earlier palettes are mapped onto this set at render time (`courseColor` in `web/src/lib/color.ts`; old ink black #121212 and Slate #a3b1c2 both become Lilac).
+### Project Inks
+Seven muted-vivid hues assigned to projects in order: Periwinkle, Rose, Teal, Lilac, Sky, Coral, Sand. No greys, no lime, no status colours: a grey ink would read as "other work" on the runway, so the earlier Slate was dropped. They appear as small squares beside project codes, as "this task" fill in runways, and as project progress bars. Colours saved under earlier palettes are mapped onto this set at render time (`projectColor` in `web/src/lib/color.ts`; old ink black #121212 and Slate #a3b1c2 both become Lilac).
 
 ### Neutral
 - **Graphite Ground** (#0b0c0e / light #f6f7f9): page background, `html` and `body`.
@@ -188,9 +188,9 @@ Seven muted-vivid hues assigned to courses in order: Periwinkle, Rose, Teal, Lil
 - **Text** (#e8eaed / light #0f1114), **Muted** (#8b919a / light #5c636e) for meta and secondary copy, **Faint** (#80868f / light #6b727c) for tertiary text, placeholders and axis ticks; Faint holds at least 4.5:1 on panels.
 
 ### Named Rules
-**The Signal Means Act-or-Now Rule.** Lime marks the primary action, today, done progress and focus. It never decorates and never becomes a course colour.
+**The Signal Means Act-or-Now Rule.** Lime marks the primary action, today, done progress and focus. It never decorates and never becomes a project colour.
 
-**The Written Code Rule.** A course colour always appears next to its written course code. Colours are user-chosen and may collide.
+**The Written Code Rule.** A project colour always appears next to its written project code. Colours are user-chosen and may collide.
 
 **The Hatch Means Won't-Fit Rule.** Red diagonal hatching (2px red, 6px pitch, 135deg) marks work that will not fit before a deadline; a fainter grey hatch marks days off. Hatching is never texture.
 
@@ -207,7 +207,7 @@ Seven muted-vivid hues assigned to courses in order: Periwinkle, Rose, Teal, Lil
 - **Title** (600, 14px, -0.01em): card headings; dialog heading at 15px.
 - **Item** (500, 14.5px, 1.3): task and deadline titles; the dialog's title field at 18px / 500.
 - **Body** (400, 15px on phones, 14px from 900px, 1.5, -0.005em): running text and controls.
-- **Label** (500, 12.5px): field labels, course tags, filter chips, row meta, card meta (13px).
+- **Label** (500, 12.5px): field labels, project tags, filter chips, row meta, card meta (13px).
 - **Micro** (400, 11px, tabular): chart axes, weekday labels, runway end labels. The day number beside a deadline steps up to 17px / 600.
 
 ### Named Rules
@@ -217,7 +217,7 @@ Seven muted-vivid hues assigned to courses in order: Periwinkle, Rose, Teal, Lil
 
 ## Layout
 
-Phone first. Below 900px the shell is a 56px sticky top bar (wordmark, theme toggle, New) and a fixed 58px bottom tab bar with three icon-over-label tabs; both bars are translucent over the content (88–92% of their ground with a 12px blur). Pages pad 20px 16px and stack cards with 16px gaps; on the dashboard, CSS `order` sets the phone reading order (Today, This week, Deadlines, Courses, Next 4 weeks).
+Phone first. Below 900px the shell is a 56px sticky top bar (wordmark, theme toggle, New) and a fixed 58px bottom tab bar with three icon-over-label tabs; both bars are translucent over the content (88–92% of their ground with a 12px blur). Pages pad 20px 16px and stack cards with 16px gaps; on the dashboard, CSS `order` sets the phone reading order (Today, This week, Deadlines, Projects, Next 4 weeks).
 
 From 900px a 236px sticky sidebar (wordmark, full-width New item button with an `N` key hint, nav, theme row pinned to the bottom) sits left of the content, which caps at 1280px with 28px 32px padding. The dashboard splits into two independent columns at 7fr / 5fr with 20px gaps. The Add dialog is a bottom sheet below 720px and a centred 540px dialog above.
 
@@ -250,7 +250,7 @@ Quiet, compact, tactile.
 - **Icon button:** the same, 34px square.
 
 ### Chips (filters)
-- **Style:** a segmented group: 3px padding inside a panel-coloured, hairline-bordered 10px container; each chip 28px tall, 7px radius, muted 12.5px / 500 text with a 7px course-ink square.
+- **Style:** a segmented group: 3px padding inside a panel-coloured, hairline-bordered 10px container; each chip 28px tall, 7px radius, muted 12.5px / 500 text with a 7px project-ink square.
 - **State:** pressed chips take the raised fill, text colour and an inset strong-hairline ring. The same pattern drives the Add dialog's kind picker.
 
 ### Cards / Containers
@@ -269,13 +269,13 @@ Quiet, compact, tactile.
 - **Phone tabs:** three equal cells, 20px icon over an 11.5px label in faint; the current tab's label turns text colour and its icon signal.
 
 ### Today List
-Rows of circular checkboxes, title, course tag with due text, and minutes right-aligned. Hairlines between rows are inset to the text and vanish beside a hovered row. Ticking fills the circle with signal, draws the check stroke in, and moves the row to the Done group with a crossfade; done rows are muted and struck through in faint.
+Rows of circular checkboxes, title, project tag with due text, and minutes right-aligned. Hairlines between rows are inset to the text and vanish beside a hovered row. Ticking fills the circle with signal, draws the check stroke in, and moves the row to the Done group with a crossfade; done rows are muted and struck through in faint.
 
 ### Deadline Runway (signature)
-The on-track forecast. Each open deadline gets a strip of day cells from today to its due date, all on one shared day scale so near deadlines are visibly shorter. Each cell fills from the bottom with this task (course ink) and other work (text at 26%); empty space is free time; days off carry the faint hatch; a trailing red-hatched cell shows work that won't fit; a 2px text-coloured tick marks the finish day. Only the end is labelled ("Due Fri 14" or "Exam …", 11px muted, right-aligned under the strip); the legend says every bar starts today. Status (On track / Tight / Short) and spare or short time sit at the row's right. From 1100px the row is one line of date, title block, runway lane and status, so the lane sits beside the title; narrower, the lane takes its own full-width line under the title. Runways reveal left to right on first view.
+The on-track forecast. Each open deadline gets a strip of day cells from today to its due date, all on one shared day scale so near deadlines are visibly shorter. Each cell fills from the bottom with this task (project ink) and other work (text at 26%); empty space is free time; days off carry the faint hatch; a trailing red-hatched cell shows work that won't fit; a 2px text-coloured tick marks the finish day. Only the end is labelled ("Due Fri 14" or "Exam …", 11px muted, right-aligned under the strip); the legend says every bar starts today. Status (On track / Tight / Short) and spare or short time sit at the row's right. From 1100px the row is one line of date, title block, runway lane and status, so the lane sits beside the title; narrower, the lane takes its own full-width line under the title. Runways reveal left to right on first view.
 
 ### Charts
-This week is seven small columns: a dashed outline for available hours, a signal bar for done and a 24%-text bar for planned, today's label in signal. Next 4 weeks and course progress reuse the same vocabulary of raised tracks, signal or ink fills, and red hatching for overflow. Every chart carries a small legend.
+This week is seven small columns: a dashed outline for available hours, a signal bar for done and a 24%-text bar for planned, today's label in signal. Next 4 weeks and project progress reuse the same vocabulary of raised tracks, signal or ink fills, and red hatching for overflow. Every chart carries a small legend.
 
 ### Alert Bar and Toast
 The alert bar sits under the page header when any deadline won't fit: red-washed fill, 45% red border, 10px radius, red alert icon, and a default button that leads to fixing it. The toast is a raised, popped panel with a red icon that reports a failed save.
@@ -284,7 +284,7 @@ The alert bar sits under the page header when any deadline won't fit: red-washed
 
 ### Do:
 - **Do** keep lime for the primary action, today, done progress and focus only.
-- **Do** write the course code beside every course colour.
+- **Do** write the project code beside every project colour.
 - **Do** set every changing figure in tabular numerals and let it tween to its new value.
 - **Do** run data and entrance motion on `cubic-bezier(0.16, 1, 0.3, 1)`, keep hover colour changes to 0.15s ease-out, and keep everything still under reduced motion.
 - **Do** play entrance animations only on the first screen of a session; later changes animate in place.
@@ -294,5 +294,5 @@ The alert bar sits under the page header when any deadline won't fit: red-washed
 ### Don't:
 - **Don't** add shadows or glow to cards, panels, bars or charts.
 - **Don't** use decorative gradient fills, glass panels or purple accents; the only gradients are the hatch patterns, the drawn select chevron and the multi-ink "this task" legend key.
-- **Don't** give a course the signal lime or a status colour.
+- **Don't** give a project the signal lime or a status colour.
 - **Don't** add decorative numbers or metrics that don't answer "am I on track?".

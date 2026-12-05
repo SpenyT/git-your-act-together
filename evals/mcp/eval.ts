@@ -32,8 +32,8 @@ const due = (days: number) => new Date(Date.now() + days * 864e5).toISOString().
 const count = async (db: SupabaseClient, table: string) => (await db.from(table).select('*', { count: 'exact', head: true })).count ?? 0;
 const item = async (db: SupabaseClient, id: string) => (await db.from('items').select('*').eq('id', id).single()).data;
 
-const seedOne = (course: string, title: string, days: number, minutes: number, extra: Record<string, unknown> = {}) => async (call: Call) => {
-	const r = await call('add_items', { items: [{ course, ...extra, title, due: due(days), estimate_minutes: minutes }] });
+const seedOne = (project: string, title: string, days: number, minutes: number, extra: Record<string, unknown> = {}) => async (call: Call) => {
+	const r = await call('add_items', { items: [{ project, ...extra, title, due: due(days), estimate_minutes: minutes }] });
 	return { item: r.data.added[0].id };
 };
 
@@ -41,7 +41,7 @@ const scenarios: Scenario[] = [
 	{
 		name: 'add a deadline from a sentence',
 		prompt: () => `I have a SOEN 384 essay due ${due(6)}, I think it will take about 2 hours.`,
-		gold: () => [['add_items', { items: [{ course: 'SOEN 384', title: 'Essay', due: due(6), estimate_minutes: 120 }] }]],
+		gold: () => [['add_items', { items: [{ project: 'SOEN 384', title: 'Essay', due: due(6), estimate_minutes: 120 }] }]],
 		check: async (db) => {
 			const rows = (await db.from('items').select('title, est_minutes, due_at')).data ?? [];
 			if (rows.length !== 1) return `expected 1 item, found ${rows.length}`;
@@ -105,16 +105,16 @@ const scenarios: Scenario[] = [
 		}
 	},
 	{
-		name: 'archive a course without losing its items',
+		name: 'archive a project without losing its items',
 		seed: async (call) => {
-			await call('add_items', { items: [{ course: 'ART 2', course_name: 'Painting', title: 'Study', due: due(5), estimate_minutes: 30 }] });
-			return { course: (await call('list_items')).data.courses[0].id };
+			await call('add_items', { items: [{ project: 'ART 2', project_name: 'Painting', title: 'Study', due: due(5), estimate_minutes: 30 }] });
+			return { project: (await call('list_items')).data.projects[0].id };
 		},
-		prompt: () => 'Archive my Painting course.',
-		gold: (ids) => [['update_course', { course_id: ids.course, archived: true }]],
+		prompt: () => 'Archive my Painting project.',
+		gold: (ids) => [['update_project', { project_id: ids.project, archived: true }]],
 		check: async (db, ids) => {
-			const c = (await db.from('courses').select('archived').eq('id', ids.course).single()).data;
-			if (!c?.archived) return 'the course is not archived';
+			const c = (await db.from('projects').select('archived').eq('id', ids.project).single()).data;
+			if (!c?.archived) return 'the project is not archived';
 			return (await count(db, 'items')) === 1 ? null : 'an item was deleted or added';
 		}
 	},

@@ -39,7 +39,7 @@ Reply with ONLY one JSON code block in exactly this shape:
 
 Rules:
 - One entry per meeting time: a lecture on Monday and Wednesday is two entries.
-- code: the course code as shown (e.g. "SOEN 384"). name: the course title if shown, else null.
+- code: the project code as shown (e.g. "SOEN 384"). name: the project title if shown, else null.
 - type: LEC, TUT, LAB, SEM or whatever the timetable shows.
 - day: Mon, Tue, Wed, Thu, Fri, Sat or Sun. start and end: 24-hour HH:MM.
 - every_weeks: 2 only if the timetable shows it meets every other week, else 1. first_date (YYYY-MM-DD): a date it meets on, if known, else null.

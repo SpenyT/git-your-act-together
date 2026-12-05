@@ -62,14 +62,25 @@ test('rows: only the text columns are sealed, nulls and other columns are left a
 	expect((await openRow(other, U, 'items', sealed)).title).toBe(UNREADABLE);
 });
 
+test('projects (once called projects) open text sealed before the rename, and keep sealing it the same way', async () => {
+	const { dataKey } = await createVault(U, 'correct horse battery', kdf);
+	// sealed by an older app, when the table was `projects`
+	const before = { id: 'p1', code: await sealField(dataKey, U, 'projects.code', 'MATH 221'), name: await sealField(dataKey, U, 'projects.name', 'Linear algebra'), note: null };
+	expect(await openRow(dataKey, U, 'projects', before)).toEqual({ id: 'p1', code: 'MATH 221', name: 'Linear algebra', note: null });
+	// sealed now: an older app (and the assistant server's copy) still reads it
+	const now = await sealRow(dataKey, U, 'projects', { code: 'PHIL 101', name: 'Ethics', note: 'Tuesdays' });
+	expect(await openField(dataKey, U, 'projects.name', now.name)).toBe('Ethics');
+	expect(await openField(dataKey, U, 'projects.note', now.note)).toBe('Tuesdays');
+});
+
 test('the data key unlocks with the passphrase or the recovery key, and not with a wrong one', async () => {
 	const { keys, dataKey, recoveryKey } = await createVault(U, 'correct horse battery', kdf);
-	const sealed = await sealField(dataKey, U, 'courses.name', 'Biology');
+	const sealed = await sealField(dataKey, U, 'projects.name', 'Biology');
 
 	const byPass = await unlock(U, keys, { passphrase: 'correct horse battery' }, kdf);
-	expect(await openField(byPass, U, 'courses.name', sealed)).toBe('Biology');
+	expect(await openField(byPass, U, 'projects.name', sealed)).toBe('Biology');
 	const byRecovery = await unlock(U, keys, { recovery: recoveryKey.toLowerCase().replaceAll('-', ' ') }, kdf);
-	expect(await openField(byRecovery, U, 'courses.name', sealed)).toBe('Biology');
+	expect(await openField(byRecovery, U, 'projects.name', sealed)).toBe('Biology');
 
 	await expect(unlock(U, keys, { passphrase: 'wrong horse battery' }, kdf)).rejects.toThrow('Wrong passphrase.');
 	await expect(unlock(U, keys, { recovery: newRecoveryKey().text }, kdf)).rejects.toThrow('Wrong recovery key.');
@@ -79,16 +90,16 @@ test('the data key unlocks with the passphrase or the recovery key, and not with
 
 test('changing the passphrase keeps the data readable; replacing the recovery key retires the old one', async () => {
 	const { keys, dataKey, recoveryKey } = await createVault(U, 'correct horse battery', kdf);
-	const sealed = await sealField(dataKey, U, 'courses.name', 'Biology');
+	const sealed = await sealField(dataKey, U, 'projects.name', 'Biology');
 
 	const next = await changePassphrase(U, keys, { recovery: recoveryKey }, 'a brand new passphrase', kdf);
 	await expect(unlock(U, next, { passphrase: 'correct horse battery' }, kdf)).rejects.toThrow();
-	expect(await openField(await unlock(U, next, { passphrase: 'a brand new passphrase' }, kdf), U, 'courses.name', sealed)).toBe('Biology');
-	expect(await openField(await unlock(U, next, { recovery: recoveryKey }, kdf), U, 'courses.name', sealed)).toBe('Biology'); // recovery still works
+	expect(await openField(await unlock(U, next, { passphrase: 'a brand new passphrase' }, kdf), U, 'projects.name', sealed)).toBe('Biology');
+	expect(await openField(await unlock(U, next, { recovery: recoveryKey }, kdf), U, 'projects.name', sealed)).toBe('Biology'); // recovery still works
 
 	const replaced = await replaceRecovery(U, next, { passphrase: 'a brand new passphrase' }, kdf);
 	await expect(unlock(U, replaced.keys, { recovery: recoveryKey }, kdf)).rejects.toThrow();
-	expect(await openField(await unlock(U, replaced.keys, { recovery: replaced.recoveryKey }, kdf), U, 'courses.name', sealed)).toBe('Biology');
+	expect(await openField(await unlock(U, replaced.keys, { recovery: replaced.recoveryKey }, kdf), U, 'projects.name', sealed)).toBe('Biology');
 });
 
 test('recovery keys round-trip through their text form', () => {

@@ -25,13 +25,13 @@ export class ToolError extends Error {}
 const sha1 = async (text: string) =>
 	[...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** What an item or course is called in answers. */
-export const labeller = ({ courses, items }: Data) => {
-	const course = new Map(courses.map((c) => [c.id, c]));
+/** What an item or project is called in answers. */
+export const labeller = ({ projects, items }: Data) => {
+	const project = new Map(projects.map((c) => [c.id, c]));
 	const item = new Map(items.map((i) => [i.id, i]));
 	return (id: string) => {
 		const i = item.get(id) as Row | undefined;
-		return { item_id: id, title: i?.title ?? null, course: course.get(i?.course_id)?.code ?? null };
+		return { item_id: id, title: i?.title ?? null, project: project.get(i?.project_id)?.code ?? null };
 	};
 };
 

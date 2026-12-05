@@ -80,13 +80,13 @@ export function dayFromToday(days: number) {
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Add the first item for a fresh user through the New item dialog ("N"), creating its course. */
+/** Add the first item for a fresh user through the New item dialog ("N"), creating its project. */
 export async function addFirstItem(page: Page, title: string, code = 'TEST 101') {
 	await page.keyboard.press('n');
 	const dialog = page.getByRole('dialog', { name: 'New item' });
 	await expect(dialog).toBeVisible();
 	await dialog.getByLabel('Title').fill(title);
-	await dialog.getByLabel('Course code').fill(code); // a fresh user has no courses, so "New course" is preselected
+	await dialog.getByLabel('Project code').fill(code); // a fresh user has no projects, so "New project" is preselected
 	await dialog.getByRole('button', { name: 'Add to plan' }).click();
 	await expect(dialog).toBeHidden();
 }

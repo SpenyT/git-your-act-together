@@ -17,12 +17,12 @@ use std::collections::HashMap;
 
 #[derive(Deserialize, Default)]
 pub struct Head {
-    pub course: Option<String>,
+    pub project: Option<String>,
     pub branch: Option<String>,
 }
 
 #[derive(Deserialize)]
-pub struct CourseIn {
+pub struct ProjectIn {
     pub id: String,
     pub code: String,
 }
@@ -30,7 +30,7 @@ pub struct CourseIn {
 #[derive(Deserialize)]
 pub struct BranchIn {
     pub id: String,
-    pub course_id: String,
+    pub project_id: String,
     pub name: String,
 }
 
@@ -38,7 +38,7 @@ pub struct BranchIn {
 pub struct ItemIn {
     pub id: String,
     pub title: String,
-    pub course_id: String,
+    pub project_id: String,
     #[serde(default)]
     pub parent_id: Option<String>,
     #[serde(default)]
@@ -81,7 +81,7 @@ pub struct Context {
     #[serde(default)]
     pub head: Head,
     #[serde(default)]
-    pub courses: Vec<CourseIn>,
+    pub projects: Vec<ProjectIn>,
     #[serde(default)]
     pub branches: Vec<BranchIn>,
     #[serde(default)]
@@ -121,9 +121,9 @@ pub struct Parsed {
     /// Effective values: what was typed, else the default that will be used.
     pub minutes: u32,
     pub due: String,
-    pub course_id: Option<String>,
-    /// A course that doesn't exist yet and will be created (its code), when the line names one.
-    pub new_course: Option<String>,
+    pub project_id: Option<String>,
+    /// A project that doesn't exist yet and will be created (its code), when the line names one.
+    pub new_project: Option<String>,
     pub kind: String,
     pub difficulty: u8,
     pub parent_id: Option<String>,
@@ -134,9 +134,9 @@ pub struct Parsed {
     pub after: Vec<String>,
     /// merge: the item that will wait.
     pub item_id: Option<String>,
-    /// Which of minutes / due / course / kind / difficulty / parent / branch were typed.
+    /// Which of minutes / due / project / kind / difficulty / parent / branch were typed.
     pub explicit: Vec<&'static str>,
-    /// Where each part of a commit was typed (UTF-16 offsets): title, course, minutes, due, kind,
+    /// Where each part of a commit was typed (UTF-16 offsets): title, project, minutes, due, kind,
     /// difficulty, parent, after, branch. The page uses it to put the cursor on a value.
     pub spans: HashMap<&'static str, (usize, usize)>,
     pub diagnostics: Vec<Diag>,
@@ -264,7 +264,7 @@ const FLAGS: [(&str, char); 18] = [
     ("-m", 'm'),
     ("--message", 'm'),
     ("-c", 'c'),
-    ("--course", 'c'),
+    ("--project", 'c'),
     ("-d", 'd'),
     ("--due", 'd'),
     ("-e", 'e'),
@@ -294,7 +294,7 @@ fn flag(text: &str) -> Option<char> {
 fn part_of(flag: char) -> &'static str {
     match flag {
         'm' => "title",
-        'c' => "course",
+        'c' => "project",
         'e' => "minutes",
         'k' => "kind",
         'D' => "difficulty",
@@ -304,7 +304,7 @@ fn part_of(flag: char) -> &'static str {
     }
 }
 
-/// A course code on its own: 2 to 6 letters, then 2 to 4 digits and maybe a letter (MATH221, SOEN384, CS101A).
+/// A project code on its own: 2 to 6 letters, then 2 to 4 digits and maybe a letter (MATH221, SOEN384, CS101A).
 fn code_like(w: &str) -> bool {
     let Some(at) = w.find(|c: char| c.is_ascii_digit()) else { return false };
     let (letters, rest) = w.split_at(at);
@@ -341,21 +341,21 @@ fn unit_duration(w: &str) -> Option<u32> {
     (l.contains('h') || l.ends_with('m') || l.ends_with("min")).then(|| duration(w)).flatten()
 }
 
-/// With no courses yet, a word that looks like a course code makes one: MATH221, or "MATH 221"
-/// written with a space (course numbers have three or four digits; "Lab 12" is a title).
-fn read_new_course(courses: &[CourseIn], f: &mut Fields, toks: &[Tok], i: usize) -> Option<usize> {
-    if !courses.is_empty() || f.new_course.is_some() {
+/// With no projects yet, a word that looks like a project code makes one: MATH221, or "MATH 221"
+/// written with a space (project numbers have three or four digits; "Lab 12" is a title).
+fn read_new_project(projects: &[ProjectIn], f: &mut Fields, toks: &[Tok], i: usize) -> Option<usize> {
+    if !projects.is_empty() || f.new_project.is_some() {
         return None;
     }
     let t = &toks[i];
     if code_like(&t.text) {
-        f.new_course = Some((t.text.clone(), t.start, t.end));
-        f.mark("course", t.start, t.end);
+        f.new_project = Some((t.text.clone(), t.start, t.end));
+        f.mark("project", t.start, t.end);
         return Some(i + 1);
     }
     let n = toks.get(i + 1).filter(|n| !n.quoted && n.text.chars().take_while(char::is_ascii_digit).count() >= 3 && code_like(&format!("{}{}", t.text, n.text)) && !code_like(&t.text))?;
-    f.new_course = Some((format!("{} {}", t.text, n.text), t.start, n.end));
-    f.mark("course", t.start, n.end);
+    f.new_project = Some((format!("{} {}", t.text, n.text), t.start, n.end));
+    f.mark("project", t.start, n.end);
     Some(i + 2)
 }
 
@@ -417,12 +417,12 @@ impl Context {
         }).map(fmt_date)
     }
 
-    fn course(&self, text: &str) -> Option<&CourseIn> {
+    fn project(&self, text: &str) -> Option<&ProjectIn> {
         let key = |s: &str| norm(s).replace(char::is_whitespace, "");
-        self.courses.iter().find(|c| key(&c.code) == key(text))
+        self.projects.iter().find(|c| key(&c.code) == key(text))
     }
 
-    /// An item by quoted title or commit hash prefix: HEAD's course first, then everything.
+    /// An item by quoted title or commit hash prefix: HEAD's project first, then everything.
     fn find_ref(&self, text: &str) -> Result<&ItemIn, (&'static str, String)> {
         let t = norm(text);
         let hex = t.len() >= 4 && t.len() <= 40 && t.chars().all(|c| c.is_ascii_hexdigit());
@@ -434,9 +434,9 @@ impl Context {
                 many => return Err(("ambiguous_ref", self.candidates(many))),
             }
         }
-        let head = self.head.course.as_deref();
+        let head = self.head.project.as_deref();
         let pools: [Vec<&ItemIn>; 2] = [
-            self.items.iter().filter(|i| Some(i.course_id.as_str()) == head).collect(),
+            self.items.iter().filter(|i| Some(i.project_id.as_str()) == head).collect(),
             self.items.iter().collect(),
         ];
         for pool in &pools {
@@ -457,7 +457,7 @@ impl Context {
 
     fn candidates(&self, items: &[&ItemIn]) -> String {
         let name = |i: &ItemIn| {
-            let code = self.courses.iter().find(|c| c.id == i.course_id).map_or("", |c| c.code.as_str());
+            let code = self.projects.iter().find(|c| c.id == i.project_id).map_or("", |c| c.code.as_str());
             format!("{} ({} {})", i.title, code, i.hash.get(..7).unwrap_or(""))
         };
         items.iter().take(4).map(|i| name(i)).collect::<Vec<_>>().join(", ")
@@ -468,13 +468,13 @@ impl Context {
         Tree::new(self.items.iter().map(|i| (i.id.as_str(), i.parent_id.as_deref())), self.deps.iter().map(|(a, b)| (a.as_str(), b.as_str())))
     }
 
-    fn branch_in(&self, course: &str, name: &str) -> Option<&BranchIn> {
-        self.branches.iter().find(|b| b.course_id == course && norm(&b.name) == norm(name))
+    fn branch_in(&self, project: &str, name: &str) -> Option<&BranchIn> {
+        self.branches.iter().find(|b| b.project_id == project && norm(&b.name) == norm(name))
     }
 
-    fn head_course(&self) -> Option<&CourseIn> {
-        let head = self.head.course.as_deref()?;
-        self.courses.iter().find(|c| c.id == head)
+    fn head_project(&self) -> Option<&ProjectIn> {
+        let head = self.head.project.as_deref()?;
+        self.projects.iter().find(|c| c.id == head)
     }
 
     /// `git <command>`, `/<command>` or a bare line (a commit): the action, and where the rest of
@@ -554,7 +554,7 @@ impl Context {
     fn apply_flag<'a>(&'a self, f: &mut Fields<'a>, fl: char, v: &Tok) {
         match fl {
             'm' => f.titles.push(v.text.clone()),
-            'c' => self.flag_course(f, v),
+            'c' => self.flag_project(f, v),
             'e' => match duration(&v.text) {
                 Some(m) if m > 0 => f.minutes += m,
                 _ => f.add(Level::Error, "bad_duration", v.start, v.end, &[("text", v.text.clone())]),
@@ -578,13 +578,13 @@ impl Context {
         }
     }
 
-    fn flag_course<'a>(&'a self, f: &mut Fields<'a>, v: &Tok) {
-        match self.course(&v.text) {
-            Some(c) => f.course = Some(c),
-            // a near miss of a course you have is a typo; anything else is a new course
-            None => match closest(&v.text, self.courses.iter().map(|c| c.code.as_str())) {
-                Some(sug) => f.add(Level::Error, "unknown_course", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]),
-                None => f.new_course = Some((v.text.clone(), v.start, v.end)),
+    fn flag_project<'a>(&'a self, f: &mut Fields<'a>, v: &Tok) {
+        match self.project(&v.text) {
+            Some(c) => f.project = Some(c),
+            // a near miss of a project you have is a typo; anything else is a new project
+            None => match closest(&v.text, self.projects.iter().map(|c| c.code.as_str())) {
+                Some(sug) => f.add(Level::Error, "unknown_project", v.start, v.end, &[("text", v.text.clone()), ("suggestion", sug)]),
+                None => f.new_project = Some((v.text.clone(), v.start, v.end)),
             },
         }
     }
@@ -601,16 +601,16 @@ impl Context {
             return next;
         }
         let next = toks.get(i + 1);
-        // course codes may contain a space: "MATH 221"
-        let joined = next.filter(|n| !n.quoted).and_then(|n| self.course(&format!("{}{}", t.text, n.text)));
+        // project codes may contain a space: "MATH 221"
+        let joined = next.filter(|n| !n.quoted).and_then(|n| self.project(&format!("{}{}", t.text, n.text)));
         if let Some(c) = joined {
-            f.course = Some(c);
-            f.mark("course", t.start, toks[i + 1].end);
+            f.project = Some(c);
+            f.mark("project", t.start, toks[i + 1].end);
             return i + 2;
         }
-        if let Some(c) = self.course(&t.text) {
-            f.course = Some(c);
-            f.mark("course", t.start, t.end);
+        if let Some(c) = self.project(&t.text) {
+            f.project = Some(c);
+            f.mark("project", t.start, t.end);
             return i + 1;
         }
         if let Some(m) = unit_duration(&t.text) {
@@ -629,7 +629,7 @@ impl Context {
             f.mark("kind", t.start, t.end);
             return i + 1;
         }
-        if let Some(next) = read_new_course(&self.courses, f, toks, i) {
+        if let Some(next) = read_new_project(&self.projects, f, toks, i) {
             return next;
         }
         f.title(t);
@@ -666,7 +666,7 @@ impl Context {
         t.text.starts_with('@').then(|| self.read_at(f, toks, i))
     }
 
-    /// `@CODE`, or `@"MATH 221"`: that course, made if you don't have it yet.
+    /// `@CODE`, or `@"MATH 221"`: that project, made if you don't have it yet.
     fn read_at<'a>(&'a self, f: &mut Fields<'a>, toks: &[Tok], i: usize) -> usize {
         let t = &toks[i];
         let next = toks.get(i + 1);
@@ -679,11 +679,11 @@ impl Context {
         if code.is_empty() {
             f.title(t);
         } else {
-            match self.course(&code) {
-                Some(c) => f.course = Some(c),
-                None => f.new_course = Some((code, t.start, end)),
+            match self.project(&code) {
+                Some(c) => f.project = Some(c),
+                None => f.new_project = Some((code, t.start, end)),
             }
-            f.mark("course", t.start, end);
+            f.mark("project", t.start, end);
         }
         i + used
     }
@@ -745,24 +745,24 @@ impl Context {
             Some((c, b)) => (c, Some(b)),
             None => (target.text.as_str(), None),
         };
-        // `git checkout labs` means a branch of the current course when there's no such course.
-        let head_course = self.head_course();
-        let (c, b) = match (self.course(c_part), b_part) {
+        // `git checkout labs` means a branch of the current project when there's no such project.
+        let head_project = self.head_project();
+        let (c, b) = match (self.project(c_part), b_part) {
             (Some(c), b) => (Some(c), b),
-            (None, None) if action == "checkout" && !f.create => (head_course, Some(c_part)),
+            (None, None) if action == "checkout" && !f.create => (head_project, Some(c_part)),
             (None, _) => (None, b_part.or(Some(c_part))),
         };
-        let Some(c) = c.or(f.course).or(head_course) else {
-            let sug = closest(c_part, self.courses.iter().map(|c| c.code.as_str())).unwrap_or_default();
-            f.add(Level::Error, "unknown_course", target.start, target.end, &[("text", c_part.to_string()), ("suggestion", sug)]);
+        let Some(c) = c.or(f.project).or(head_project) else {
+            let sug = closest(c_part, self.projects.iter().map(|c| c.code.as_str())).unwrap_or_default();
+            f.add(Level::Error, "unknown_project", target.start, target.end, &[("text", c_part.to_string()), ("suggestion", sug)]);
             return;
         };
-        out.course_id = Some(c.id.clone());
+        out.project_id = Some(c.id.clone());
         let Some(name) = b.map(str::to_string).or(f.branch_name.take().map(|b| b.0)) else { return };
         self.checkout_branch(out, f, c, name, target, action);
     }
 
-    fn checkout_branch(&self, out: &mut Parsed, f: &mut Fields, c: &CourseIn, name: String, target: &Tok, action: &str) {
+    fn checkout_branch(&self, out: &mut Parsed, f: &mut Fields, c: &ProjectIn, name: String, target: &Tok, action: &str) {
         match self.branch_in(&c.id, &name) {
             Some(br) if action == "branch" => f.add(Level::Error, "branch_exists", target.start, target.end, &[("name", br.name.clone())]),
             Some(br) => out.branch_id = Some(br.id.clone()),
@@ -771,7 +771,7 @@ impl Context {
                 f.add(Level::Hint, "new_branch", target.start, target.end, &[("name", name)]);
             }
             None => {
-                let sug = closest(&name, self.branches.iter().filter(|b| b.course_id == c.id).map(|b| b.name.as_str())).unwrap_or_default();
+                let sug = closest(&name, self.branches.iter().filter(|b| b.project_id == c.id).map(|b| b.name.as_str())).unwrap_or_default();
                 f.add(Level::Error, "unknown_branch", target.start, target.end, &[("text", name), ("suggestion", sug)]);
             }
         }
@@ -813,43 +813,43 @@ impl Context {
             push(&mut f.diags, Level::Error, "missing_title", span, &[]);
         }
         let mut explicit = vec![];
-        let course = self.pick_course(out, f, &mut explicit);
+        let project = self.pick_project(out, f, &mut explicit);
         self.check_parent(out, f, &mut explicit);
         self.pick_due(out, f, &mut explicit);
         self.pick_scalars(out, f, &mut explicit);
-        self.pick_branch(out, f, &mut explicit, course.as_ref());
-        self.check_waits(out, f, course.as_ref());
+        self.pick_branch(out, f, &mut explicit, project.as_ref());
+        self.check_waits(out, f, project.as_ref());
         out.explicit = explicit;
     }
 
-    /// Course: typed, else the parent's, else HEAD's, else the only one there is.
-    fn pick_course(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>) -> Option<String> {
+    /// Project: typed, else the parent's, else HEAD's, else the only one there is.
+    fn pick_project(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>) -> Option<String> {
         let span = f.span;
-        let course = if f.new_course.is_some() {
+        let project = if f.new_project.is_some() {
             None
         } else {
-            match (f.course, f.parent) {
+            match (f.project, f.parent) {
                 (Some(c), _) => {
-                    explicit.push("course");
+                    explicit.push("project");
                     Some(c.id.clone())
                 }
-                (None, Some(p)) => Some(p.course_id.clone()),
-                _ => self.head_course().map(|c| c.id.clone()).or_else(|| self.courses.first().map(|c| c.id.clone())),
+                (None, Some(p)) => Some(p.project_id.clone()),
+                _ => self.head_project().map(|c| c.id.clone()).or_else(|| self.projects.first().map(|c| c.id.clone())),
             }
         };
-        if let Some((code, s, e)) = &f.new_course {
-            explicit.push("course");
-            out.new_course = Some(code.clone());
-            push(&mut f.diags, Level::Hint, "new_course", (*s, *e), &[("code", code.clone())]);
+        if let Some((code, s, e)) = &f.new_project {
+            explicit.push("project");
+            out.new_project = Some(code.clone());
+            push(&mut f.diags, Level::Hint, "new_project", (*s, *e), &[("code", code.clone())]);
             if let Some(p) = f.parent {
-                // a brand-new course has no items to be a subtask of
-                push(&mut f.diags, Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
+                // a brand-new project has no items to be a subtask of
+                push(&mut f.diags, Level::Error, "parent_other_project", span, &[("title", p.title.clone())]);
             }
-        } else if course.is_none() {
-            push(&mut f.diags, Level::Error, "needs_course", span, &[]);
+        } else if project.is_none() {
+            push(&mut f.diags, Level::Error, "needs_project", span, &[]);
         }
-        out.course_id = course.clone();
-        course
+        out.project_id = project.clone();
+        project
     }
 
     fn check_parent(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>) {
@@ -859,8 +859,8 @@ impl Context {
         if self.tree().can_nest(None, &p.id) == Err(Rule::TooDeep) {
             push(&mut f.diags, Level::Error, "parent_is_subtask", span, &[("title", p.title.clone())]);
         }
-        if f.course.is_some_and(|c| c.id != p.course_id) {
-            push(&mut f.diags, Level::Error, "parent_other_course", span, &[("title", p.title.clone())]);
+        if f.project.is_some_and(|c| c.id != p.project_id) {
+            push(&mut f.diags, Level::Error, "parent_other_project", span, &[("title", p.title.clone())]);
         }
     }
 
@@ -909,9 +909,9 @@ impl Context {
         }
     }
 
-    /// Branch: typed (created if new), else the parent's, else HEAD's when on this course.
-    fn pick_branch(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>, course: Option<&String>) {
-        match (&f.branch_name, course) {
+    /// Branch: typed (created if new), else the parent's, else HEAD's when on this project.
+    fn pick_branch(&self, out: &mut Parsed, f: &mut Fields, explicit: &mut Vec<&'static str>, project: Option<&String>) {
+        match (&f.branch_name, project) {
             (Some((name, s, e)), Some(c)) => {
                 explicit.push("branch");
                 match self.branch_in(c, name) {
@@ -924,10 +924,10 @@ impl Context {
             }
             (None, Some(c)) => {
                 out.branch_id = f.parent.and_then(|p| p.branch_id.clone()).or_else(|| {
-                    (self.head.course.as_deref() == Some(c.as_str())).then(|| self.head.branch.clone()).flatten()
+                    (self.head.project.as_deref() == Some(c.as_str())).then(|| self.head.branch.clone()).flatten()
                 });
             }
-            (Some((name, s, e)), None) if f.new_course.is_some() => {
+            (Some((name, s, e)), None) if f.new_project.is_some() => {
                 explicit.push("branch");
                 out.new_branch = Some(name.clone());
                 push(&mut f.diags, Level::Hint, "new_branch", (*s, *e), &[("name", name.clone())]);
@@ -937,7 +937,7 @@ impl Context {
     }
 
     /// Waits, and the warnings that come with them.
-    fn check_waits(&self, out: &mut Parsed, f: &mut Fields, course: Option<&String>) {
+    fn check_waits(&self, out: &mut Parsed, f: &mut Fields, project: Option<&String>) {
         let span = f.span;
         out.after = f.after.iter().map(|a| a.id.clone()).collect();
         for a in &f.after {
@@ -948,8 +948,8 @@ impl Context {
         if let Some(p) = f.parent.filter(|p| p.due < out.due) {
             push(&mut f.diags, Level::Warning, "subtask_after_parent", span, &[("title", p.title.clone()), ("due", p.due.clone())]);
         }
-        let duplicate = |c: &String| self.items.iter().any(|i| &i.course_id == c && norm(&i.title) == norm(&out.title) && !out.title.is_empty());
-        if course.is_some_and(duplicate) {
+        let duplicate = |c: &String| self.items.iter().any(|i| &i.project_id == c && norm(&i.title) == norm(&out.title) && !out.title.is_empty());
+        if project.is_some_and(duplicate) {
             push(&mut f.diags, Level::Warning, "duplicate_title", span, &[("title", out.title.clone())]);
         }
     }
@@ -967,8 +967,8 @@ struct Fields<'a> {
     minutes: u32,
     kind: Option<String>,
     difficulty: Option<u8>,
-    course: Option<&'a CourseIn>,
-    new_course: Option<(String, usize, usize)>,
+    project: Option<&'a ProjectIn>,
+    new_project: Option<(String, usize, usize)>,
     parent: Option<&'a ItemIn>,
     branch_name: Option<(String, usize, usize)>,
     after: Vec<&'a ItemIn>,
@@ -1022,12 +1022,12 @@ impl Fields<'_> {
 /// One row of the menu under the commit line.
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct Suggestion {
-    /// "command" | "option" | "item" | "course" | "branch" | "kind" | "date" | "duration" | "difficulty"
+    /// "command" | "option" | "item" | "project" | "branch" | "kind" | "date" | "duration" | "difficulty"
     pub kind: &'static str,
     /// Replaces `start..end` of the line; it carries its own trailing space or open quote.
     pub insert: String,
     pub label: String,
-    /// The item / course / branch it stands for, so the page can show details.
+    /// The item / project / branch it stands for, so the page can show details.
     pub id: Option<String>,
     /// An option's key, a resolved date, a kind's key …
     pub value: Option<String>,
@@ -1047,7 +1047,7 @@ pub struct Completion {
 const OPTIONS: [(&str, &str, &str); 8] = [
     ("due", "-d ", "-d "),
     ("minutes", "-e ", "-e "),
-    ("course", "-c ", "@"),
+    ("project", "-c ", "@"),
     ("kind", "-k ", "-k "),
     ("parent", "-p \"", "in \""),
     ("after", "-a \"", "after \""),
@@ -1170,7 +1170,7 @@ impl Context {
                 return match flag(&t.text) {
                     Some('p') => self.items_for(p, true, &q),
                     Some('a') => self.items_for(p, false, &q),
-                    Some('c') => self.courses_for(p, &q, ""),
+                    Some('c') => self.projects_for(p, &q, ""),
                     Some('b') if p.action != "checkout" => self.branches_for(p, &q, ""),
                     Some('k') => self.kinds(&q, false),
                     Some('d') => self.dates(&q, true),
@@ -1202,12 +1202,12 @@ impl Context {
         }
 
         match word.chars().next() {
-            Some('@') => self.courses_for(p, &q, "@"),
+            Some('@') => self.projects_for(p, &q, "@"),
             Some('#') => self.branches_for(p, &q, "#"),
             Some('!') => self.difficulties(&q, "!"),
             // a bare word: only after two characters, and only what it starts, so titles stay quiet
             _ if q.chars().count() >= 2 && matches!(p.action, "commit" | "empty") => {
-                let mut rows = self.courses_for(p, &q, "");
+                let mut rows = self.projects_for(p, &q, "");
                 rows.extend(self.kinds(&q, true));
                 rows.extend(self.dates(&q, false));
                 rows
@@ -1216,18 +1216,18 @@ impl Context {
         }
     }
 
-    /// Open items to name after `in` / `-p` (top-level ones, of the typed course if there is one)
-    /// or `after` / `-a` (any, but not the parent or one already waited on). HEAD's course first.
+    /// Open items to name after `in` / `-p` (top-level ones, of the typed project if there is one)
+    /// or `after` / `-a` (any, but not the parent or one already waited on). HEAD's project first.
     fn items_for(&self, p: &Parsed, parent: bool, q: &str) -> Vec<Suggestion> {
-        let only = (parent && p.explicit.contains(&"course")).then_some(p.course_id.as_deref()).flatten();
-        let head = self.head.course.as_deref();
+        let only = (parent && p.explicit.contains(&"project")).then_some(p.project_id.as_deref()).flatten();
+        let head = self.head.project.as_deref();
         let mut items: Vec<&ItemIn> = self
             .items
             .iter()
-            .filter(|i| !i.done && only.is_none_or(|c| c == i.course_id))
+            .filter(|i| !i.done && only.is_none_or(|c| c == i.project_id))
             .filter(|i| if parent { i.parent_id.is_none() } else { !p.after.contains(&i.id) && p.parent_id.as_deref() != Some(i.id.as_str()) })
             .collect();
-        items.sort_by(|a, b| (Some(a.course_id.as_str()) != head, &a.due).cmp(&(Some(b.course_id.as_str()) != head, &b.due)));
+        items.sort_by(|a, b| (Some(a.project_id.as_str()) != head, &a.due).cmp(&(Some(b.project_id.as_str()) != head, &b.due)));
         // Two items with one title can't be told apart by it: those are written as their hash instead.
         let shared = |i: &ItemIn| i.hash.len() >= 8 && self.items.iter().filter(|j| norm(&j.title) == norm(&i.title)).count() > 1;
         let rows = items.into_iter().map(|i| {
@@ -1239,23 +1239,23 @@ impl Context {
         narrow(rows.collect(), q, true)
     }
 
-    /// Courses to pick: only the parent's when the line has one. `sigil` is what the value starts with.
-    fn courses_for(&self, p: &Parsed, q: &str, sigil: &str) -> Vec<Suggestion> {
-        let only = p.parent_id.as_deref().and_then(|id| self.items.iter().find(|i| i.id == id)).map(|i| i.course_id.as_str());
-        let head = self.head.course.as_deref();
-        let mut courses: Vec<&CourseIn> = self.courses.iter().filter(|c| only.is_none_or(|o| o == c.id)).collect();
-        courses.sort_by_key(|c| Some(c.id.as_str()) != head);
-        let rows = courses.into_iter().map(|c| {
-            let mut r = row("course", format!("{sigil}{} ", spoken(&c.code)), c.code.clone());
+    /// Projects to pick: only the parent's when the line has one. `sigil` is what the value starts with.
+    fn projects_for(&self, p: &Parsed, q: &str, sigil: &str) -> Vec<Suggestion> {
+        let only = p.parent_id.as_deref().and_then(|id| self.items.iter().find(|i| i.id == id)).map(|i| i.project_id.as_str());
+        let head = self.head.project.as_deref();
+        let mut projects: Vec<&ProjectIn> = self.projects.iter().filter(|c| only.is_none_or(|o| o == c.id)).collect();
+        projects.sort_by_key(|c| Some(c.id.as_str()) != head);
+        let rows = projects.into_iter().map(|c| {
+            let mut r = row("project", format!("{sigil}{} ", spoken(&c.code)), c.code.clone());
             r.id = Some(c.id.clone());
             r
         });
         narrow(rows.collect(), q, !sigil.is_empty() || q.is_empty())
     }
 
-    /// Branches of the line's course.
+    /// Branches of the line's project.
     fn branches_for(&self, p: &Parsed, q: &str, sigil: &str) -> Vec<Suggestion> {
-        let rows = self.branches.iter().filter(|b| Some(&b.course_id) == p.course_id.as_ref()).map(|b| {
+        let rows = self.branches.iter().filter(|b| Some(&b.project_id) == p.project_id.as_ref()).map(|b| {
             let mut r = row("branch", format!("{sigil}{} ", spoken(&b.name)), b.name.clone());
             r.id = Some(b.id.clone());
             r
@@ -1263,14 +1263,14 @@ impl Context {
         narrow(rows.collect(), q, true)
     }
 
-    /// For `git checkout`: a course, or one of its branches as `code/name`.
+    /// For `git checkout`: a project, or one of its branches as `code/name`.
     fn targets(&self, q: &str) -> Vec<Suggestion> {
         let mut rows = vec![];
-        for c in &self.courses {
-            let mut r = row("course", format!("{} ", c.code.replace(char::is_whitespace, "")), c.code.clone());
+        for c in &self.projects {
+            let mut r = row("project", format!("{} ", c.code.replace(char::is_whitespace, "")), c.code.clone());
             r.id = Some(c.id.clone());
             rows.push(r);
-            for b in self.branches.iter().filter(|b| b.course_id == c.id) {
+            for b in self.branches.iter().filter(|b| b.project_id == c.id) {
                 let name = format!("{}/{}", c.code.replace(char::is_whitespace, ""), b.name);
                 let mut r = row("branch", format!("{name} "), name);
                 r.id = Some(b.id.clone());
@@ -1344,14 +1344,14 @@ mod tests {
         let week = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
         let fr = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
         let months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-        let it = |id: &str, title: &str, course: &str, due: &str, hash: &str| ItemIn {
-            id: id.into(), title: title.into(), course_id: course.into(), parent_id: None, branch_id: None, due: due.into(), kind: "assignment".into(), hash: hash.into(), done: false,
+        let it = |id: &str, title: &str, project: &str, due: &str, hash: &str| ItemIn {
+            id: id.into(), title: title.into(), project_id: project.into(), parent_id: None, branch_id: None, due: due.into(), kind: "assignment".into(), hash: hash.into(), done: false,
         };
         Context {
             today: "2026-11-30".into(), // Monday
             head: Head::default(),
-            courses: vec![CourseIn { id: "m".into(), code: "MATH 221".into() }, CourseIn { id: "p".into(), code: "PHIL101".into() }],
-            branches: vec![BranchIn { id: "b1".into(), course_id: "m".into(), name: "labs".into() }],
+            projects: vec![ProjectIn { id: "m".into(), code: "MATH 221".into() }, ProjectIn { id: "p".into(), code: "PHIL101".into() }],
+            branches: vec![BranchIn { id: "b1".into(), project_id: "m".into(), name: "labs".into() }],
             items: vec![
                 it("mid", "Midterm 2", "m", "2026-12-10", "a41f2c0e11"),
                 it("l5", "Lab 5", "m", "2026-12-03", "3c9d5e1f22"),
@@ -1377,8 +1377,8 @@ mod tests {
     fn easy_line() {
         let p = ctx().parse("\"Client report\" 6h fri 18 MATH221 exam");
         assert_eq!((p.action, p.title.as_str(), p.minutes, p.due.as_str()), ("commit", "Client report", 360, "2026-12-18"));
-        assert_eq!((p.course_id.as_deref(), p.kind.as_str()), (Some("m"), "exam"));
-        for e in ["course", "due", "minutes", "kind"] {
+        assert_eq!((p.project_id.as_deref(), p.kind.as_str()), (Some("m"), "exam"));
+        for e in ["project", "due", "minutes", "kind"] {
             assert!(p.explicit.contains(&e), "{e} was typed");
         }
         assert!(!p.explicit.contains(&"difficulty"));
@@ -1391,8 +1391,8 @@ mod tests {
         let git = ctx().parse("git commit -m \"Lab 6\" -e 3h -d fri 19 -c PHIL101 -k exam -D 4 -b labs");
         assert!(!git.has_error(), "{:?}", git.diagnostics);
         assert_eq!(
-            (&easy.title, easy.minutes, &easy.due, &easy.course_id, &easy.kind, easy.difficulty, &easy.new_branch),
-            (&git.title, git.minutes, &git.due, &git.course_id, &git.kind, git.difficulty, &git.new_branch)
+            (&easy.title, easy.minutes, &easy.due, &easy.project_id, &easy.kind, easy.difficulty, &easy.new_branch),
+            (&git.title, git.minutes, &git.due, &git.project_id, &git.kind, git.difficulty, &git.new_branch)
         );
     }
 
@@ -1420,7 +1420,7 @@ mod tests {
     fn defaults_are_reported_not_hidden() {
         let p = ctx().parse("Read chapter 4");
         assert_eq!((p.minutes, p.due.as_str(), p.kind.as_str(), p.difficulty), (120, "2026-12-07", "assignment", 3));
-        assert_eq!(p.course_id.as_deref(), Some("m"), "falls back to the first course");
+        assert_eq!(p.project_id.as_deref(), Some("m"), "falls back to the first project");
     }
 
     #[test]
@@ -1429,7 +1429,7 @@ mod tests {
         assert_eq!(p.parent_id.as_deref(), Some("mid"));
         assert_eq!(p.after, vec!["l5".to_string()]);
         assert_eq!(p.due, "2026-12-10", "due date comes from the parent");
-        assert_eq!(p.course_id.as_deref(), Some("m"));
+        assert_eq!(p.project_id.as_deref(), Some("m"));
         assert!(!p.has_error(), "{:?}", p.diagnostics);
         // by hash prefix, in git dialect
         let g = ctx().parse("git commit -m \"Lecture 8\" -p a41f -a 3c9d5e");
@@ -1474,37 +1474,37 @@ mod tests {
     }
 
     fn none() -> Context {
-        Context { courses: vec![], branches: vec![], items: vec![], ..ctx() }
+        Context { projects: vec![], branches: vec![], items: vec![], ..ctx() }
     }
 
     #[test]
-    fn the_first_commit_can_create_its_course() {
-        // with no courses, a course-looking word starts one
+    fn the_first_commit_can_create_its_project() {
+        // with no projects, a project-looking word starts one
         let p = none().parse("\"Lab report\" 3h fri 19 MATH221");
-        assert_eq!((p.new_course.as_deref(), p.course_id.as_deref()), (Some("MATH221"), None));
-        assert!(!p.has_error() && p.explicit.contains(&"course"), "{:?}", p.diagnostics);
-        assert_eq!(codes(&p), vec!["new_course"]);
-        assert_eq!(none().parse("Essay MATH 221 exam").new_course.as_deref(), Some("MATH 221"));
+        assert_eq!((p.new_project.as_deref(), p.project_id.as_deref()), (Some("MATH221"), None));
+        assert!(!p.has_error() && p.explicit.contains(&"project"), "{:?}", p.diagnostics);
+        assert_eq!(codes(&p), vec!["new_project"]);
+        assert_eq!(none().parse("Essay MATH 221 exam").new_project.as_deref(), Some("MATH 221"));
         assert_eq!(none().parse("Essay MATH 221 exam").title, "Essay");
 
-        // dates and ordinary words are not mistaken for a course
+        // dates and ordinary words are not mistaken for a project
         let p = none().parse("essay apr 15");
-        assert_eq!((p.new_course.as_deref(), p.due.as_str()), (None, "2027-04-15"));
-        assert_eq!(codes(&p), vec!["needs_course"], "no course and no code: say so, don't open a form");
-        assert_eq!(codes(&none().parse("Read chapter 4")), vec!["needs_course"]);
-        assert_eq!(none().parse("Lab 12 notes").new_course, None, "a lone word and number is not a code");
+        assert_eq!((p.new_project.as_deref(), p.due.as_str()), (None, "2027-04-15"));
+        assert_eq!(codes(&p), vec!["needs_project"], "no project and no code: say so, don't open a form");
+        assert_eq!(codes(&none().parse("Read chapter 4")), vec!["needs_project"]);
+        assert_eq!(none().parse("Lab 12 notes").new_project, None, "a lone word and number is not a code");
 
-        // with courses already, a bare code is just a word; @ or -c names a new course on purpose
+        // with projects already, a bare code is just a word; @ or -c names a new project on purpose
         let c = ctx();
-        assert_eq!(c.parse("Study CALC101").new_course, None);
+        assert_eq!(c.parse("Study CALC101").new_project, None);
         let p = c.parse("\"Lab\" @CALC101 #labs");
-        assert_eq!((p.new_course.as_deref(), p.new_branch.as_deref()), (Some("CALC101"), Some("labs")));
-        assert_eq!(c.parse("\"Lab\" @\"ENGL 110\"").new_course.as_deref(), Some("ENGL 110"));
+        assert_eq!((p.new_project.as_deref(), p.new_branch.as_deref()), (Some("CALC101"), Some("labs")));
+        assert_eq!(c.parse("\"Lab\" @\"ENGL 110\"").new_project.as_deref(), Some("ENGL 110"));
         let p = c.parse("\"Lab\" @MATH221");
-        assert_eq!((p.course_id.as_deref(), p.new_course.as_deref()), (Some("m"), None));
-        assert_eq!(c.parse("git commit -m x -c CALC101").new_course.as_deref(), Some("CALC101"));
-        assert!(codes(&c.parse("git commit -m x -c MATH22")).contains(&"unknown_course"), "a near miss is a typo");
-        assert!(codes(&c.parse("x in \"Midterm 2\" @CALC101")).contains(&"parent_other_course"));
+        assert_eq!((p.project_id.as_deref(), p.new_project.as_deref()), (Some("m"), None));
+        assert_eq!(c.parse("git commit -m x -c CALC101").new_project.as_deref(), Some("CALC101"));
+        assert!(codes(&c.parse("git commit -m x -c MATH22")).contains(&"unknown_project"), "a near miss is a typo");
+        assert!(codes(&c.parse("x in \"Midterm 2\" @CALC101")).contains(&"parent_other_project"));
     }
 
     #[test]
@@ -1512,18 +1512,18 @@ mod tests {
         let mut c = ctx();
         c.items[1].parent_id = Some("mid".into());
         assert!(codes(&c.parse("x in \"Lab 5\"")).contains(&"parent_is_subtask"));
-        assert!(codes(&c.parse("x in \"Essay\" MATH221")).contains(&"parent_other_course"));
+        assert!(codes(&c.parse("x in \"Essay\" MATH221")).contains(&"parent_other_project"));
     }
 
     #[test]
     fn ambiguous_titles_list_candidates() {
         let mut c = ctx();
-        c.items.push(ItemIn { id: "l5b".into(), title: "Lab 5".into(), course_id: "p".into(), parent_id: None, branch_id: None, due: "2026-12-04".into(), kind: "assignment".into(), hash: "77aa00bb11".into(), done: false });
+        c.items.push(ItemIn { id: "l5b".into(), title: "Lab 5".into(), project_id: "p".into(), parent_id: None, branch_id: None, due: "2026-12-04".into(), kind: "assignment".into(), hash: "77aa00bb11".into(), done: false });
         let p = c.parse("x after \"Lab 5\"");
         assert_eq!(p.diagnostics[0].code, "ambiguous_ref");
         assert!(p.diagnostics[0].args["candidates"].contains("3c9d5e1") && p.diagnostics[0].args["candidates"].contains("77aa00b"));
-        // with HEAD on a course, that course wins
-        c.head.course = Some("p".into());
+        // with HEAD on a project, that project wins
+        c.head.project = Some("p".into());
         assert_eq!(c.parse("x after \"Lab 5\"").after, vec!["l5b".to_string()]);
     }
 
@@ -1531,12 +1531,12 @@ mod tests {
     fn checkout_branch_and_merge() {
         let mut c = ctx();
         let p = c.parse("git checkout math221/labs");
-        assert_eq!((p.action, p.course_id.as_deref(), p.branch_id.as_deref()), ("checkout", Some("m"), Some("b1")));
+        assert_eq!((p.action, p.project_id.as_deref(), p.branch_id.as_deref()), ("checkout", Some("m"), Some("b1")));
         let p = c.parse("git checkout -b math221/finals");
-        assert_eq!((p.course_id.as_deref(), p.new_branch.as_deref()), (Some("m"), Some("finals")));
+        assert_eq!((p.project_id.as_deref(), p.new_branch.as_deref()), (Some("m"), Some("finals")));
         assert!(codes(&c.parse("git checkout math221/nope")).contains(&"unknown_branch"));
-        assert!(codes(&c.parse("git checkout CALC1")).contains(&"unknown_course"));
-        c.head.course = Some("m".into());
+        assert!(codes(&c.parse("git checkout CALC1")).contains(&"unknown_project"));
+        c.head.project = Some("m".into());
         assert_eq!(c.parse("git checkout labs").branch_id.as_deref(), Some("b1"));
         assert!(codes(&c.parse("git branch labs")).contains(&"branch_exists"));
         assert_eq!(c.parse("git branch exam-prep").new_branch.as_deref(), Some("exam-prep"));
@@ -1591,7 +1591,7 @@ mod tests {
     fn a_slash_command_means_the_git_command() {
         let c = ctx();
         let (slash, git) = (c.parse("/checkout MATH221"), c.parse("git checkout MATH221"));
-        assert_eq!((slash.action, &slash.course_id, slash.has_error()), (git.action, &git.course_id, false));
+        assert_eq!((slash.action, &slash.project_id, slash.has_error()), (git.action, &git.project_id, false));
         assert_eq!(slash.action, "checkout");
         assert!(codes(&c.parse("/chekout MATH221")).contains(&"unknown_command"));
     }
@@ -1606,7 +1606,7 @@ mod tests {
         assert_eq!(by(&all, "parent").as_deref(), Some("in \""));
         assert_eq!(by(&at_end(&c, "git commit -m x /"), "parent").as_deref(), Some("-p \""));
         let set = at_end(&c, "\"Lab\" @MATH221 /");
-        assert_eq!(by(&set, "course"), None);
+        assert_eq!(by(&set, "project"), None);
         assert_eq!(by(&set, "after").as_deref(), Some("after \""));
         assert_eq!(labels(&at_end(&c, "\"Lab\" /di")), ["difficulty"]);
         assert!(labels(&at_end(&c, "git commit -")).contains(&"-p"));
@@ -1632,7 +1632,7 @@ mod tests {
     }
 
     #[test]
-    fn courses_are_limited_to_where_the_parent_lives() {
+    fn projects_are_limited_to_where_the_parent_lives() {
         let c = ctx();
         assert_eq!(labels(&at_end(&c, "git commit -m x -c ")), ["MATH 221", "PHIL101"]);
         assert_eq!(labels(&at_end(&c, "git commit -m x -p \"Midterm 2\" -c ")), ["MATH 221"]);
@@ -1642,7 +1642,7 @@ mod tests {
     }
 
     #[test]
-    fn bare_words_offer_courses_kinds_and_dates_but_titles_stay_quiet() {
+    fn bare_words_offer_projects_kinds_and_dates_but_titles_stay_quiet() {
         let c = ctx();
         let fri = at_end(&c, "x fri");
         assert_eq!((labels(&fri), fri.items[0].value.as_deref()), (vec!["friday"], Some("2026-12-04")));
@@ -1686,12 +1686,12 @@ mod tests {
         let easy = "\"Lab 6\" 3h fri 19 @MATH221 in \"Midterm 2\" after \"Lab 5\" #labs !4 exam";
         let p = c.parse(easy);
         let at = |p: &Parsed, t: &str, k: &str| p.spans.get(k).map(|(s, e)| t[*s..*e].to_string());
-        for (k, want) in [("title", "\"Lab 6\""), ("minutes", "3h"), ("due", "fri 19"), ("course", "@MATH221"), ("parent", "in \"Midterm 2\""), ("after", "after \"Lab 5\""), ("branch", "#labs"), ("difficulty", "!4"), ("kind", "exam")] {
+        for (k, want) in [("title", "\"Lab 6\""), ("minutes", "3h"), ("due", "fri 19"), ("project", "@MATH221"), ("parent", "in \"Midterm 2\""), ("after", "after \"Lab 5\""), ("branch", "#labs"), ("difficulty", "!4"), ("kind", "exam")] {
             assert_eq!(at(&p, easy, k).as_deref(), Some(want), "{k}");
         }
         let git = "git commit -m \"Lab 6\" -e 3h -d tomorrow -c MATH221 -p \"Midterm 2\" -D 4";
         let g = c.parse(git);
-        for (k, want) in [("title", "-m \"Lab 6\""), ("minutes", "-e 3h"), ("due", "-d tomorrow"), ("course", "-c MATH221"), ("parent", "-p \"Midterm 2\""), ("difficulty", "-D 4")] {
+        for (k, want) in [("title", "-m \"Lab 6\""), ("minutes", "-e 3h"), ("due", "-d tomorrow"), ("project", "-c MATH221"), ("parent", "-p \"Midterm 2\""), ("difficulty", "-D 4")] {
             assert_eq!(at(&g, git, k).as_deref(), Some(want), "{k}");
         }
         // words of a title and pieces of a duration are one span each
@@ -1707,17 +1707,17 @@ mod tests {
         let keys = |t: &str| at_end(&c, t).items.iter().filter_map(|r| r.value.clone()).collect::<Vec<_>>();
         // git format: what the line has leaves the list
         let git = keys("git commit -m \"x\" -c \"MATH 221\" ");
-        assert!(!git.contains(&"course".to_string()) && git.contains(&"due".to_string()), "{git:?}");
+        assert!(!git.contains(&"project".to_string()) && git.contains(&"due".to_string()), "{git:?}");
         assert_eq!(at_end(&c, "git commit ").items[0].insert, "-d ");
         // easy format: the same, as words
         let easy = at_end(&c, "\"Lab\" 1h ");
         assert!(easy.items.iter().all(|r| r.value.as_deref() != Some("minutes")));
         assert_eq!(easy.items.iter().find(|r| r.value.as_deref() == Some("parent")).map(|r| r.insert.as_str()), Some("in \""));
-        assert_eq!(easy.items.iter().find(|r| r.value.as_deref() == Some("course")).map(|r| r.insert.as_str()), Some("@"));
+        assert_eq!(easy.items.iter().find(|r| r.value.as_deref() == Some("project")).map(|r| r.insert.as_str()), Some("@"));
         assert_eq!((easy.start, easy.end), (9, 9), "it inserts at the cursor");
         // an empty line offers nothing (Tab should still leave the field), and a flag waiting for its value offers values
         assert!(at_end(&c, "").items.is_empty());
-        assert_eq!(at_end(&c, "x -c ").items[0].kind, "course");
+        assert_eq!(at_end(&c, "x -c ").items[0].kind, "project");
         // other commands take their own arguments, not options
         assert!(at_end(&c, "git merge \"Lab 5\" \"Project\" ").items.is_empty());
     }
@@ -1734,8 +1734,8 @@ mod tests {
     #[test]
     fn tabbing_through_suggestions_never_panics_even_with_accents_and_emoji() {
         let mut odd = ctx();
-        odd.courses[0].code = "MÀTH 221".into();
-        odd.courses.push(CourseIn { id: "z".into(), code: "日本語 1".into() });
+        odd.projects[0].code = "MÀTH 221".into();
+        odd.projects.push(ProjectIn { id: "z".into(), code: "日本語 1".into() });
         odd.branches[0].name = "labös".into();
         odd.items[0].title = "Étude 📚 \"quoted\" lab".into();
         odd.items[1].title = "😀".into();
@@ -1761,7 +1761,7 @@ mod tests {
         }
     }
 
-    /// Data shapes a real account can have: nothing yet, only finished work, no courses, a HEAD that points
+    /// Data shapes a real account can have: nothing yet, only finished work, no projects, a HEAD that points
     /// somewhere, parents and waits already there, titles with quotes and flag-like words.
     fn shapes() -> Vec<Context> {
         let mut out = vec![];
@@ -1774,10 +1774,10 @@ mod tests {
         }
         out.push(c);
         let mut c = ctx();
-        c.courses.clear();
+        c.projects.clear();
         out.push(c);
         let mut c = ctx();
-        c.head = Head { course: Some("m".into()), branch: Some("b1".into()) };
+        c.head = Head { project: Some("m".into()), branch: Some("b1".into()) };
         out.push(c);
         let mut c = ctx();
         c.items[1].parent_id = Some("mid".into());
@@ -1792,7 +1792,7 @@ mod tests {
         out.push(c);
         let mut c = ctx();
         c.items.truncate(1);
-        c.courses.truncate(1);
+        c.projects.truncate(1);
         c.branches.clear();
         out.push(c);
         out
@@ -1836,7 +1836,7 @@ mod tests {
     #[test]
     fn items_that_share_a_title_are_suggested_by_their_hash_so_the_choice_sticks() {
         let mut c = ctx();
-        c.items.push(ItemIn { id: "lab-p".into(), title: "Lab 5".into(), course_id: "p".into(), parent_id: None, branch_id: None, due: "2026-12-14".into(), kind: "assignment".into(), hash: "5d2e91c07a".into(), done: false });
+        c.items.push(ItemIn { id: "lab-p".into(), title: "Lab 5".into(), project_id: "p".into(), parent_id: None, branch_id: None, due: "2026-12-14".into(), kind: "assignment".into(), hash: "5d2e91c07a".into(), done: false });
         let line = "/commit -m \"X\" -a \"";
         let comp = c.complete(line, line.encode_utf16().count());
         let labs: Vec<&Suggestion> = comp.items.iter().filter(|s| s.label == "Lab 5").collect();

@@ -39,7 +39,7 @@ test('Ctrl+K finds an item and opens it, goes to a page, and goes to a settings 
 	await page.keyboard.press('n');
 	const dialog = page.getByRole('dialog', { name: 'New item' });
 	await dialog.getByLabel('Title').fill('Organic chemistry lab');
-	await dialog.getByLabel('Course code').fill('CHEM 201');
+	await dialog.getByLabel('Project code').fill('CHEM 201');
 	await dialog.getByRole('button', { name: 'Add to plan' }).click();
 	await expect(dialog).toBeHidden();
 
@@ -68,10 +68,10 @@ test('Ctrl+K finds an item and opens it, goes to a page, and goes to a settings 
 	await expect(page).toHaveURL(/\/settings#set-vault/);
 	await expect(page.locator('#set-vault')).toBeInViewport();
 
-	// courses filter the day, and nothing matching says so; Ctrl+K again closes it
+	// projects filter the day, and nothing matching says so; Ctrl+K again closes it
 	await page.keyboard.press('Control+k');
 	await box(page).fill('chem');
-	await page.getByRole('group', { name: 'Courses' }).getByRole('option').click();
+	await page.getByRole('group', { name: 'Projects' }).getByRole('option').click();
 	await expect(page).toHaveURL(/\?c=/);
 	await page.keyboard.press('Control+k');
 	await box(page).fill('zzzz nothing');

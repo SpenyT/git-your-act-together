@@ -7,7 +7,7 @@ export interface IcsSession {
 	date: string;
 	title: string;
 	minutes: number;
-	course: string;
+	project: string;
 }
 export interface IcsDeadline {
 	itemId: string;
@@ -15,7 +15,7 @@ export interface IcsDeadline {
 	at: string;
 	title: string;
 	kind: string;
-	course: string;
+	project: string;
 }
 
 const DOMAIN = 'git-your-act-together';
@@ -74,7 +74,7 @@ export function toIcs(sessions: IcsSession[], deadlines: IcsDeadline[], now = ne
 			`DTSTART;VALUE=DATE:${dateOnly(s.date)}`,
 			`DTEND;VALUE=DATE:${nextDay(s.date)}`,
 			`SUMMARY:${escapeText(m.ics_session({ title: s.title, time: hm(s.minutes) }))}`,
-			`DESCRIPTION:${escapeText(m.ics_session_desc({ course: s.course, time: hm(s.minutes), title: s.title }))}`,
+			`DESCRIPTION:${escapeText(m.ics_session_desc({ project: s.project, time: hm(s.minutes), title: s.title }))}`,
 			'TRANSP:TRANSPARENT',
 			'END:VEVENT'
 		);
@@ -87,7 +87,7 @@ export function toIcs(sessions: IcsSession[], deadlines: IcsDeadline[], now = ne
 			`DTSTAMP:${stamp}`,
 			`DTSTART:${utc(at)}`,
 			'DURATION:PT30M',
-			`SUMMARY:${escapeText((d.kind === 'exam' ? m.ics_exam : m.ics_due)({ title: d.title, course: d.course }))}`,
+			`SUMMARY:${escapeText((d.kind === 'exam' ? m.ics_exam : m.ics_due)({ title: d.title, project: d.project }))}`,
 			'END:VEVENT'
 		);
 	}

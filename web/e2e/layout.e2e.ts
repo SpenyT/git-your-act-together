@@ -86,7 +86,7 @@ test('dragging a card by its handle reorders the page, and Ctrl+Z puts it back',
 test('Reset puts the default layout back, and Esc leaves edit mode', async ({ signedIn: page }) => {
 	const start = await order(page);
 	await edit(page);
-	await page.getByRole('button', { name: 'Remove Courses' }).click();
+	await page.getByRole('button', { name: 'Remove Projects' }).click();
 	await page.getByRole('group', { name: /^Study year/ }).focus();
 	await page.keyboard.press('Shift+ArrowDown'); // year can only be 4-6 rows
 	await page.getByRole('region', { name: 'Arranging Today' }).getByRole('button', { name: 'Reset' }).click();

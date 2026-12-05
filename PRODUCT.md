@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Anyone who plans work against deadlines and a limited number of hours: university students taking several courses at once (the first audience), and equally researchers, freelancers, professionals and people running side projects. They set up a plan on a laptop (add courses or projects, import deadlines from a syllabus or a brief, set how many hours they can work each weekday, scan the calendar) and open it on their phone every day to see what to do today and tick it off. Both contexts are first-class. Multi-user: each person has a private account; people sign up separately.
+Anyone who plans work against deadlines and a limited number of hours: university students taking several courses at once (the first audience), and equally researchers, freelancers, professionals and people running side projects. They set up a plan on a laptop (add projects, import deadlines from a syllabus or a brief, set how many hours they can work each weekday, scan the calendar) and open it on their phone every day to see what to do today and tick it off. Both contexts are first-class. Multi-user: each person has a private account; people sign up separately.
 
 ## Product Purpose
 
@@ -21,7 +21,7 @@ A to-do app lists tasks and a calendar holds events; neither decides what to wor
 ## Operating Context
 
 - Daily check-in on a phone: today's chunks of work, tick them off, close the app.
-- Weekly or occasional planning on a laptop: add or import courses and items, adjust availability and one-off day overrides, scan the week or month.
+- Weekly or occasional planning on a laptop: add or import projects and items, adjust availability and one-off day overrides, scan the week or month.
 - Syllabus import: the app provides a copyable prompt; the user pastes it with their syllabus or project brief into any AI chatbot, then pastes the JSON reply back. The app validates it, shows a preview to edit, and imports on confirm.
 - Sign-in by emailed magic link or Google.
 
@@ -32,9 +32,9 @@ A to-do app lists tasks and a calendar holds events; neither decides what to wor
 - Progress is logged work; the plan is always derived, never stored.
 - Must feel instant: all of a user's data is loaded once and every change updates the screen before the save completes.
 - Stack: SvelteKit (Svelte 5), Tailwind CSS v4, Supabase (Postgres, auth, row-level security).
-- Required views and actions: Today list, week view, a Timeline (Gantt chart: each item as a bar from when its planned work starts to its deadline, grouped by course, with today marked), a quick "add item/task" action reachable from every screen, and availability editing: weekly hours per weekday plus marking specific dates unavailable or changing their hours.
-- Privacy: encrypted in transit and at rest; optional end-to-end encryption (a passphrase and a recovery key encrypt course and item text in the browser, so the server cannot read it); Settings → Your data downloads everything as JSON. English and French.
-- Planned, not built: month calendar, drag-to-pin a chunk to a day, AI-assisted search over course material (RAG), calendar export.
+- Required views and actions: Today list, week view, a Timeline (Gantt chart: each item as a bar from when its planned work starts to its deadline, grouped by project, with today marked), a quick "add item/task" action reachable from every screen, and availability editing: weekly hours per weekday plus marking specific dates unavailable or changing their hours.
+- Privacy: encrypted in transit and at rest; optional end-to-end encryption (a passphrase and a recovery key encrypt project and item text in the browser, so the server cannot read it); Settings → Your data downloads everything as JSON. English and French.
+- Planned, not built: month calendar, drag-to-pin a chunk to a day, AI-assisted search over project material (RAG), calendar export.
 
 ## Brand Commitments
 
@@ -55,4 +55,4 @@ No real users, testimonials, screenshots or usage data yet. Do not invent any.
 
 ## Accessibility & Inclusion
 
-No product-specific requirement established. Course colours must not be the only way to tell courses apart (they are user-chosen and may collide).
+No product-specific requirement established. Project colours must not be the only way to tell projects apart (they are user-chosen and may collide).

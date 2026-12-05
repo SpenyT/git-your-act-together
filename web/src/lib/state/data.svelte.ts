@@ -10,15 +10,18 @@ import { vault } from './vault.svelte.js';
 type Rec = Record<string, unknown>;
 
 /**
- * Course inks (Graphite), assigned in order so neighbours are easy to tell apart. Muted-vivid so
+ * Project inks (Graphite), assigned in order so neighbours are easy to tell apart. Muted-vivid so
  * they read on both themes; the signal lime, the status green/amber/red and greys (which read as
  * "other work" on the deadline runways) are deliberately absent.
  */
-const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
+/** The database's length limits for a project's text (projects_*_len). */
+export const PROJECT_LIMITS = { code: 40, name: 200, note: 2000 } as const;
+
+export const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
 
 type Ticket = Row<'items'>;
-/** The courses by id. A ticket may have none, so asking for a missing or null id just finds nothing. */
-class CourseMap extends Map<string, Row<'courses'>> {
+/** The projects by id. A ticket may have none, so asking for a missing or null id just finds nothing. */
+class ProjectMap extends Map<string, Row<'projects'>> {
 	override get(id: string | null | undefined) {
 		return id ? super.get(id) : undefined;
 	}
@@ -49,7 +52,7 @@ const OK = { error: null };
 
 export type ItemInput = Pick<
 	Ticket,
-	'course_id' | 'kind' | 'title' | 'due_at' | 'est_minutes' | 'difficulty'
+	'project_id' | 'kind' | 'title' | 'due_at' | 'est_minutes' | 'difficulty'
 > & { notes?: string | null; id?: string; parent_id?: string | null; branch_id?: string | null; status?: Ticket['status']; priority?: number; labels?: string[] };
 
 /**
@@ -58,7 +61,7 @@ export type ItemInput = Pick<
  */
 class AppData {
 	userId = '';
-	courses = $state<Row<'courses'>[]>([]);
+	projects = $state<Row<'projects'>[]>([]);
 	/** Every ticket: the planner's items, and the backlog tickets that have no due date. */
 	tickets = $state<Ticket[]>([]);
 	/** The tickets with a due date: what the planner, the calendar and the timeline see. */
@@ -68,7 +71,7 @@ class AppData {
 	overrides = $state<Row<'day_overrides'>[]>([]);
 	/** Study time placed on a day by hand; the planner works around it. */
 	pins = $state<Row<'pins'>[]>([]);
-	/** Lanes of work inside a course; items sit on one (or none = the course's main). */
+	/** Lanes of work inside a project; items sit on one (or none = the project's main). */
 	branches = $state<Row<'branches'>[]>([]);
 	/** item_id waits on depends_on. */
 	deps = $state<Row<'item_deps'>[]>([]);
@@ -109,7 +112,7 @@ class AppData {
 	}
 
 	/** The engine's view of every item, project and wait: what decides the plan, the totals and the rules. */
-	ws = $derived(workspace(buildSnapshot({ courses: this.courses, items: this.tickets, logs: this.logs, deps: this.deps })));
+	ws = $derived(workspace(buildSnapshot({ projects: this.projects, items: this.tickets, logs: this.logs, deps: this.deps })));
 
 	/** Recomputed in WASM whenever any of the above changes. */
 	plan = $derived.by(() => {
@@ -126,7 +129,7 @@ class AppData {
 		return this.facts.items[id]?.exam ?? false;
 	}
 
-	courseById = $derived(new CourseMap(this.courses.map((c) => [c.id, c])));
+	projectById = $derived(new ProjectMap(this.projects.map((c) => [c.id, c])));
 	itemById = $derived(new Map(this.items.map((i) => [i.id, i])));
 	ticketById = $derived(new Map(this.tickets.map((i) => [i.id, i])));
 	/** Total minutes logged per item, for progress. */
@@ -144,7 +147,7 @@ class AppData {
 		const writesAtStart = this.writes;
 		// ponytail: PostgREST caps a response at 1000 rows; page `logs` if one user ever reaches that.
 		const res = await Promise.all([
-			supabase.from('courses').select('*'),
+			supabase.from('projects').select('*'),
 			supabase.from('items').select('*'),
 			supabase.from('logs').select('*'),
 			supabase.from('availability').select('*'),
@@ -161,11 +164,11 @@ class AppData {
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
-		const [qCourses, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits, qLayouts] = res;
+		const [qProjects, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits, qLayouts] = res;
 
 		// The text columns are decrypted here, so everything past this point (state, planner, pages) sees plain text.
 		const text: Record<Table, Rec[]> = {
-			courses: qCourses.data ?? [],
+			projects: qProjects.data ?? [],
 			items: qItems.data ?? [],
 			calendars: qCalendars.data ?? [],
 			branches: qBranches.data ?? [],
@@ -190,8 +193,8 @@ class AppData {
 			this.refresh();
 			return;
 		}
-		[this.courses, this.tickets, this.logs, this.availability, this.overrides, this.pins] = [
-			text.courses as Row<'courses'>[],
+		[this.projects, this.tickets, this.logs, this.availability, this.overrides, this.pins] = [
+			text.projects as Row<'projects'>[],
 			text.items as Row<'items'>[],
 			qLogs.data ?? [],
 			qAvailability.data ?? [],
@@ -374,7 +377,7 @@ class AppData {
 	/** Start listening for changes to this user's rows. Safe to call repeatedly. */
 	subscribe() {
 		if (this.channel) return;
-		const tables = ['courses', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'branches', 'item_deps', 'skips', 'commits', 'layouts'] as const;
+		const tables = ['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'branches', 'item_deps', 'skips', 'commits', 'layouts'] as const;
 		let ch = supabase.channel(`sync:${this.userId}`);
 		for (const table of tables) {
 			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
@@ -397,34 +400,49 @@ class AppData {
 		this.channel = undefined;
 	}
 
-	/** Pass `id` to reference the course right away (e.g. its first item). */
-	addCourses(inputs: { id?: string; code: string; name: string; color?: string }[]) {
+	/** Pass `id` to reference the project right away (e.g. its first item). */
+	addProjects(inputs: { id?: string; code: string; name: string; color?: string; note?: string | null }[]) {
 		const rows = inputs.map((c, i) => ({
 			...c,
-			code: c.code.slice(0, 40), // the database's limits (imports can be longer than the form allows)
-			name: c.name.slice(0, 200),
+			code: c.code.slice(0, PROJECT_LIMITS.code), // the database's limits (imports can be longer than the form allows)
+			name: c.name.slice(0, PROJECT_LIMITS.name),
+			note: c.note?.trim().slice(0, PROJECT_LIMITS.note) || null,
 			id: c.id ?? crypto.randomUUID(),
 			user_id: this.userId,
-			color: c.color ?? PALETTE[(this.courses.length + i) % PALETTE.length],
+			color: c.color ?? PALETTE[(this.projects.length + i) % PALETTE.length],
 			archived: false,
 			created_at: new Date().toISOString()
 		}));
 		return this.save(
-			() => (this.courses = [...this.courses, ...rows]),
-			async () => supabase.from('courses').insert(await this.outAll('courses', rows))
+			() => (this.projects = [...this.projects, ...rows]),
+			async () => supabase.from('projects').insert(await this.outAll('projects', rows))
 		);
 	}
 
-	/** Deleting a course also deletes its items and their logs (as the database does). */
-	deleteCourse(id: string) {
+	/** Change a project's code, name, colour, note or archived state. */
+	updateProject(id: string, patch: Partial<Pick<Row<'projects'>, 'code' | 'name' | 'color' | 'note' | 'archived'>>) {
+		const clean = { ...patch };
+		if (clean.code !== undefined) clean.code = clean.code.trim().slice(0, PROJECT_LIMITS.code);
+		if (clean.name !== undefined) clean.name = clean.name.slice(0, PROJECT_LIMITS.name);
+		if (clean.note !== undefined) clean.note = clean.note?.trim().slice(0, PROJECT_LIMITS.note) || null;
+		const code = clean.code ?? this.projectById.get(id)?.code ?? '';
+		return this.save(
+			() => (this.projects = this.projects.map((p) => (p.id === id ? { ...p, ...clean } : p))),
+			async () => supabase.from('projects').update(await this.out('projects', clean)).eq('id', id),
+			{ message: `edit project: ${code}` }
+		);
+	}
+
+	/** Deleting a project also deletes its items and their logs (as the database does). */
+	deleteProject(id: string) {
 		return this.save(
 			() => {
-				this.courses = this.courses.filter((c) => c.id !== id);
-				this.branches = this.branches.filter((b) => b.course_id !== id);
-				this.drop(new Set(this.tickets.filter((i) => i.course_id === id).map((i) => i.id)));
+				this.projects = this.projects.filter((c) => c.id !== id);
+				this.branches = this.branches.filter((b) => b.project_id !== id);
+				this.drop(new Set(this.tickets.filter((i) => i.project_id === id).map((i) => i.id)));
 			},
-			() => supabase.from('courses').delete().eq('id', id),
-			{ message: `delete course: ${this.courseById.get(id)?.code ?? ''}` }
+			() => supabase.from('projects').delete().eq('id', id),
+			{ message: `delete project: ${this.projectById.get(id)?.code ?? ''}` }
 		);
 	}
 
@@ -498,7 +516,7 @@ class AppData {
 		const child: Ticket = {
 			id: crypto.randomUUID(),
 			user_id: this.userId,
-			course_id: parent.course_id,
+			project_id: parent.project_id,
 			kind: parent.kind,
 			title: title.trim().slice(0, 300),
 			due_at: parent.due_at,
@@ -533,13 +551,13 @@ class AppData {
 
 	// ---- Branches, dependencies, skips ----------------------------------------------------------
 
-	/** A lane of work inside a course. Returns the id so an item can sit on it right away. */
-	addBranch(courseId: string, name: string): string {
+	/** A lane of work inside a project. Returns the id so an item can sit on it right away. */
+	addBranch(projectId: string, name: string): string {
 		const clean = name.trim().slice(0, 40);
-		const existing = this.branches.find((b) => b.course_id === courseId && b.name.toLowerCase() === clean.toLowerCase());
+		const existing = this.branches.find((b) => b.project_id === projectId && b.name.toLowerCase() === clean.toLowerCase());
 		if (existing) return existing.id;
-		const row: Row<'branches'> = { id: crypto.randomUUID(), user_id: this.userId, course_id: courseId, name: clean, created_at: new Date().toISOString() };
-		const code = this.courseById.get(courseId)?.code ?? '';
+		const row: Row<'branches'> = { id: crypto.randomUUID(), user_id: this.userId, project_id: projectId, name: clean, created_at: new Date().toISOString() };
+		const code = this.projectById.get(projectId)?.code ?? '';
 		void this.save(
 			() => (this.branches = [...this.branches, row]),
 			async () => supabase.from('branches').insert(await this.out('branches', row)),
@@ -548,7 +566,7 @@ class AppData {
 		return row.id;
 	}
 
-	/** `item` waits on `dependsOn`. A merge when they sit on different branches or courses. */
+	/** `item` waits on `dependsOn`. A merge when they sit on different branches or projects. */
 	addDep(item: string, dependsOn: string) {
 		if (this.canWait(item, dependsOn) || this.deps.some((d) => d.item_id === item && d.depends_on === dependsOn)) return;
 		const row: Row<'item_deps'> = { user_id: this.userId, item_id: item, depends_on: dependsOn, created_at: new Date().toISOString() };

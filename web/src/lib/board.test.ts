@@ -4,7 +4,7 @@ import { blockers, canWaitOn, comparator, DEFAULT_DRAFT, matches, nextDraft, typ
 const t = (id: string, o: Partial<BoardTicket> = {}): BoardTicket => ({
 	id,
 	title: id,
-	course_id: 'c1',
+	project_id: 'c1',
 	priority: 3,
 	difficulty: 3,
 	est_minutes: 60,
@@ -22,20 +22,20 @@ const ids = (list: BoardTicket[]) => list.map((x) => x.id);
 
 test('each sort orders by its own key, and priority breaks the ties', () => {
 	const a = t('a', { priority: 2, due_at: '2026-12-09', difficulty: 2, est_minutes: 30, created_at: '2026-01-01' });
-	const b = t('b', { priority: 1, due_at: '2026-12-05', difficulty: 5, est_minutes: 90, created_at: '2026-01-03', course_id: 'c2' });
+	const b = t('b', { priority: 1, due_at: '2026-12-05', difficulty: 5, est_minutes: 90, created_at: '2026-01-03', project_id: 'c2' });
 	const c = t('c', { priority: 3, due_at: null, difficulty: 5, est_minutes: 90, created_at: '2026-01-02' });
 	const sorted = (s: Parameters<typeof comparator>[0]) => ids([a, b, c].sort(comparator(s, code)));
 	expect(sorted('priority')).toEqual(['b', 'a', 'c']);
 	expect(sorted('due')).toEqual(['b', 'a', 'c']); // undated last
-	expect(sorted('course')).toEqual(['a', 'c', 'b']); // COMP before ENGL; a (P2) before c (P3)
+	expect(sorted('project')).toEqual(['a', 'c', 'b']); // COMP before ENGL; a (P2) before c (P3)
 	expect(sorted('difficulty')).toEqual(['b', 'c', 'a']); // hardest first; b (P1) before c (P3)
 	expect(sorted('estimate')).toEqual(['b', 'c', 'a']);
 	expect(sorted('added')).toEqual(['b', 'c', 'a']); // newest first
 });
 
-test('a ticket with no course sorts by course ahead of the named ones', () => {
-	const none = t('none', { course_id: null });
-	expect(ids([t('a'), none].sort(comparator('course', code)))).toEqual(['none', 'a']);
+test('a ticket with no project sorts by project ahead of the named ones', () => {
+	const none = t('none', { project_id: null });
+	expect(ids([t('a'), none].sort(comparator('project', code)))).toEqual(['none', 'a']);
 });
 
 test('a ticket is blocked by the unfinished tickets it waits on, not the finished ones', () => {
@@ -64,10 +64,10 @@ test('After offers open tickets the engine allows: never one that would make a l
 });
 
 test('the next draft keeps locked fields and resets the rest; the title never carries', () => {
-	const cur = { ...DEFAULT_DRAFT, title: 'Read ch. 3', course: 'c2', status: 'doing' as const, priority: 1, due: '2026-12-09', after: ['x'], labels: 'exam' };
-	expect(nextDraft(cur, ['course', 'status'])).toEqual({ ...DEFAULT_DRAFT, course: 'c2', status: 'doing' });
+	const cur = { ...DEFAULT_DRAFT, title: 'Read ch. 3', project: 'c2', status: 'doing' as const, priority: 1, due: '2026-12-09', after: ['x'], labels: 'exam' };
+	expect(nextDraft(cur, ['project', 'status'])).toEqual({ ...DEFAULT_DRAFT, project: 'c2', status: 'doing' });
 	const kept = nextDraft(cur, ['priority', 'due', 'after', 'labels']);
-	expect(kept).toMatchObject({ title: '', priority: 1, due: '2026-12-09', after: ['x'], labels: 'exam', course: DEFAULT_DRAFT.course });
+	expect(kept).toMatchObject({ title: '', priority: 1, due: '2026-12-09', after: ['x'], labels: 'exam', project: DEFAULT_DRAFT.project });
 	// the copy is its own: editing the next draft's list must not reach back into the last one
 	expect(kept.after).not.toBe(cur.after);
 });

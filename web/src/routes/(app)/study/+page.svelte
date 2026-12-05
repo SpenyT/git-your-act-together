@@ -25,7 +25,7 @@
 		start,
 		type Method
 	} from '#lib/timer.js';
-	import CourseTag from '#lib/components/CourseTag.svelte';
+	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import StudyTodo from '#lib/components/StudyTodo.svelte';
@@ -48,14 +48,14 @@
 	const later = $derived(openItems.filter((i) => !todays.some((c) => c.item_id === i.id)));
 	// The item stays put once a focus run has time on it, so the minutes go where they were spent.
 	const locked = $derived(focus && !isIdle(s));
-	// The picker lists each item under the course it belongs to, as the course tag then the title.
+	// The picker lists each item under the project it belongs to, as the project tag then the title.
 	const itemOptions = $derived([
 		...(openItems.length ? [] : [{ value: '', label: m.timer_nothing() }]),
-		...planned.map((i) => ({ value: i.id, label: i.title, course: data.courseById.get(i.course_id), group: m.timer_planned_today() })),
+		...planned.map((i) => ({ value: i.id, label: i.title, project: data.projectById.get(i.project_id), group: m.timer_planned_today() })),
 		...later.map((i) => ({
 			value: i.id,
 			label: i.title,
-			course: data.courseById.get(i.course_id),
+			project: data.projectById.get(i.project_id),
 			group: planned.length ? m.timer_everything_else() : m.timer_your_items()
 		}))
 	]);
@@ -186,7 +186,7 @@
 		</label>
 		{#if item}
 			<p class="meta-row">
-				<CourseTag course={data.courseById.get(item.course_id)} />
+				<ProjectTag project={data.projectById.get(item.project_id)} />
 				<span class="num">{plannedMin ? m.timer_planned_min({ time: fmtMinutes(plannedMin) }) : m.timer_not_planned()}{loggedMin ? m.timer_done_suffix({ time: fmtMinutes(loggedMin) }) : ''}</span>
 			</p>
 		{/if}

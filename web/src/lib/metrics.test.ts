@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Plan } from './engine/index.js';
 import type { Item, Row } from './supabase.js';
-import { courseProgress, forecast, weekHours, weekStart, workloadAhead, yearActivity } from './metrics.js';
+import { projectProgress, forecast, weekHours, weekStart, workloadAhead, yearActivity } from './metrics.js';
 
 const TODAY = '2026-12-02'; // a Wednesday
 const at = (day: string, hh = 23, mm = 59) => {
@@ -11,7 +11,7 @@ const at = (day: string, hh = 23, mm = 59) => {
 const item = (id: string, due: string, est: number, over: Partial<Item> = {}): Item => ({
 	id,
 	user_id: 'u',
-	course_id: 'c1',
+	project_id: 'c1',
 	kind: 'assignment',
 	title: id,
 	due_at: at(due),
@@ -100,11 +100,11 @@ test('week hours: past days show what was done, today onward what is planned', (
 	expect(w[6].planned).toBe(0); // Sunday: nothing planned
 });
 
-test('course progress is the engine total: done is what no longer remains', () => {
-	const course = { id: 'c1', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, created_at: '' };
-	const empty = { ...course, id: 'c2' };
+test('project progress is the engine total: done is what no longer remains', () => {
+	const project = { id: 'c1', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, note: null, created_at: '' };
+	const empty = { ...project, id: 'c2' };
 	// the engine counts done items fully and caps over-logged time (workspace.rs rollup tests)
-	const [p, q] = courseProgress([course, empty], { c1: { est: 200, logged: 150, remaining: 50, open: 1 } });
+	const [p, q] = projectProgress([project, empty], { c1: { est: 200, logged: 150, remaining: 50, open: 1 } });
 	expect(p).toMatchObject({ estimated: 200, done: 150, pct: 75, open: 1 });
 	expect(q).toMatchObject({ estimated: 0, done: 0, pct: 0, open: 0 });
 });

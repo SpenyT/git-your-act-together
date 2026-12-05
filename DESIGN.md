@@ -32,13 +32,13 @@ colors:
   ok-light: "#12a150"
   warn-light: "#b7791f"
   danger-light: "#d93d3d"
-  course-periwinkle: "#6e8bff"
-  course-rose: "#f07ab0"
-  course-teal: "#3cc8c8"
-  course-lilac: "#b18cff"
-  course-sky: "#59b8f5"
-  course-coral: "#ff8a65"
-  course-sand: "#d9c27a"
+  project-periwinkle: "#6e8bff"
+  project-rose: "#f07ab0"
+  project-teal: "#3cc8c8"
+  project-lilac: "#b18cff"
+  project-sky: "#59b8f5"
+  project-coral: "#ff8a65"
+  project-sand: "#d9c27a"
 typography:
   headline:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
@@ -146,14 +146,14 @@ components:
 
 <!-- impeccable:design-map -->
 Name: Git Your Act Together
-Colors: primary: signal #c8f65d; secondary: course-periwinkle #6e8bff; tertiary: ok #3dd68c; neutral: on-signal #0b0c0e; primary: signal-hover #d7fa86; primary: signal-hover-light #b6ea3f (+31 more in the sidecar)
+Colors: primary: signal #c8f65d; secondary: project-periwinkle #6e8bff; tertiary: ok #3dd68c; neutral: on-signal #0b0c0e; primary: signal-hover #d7fa86; primary: signal-hover-light #b6ea3f (+31 more in the sidecar)
 Fonts: Geist (headline, title, item, body, label, micro)
 Spacing: xs 4px, sm 8px, md 12px, lg 16px, xl 20px, page-desktop 28px 32px
 Radius: mark 3px, segment 7px, control 8px, bar 10px, card 12px, sheet 14px
 North Star: "Graphite + Signal"
 Rules:
 - The Signal Means Act-or-Now Rule. Lime marks the primary action, today, done progress and focus.
-- The Written Code Rule. A course colour always appears next to its written course code.
+- The Written Code Rule. A project colour always appears next to its written project code.
 - The Hatch Means Won't-Fit Rule. Red diagonal hatching (2px red, 6px pitch, 135deg) marks work that will not fit before a deadline; a fainter grey hatch marks days off.
 - The Tabular Rule. Every number that can change (minutes, hours, percentages, dates in charts) is set with tabular numerals so updates don't shift the layout.
 - The Weight-Not-Size Rule. Hierarchy steps by weight and colour inside a narrow 11–24px range; nothing on the app surfaces is set larger than the 24px page title.
@@ -164,11 +164,11 @@ Elevation:
 Don't:
 - Don't add shadows or glow to cards, panels, bars or charts.
 - Don't use decorative gradient fills, glass panels or purple accents; the only gradients are the hatch patterns, the drawn select chevron and the multi-ink "this task" legend key.
-- Don't give a course the signal lime or a status colour.
+- Don't give a project the signal lime or a status colour.
 - Don't add decorative numbers or metrics that don't answer "am I on track?".
 Do:
 - Do keep lime for the primary action, today, done progress and focus only.
-- Do write the course code beside every course colour.
+- Do write the project code beside every project colour.
 - Do set every changing figure in tabular numerals and let it tween to its new value.
 - Do run data and entrance motion on `cubic-bezier(0.16, 1, 0.3, 1)`, keep hover colour changes to 0.15s ease-out, and keep everything still under reduced motion.
 - Do play entrance animations only on the first screen of a session; later changes animate in place.

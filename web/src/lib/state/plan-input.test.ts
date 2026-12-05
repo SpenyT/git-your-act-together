@@ -7,7 +7,7 @@ type Item = Row<'items'>;
 const item = (id: string, over: Partial<Item> = {}): Item => ({
 	id,
 	user_id: 'u',
-	course_id: 'c',
+	project_id: 'c',
 	kind: 'assignment',
 	title: id,
 	// 6pm local on Oct 14: must map to the same local date in any timezone
@@ -44,11 +44,11 @@ const rows = (over: Partial<Parameters<typeof buildPlanInput>[0]> = {}): Paramet
 test('the snapshot gives the engine each item with its logged minutes and its place in the tree', () => {
 	const snap = buildSnapshot(
 		rows({
-			courses: [{ id: 'c' }],
+			projects: [{ id: 'c' }],
 			items: [
 				item('a', { kind: 'exam' }),
 				item('s', { parent_id: 'a', est_minutes: 30, done_at: '2026-10-01T00:00:00Z' }),
-				item('backlog', { due_at: null, course_id: null })
+				item('backlog', { due_at: null, project_id: null })
 			],
 			logs: [log('a', 45), log('a', 15), log('s', 30)],
 			deps: [{ user_id: 'u', item_id: 'a', depends_on: 'backlog', created_at: '' }]

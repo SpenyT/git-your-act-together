@@ -17,7 +17,7 @@
 
 	let dialog: HTMLDialogElement;
 	let title = $state('');
-	let courseId = $state('');
+	let projectId = $state('');
 	let code = $state('');
 	let name = $state('');
 	let kind = $state<Kind>('assignment');
@@ -34,14 +34,14 @@
 	let subTitle = $state('');
 	let subHours = $state(1);
 
-	const creating = $derived(courseId === NEW);
+	const creating = $derived(projectId === NEW);
 	// One sheet for both: empty to add, filled in to edit an existing item.
 	const item = $derived(ui.editing ? data.itemById.get(ui.editing) : undefined);
 	const open = $derived(ui.adding || !!item);
 	const logged = $derived(item ? (data.loggedByItem.get(item.id) ?? 0) : 0);
 	const kids = $derived(item ? data.items.filter((i) => i.parent_id === item.id) : []);
 	const isSubtask = $derived(!!item?.parent_id);
-	const branches = $derived(creating ? [] : data.branches.filter((b) => b.course_id === courseId));
+	const branches = $derived(creating ? [] : data.branches.filter((b) => b.project_id === projectId));
 	/** What this item waits on: saved for an existing item, picked so far for a new one. */
 	const waitingOn = $derived(item ? data.deps.filter((d) => d.item_id === item.id).map((d) => d.depends_on) : waits);
 	/** What it could still wait on: open items the engine allows (not itself or its own pieces, nothing that would make a loop). */
@@ -68,7 +68,7 @@
 		if (item) {
 			const at = new Date(item.due_at);
 			title = item.title;
-			courseId = item.course_id ?? '';
+			projectId = item.project_id ?? '';
 			notes = item.notes ?? '';
 			kind = item.kind;
 			due = localDate(at);
@@ -81,7 +81,7 @@
 		ui.prefill = null;
 		title = p?.title ?? '';
 		notes = '';
-		courseId = p?.courseId ?? data.courses[0]?.id ?? NEW;
+		projectId = p?.projectId ?? data.projects[0]?.id ?? NEW;
 		kind = p?.kind ?? 'assignment';
 		due = p?.due ?? addDays(data.today, 7);
 		time = '23:59';
@@ -166,18 +166,18 @@
 		e.preventDefault();
 		saving = true;
 		try {
-			let cid = courseId;
+			let cid = projectId;
 			if (creating) {
-				const existing = data.courses.find((c) => c.code.toLowerCase() === code.trim().toLowerCase());
+				const existing = data.projects.find((c) => c.code.toLowerCase() === code.trim().toLowerCase());
 				cid = existing?.id ?? crypto.randomUUID();
-				// The item references the course, so the course must be saved first.
-				if (!existing) await data.addCourses([{ id: cid, code: code.trim(), name: name.trim() || code.trim() }]);
+				// The item references the project, so the project must be saved first.
+				if (!existing) await data.addProjects([{ id: cid, code: code.trim(), name: name.trim() || code.trim() }]);
 				if (data.error) return;
 			}
 			const branch =
 				branchId === NEW_BRANCH && cid ? (branchName.trim() ? data.addBranch(cid, branchName) : null) : branches.some((b) => b.id === branchId) ? branchId : null;
 			const fields = {
-				course_id: cid || null,
+				project_id: cid || null,
 				kind,
 				title: title.trim(),
 				due_at: new Date(`${due}T${time || '23:59'}`).toISOString(),
@@ -247,26 +247,26 @@
 
 		<div class="two">
 			<label class="field" class:wide={!creating}>
-				<span class="label">{m.item_course()}</span>
+				<span class="label">{m.item_project()}</span>
 				<Select
-					bind:value={courseId}
-					ariaLabel={m.item_course()}
-					options={[{ value: '', label: m.course_none() }, ...data.courses.map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]}
+					bind:value={projectId}
+					ariaLabel={m.item_project()}
+					options={[{ value: '', label: m.project_none() }, ...data.projects.map((c) => ({ value: c.id, label: c.name, project: c })), { value: NEW, label: m.item_new_project() }]}
 				/>
 			</label>
 			{#if creating}
 				<label class="field">
-					<span class="label">{m.item_course_code()}</span>
+					<span class="label">{m.item_project_code()}</span>
 					<input class="input" bind:value={code} required maxlength="24" placeholder="MATH 221" autocomplete="off" />
 				</label>
 				<label class="field wide">
-					<span class="label">{m.item_course_name()} <em>{m.item_optional()}</em></span>
-					<input class="input" bind:value={name} maxlength="80" placeholder={m.item_course_name_placeholder()} autocomplete="off" />
+					<span class="label">{m.item_project_name()} <em>{m.item_optional()}</em></span>
+					<input class="input" bind:value={name} maxlength="80" placeholder={m.item_project_name_placeholder()} autocomplete="off" />
 				</label>
 			{/if}
 		</div>
 
-		{#if !creating && courseId}
+		{#if !creating && projectId}
 			<div class="two">
 				<label class="field" class:wide={branchId !== NEW_BRANCH}>
 					<span class="label">{m.item_branch()}</span>
@@ -344,7 +344,7 @@
 					value=""
 					ariaLabel={m.item_waits_add()}
 					onchange={wait}
-					options={[{ value: '', label: m.item_waits_add(), disabled: true }, ...canWaitOn.map((c) => ({ value: c.id, label: c.title, course: data.courseById.get(c.course_id) }))]}
+					options={[{ value: '', label: m.item_waits_add(), disabled: true }, ...canWaitOn.map((c) => ({ value: c.id, label: c.title, project: data.projectById.get(c.project_id) }))]}
 				/>
 			{/if}
 			{#if item && waitingOn.length}

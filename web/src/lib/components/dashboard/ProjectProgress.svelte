@@ -3,14 +3,14 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { filters } from '#lib/state/filters.svelte.js';
-	import { courseProgress } from '#lib/metrics.js';
-	import { courseColor } from '#lib/color.js';
+	import { projectProgress } from '#lib/metrics.js';
+	import { projectColor } from '#lib/color.js';
 	import { fmtMinutes } from '#lib/date.js';
-	import CourseTag from '../CourseTag.svelte';
+	import ProjectTag from '../ProjectTag.svelte';
 	import Num from '../Num.svelte';
 
 	const rows = $derived(
-		courseProgress(data.courses, data.facts.projects).filter((r) => r.estimated && filters.visible(r.course.id))
+		projectProgress(data.projects, data.facts.projects).filter((r) => r.estimated && filters.visible(r.project.id))
 	);
 	const overall = $derived.by(() => {
 		const est = rows.reduce((s, r) => s + r.estimated, 0);
@@ -18,28 +18,28 @@
 	});
 </script>
 
-<section class="card" aria-labelledby="courses-h">
+<section class="card" aria-labelledby="projects-h">
 	<div class="card-h">
-		<h2 id="courses-h">{m.courses_title()}</h2>
-		<span class="meta"><Num value={overall} />{m.courses_overall()}</span>
+		<h2 id="projects-h">{m.projects_title()}</h2>
+		<span class="meta"><Num value={overall} />{m.projects_overall()}</span>
 	</div>
 	{#if rows.length}
 		<ul class:intro={ui.intro}>
-			{#each rows as r, i (r.course.id)}
+			{#each rows as r, i (r.project.id)}
 				<li style="--i: {i}">
 					<div class="top">
-						<CourseTag course={r.course} name />
+						<ProjectTag project={r.project} name />
 						<span class="v num">{fmtMinutes(r.done)} / {fmtMinutes(r.estimated)}</span>
 					</div>
-					<div class="track" role="progressbar" aria-label="{r.course.code}" aria-valuenow={r.pct} aria-valuemin={0} aria-valuemax={100}>
-						<i style="width: {r.pct}%; background: {courseColor(r.course.color)}"></i>
+					<div class="track" role="progressbar" aria-label="{r.project.code}" aria-valuenow={r.pct} aria-valuemin={0} aria-valuemax={100}>
+						<i style="width: {r.pct}%; background: {projectColor(r.project.color)}"></i>
 					</div>
-					<p class="sub num">{m.courses_open({ pct: r.pct, count: r.open })}</p>
+					<p class="sub num">{m.projects_open({ pct: r.pct, count: r.open })}</p>
 				</li>
 			{/each}
 		</ul>
 	{:else}
-		<p class="none">{m.courses_none()}</p>
+		<p class="none">{m.projects_none()}</p>
 	{/if}
 </section>
 

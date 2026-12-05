@@ -79,7 +79,7 @@
 		return '/board' + (q.size ? `?${q}` : '');
 	};
 	const current = (href: string) => page.url.pathname === href;
-	// Keep the course filter when moving between Today and Timeline (the Board's own view stays on the Board).
+	// Keep the project filter when moving between Today and Timeline (the Board's own view stays on the Board).
 	const withFilter = (href: string) => {
 		if (!['/', '/calendar', '/timeline'].includes(href)) return href;
 		const q = new URLSearchParams(page.url.search);

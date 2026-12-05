@@ -9,11 +9,11 @@
 	import { dayMonth, fmtMinutes } from '#lib/date.js';
 	import Num from '../Num.svelte';
 
-	const courseOf = (id: string) => data.itemById.get(id)?.course_id;
+	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const weeks = $derived(
 		workloadAhead(
-			scopePlan(data.plan, courseOf),
-			data.items.filter((i) => filters.visible(i.course_id)),
+			scopePlan(data.plan, projectOf),
+			data.items.filter((i) => filters.visible(i.project_id)),
 			data.today,
 			(d) => capacityOn(data, d),
 			(id) => data.isExam(id)

@@ -55,19 +55,19 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 
 	tool(
 		'list_items',
-		"The user's courses and their items (exams, assignments, readings, projects), with deadline, estimate, minutes logged and remaining, and what each waits on.",
+		"The user's projects and their items (exams, assignments, readings, projects), with deadline, estimate, minutes logged and remaining, and what each waits on.",
 		{ include_done: z.boolean().default(false).describe('Also list finished items.') },
 		async ({ include_done }) => {
 			const { data, facts } = await load();
 			return {
 				time_zone: ctx.tz,
-				courses: data.courses.map((c) => ({ id: c.id, code: c.code, name: c.name, color: c.color, archived: c.archived })),
+				projects: data.projects.map((c) => ({ id: c.id, code: c.code, name: c.name, color: c.color, archived: c.archived })),
 				items: data.items
 					.filter((i) => include_done || !i.done_at)
 					.sort((a, b) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9'))
 					.map((i) => ({
 						id: i.id,
-						course_id: i.course_id,
+						project_id: i.project_id,
 						parent_id: i.parent_id,
 						kind: i.kind,
 						title: i.title,

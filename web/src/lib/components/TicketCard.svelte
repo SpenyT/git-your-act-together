@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
-	import { courseColor } from '#lib/color.js';
+	import { projectColor } from '#lib/color.js';
 	import { blockers, type BoardTicket } from '#lib/board.js';
 	import { dayMonth, fmtMinutes, localDate } from '#lib/date.js';
-	import CourseTag from './CourseTag.svelte';
+	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
 
 	/**
-	 * One ticket on the board. Simple: course, title, due date and priority. Detailed: the notes, labels,
-	 * time logged against the estimate, subtasks, difficulty and what it waits on. The course colour runs
+	 * One ticket on the board. Simple: project, title, due date and priority. Detailed: the notes, labels,
+	 * time logged against the estimate, subtasks, difficulty and what it waits on. The project colour runs
 	 * down the left edge; a ticket that will not fit carries the red hatch.
 	 */
 	let {
@@ -42,7 +42,7 @@
 	} = $props();
 
 	const LEVELS = [m.item_level_light, m.item_level_easy, m.item_level_medium, m.item_level_hard, m.item_level_hardest];
-	const course = $derived(data.courseById.get(t.course_id));
+	const project = $derived(data.projectById.get(t.project_id));
 	const today = $derived(localDate());
 	const late = $derived(t.status !== 'done' && !!t.due_at && localDate(t.due_at) < today);
 	const short = $derived(data.plan.overloaded.find((o) => o.item_id === t.id));
@@ -63,7 +63,7 @@
 	class:done={t.status === 'done'}
 	class:wf={!!short}
 	class:detailed
-	style="--c: {course ? courseColor(course.color) : 'var(--line-strong)'}"
+	style="--c: {project ? projectColor(project.color) : 'var(--line-strong)'}"
 	role="button"
 	tabindex="0"
 	draggable="true"
@@ -76,7 +76,7 @@
 	onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), onopen())}
 >
 	<div class="head">
-		<span class="who"><CourseTag {course} /></span>
+		<span class="who"><ProjectTag {project} /></span>
 		<span class="when">
 			{#if waiting.length}<span class="lock" title={m.card_blocked({ titles: waitTitles })} role="img" aria-label={m.card_blocked({ titles: waitTitles })}><Icon name="lock" size={13} /></span>{/if}
 			{#if t.due_at}<span class="due num" class:late>{dayMonth(localDate(t.due_at))}</span>{/if}
@@ -156,7 +156,7 @@
 		border-radius: 2px;
 		background: var(--hatch-danger);
 	}
-	/* simple: course and title on the left; the date with the priority under it on the right */
+	/* simple: project and title on the left; the date with the priority under it on the right */
 	.tk:not(.detailed) {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;

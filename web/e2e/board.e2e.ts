@@ -96,7 +96,7 @@ test('a new ticket: a click on a column sets its status, "Create another" keeps 
 	await expect(draft.getByRole('button', { name: 'Doing', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
 	await draft.getByLabel('Create another').check();
-	// the locks appear with it: priority is kept for the next ticket, status and course already are
+	// the locks appear with it: priority is kept for the next ticket, status and project already are
 	const lock = draft.getByRole('button', { name: /Keep Priority for the next ticket/ });
 	await expect(lock).toHaveAttribute('title', /Keep Priority/);
 	await lock.click();
@@ -132,7 +132,7 @@ test('the detailed card view is remembered', async ({ signedIn: page }) => {
 	await expect(page.getByRole('button', { name: 'Detailed' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('a new ticket starts with no course, and a course can be set on it afterwards', async ({ signedIn: page }) => {
+test('a new ticket starts with no project, and a project can be set on it afterwards', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	await page.keyboard.press('g');
 	await page.keyboard.press('b');
@@ -141,14 +141,14 @@ test('a new ticket starts with no course, and a course can be set on it afterwar
 
 	await page.keyboard.press('c');
 	const draft = page.getByRole('complementary', { name: 'New ticket' });
-	await expect(draft.getByRole('button', { name: 'Course', exact: true })).toContainText('No course');
+	await expect(draft.getByRole('button', { name: 'Project', exact: true })).toContainText('No project');
 	await draft.getByLabel('Title').fill('Loose end');
 	await draft.getByRole('button', { name: 'Create ticket' }).click();
 	await expect(todo.getByText('Loose end')).toBeVisible();
 
-	// it is now open as a ticket: give it the course
+	// it is now open as a ticket: give it the project
 	const panel = page.getByRole('complementary', { name: 'Loose end' });
-	await panel.getByRole('button', { name: 'Course', exact: true }).click();
-	await page.getByRole('option').filter({ hasNotText: 'No course' }).first().click();
-	await expect(panel.getByRole('button', { name: 'Course', exact: true })).not.toContainText('No course');
+	await panel.getByRole('button', { name: 'Project', exact: true }).click();
+	await page.getByRole('option').filter({ hasNotText: 'No project' }).first().click();
+	await expect(panel.getByRole('button', { name: 'Project', exact: true })).not.toContainText('No project');
 });

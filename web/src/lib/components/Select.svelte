@@ -4,13 +4,13 @@
 	// options and scrolls beyond that. Keyboard: arrows, Home/End, type to jump, Enter/Space to
 	// pick, Esc to close.
 	import type { Row } from '#lib/supabase.js';
-	import CourseTag from './CourseTag.svelte';
+	import ProjectTag from './ProjectTag.svelte';
 
 	type Option = {
 		value: T;
 		label: string;
-		/** Shown as the course tag (colour dot + code) before the label. */
-		course?: Row<'courses'>;
+		/** Shown as the project tag (colour dot + code) before the label. */
+		project?: Row<'projects'>;
 		/** A heading is shown above the first option of each new group. */
 		group?: string;
 		disabled?: boolean;
@@ -83,7 +83,7 @@
 </script>
 
 {#snippet content(o: Option)}
-	{#if o.course}<CourseTag course={o.course} />{/if}<span class="lbl">{o.label}</span>
+	{#if o.project}<ProjectTag project={o.project} />{/if}<span class="lbl">{o.label}</span>
 {/snippet}
 
 <button
@@ -142,7 +142,7 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	/* the course code keeps its width, so it is the title that gives way (with an ellipsis); a tag
+	/* the project code keeps its width, so it is the title that gives way (with an ellipsis); a tag
 	   allowed to shrink would spill its text over the title */
 	.sel :global(.tag),
 	.menu button :global(.tag) {

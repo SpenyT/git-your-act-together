@@ -9,7 +9,8 @@
 	import { DEFAULT_DAILY_MINUTES } from '#lib/state/plan-input.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
-	import CourseTag from '#lib/components/CourseTag.svelte';
+	import ProjectTag from '#lib/components/ProjectTag.svelte';
+	import ProjectDialog from '#lib/components/ProjectDialog.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import ConnectedApps from '#lib/components/ConnectedApps.svelte';
 	import EncryptionCard from '#lib/components/EncryptionCard.svelte';
@@ -50,7 +51,7 @@
 	}
 
 	// Search: what each card is about (its headings and help, a few words people would type for it, and
-	// your own course and calendar names), folded once per change, so a keystroke only compares strings.
+	// your own project and calendar names), folded once per change, so a keystroke only compares strings.
 	let q = $state('');
 	// A link to a card (from the search) scrolls there and lights it for a moment.
 	$effect(() => {
@@ -77,7 +78,7 @@
 		};
 	});
 	// Scroll spy: the last card whose top has passed the top of the page says which group the sidebar lights.
-	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-courses': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
+	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-projects': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
 	function spy() {
 		if (pinned) return;
 		const cards = [...document.querySelectorAll<HTMLElement>('section[id^="set-"]')];
@@ -115,10 +116,12 @@
 	const visible = (id: string) => matches(q, about[id]);
 	const none = $derived(!Object.keys(about).some(visible));
 
-	const itemCount = (courseId: string) => data.items.filter((i) => i.course_id === courseId).length;
-	function removeCourse(id: string, code: string) {
+	let editing = $state<{ open: boolean; id?: string }>({ open: false });
+	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
+	const itemCount = (projectId: string) => data.items.filter((i) => i.project_id === projectId).length;
+	function removeProject(id: string, code: string) {
 		const n = itemCount(id);
-		if (confirm(n ? m.set_delete_course_items({ code, count: n }) : m.set_delete_course({ code }))) void data.deleteCourse(id);
+		if (confirm(n ? m.set_delete_project_items({ code, count: n }) : m.set_delete_project({ code }))) void data.deleteProject(id);
 	}
 
 	async function signOut() {
@@ -277,24 +280,34 @@
 			</section>
 		{/if}
 
-		{#if visible('courses')}
-			<section id="set-courses" class="card" aria-labelledby="courses-h" use:smoothHeight={{ clip: true }}>
-				<div class="card-h"><h2 id="courses-h">{m.courses_title()}</h2><span class="meta">{data.courses.length}</span></div>
-				{#if data.courses.length}
+		{#if visible('projects')}
+			<section id="set-projects" class="card" aria-labelledby="projects-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h">
+					<h2 id="projects-h">{m.projects_title()}</h2>
+					<span class="end"
+						><span class="meta">{data.projects.length}</span>
+						<button class="btn btn-ghost icon-btn" aria-label={m.proj_new()} title={m.proj_new()} onclick={() => (editing = { open: true })}><Icon name="plus" size={16} /></button
+					></span>
+				</div>
+				{#if data.projects.length}
 					<ul class="list">
-						{#each data.courses as c (c.id)}
+						{#each data.projects as c (c.id)}
 							<li>
-								<span class="code"><CourseTag course={c} /></span>
-								<span class="v">{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></span>
-								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => removeCourse(c.id, c.code)}><Icon name="trash" size={16} /></button>
+								<span class="code"><ProjectTag project={c} /></span>
+								<button class="v edit" aria-label={m.proj_edit_code({ code: c.code })} onclick={() => (editing = { open: true, id: c.id })}
+									>{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></button
+								>
+								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => removeProject(c.id, c.code)}><Icon name="trash" size={16} /></button>
 							</li>
 						{/each}
 					</ul>
 				{:else}
-					<p class="help">{m.set_courses_help()}</p>
+					<p class="help">{m.set_projects_help()}</p>
 				{/if}
 			</section>
 		{/if}
+
+		<ProjectDialog bind:open={editing.open} project={editingProject} />
 
 		{#if visible('vault')}
 			<section id="set-vault" class="card" aria-labelledby="vault-h" use:smoothHeight={{ clip: true }}>
@@ -550,6 +563,23 @@
 		color: var(--text);
 		font-size: 13.5px;
 		font-weight: 600;
+	}
+	.edit {
+		min-height: 46px;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.edit:hover {
+		color: var(--text);
+	}
+	.end {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.v small {
 		margin-left: 6px;

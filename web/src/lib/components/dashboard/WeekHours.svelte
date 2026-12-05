@@ -10,11 +10,11 @@
 	import Num from '../Num.svelte';
 
 	const today = $derived(data.today);
-	const courseOf = (id: string) => data.itemById.get(id)?.course_id;
+	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const days = $derived(
 		weekHours(
-			scopePlan(data.plan, courseOf),
-			data.logs.filter((l) => filters.visible(courseOf(l.item_id))),
+			scopePlan(data.plan, projectOf),
+			data.logs.filter((l) => filters.visible(projectOf(l.item_id))),
 			today,
 			(d) => capacityOn(data, d)
 		)

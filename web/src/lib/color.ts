@@ -10,7 +10,7 @@ export function onColor(hex: string): string {
 }
 
 /**
- * Colours saved by earlier palettes, mapped onto Graphite course inks so old courses
+ * Colours saved by earlier palettes, mapped onto Graphite project inks so old projects
  * stay readable on the dark ground (no data migration needed).
  */
 const LEGACY: Record<string, string> = {
@@ -25,4 +25,4 @@ const LEGACY: Record<string, string> = {
 	'#f5a300': '#d9c27a',
 	'#a8461f': '#ff8a65'
 };
-export const courseColor = (hex: string) => LEGACY[hex.toLowerCase()] ?? hex;
+export const projectColor = (hex: string) => LEGACY[hex.toLowerCase()] ?? hex;
