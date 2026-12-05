@@ -5,7 +5,7 @@ description: Ce que fait Git Your Act Together et le déroulement d’une journ�
 
 Git Your Act Together planifie vos journées à votre place. Vous saisissez ce qui est à rendre (examens, travaux, lectures, projets, travail pour un client) avec une durée approximative, ainsi que les heures où vous pouvez travailler chaque jour de la semaine. Il répartit le travail sur les jours qui précèdent chaque échéance, ne dépasse jamais vos heures quotidiennes et vous prévient tôt quand quelque chose ne rentre pas.
 
-Une application de tâches dresse une liste et un calendrier contient des événements&nbsp;: ni l’un ni l’autre ne décide de ce qu’il faut faire aujourd’hui. Celle-ci, si.
+Une application de tâches dresse une liste et un calendrier contient des événements. Ni l’un ni l’autre ne décide de ce qu’il faut faire aujourd’hui&nbsp;; cette application, si.
 
 ## Trois étapes, puis il suffit de faire le plan du jour
 
@@ -15,8 +15,8 @@ Une application de tâches dresse une liste et un calendrier contient des évén
 
 ## Bon à savoir
 
-- **Pas seulement pour les étudiants.** Elle a été conçue autour des cours et des examens, mais tout ce qui a une échéance et une durée approximative fonctionne&nbsp;: projets au travail, candidatures, projets personnels.
-- **Elle est gratuite.** Ni publicité ni forfait payant.
-- **Elle fonctionne sur votre téléphone.** Configurez tout sur un ordinateur, puis ouvrez-la sur votre téléphone chaque jour. Les changements se synchronisent en direct.
-- **Le plan n’est jamais enregistré.** Il est recalculé à partir de vos éléments, du travail consigné et de vos heures, instantanément, à chaque changement.
-- **Vos données restent les vôtres.** Vous pouvez activer le [chiffrement de bout en bout](/fr/guides/encryption/), [télécharger tout](/fr/guides/settings/) en JSON et supprimer votre compte à tout moment.
+- Elle n’est pas réservée aux étudiants. Elle a été conçue autour des cours et des examens, mais tout ce qui a une échéance et une durée approximative fonctionne&nbsp;: projets au travail, candidatures, projets personnels.
+- Elle est gratuite, sans publicité ni forfait payant.
+- Elle fonctionne sur votre téléphone. Configurez tout sur un ordinateur, puis ouvrez-la sur votre téléphone chaque jour. Les changements se synchronisent en direct.
+- Le plan n’est jamais enregistré. Il est recalculé à partir de vos éléments, du travail consigné et de vos heures dès que quelque chose change.
+- Vous pouvez activer le [chiffrement de bout en bout](/fr/guides/encryption/), [télécharger tout](/fr/guides/settings/) en JSON et supprimer votre compte à tout moment.
