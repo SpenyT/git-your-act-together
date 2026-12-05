@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Timeline: waits, drag-out tasks, squeeze, elastic: variants</title>
+<style>
+	:root { --bg:#0b0c0e; --surface:#131519; --raised:#1b1e23; --hover:#1f2329; --line:#262a31; --line-strong:#343943; --text:#e8eaed; --muted:#8b919a; --faint:#80868f; --accent:#c8f65d; --on-accent:#0b0c0e; --accent-wash:rgb(200 246 93/.1); --ok:#3dd68c; --warn:#f5b54a; --danger:#ff6b6b; --danger-wash:rgb(255 107 107/.09); --ease:cubic-bezier(.16,1,.3,1); --spring:cubic-bezier(.34,1.56,.64,1); }
+	* { box-sizing: border-box; }
+	body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 Geist, ui-sans-serif, system-ui, sans-serif; }
+	header.top { position:sticky; top:0; z-index:50; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:14px 24px; background:#0b0c0eee; border-bottom:1px solid var(--line); }
+	h1 { font-size:18px; margin:0 8px 0 0; letter-spacing:-.02em; }
+	.tabs { display:flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:9px; }
+	.tabs button { font:inherit; color:var(--muted); background:none; border:0; border-radius:7px; padding:5px 12px; cursor:pointer; }
+	.tabs button[aria-pressed=true] { background:var(--raised); color:var(--text); }
+	.hint { color:var(--faint); font-size:13px; margin-left:auto; max-width:520px; }
+	button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+	h2.grp { grid-column:1/-1; margin:22px 0 0; font-size:13px; font-weight:600; color:var(--muted); }
+	h2.grp small { font-weight:400; color:var(--faint); margin-left:8px; }
+	main { display:grid; grid-template-columns:repeat(auto-fill,minmax(640px,1fr)); gap:18px; padding:24px; align-items:start; }
+	.card { border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:visible; }
+	.card.saved { border-color:#c8f65d88; }
+	.stage { padding:14px 14px 18px; position:relative; min-height:150px; }
+	.meta { display:flex; gap:12px; align-items:flex-start; padding:12px 16px; border-top:1px solid var(--line); }
+	.meta div { flex:1; } .meta b { font-weight:600; } .meta small { color:var(--faint); margin-left:6px; font-size:12px; }
+	.meta p { margin:3px 0 0; color:var(--muted); font-size:13px; }
+	.save { font:inherit; font-size:13px; font-weight:600; border-radius:8px; padding:6px 12px; cursor:pointer; border:1px solid var(--line-strong); background:none; color:var(--text); }
+	.saved .save { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+	.empty { grid-column:1/-1; color:var(--faint); text-align:center; padding:80px 0; }
+	.try { margin:0 0 8px; color:var(--faint); font-size:12px; }
+	.cd { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); } .cd i { width:8px; height:8px; border-radius:2px; background:var(--c); }
+	.num { font-variant-numeric:tabular-nums; }
+
+	/* ---- the mini timeline (the app's own look) ---- */
+	.tl { position:relative; user-select:none; touch-action:none; }
+	.tl .hd, .tl .rw { display:grid; grid-template-columns:200px calc(var(--W) * var(--N)); gap:8px; align-items:center; }
+	.tl .hd { height:30px; }
+	.tl .hd .days { display:flex; font-size:11px; color:var(--faint); }
+	.tl .hd .days span { width:var(--W); text-align:center; }
+	.tl .hd .days span.we { color:#5d636c; }
+	.tl .hd .days span.now { color:var(--accent); font-weight:600; }
+	.tl .rw { min-height:46px; border-top:1px solid var(--line); }
+	.tl .lab { display:flex; flex-direction:column; gap:1px; font-size:12.5px; min-width:0; }
+	.tl .lab .t { display:flex; align-items:center; gap:5px; font-weight:500; }
+	.tl .lab small { color:var(--faint); font-size:11px; white-space:nowrap; }
+	.lockb { width:20px; height:20px; display:inline-grid; place-items:center; padding:0; border:1px solid #ff6b6b66; border-radius:6px; background:var(--danger-wash); color:var(--danger); cursor:pointer; }
+	.lockb.on { background:var(--danger); color:var(--bg); }
+	.trk { position:relative; height:46px; background:repeating-linear-gradient(90deg,transparent 0 calc(var(--W) - 1px),var(--line) calc(var(--W) - 1px) var(--W)); }
+	.trk .we { position:absolute; top:0; bottom:0; width:var(--W); background:rgb(139 145 154/.05); pointer-events:none; }
+	.trk .today { position:absolute; top:0; bottom:0; left:0; width:var(--W); background:var(--accent-wash); pointer-events:none; }
+	.trk .hl { position:absolute; top:0; bottom:0; width:var(--W); background:var(--accent-wash); outline:1px dashed #c8f65d88; outline-offset:-1px; pointer-events:none; opacity:0; transition:opacity .1s; }
+	.trk .hl.on { opacity:1; }
+	.lane { position:absolute; left:0; right:0; top:50%; height:0; }
+	.lane > * { position:absolute; }
+	.gh { top:-6px; height:12px; left:0; border-radius:4px; transition:width .35s var(--ease); pointer-events:none; }
+	.gh.grey { border:1px dashed var(--line-strong); background:repeating-linear-gradient(135deg,transparent 0 4px,rgb(139 145 154/.2) 4px 5px); }
+	.gh.col { border:1px solid color-mix(in srgb,var(--c) 70%,transparent); background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 55%,transparent) 0 2px,transparent 2px 6px); }
+	.gh.col.dense { background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 65%,transparent) 0 2px,transparent 2px 4px); }
+	.barw { top:-4px; height:8px; border-radius:4px; background:var(--c); cursor:grab; transition:left .35s var(--ease), width .35s var(--ease); }
+	.barw::before { content:''; position:absolute; inset:-9px 0; }  /* a comfortable target */
+	.barw.pale { background:color-mix(in srgb,var(--c) 45%,var(--surface)); }
+	.barw.dashed { background:none; border:2px dashed var(--c); }
+	.barw.cap { background:var(--c); } .barw.cap::after { content:''; position:absolute; left:-3px; top:-5px; width:5px; height:18px; border-radius:2px; background:var(--danger); }
+	.barw.grab::after { content:''; position:absolute; left:50%; top:50%; width:14px; height:2px; margin:-4px 0 0 -7px; border-radius:1px; background:rgb(0 0 0/.45); box-shadow:0 4px 0 rgb(0 0 0/.45); }
+	.tail { top:-1px; height:0; border-top:2px dotted color-mix(in srgb,var(--c) 70%,transparent); pointer-events:none; transition:left .35s var(--ease), width .35s var(--ease); }
+	.ring { top:-8px; width:16px; height:16px; margin-left:-8px; border-radius:50%; border:3px solid var(--c); background:var(--surface); pointer-events:none; transition:left .35s var(--ease); }
+	.ring.det { border-style:dashed; background:none; }
+	.dot { top:-8px; margin-left:-8px; width:16px; height:16px; border-radius:50%; border:2px solid var(--c); background:var(--surface); cursor:grab; padding:0; z-index:3; transition:left .35s var(--ease), transform .3s var(--spring), opacity .2s; font:inherit; }
+	.dot::before { content:''; position:absolute; inset:-8px; }
+	.dot.m2 { width:20px; height:20px; top:-10px; margin-left:-10px; } .dot.m3 { width:24px; height:24px; top:-12px; margin-left:-12px; }
+	.dot .n { position:absolute; inset:0; display:grid; place-items:center; font-size:9px; font-weight:700; color:var(--c); pointer-events:none; }
+	.dot.pull { opacity:.55; }
+	.dot.shrunk { transform:scale(.7); }
+	.dot.conflict { border-color:var(--danger); box-shadow:0 0 0 3px var(--danger-wash); }
+	.dot.pin::after { content:''; position:absolute; right:-3px; top:-3px; width:6px; height:6px; border-radius:50%; background:var(--accent); }
+	.dragging, .dragging.dot, .dragging.barw { transition:none !important; cursor:grabbing; }
+	.sprung { transition:transform .45s var(--spring), left .35s var(--ease) !important; }
+	.heldchip { position:absolute; top:-30px; z-index:6; display:inline-flex; align-items:center; gap:5px; padding:0 7px; line-height:18px; border:1px solid #ff6b6b66; border-radius:6px; background:var(--surface); color:var(--danger); font-size:11.5px; white-space:nowrap; pointer-events:none; }
+	.band { top:-1px; height:2px; border-radius:1px; background:var(--danger); transform-origin:left; pointer-events:none; }
+	.wall { position:absolute; top:4px; bottom:4px; width:2px; background:var(--danger); pointer-events:none; opacity:0; transition:opacity .15s; }
+	.wall.on { opacity:.9; }
+	.trk.blockedzone .gh { border-color:#ff6b6b99; }
+
+	/* popovers */
+	.pop { position:absolute; z-index:20; min-width:230px; max-width:300px; padding:8px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface); box-shadow:0 18px 48px rgb(0 0 0/.55), 0 2px 6px rgb(0 0 0/.4); font-size:12.5px; transition:opacity .15s; }
+	.pop.fade { opacity:.25; }
+	.pop h5 { margin:0 0 4px; padding:2px 4px; font-size:12px; font-weight:600; color:var(--muted); display:flex; gap:8px; justify-content:space-between; }
+	.pop .grp { margin-top:6px; }
+	.pop .grp > .cd { padding:2px 4px; display:flex; }
+	.pop ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px; }
+	.pop li { display:flex; align-items:center; gap:8px; padding:5px 6px; border-radius:7px; cursor:grab; touch-action:none; }
+	.pop li:hover { background:var(--raised); }
+	.pop li .gr { color:var(--faint); letter-spacing:-2px; font-size:11px; }
+	.pop li i { width:8px; height:8px; border-radius:50%; background:var(--c); }
+	.pop li .m { margin-left:auto; color:var(--muted); }
+	.pop li.src { opacity:.35; }
+	.pop .reqs li { cursor:default; color:var(--danger); } .pop .reqs li .nm { color:var(--text); } .pop .reqs li.met .nm { text-decoration:line-through; color:var(--muted); } .pop .reqs li.met { color:var(--faint); }
+	.fdot { position:fixed; z-index:99; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2px solid var(--c); background:var(--surface); pointer-events:none; box-shadow:0 0 0 4px rgb(0 0 0/.25); }
+	.tetherl { position:fixed; z-index:98; height:2px; background:color-mix(in srgb,var(--c) 60%,transparent); transform-origin:0 50%; pointer-events:none; border-radius:1px; }
+	.rp { padding:10px; }
+	.rp h4 { margin:0 0 2px; font-size:13px; } .rp p { margin:0 0 8px; color:var(--muted); font-size:12.5px; }
+	.rp label { display:flex; gap:8px; align-items:flex-start; padding:6px; border-radius:8px; cursor:pointer; } .rp label:hover { background:var(--raised); }
+	.rp label small { display:block; color:var(--faint); font-size:11.5px; }
+	.rp input { accent-color:var(--accent); margin-top:2px; }
+	.rp .act { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; }
+	.btn { font:inherit; font-size:13px; height:30px; padding:0 12px; border-radius:8px; border:1px solid var(--line-strong); background:none; color:var(--text); cursor:pointer; }
+	.btn.pri { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; }
+	.dlgwrap { position:absolute; inset:0; z-index:30; display:grid; place-items:center; background:rgb(0 0 0/.55); border-radius:12px; }
+	.dlgwrap .pop { position:relative; min-width:340px; }
+	.toast { position:absolute; left:14px; right:14px; bottom:12px; z-index:30; max-width:none; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+	.toast .opts { display:flex; gap:4px; flex-wrap:wrap; }
+	.toast .opts label { border:1px solid var(--line-strong); padding:4px 9px; } .toast .opts label:has(input:checked) { border-color:var(--accent); background:var(--accent-wash); }
+	.toast .opts input { display:none; }
+	.toast .act { margin:0 0 0 auto; }
+	.static .pop { position:relative; display:inline-block; margin-top:10px; }
+	.reset { font:inherit; font-size:12px; color:var(--muted); background:none; border:1px solid var(--line); border-radius:7px; padding:2px 9px; cursor:pointer; float:right; }
+	.curve { height:70px; margin-top:6px; }
+</style>
+</head>
+<body>
+<header class="top">
+	<h1>Timeline: waits, drag-out, squeeze, elastic</h1>
+	<div class="tabs" role="group" aria-label="Show">
+		<button data-view="all" aria-pressed="true">Variants</button>
+		<button data-view="saved" aria-pressed="false">Saved <span id="count"></span></button>
+	</div>
+	<span class="hint" id="status">Everything here is live: drag the dots, bars and popover rows. Save keeps a copy under Saved and leaves the variant here. Rerolls are appended as new rounds.</span>
+</header>
+<main id="grid"></main>
+
+<script>
+const C2 = { math: '#6e8bff', phil: '#ff6fa8', side: '#2dd4bf' };
+const LOCK = (s=12) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`;
+const CHECK = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>`;
+const tag = (code, c) => `<span class="cd" style="--c:${c}"><i></i>${code}</span>`;
+const fmt = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ' ' + (m % 60) + 'm' : ''}` : `${m}m`);
+const DAYNAMES = ['M','T','W','T','F','S','S'];
+const DATE0 = 7; // today is "Dec 7" (a Monday)
+
+// ---- the engine: a live mini timeline -------------------------------------------------
+const SCEN = () => [
+	{ id: 'essay', code: 'PHIL', color: C2.phil, title: 'Essay', due: 6, after: [], s: [
+		{ d: 1, t: [{ n: 'Outline', m: 30 }] }, { d: 2, t: [{ n: 'Read notes', m: 20 }, { n: 'Draft intro', m: 40 }] }, { d: 3, t: [{ n: 'Draft body', m: 60 }], pin: 1 }, { d: 5, t: [{ n: 'Edit', m: 30 }] } ] },
+	{ id: 'lab5', code: 'MATH221/labs', color: C2.math, title: 'Lab 5', due: 10, after: ['essay'], s: [
+		{ d: 7, t: [{ n: 'Problems 1–3', m: 45 }] }, { d: 8, t: [{ n: 'Problems 4–6', m: 45 }], pin: 1 }, { d: 9, t: [{ n: 'Write-up', m: 30 }] } ] },
+	{ id: 'lab6', code: 'MATH221/labs', color: C2.math, title: 'Lab 6', due: 14, after: ['lab5'], s: [
+		{ d: 11, t: [{ n: 'Problems 1–4', m: 60 }] }, { d: 12, t: [{ n: 'Write-up', m: 40 }] } ] },
+	{ id: 'logo', code: 'SIDE', color: C2.side, title: 'Draft logo', due: 9, after: [], s: [
+		{ d: 2, t: [{ n: 'Sketches', m: 40 }] }, { d: 3, t: [{ n: 'Pick a palette', m: 20 }] }, { d: 8, t: [{ n: 'Export', m: 25 }] } ] }
+];
+const ELASTIC = (over, max, k) => max * (1 - 1 / (1 + over / (k * max)));
+
+function mount(host, cfg) {
+	const N = cfg.days || 16, W = cfg.W || 38;
+	const rows = SCEN().filter((r) => cfg.rows.includes(r.id));
+	let uid = 0; rows.forEach((r) => r.s.forEach((s) => (s.id = 's' + ++uid)));
+	const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+	const last = (r) => Math.max(r.due, ...r.s.map((s) => s.d));
+	const lastWork = (r) => (r.s.length ? Math.max(...r.s.map((s) => s.d)) : -1);
+	const waitEnd = (r) => (r.after.length ? Math.max(...r.after.map((a) => byId[a] ? lastWork(byId[a]) : -1)) : -1);
+	const minDay = (r) => waitEnd(r) + 1;
+	const names = (r) => r.after.map((a) => byId[a]?.title).join(', ');
+	const total = (s) => s.t.reduce((a, t) => a + t.m, 0);
+	host.innerHTML = '';
+	host.classList.add('tl'); host.style.setProperty('--W', W + 'px'); host.style.setProperty('--N', N);
+	const hd = document.createElement('div'); hd.className = 'hd';
+	hd.innerHTML = `<span></span><div class="days">${Array.from({ length: N }, (_, i) => `<span class="${(DATE0 + i - 7) % 7 > 4 ? 'we' : ''} ${i ? '' : 'now'}">${i ? DATE0 + i : 'Today'}</span>`).join('')}</div>`;
+	host.append(hd);
+	const els = {}; // row id -> {trk, bar, gh, tail, ring, dots: Map, lock, chip}
+	for (const r of rows) {
+		const rw = document.createElement('div'); rw.className = 'rw';
+		const lab = document.createElement('div'); lab.className = 'lab';
+		lab.innerHTML = `<span class="t">${r.after.length ? `<button class="lockb" aria-label="Waiting on ${names(r)}">${LOCK(12)}</button>` : ''}<span>${r.title}</span></span><small>${tag(r.code, r.color)}${r.after.length ? ` · after ${names(r)}` : ''}</small>`;
+		const trk = document.createElement('div'); trk.className = 'trk'; trk.style.setProperty('--c', r.color); trk.dataset.row = r.id;
+		trk.style.width = W * N + 'px';
+		for (let i = 0; i < N; i++) if ((DATE0 + i - 7) % 7 > 4) trk.insertAdjacentHTML('beforeend', `<i class="we" style="left:${i * W}px"></i>`);
+		trk.insertAdjacentHTML('beforeend', '<i class="today"></i><i class="hl"></i><i class="wall"></i>');
+		const lane = document.createElement('div'); lane.className = 'lane'; trk.append(lane);
+		const mk = (c) => { const e = document.createElement('i'); e.className = c; lane.append(e); return e; };
+		const e = els[r.id] = { rw, trk, lane, lab, gh: r.after.length ? mk('gh ' + (cfg.wait === 'grey' ? 'grey' : 'col' + (cfg.wait === 'dense' ? ' dense' : ''))) : null, tail: mk('tail'), bar: mk('barw ' + (cfg.work || '') + (cfg.barDrag ? ' grab' : '')), ring: mk('ring' + (cfg.squeeze === 'det' ? ' det' : '')), dots: new Map() };
+		if (e.gh) e.gh.style.setProperty('--c', r.color);
+		lane.style.setProperty('--c', r.color);
+		if (r.after.length) {
+			const lb = lab.querySelector('.lockb'); let pinned = false;
+			lb.onmouseenter = () => openReqs(r, lb); lb.onmouseleave = () => !pinned && closePop();
+			lb.onclick = () => { pinned = !pinned; lb.classList.toggle('on', pinned); pinned ? openReqs(r, lb) : closePop(); };
+		}
+		rw.append(lab, trk); host.append(rw);
+		trk.addEventListener('pointerdown', (ev) => onDown(ev, r));
+	}
+	const popHost = host; let pop = null;
+	function closePop() { pop?.remove(); pop = null; }
+	function place(p, x, y) { popHost.append(p); const b = popHost.getBoundingClientRect(); p.style.left = Math.max(4, Math.min(x - b.left, b.width - p.offsetWidth - 4)) + 'px'; p.style.top = y - b.top + 'px'; }
+	function openReqs(r, anchor) {
+		closePop(); pop = document.createElement('div'); pop.className = 'pop';
+		const open = r.after.map((a) => byId[a]).filter((b) => b && lastWork(b) >= minDay(r) - 1 && waitEnd(r) === lastWork(b));
+		pop.innerHTML = `<h5>Waits on</h5><ul class="reqs">${r.after.map((a) => `<li class="${byId[a] && lastWork(byId[a]) < 0 ? 'met' : ''}">${LOCK(12)}<span class="nm">${byId[a]?.title}</span><span class="m">not done yet</span></li>`).join('')}</ul>`;
+		const b = anchor.getBoundingClientRect(); place(pop, b.left, b.bottom + 6);
+	}
+
+	// ---- layout: every element's position comes from the data; CSS transitions glide it ----
+	function layout(opts = {}) {
+		for (const r of rows) {
+			const e = els[r.id];
+			const sd = r.s.map((s) => s.d), first = sd.length ? Math.min(...sd) : r.due, lw = sd.length ? Math.max(...sd) : r.due;
+			const cx = (d) => (d + 0.5) * W;
+			if (e.gh) { e.gh.style.width = (cfg.wait === 'grey' ? Math.min(first, minDay(r)) : minDay(r)) * W + 'px'; if (cfg.wait !== 'grey') e.gh.style.left = '0px'; }
+			e.bar.style.left = cx(first) + 'px'; e.bar.style.width = Math.max(0, (lw - first) * W) + 'px';
+			const tailOn = cfg.squeeze && r.due > lw;
+			e.tail.style.left = cx(lw) + 'px'; e.tail.style.width = tailOn ? (r.due - lw) * W + 'px' : '0px';
+			e.ring.style.left = cx(r.due) + 'px';
+			const seen = new Set();
+			for (const s of r.s) {
+				seen.add(s.id);
+				let d = e.dots.get(s.id);
+				if (!d) { d = document.createElement('button'); d.type = 'button'; d.className = 'dot'; d.dataset.sid = s.id; e.lane.append(d); e.dots.set(s.id, d); d.style.left = cx(s.from ?? s.d) + 'px'; d.offsetWidth; }
+				const mins = total(s);
+				d.className = 'dot' + (mins > 80 ? ' m3' : mins > 45 ? ' m2' : '') + (s.pin ? ' pin' : '') + (s.d < minDay(r) && r.after.length ? ' conflict' : '');
+				d.innerHTML = s.t.length > 1 ? `<span class="n">${s.t.length}</span>` : '';
+				d.style.left = cx(s.d) + 'px'; d.style.transform = ''; delete s.from;
+				d.setAttribute('aria-label', `${r.title}, day ${s.d}, ${s.t.map((t) => t.n).join(', ')}`);
+			}
+			for (const [id, d] of e.dots) if (!seen.has(id)) { d.remove(); e.dots.delete(id); }
+			e.bar.style.display = sd.length > 1 ? '' : 'none';
+		}
+	}
+	layout();
+
+	// ---- pointer handling ----
+	const dayAt = (trk, x) => Math.max(0, Math.min(N - 1, Math.floor((x - trk.getBoundingClientRect().left) / W)));
+	function merge(r, sid, toDay, task) {
+		// move a whole session, or one task of it, to a day; merges into a session already there
+		const src = r.s.find((s) => s.id === sid); if (!src) return;
+		let dst = r.s.find((s) => s.d === toDay && s !== src);
+		const moving = task === undefined ? src.t : [src.t[task]];
+		if (!dst) { if (task === undefined) { src.d = toDay; return; } dst = { id: 's' + ++uid, d: toDay, t: [], from: src.d }; r.s.push(dst); }
+		dst.t.push(...moving); if (src.pin) dst.pin = 1;
+		src.t = src.t.filter((t) => !moving.includes(t)); if (!src.t.length) r.s.splice(r.s.indexOf(src), 1);
+	}
+	function visual(r, dayFromX, wanted, over) {
+		// returns the on-screen offset for wanting to land on `wanted` (a fractional day): hard stop, or an elastic past the limit
+		const lim = minDay(r);
+		if (!r.after.length || wanted >= lim) return { day: wanted, off: 0, tension: 0 };
+		const overPx = (lim - wanted) * W;
+		if (!cfg.elastic) return { day: lim, off: 0, tension: 0 };
+		const E = cfg.elastic, stretch = ELASTIC(overPx, E.max * W, E.k);
+		return { day: lim, off: -stretch, tension: stretch / (E.max * W) };
+	}
+	function setHeld(r, v, px, chipLeft) {
+		const e = els[r.id]; e.lane.querySelector('.heldchip')?.remove(); e.lane.querySelector('.band')?.remove();
+		e.trk.querySelector('.wall').classList.toggle('on', v > 0);
+		if (v <= 0) return;
+		const chip = document.createElement('span'); chip.className = 'heldchip'; chip.style.left = chipLeft + 'px'; chip.style.opacity = Math.min(1, .35 + v);
+		chip.innerHTML = `${LOCK(11)} after ${names(r)}`; e.lane.append(chip);
+		if (cfg.elastic?.band) { const b = document.createElement('i'); b.className = 'band'; const x0 = minDay(r) * W; b.style.left = x0 + 'px'; b.style.width = Math.max(0, px - x0) + 'px'; b.style.height = Math.max(1, 3 - 2 * v) + 'px'; b.style.opacity = 1 - .5 * v; e.lane.append(b); }
+		e.trk.querySelector('.wall').style.left = minDay(r) * W - 1 + 'px';
+	}
+
+	let drag = null;
+	function onDown(ev, r) {
+		if (ev.button) return;
+		const e = els[r.id], t = ev.target.closest('.dot, .barw');
+		if (ev.target.closest('.pop')) return;
+		const x0 = ev.clientX, y0 = ev.clientY;
+		const kind = t?.classList.contains('dot') ? 'dot' : t?.classList.contains('barw') ? 'bar' : 'day';
+		if (kind === 'bar' && !cfg.barDrag && !cfg.barPop) return;
+		const sid = t?.dataset.sid; drag = { r, kind, sid, x0, y0, moved: false, dx: 0, day0: kind === 'dot' ? r.s.find((s) => s.id === sid).d : dayAt(e.trk, x0), lim: minDay(r), el: t };
+		e.trk.setPointerCapture(ev.pointerId);
+		const move = (m) => {
+			drag.dx = m.clientX - x0;
+			if (Math.abs(drag.dx) > 4) drag.moved = true;
+			if (!drag.moved) return;
+			if (kind === 'day') return;
+			closePop();
+			const s = kind === 'dot' ? r.s.find((q) => q.id === sid) : null;
+			const base = kind === 'dot' ? s.d : Math.min(...r.s.map((q) => q.d));
+			const wanted = base + drag.dx / W;
+			const v = visual(r, 0, wanted);
+			const px = (v.day - base) * W + (wanted >= minDay(r) ? drag.dx - (v.day - base) * W : v.off);
+			const target = Math.round(Math.max(v.day, wanted));
+			drag.target = Math.max(minDay(r), Math.min(N - 1, target));
+			if (kind === 'dot') {
+				drag.el.classList.add('dragging'); drag.el.style.transform = `translateX(${px}px)`;
+				e.trk.querySelectorAll('.hl').forEach((h) => { h.style.left = drag.target * W + 'px'; h.classList.add('on'); });
+				// squeeze: an end dot pulled inward draws the sessions it passes over along with it
+				const lo = Math.min(...r.s.map((q) => q.d)), hi = Math.max(...r.s.map((q) => q.d));
+				for (const q of r.s) {
+					const el = e.dots.get(q.id); if (q === s) continue;
+					const pulled = cfg.squeeze && ((s.d === lo && q.d > s.d && q.d <= drag.target) || (s.d === hi && q.d < s.d && q.d >= drag.target));
+					el.classList.toggle('pull', !!pulled); el.style.transform = pulled ? `translateX(${(drag.target - q.d) * W}px)` : '';
+				}
+			} else {
+				e.bar.classList.add('dragging'); const sh = px;
+				e.bar.style.transform = `translateX(${sh}px)`; e.ring.style.transform = `translateX(${sh}px)`;
+				e.dots.forEach((d) => { d.classList.add('dragging'); d.style.transform = `translateX(${sh}px)`; });
+				e.trk.querySelectorAll('.hl').forEach((h) => h.classList.remove('on'));
+			}
+			setHeld(r, v.tension, 0, (kind === 'dot' ? (s.d + .5) * W : (base + .5) * W) + px - 20);
+			if (cfg.push) preview(r, kind, s, base, wanted);
+		};
+		const up = () => {
+			e.trk.removeEventListener('pointermove', move); e.trk.removeEventListener('pointerup', up); e.trk.removeEventListener('pointercancel', up);
+			const d = drag; drag = null; setHeld(r, 0);
+			e.trk.querySelectorAll('.hl').forEach((h) => h.classList.remove('on'));
+			if (!d.moved) { click(d, ev); return; }
+			if (d.kind === 'day') return;
+			// release: the data moves, the elements spring and glide to it
+			e.dots.forEach((x) => { x.classList.remove('dragging', 'pull'); x.classList.add('sprung'); });
+			e.bar.classList.remove('dragging'); e.bar.style.transform = ''; e.ring.style.transform = '';
+			if (d.kind === 'dot') {
+				const s = r.s.find((q) => q.id === d.sid);
+				const lo = Math.min(...r.s.map((q) => q.d)), hi = Math.max(...r.s.map((q) => q.d));
+				const toMerge = cfg.squeeze ? r.s.filter((q) => q !== s && ((s.d === lo && q.d > s.d && q.d <= d.target) || (s.d === hi && q.d < s.d && q.d >= d.target))) : [];
+				const from = s.d; s.d = d.target;
+				for (const q of toMerge) { s.t.push(...q.t); r.s.splice(r.s.indexOf(q), 1); }
+				if (!toMerge.length) { const o = r.s.find((q) => q !== s && q.d === s.d); if (o) { o.t.push(...s.t); r.s.splice(r.s.indexOf(s), 1); } }
+			} else {
+				const by = d.target - Math.min(...r.s.map((q) => q.d));
+				r.s.forEach((q) => (q.d += by)); if (r.due < Math.max(...r.s.map((q) => q.d))) r.due = Math.max(...r.s.map((q) => q.d));
+			}
+			layout(); afterMove(r);
+			setTimeout(() => e.dots.forEach((x) => x.classList.remove('sprung')), 500);
+		};
+		e.trk.addEventListener('pointermove', move); e.trk.addEventListener('pointerup', up); e.trk.addEventListener('pointercancel', up);
+	}
+	function click(d, ev) {
+		const r = d.r, e = els[r.id]; closePop();
+		if (d.kind === 'dot' && cfg.popover) openNode(r, d.sid, e.dots.get(d.sid));
+		else if (d.kind === 'bar' && cfg.barPop) openBar(r, e.bar, ev);
+		else if (d.kind === 'day' && cfg.dayPop) openDay(d.day0, ev);
+	}
+
+	// ---- the popovers, and dragging a task out of one ----
+	function row(c, r, sid, ti, t, label) {
+		return `<li data-r="${r.id}" data-sid="${sid}" data-ti="${ti}" style="--c:${r.color}"><span class="gr">⋮⋮</span><i></i><span>${t.n}${label ? ` <span style="color:var(--faint)">· ${r.title}</span>` : ''}</span><span class="m num">${fmt(t.m)}</span></li>`;
+	}
+	function bind(p) { p.querySelectorAll('li[data-sid]').forEach((li) => (li.onpointerdown = (ev) => peel(ev, li, p))); }
+	function openNode(r, sid, anchor) {
+		const s = r.s.find((q) => q.id === sid); if (!s) return;
+		pop = document.createElement('div'); pop.className = 'pop';
+		pop.innerHTML = `<h5><span>${r.title} · Dec ${DATE0 + s.d}</span><span class="num">${fmt(total(s))}</span></h5><ul>${s.t.map((t, i) => row(0, r, sid, i, t)).join('')}</ul>${s.t.length === 1 ? `<div style="padding:4px 6px;color:var(--faint);font-size:11.5px">Only task here: dragging it moves the dot itself.</div>` : ''}`;
+		const b = anchor.getBoundingClientRect(); place(pop, b.left - 20, b.bottom + 10); bind(pop);
+	}
+	function openBar(r, anchor) {
+		const days = [...new Set(r.s.map((s) => s.d))].sort((a, b) => a - b);
+		pop = document.createElement('div'); pop.className = 'pop';
+		pop.innerHTML = `<h5><span>${r.title} · all tasks</span><span class="num">${fmt(r.s.reduce((a, s) => a + total(s), 0))}</span></h5>` + days.map((d) => { const s = r.s.find((q) => q.d === d); return `<div class="grp"><div class="cd" style="--c:${r.color}">Dec ${DATE0 + d}<span class="num" style="margin-left:auto">${fmt(total(s))}</span></div><ul>${s.t.map((t, i) => row(0, r, s.id, i, t)).join('')}</ul></div>`; }).join('');
+		const b = anchor.getBoundingClientRect(); place(pop, b.left, b.bottom + 12); bind(pop);
+	}
+	function openDay(day, ev) {
+		const list = rows.flatMap((r) => r.s.filter((s) => s.d === day).map((s) => ({ r, s })));
+		const projects = [...new Set(list.map((x) => x.r.code))];
+		pop = document.createElement('div'); pop.className = 'pop';
+		const used = list.reduce((a, x) => a + total(x.s), 0);
+		pop.innerHTML = `<h5><span>${DAYNAMES[(day) % 7]} Dec ${DATE0 + day}</span><span class="num">${fmt(used)} of 2h</span></h5>` + (projects.map((p) => `<div class="grp">${tag(p, list.find((x) => x.r.code === p).r.color)}<ul>${list.filter((x) => x.r.code === p).flatMap((x) => x.s.t.map((t, i) => row(0, x.r, x.s.id, i, t, 1))).join('')}</ul></div>`).join('') || '<div style="padding:6px;color:var(--faint)">Nothing planned.</div>');
+		place(pop, ev.clientX - 20, ev.clientY + 14); bind(pop);
+	}
+	function peel(ev, li, p) {
+		const r = byId[li.dataset.r], sid = li.dataset.sid, ti = +li.dataset.ti, e = els[r.id];
+		const s = r.s.find((q) => q.id === sid), single = s.t.length === 1;
+		const sx = ev.clientX, sy = ev.clientY; let started = false, f, tl, target = s.d;
+		const srcEl = e.dots.get(sid);
+		const mv = (m) => {
+			if (!started && Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return;
+			if (!started) {
+				started = true; li.classList.add('src'); p.classList.add('fade');
+				f = document.createElement('i'); f.className = 'fdot'; f.style.setProperty('--c', r.color); document.body.append(f);
+				if (cfg.peel === 'split' && !single) { srcEl.classList.add('shrunk'); tl = document.createElement('i'); tl.className = 'tetherl'; tl.style.setProperty('--c', r.color); document.body.append(tl); }
+				if (single) srcEl.classList.add('dragging');
+			}
+			const rect = e.trk.getBoundingClientRect(), tx = Math.max(rect.left, Math.min(rect.right - 1, m.clientX));
+			const wantedDay = (m.clientX - rect.left) / W - .5, v = visual(r, 0, wantedDay);
+			target = Math.max(minDay(r), Math.min(N - 1, Math.round(wantedDay)));
+			const cy = rect.top + rect.height / 2;
+			const fx = v.tension > 0 ? rect.left + (minDay(r) + .5) * W + v.off : m.clientX;
+			f.style.left = fx + 'px'; f.style.top = (m.clientY * .25 + cy * .75) + 'px';
+			if (single) srcEl.style.transform = `translateX(${fx - (rect.left + (s.d + .5) * W)}px)`;
+			e.trk.querySelectorAll('.hl').forEach((h) => { h.style.left = target * W + 'px'; h.classList.add('on'); });
+			if (tl) { const a = srcEl.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2, dx = fx - ax, dy = parseFloat(f.style.top) - ay; tl.style.left = ax + 'px'; tl.style.top = ay + 'px'; tl.style.width = Math.hypot(dx, dy) + 'px'; tl.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`; }
+			setHeld(r, v.tension, 0, (minDay(r) + .5) * W + v.off - 20);
+		};
+		const up = () => {
+			removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+			if (!started) return;
+			f.remove(); tl?.remove(); setHeld(r, 0); e.trk.querySelectorAll('.hl').forEach((h) => h.classList.remove('on'));
+			srcEl.classList.remove('shrunk', 'dragging'); srcEl.classList.add('sprung'); srcEl.style.transform = '';
+			closePop();
+			if (target !== s.d) { single ? merge(r, sid, target) : merge(r, sid, target, ti); }
+			layout(); afterMove(r); setTimeout(() => e.dots.forEach((x) => x.classList.remove('sprung')), 500);
+		};
+		addEventListener('pointermove', mv); addEventListener('pointerup', up);
+	}
+
+	// ---- a requirement moved later: the dependents' hatch grows, then "Replan around it?" ----
+	function preview(r, kind, s, base, wanted) {
+		const newEnd = kind === 'dot' ? Math.max(wanted + (lastWork(r) - s.d) * (s.d === lastWork(r) ? 0 : 0), s.d === lastWork(r) ? wanted : lastWork(r)) : lastWork(r) + (wanted - base);
+		for (const q of rows) if (q.after.includes(r.id)) { const e = els[q.id]; const w = Math.max(minDay(q), Math.round(newEnd) + 1); e.gh.style.transition = 'none'; e.gh.style.width = w * W + 'px'; e.dots.forEach((d, id) => d.classList.toggle('conflict', q.s.find((z) => z.id === id).d < w)); }
+	}
+	function afterMove(r) {
+		const deps = rows.filter((q) => q.after.includes(r.id));
+		for (const q of deps) els[q.id].gh.style.transition = '';
+		if (!cfg.push || !deps.length) return;
+		if (!deps.some((q) => q.s.some((z) => z.d < minDay(q)))) return;
+		askReplan(r, deps);
+	}
+	function replan(mode, r) {
+		const order = []; const visit = (x) => rows.filter((q) => q.after.includes(x.id)).forEach((q) => { order.push(q); visit(q); }); visit(r);
+		for (const q of order) {
+			const lim = minDay(q), sorted = [...q.s].sort((a, b) => a.d - b.d);
+			if (!sorted.length || sorted[0].d >= lim) continue;
+			const move = mode === 'keep' ? sorted.filter((z) => !z.pin) : sorted;
+			if (mode === 'none') continue;
+			const shift = lim - Math.min(...move.map((z) => z.d)); move.forEach((z) => (z.d += shift));
+			q.due = Math.max(q.due, ...q.s.map((z) => z.d));
+		}
+		layout();
+	}
+	function askReplan(r, deps) {
+		closePop();
+		const opts = [['keep', 'Move the rest after it', 'Days you pinned by hand stay where they are.'], ['all', 'Move everything after it', 'Pinned days too; the same gaps as before.'], ['none', 'Leave them', 'Keep the hatch and the lock; I’ll sort it out.']];
+		const body = (kind) => `<div class="rp"><h4>${r.title} now ends after ${deps.map((d) => d.title).join(' and ')} start${deps.length > 1 ? '' : 's'}</h4><p>Replan around it?</p>${opts.map((o, i) => `<label><input type="radio" name="rp${uid}" value="${o[0]}" ${i === 0 ? 'checked' : ''}><span>${o[1]}<small>${o[2]}</small></span></label>`).join('')}<div class="act"><button class="btn" data-no>No</button><button class="btn pri" data-ok>Replan</button></div></div>`;
+		const wire = (box, done) => { box.querySelector('[data-ok]').onclick = () => { replan(box.querySelector('input:checked').value, r); done(); }; box.querySelector('[data-no]').onclick = done; };
+		if (cfg.push === 'dialog') {
+			const w = document.createElement('div'); w.className = 'dlgwrap'; w.innerHTML = `<div class="pop">${body()}</div>`; host.parentElement.append(w); wire(w, () => w.remove());
+		} else if (cfg.push === 'toast') {
+			const t = document.createElement('div'); t.className = 'pop toast';
+			t.innerHTML = `<span><b>${r.title}</b> now ends after ${deps.map((d) => d.title).join(', ')} start${deps.length > 1 ? '' : 's'}. Replan around it?</span><span class="opts rp">${opts.map((o, i) => `<label title="${o[2]}"><input type="radio" name="rp${uid}" value="${o[0]}" ${i === 0 ? 'checked' : ''}>${o[1]}</label>`).join('')}</span><span class="act"><button class="btn" data-no>No</button><button class="btn pri" data-ok>Replan</button></span>`;
+			host.parentElement.append(t); wire(t, () => t.remove());
+		} else {
+			pop = document.createElement('div'); pop.className = 'pop'; pop.innerHTML = body();
+			const b = els[r.id].trk.getBoundingClientRect(); place(pop, b.left + (Math.max(...r.s.map((s) => s.d)) - 3) * W, b.bottom + 6); wire(pop, closePop);
+		}
+	}
+	host.closest('.stage')?.querySelector('.reset')?.addEventListener('click', () => { host.closest('.stage').querySelectorAll('.dlgwrap,.toast').forEach((x) => x.remove()); mount(host, cfg); });
+}
+
+// ---- variants. Round N is appended; nothing is removed here. ----------------------------------------
+const demo = (cfg, hint) => ({ live: cfg, hint });
+const V = [
+{ id:'w1', round:1, group:'1 · Waits as a ghost (T1)', sub:'Hover or click the lock beside a waiting item.', title:'W1 · Dependent-coloured hatch, paler work bar', note:'The wait is hatched in the waiting item’s own colour from today to the day its blocker finishes; the work bar after it is a paler fill, so a waiting item reads as "not yet" even without the lock.', live:{ rows:['essay','lab5','lab6'], wait:'col', work:'pale' }, hint:'The lock in the label lights the requirements list; clicking pins it.' },
+{ id:'w2', round:1, group:'1 · Waits as a ghost (T1)', title:'W2 · Grey ghost, dashed work bar', note:'The ghost is the neutral grey of the old mockup; the work bar is an outline (dashed) until the blocker is done, then it fills solid. Colour only appears when work is workable.', live:{ rows:['essay','lab5','lab6'], wait:'grey', work:'dashed' }, hint:'' },
+{ id:'w3', round:1, group:'1 · Waits as a ghost (T1)', title:'W3 · Dense hatch, red cap on the bar', note:'A denser coloured hatch, and the work bar carries a short red cap at its start, the same red as the lock, so the pair reads as one object: lock, then bar.', live:{ rows:['essay','lab5','lab6'], wait:'dense', work:'cap' }, hint:'' },
+
+{ id:'d1', round:1, group:'2 · Click a dot, drag a task out of it', sub:'Click a dot with a number (two tasks): the list opens. Drag a task onto another day.', title:'D1 · Lift out: the task becomes a floating dot', note:'The list dims and a second dot, in the project colour, follows the pointer and snaps to day columns (the day lights up). The source dot stays put until the drop. A dot with a single task is the dot itself: it slides with the pointer.', live:{ rows:['essay','lab5'], wait:'col', popover:true, peel:'lift', elastic:{max:.7,k:.6,band:true} }, hint:'Try Essay, Dec 9 (2 tasks) and Lab 5, Dec 14 (1 task).' },
+{ id:'d2', round:1, group:'2 · Click a dot, drag a task out of it', title:'D2 · Split: a thread ties the new dot to the old one', note:'Same, but the source dot shrinks by the task’s share and a thin thread joins it to the dot you are pulling, so it reads as one dot splitting into two.', live:{ rows:['essay','lab5'], wait:'col', popover:true, peel:'split', elastic:{max:.7,k:.6,band:true} }, hint:'Try Essay, Dec 9 (2 tasks).' },
+
+{ id:'y1', round:1, group:'3 · Click a day: all of its tasks, by project', sub:'Click empty space on a day, e.g. Dec 9 or Dec 10 on any row.', title:'Y1 · Day list grouped by project', note:'The day popover lists the day’s tasks under each project’s coloured code, with the day’s used time against the daily limit. Each task drags out exactly like the dot list.', live:{ rows:['essay','logo','lab5'], wait:'col', popover:true, dayPop:true, peel:'lift', elastic:{max:.7,k:.6,band:true} }, hint:'Day 3 (Dec 10) has Essay and Draft logo tasks.' },
+
+{ id:'s1', round:1, group:'4 · Squeeze: drag an end dot inward', sub:'Drag the first or last dot of a route toward the middle.', title:'S1 · The route ends at its last dot; the deadline is a dotted tail', note:'The sessions between the old end and the new one fold into the dot you dropped. The bar now ends at the last dot, and a dotted tail runs on to the deadline ring so you still see the buffer.', live:{ rows:['essay','logo'], wait:'col', squeeze:'tail' }, hint:'Pull Draft logo’s last dot (Dec 15) left: its earlier sessions follow.' },
+{ id:'s2', round:1, group:'4 · Squeeze: drag an end dot inward', title:'S2 · The deadline ring detaches (dashed ring, no tail)', note:'Nothing joins the bar to the deadline: the ring is a dashed outline sitting where the deadline is. Quieter, and a long buffer does not draw a long line.', live:{ rows:['essay','logo'], wait:'col', squeeze:'det' }, hint:'' },
+
+{ id:'b1', round:1, group:'5 · Drag the whole bar', sub:'Press the bar between the dots and drag; click it for the list by day.', title:'B1 · Grip marks on the bar', note:'The bar gets a small two-line grip so it reads as grabbable; dragging slides every dot and the ring together. Click without moving opens all the bar’s tasks grouped by day.', live:{ rows:['essay','logo'], wait:'col', barDrag:true, barPop:true, popover:true, peel:'lift', squeeze:'tail', elastic:{max:.7,k:.6,band:true} }, hint:'Drag Essay’s bar; click it for its tasks.' },
+
+{ id:'e1', round:1, group:'6 · Elastic: dragging earlier than a requirement allows', sub:'Drag Lab 5 (or a dot of it) to the left, into the hatch.', title:'E1 · Soft elastic: about 0.7 day, band that thins', note:'Past the first allowed day the dot keeps following, but the pull gets heavier, up to a maximum of 0.7 of a day. A red line from the limit thins as it stretches, and a lock chip "after Essay" fades up. Release and it springs back.', live:{ rows:['essay','lab5'], wait:'col', barDrag:true, elastic:{max:.7,k:.6,band:true} }, hint:'' },
+{ id:'e2', round:1, group:'6 · Elastic: dragging earlier than a requirement allows', title:'E2 · Firm elastic: about 0.4 day, no band', note:'Stiffer: it barely gives (0.4 of a day), no drawn band, just the wall at the limit and the chip. Feels more like hitting a rubber stop than pulling a string.', live:{ rows:['essay','lab5'], wait:'col', barDrag:true, elastic:{max:.4,k:.35,band:false} }, hint:'' },
+{ id:'e3', round:1, group:'6 · Elastic: dragging earlier than a requirement allows', title:'E3 · Loose elastic: about 1.2 days, long band', note:'The most give (1.2 days) with a long, thin band: it is obvious that you are pulling against something. Risk: it nearly reaches the next column, so the snap target is less clear.', live:{ rows:['essay','lab5'], wait:'col', barDrag:true, elastic:{max:1.2,k:.9,band:true} }, hint:'' },
+
+{ id:'r1', round:1, group:'7 · A requirement moved later: replan around it?', sub:'Drag Essay’s last dot (or its bar) right, past Dec 14.', title:'R1 · Anchored popover under the moved route', note:'Lab 5 and Lab 6 get the coloured hatch up to where Essay now ends, and the sessions caught under it show a red ring. On the drop, a popover opens under Essay’s route with three exclusive choices and Replan / No.', live:{ rows:['essay','lab5','lab6'], wait:'col', barDrag:true, push:'pop' }, hint:'Pinned sessions have a small lime dot (Essay Dec 10, Lab 5 Dec 15).' },
+{ id:'r2', round:1, group:'7 · A requirement moved later: replan around it?', title:'R2 · Dialog', note:'A small centred dialog over a dimmed timeline. Most deliberate; it interrupts. Same three choices and buttons.', live:{ rows:['essay','lab5','lab6'], wait:'col', barDrag:true, push:'dialog' }, hint:'' },
+{ id:'r3', round:1, group:'7 · A requirement moved later: replan around it?', title:'R3 · Toast with the choices inline', note:'A bar at the bottom of the chart with the three choices as chips; the timeline stays fully visible and the hatch keeps showing while you decide. Lightest; the choices are terse.', live:{ rows:['essay','lab5','lab6'], wait:'col', barDrag:true, push:'toast' }, hint:'' }
+];
+
+// ---- gallery: Saved persists in localStorage; Save never removes from Variants ------------------
+const KEY = 'timeline-nodes-saved';
+let saved; try { saved = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { saved = new Set(); }
+let view = 'all';
+const grid = document.getElementById('grid');
+function render() {
+	document.getElementById('count').textContent = saved.size ? `(${saved.size})` : '';
+	document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+	const list = V.filter((v) => view === 'all' || saved.has(v.id));
+	grid.innerHTML = list.length ? '' : '<p class="empty">Nothing saved yet. Hit Save on any variant under Variants.</p>';
+	let last = '';
+	for (const v of list) {
+		if (view === 'all' && v.group !== last) { grid.insertAdjacentHTML('beforeend', `<h2 class="grp">${v.group}${v.sub ? `<small>${v.sub}</small>` : ''}</h2>`); last = v.group; }
+		const el = document.createElement('div');
+		el.className = 'card' + (saved.has(v.id) ? ' saved' : '');
+		el.style.gridColumn = '1 / -1';
+		el.innerHTML = `<div class="stage"><button class="reset">Reset</button>${v.hint ? `<p class="try">${v.hint}</p>` : ''}<div class="chart"></div></div><div class="meta"><div><b>${v.title}</b><small>Round ${v.round}</small><p>${v.note}</p></div><button class="save" aria-pressed="${saved.has(v.id)}">${saved.has(v.id) ? 'Saved' : 'Save'}</button></div>`;
+		el.querySelector('.save').onclick = () => { saved.has(v.id) ? saved.delete(v.id) : saved.add(v.id); try { localStorage.setItem(KEY, JSON.stringify([...saved])); } catch {} render(); };
+		grid.append(el);
+		mount(el.querySelector('.chart'), v.live);
+	}
+}
+document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { view = b.dataset.view; render(); }));
+render();
+</script>
+</body>
+</html>
