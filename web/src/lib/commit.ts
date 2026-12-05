@@ -8,6 +8,7 @@ import { m } from './paraglide/messages.js';
 import { localDate } from './date.js';
 import { fold } from './search.js';
 import type { Item, Row } from './supabase.js';
+import { target, waiter, type Dep } from './deps.js';
 
 const unique = (xs: string[]) => [...new Set(xs)];
 
@@ -28,7 +29,7 @@ interface Source {
 	today: string;
 	projects: Row<'projects'>[];
 	items: Item[];
-	deps: Row<'item_deps'>[];
+	deps: Dep[];
 	/** Newest first. */
 	commits: Row<'commits'>[];
 	/** What an item is (its first built-in label), so a sub-item line can say it. */
@@ -56,7 +57,7 @@ export function buildContext(d: Source, head: { project: string | null }): Commi
 			hash: hash.get(i.id) ?? '',
 			done: !!i.done_at
 		}] : []),
-		deps: d.deps.map((x) => [x.item_id, x.depends_on]),
+		deps: d.deps.map((x) => [waiter(x), target(x)]),
 		names: commitNames()
 	};
 }

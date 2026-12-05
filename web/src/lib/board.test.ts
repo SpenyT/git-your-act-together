@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { blockers, canWaitOn, comparator, DEFAULT_DRAFT, matches, nextDraft, type BoardTicket } from './board.js';
+import { canWaitOn, comparator, DEFAULT_DRAFT, matches, nextDraft, type BoardTicket } from './board.js';
 
 const t = (id: string, o: Partial<BoardTicket> = {}): BoardTicket => ({
 	id,
@@ -35,22 +35,6 @@ test('each sort orders by its own key, and priority breaks the ties', () => {
 test('a ticket with no project sorts by project ahead of the named ones', () => {
 	const none = t('none', { project_id: null });
 	expect(ids([t('a'), none].sort(comparator('project', code)))).toEqual(['none', 'a']);
-});
-
-test('a ticket is blocked by the unfinished tickets it waits on, not the finished ones', () => {
-	const a = t('a');
-	const b = t('b', { status: 'done' });
-	const c = t('c', { done_at: '2026-12-01' });
-	const d = t('d');
-	const byId = new Map([a, b, c, d].map((x) => [x.id, x]));
-	const deps = [
-		{ item_id: 'a', depends_on: 'b' },
-		{ item_id: 'a', depends_on: 'c' },
-		{ item_id: 'a', depends_on: 'd' },
-		{ item_id: 'x', depends_on: 'd' }
-	];
-	expect(blockers('a', deps, byId)).toEqual(['d']);
-	expect(blockers('d', deps, byId)).toEqual([]);
 });
 
 test('After offers open tickets the engine allows: never one that would make a loop, itself, or its own pieces', () => {

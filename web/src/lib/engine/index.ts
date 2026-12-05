@@ -215,10 +215,12 @@ export function workspace(snapshot: Snapshot) {
 		rollup: (): Rollup => JSON.parse(ws.rollup()),
 		/** Why `child` (null: a new item) can't go under `parent`; null if it can. */
 		canNest: (child: string | null, parent: string) => (ws.can_nest(child ?? undefined, parent) ?? null) as Rule | null,
-		/** Why `item` can't wait on `on`; null if it can. */
-		canWait: (item: string, on: string) => (ws.can_wait(item, on) ?? null) as Rule | null,
-		/** Every item `item` can't wait on. */
-		notWaitable: (item: string): Set<string> => new Set(ws.not_waitable(item)),
+		/** Why `waiter` can't wait on `on` (each an item or a project id); null if it can. */
+		canWait: (waiter: string, on: string) => (ws.can_wait(waiter, on) ?? null) as Rule | null,
+		/** Every item and project `waiter` can't wait on. */
+		notWaitable: (waiter: string): Set<string> => new Set(ws.not_waitable(waiter)),
+		/** The unfinished items and projects holding `id` back: its own waits, then those of what it sits in. */
+		blockers: (id: string): string[] => ws.blockers(id),
 		/** The item and everything inside it. */
 		subtree: (id: string): string[] => ws.subtree(id),
 		/** Why project `child` (null: a new one) can't go inside `parent`; null if it can. */

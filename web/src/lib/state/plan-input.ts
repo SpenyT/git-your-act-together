@@ -12,8 +12,8 @@ interface Rows {
 	availability: Row<'availability'>[];
 	overrides: Row<'day_overrides'>[];
 	pins?: Row<'pins'>[];
-	/** item_id waits on depends_on. */
-	deps?: Row<'item_deps'>[];
+	/** An item or project (item_id/project_id) waits on an item or project (on_item/on_project). */
+	deps?: Pick<Row<'deps'>, 'item_id' | 'project_id' | 'on_item' | 'on_project'>[];
 	skips?: Row<'skips'>[];
 	labels?: Pick<Row<'labels'>, 'id' | 'key'>[];
 	itemLabels?: Pick<Row<'item_labels'>, 'item_id' | 'label_id' | 'cascade'>[];
@@ -57,7 +57,7 @@ export function buildSnapshot(rows: Pick<Rows, 'projects' | 'items' | 'logs' | '
 			difficulty: i.difficulty,
 			unblocked: i.unblocked
 		})),
-		deps: (rows.deps ?? []).map((d) => [d.item_id, d.depends_on]),
+		deps: (rows.deps ?? []).map((d) => [d.item_id ?? d.project_id ?? '', d.on_item ?? d.on_project ?? '']),
 		labels: (rows.labels ?? []).map((l) => ({ id: l.id, key: l.key })),
 		labelled: [
 			...(rows.itemLabels ?? []).map((l) => ({ owner: l.item_id, label: l.label_id, cascade: l.cascade })),

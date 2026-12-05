@@ -48,7 +48,10 @@ test('the snapshot gives the engine each item with its logged minutes and its pl
 				item('backlog', { due_at: null, project_id: null })
 			],
 			logs: [log('a', 45), log('a', 15), log('s', 30)],
-			deps: [{ user_id: 'u', workspace_id: 'w', item_id: 'a', depends_on: 'backlog', created_at: '' }],
+			deps: [
+				{ item_id: 'a', project_id: null, on_item: 'backlog', on_project: null },
+				{ item_id: null, project_id: 'c', on_item: 'a', on_project: null }
+			],
 			labels: [{ id: 'x', key: 'exam' }],
 			itemLabels: [{ item_id: 'a', label_id: 'x', cascade: true }],
 			projectLabels: [{ project_id: 'c', label_id: 'x', cascade: false }]
@@ -60,7 +63,10 @@ test('the snapshot gives the engine each item with its logged minutes and its pl
 		{ id: 's', project_id: 'c', parent_id: 'a', due: '2026-10-14', est: 30, logged: 30, done: true, difficulty: 3, unblocked: false },
 		{ id: 'backlog', project_id: null, parent_id: null, due: null, est: 120, logged: 0, done: false, difficulty: 3, unblocked: false }
 	]);
-	expect(snap.deps).toEqual([['a', 'backlog']]);
+	expect(snap.deps).toEqual([
+		['a', 'backlog'],
+		['c', 'a']
+	]); // an item or a project waits; the engine tells them apart by id
 	expect(snap.labels).toEqual([{ id: 'x', key: 'exam' }]);
 	expect(snap.labelled).toEqual([
 		{ owner: 'a', label: 'x', cascade: true },

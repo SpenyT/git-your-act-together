@@ -84,11 +84,11 @@
 	}
 
 	/** What it waits on: saved for a ticket, picked so far for a draft. */
-	const after = $derived(id ? data.deps.filter((x) => x.item_id === id).map((x) => x.depends_on) : (d?.after ?? []));
-	const titleOf = (tid: string) => data.ticketById.get(tid)?.title ?? '';
-	/** The colour of a ticket's project, for the edge of its chip (as on the board's cards). */
+	const after = $derived(id ? data.waitsOf(id) : (d?.after ?? []));
+	const titleOf = (tid: string) => data.nameOf(tid);
+	/** The colour of a ticket's project (or of the project itself), for the edge of its chip (as on the board's cards). */
 	const edge = (tid: string) => {
-		const c = data.projectById.get(data.ticketById.get(tid)?.project_id ?? '');
+		const c = data.projectById.get(tid) ?? data.projectById.get(data.ticketById.get(tid)?.project_id ?? '');
 		return `--c: ${c ? projectColor(c.color) : 'var(--line-strong)'}`;
 	};
 	function stopWaiting(tid: string) {
@@ -107,10 +107,10 @@
 	const found = $derived.by(() => {
 		const q = find.trim().toLowerCase();
 		const refused = id ? data.ws.notWaitable(id) : null;
-		return data.tickets
-			.filter((c) => !after.includes(c.id) && canWaitOn(c, refused))
-			.filter((c) => !q || `${data.projectById.get(c.project_id)?.code ?? ''} ${c.title}`.toLowerCase().includes(q))
-			.slice(0, 8);
+		// tickets first, then projects (waiting on one waits on all its unfinished work)
+		const tickets = data.tickets.filter((c) => !after.includes(c.id) && canWaitOn(c, refused)).map((c) => ({ id: c.id, code: data.projectById.get(c.project_id)?.code ?? '', title: c.title }));
+		const projects = data.waitableProjects(id ?? null, after, id ? null : d?.project).map(({ project: p }) => ({ id: p.id, code: m.wait_kind_project(), title: data.pathOf(p.id) }));
+		return [...tickets, ...projects].filter((c) => !q || `${c.code} ${c.title}`.toLowerCase().includes(q)).slice(0, 8);
 	});
 	function findKey(e: KeyboardEvent) {
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -297,7 +297,7 @@
 						<ul id="tp-found" class="found" role="listbox" aria-label={m.ticket_after_search()}>
 							{#each found as c, i (c.id)}
 								<li role="option" aria-selected={i === hi} class:on={i === hi} style={edge(c.id)} onpointerdown={(e) => (e.preventDefault(), pickFound(c.id))} onpointermove={() => (hi = i)}>
-									<span class="fc">{data.projectById.get(c.project_id)?.code}</span>{c.title}
+									<span class="fc">{c.code}</span>{c.title}
 								</li>
 							{:else}
 								<li class="none" role="presentation">{m.ticket_after_none()}</li>

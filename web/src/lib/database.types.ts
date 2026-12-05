@@ -111,6 +111,50 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"deps": {
+                  Row: {
+                    "created_at": string,"id": string,"item_id": string | null,"on_item": string | null,"on_project": string | null,"project_id": string | null,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"item_id"?: string | null,"on_item"?: string | null,"on_project"?: string | null,"project_id"?: string | null,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"item_id"?: string | null,"on_item"?: string | null,"on_project"?: string | null,"project_id"?: string | null,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "deps_item_id_workspace_id_fkey"
+      columns: ["item_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "deps_on_item_workspace_id_fkey"
+      columns: ["on_item","workspace_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "deps_on_project_workspace_id_fkey"
+      columns: ["on_project","workspace_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "deps_project_id_workspace_id_fkey"
+      columns: ["project_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "deps_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"devices": {
                   Row: {
                     "created_at": string,"id": string,"label": string,"last_seen_at": string,"revoked_at": string | null,"session_id": string | null,"user_id": string
@@ -124,38 +168,6 @@ isOneToOne: false
                   }
                   Relationships: [
                     
-                  ]
-                },"item_deps": {
-                  Row: {
-                    "created_at": string,"depends_on": string,"item_id": string,"user_id": string,"workspace_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "created_at"?: string,"depends_on": string,"item_id": string,"user_id"?: string,"workspace_id"?: string
-                  }
-                  Update: {
-                    "created_at"?: string,"depends_on"?: string,"item_id"?: string,"user_id"?: string,"workspace_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "item_deps_depends_on_workspace_id_fkey"
-      columns: ["depends_on","workspace_id"]
-isOneToOne: false
-      referencedRelation: "items"
-      referencedColumns: ["id","workspace_id"]
-    },{
-      foreignKeyName: "item_deps_item_id_workspace_id_fkey"
-      columns: ["item_id","workspace_id"]
-isOneToOne: false
-      referencedRelation: "items"
-      referencedColumns: ["id","workspace_id"]
-    },{
-      foreignKeyName: "item_deps_workspace_id_fkey"
-      columns: ["workspace_id"]
-isOneToOne: false
-      referencedRelation: "workspaces"
-      referencedColumns: ["id"]
-    }
                   ]
                 },"item_labels": {
                   Row: {

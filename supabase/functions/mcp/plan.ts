@@ -77,7 +77,7 @@ function engine() {
 export async function loadData(db: SupabaseClient, decrypt: (table: 'projects' | 'items' | 'labels', row: Row) => Promise<Row> = (_t, r) => Promise.resolve(r)): Promise<Data> {
 	// ponytail: PostgREST caps a response at 1000 rows, as in the app; page `logs` when a user nears it.
 	const q = (t: string) => db.from(t).select('*');
-	const res = await Promise.all(['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'item_deps', 'skips', 'calendars', 'busy_blocks', 'labels', 'item_labels', 'project_labels'].map(q));
+	const res = await Promise.all(['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'deps', 'skips', 'calendars', 'busy_blocks', 'labels', 'item_labels', 'project_labels'].map(q));
 	const failed = res.find((r) => r.error);
 	if (failed?.error) throw new Error(failed.error.message);
 	const [rawProjects, rawItems, logs, availability, overrides, pins, deps, skips, calendars, blocks, rawLabels, itemLabels, projectLabels] = res.map((r) => (r.data ?? []) as Row[]);
@@ -92,6 +92,21 @@ export async function loadData(db: SupabaseClient, decrypt: (table: 'projects' |
 	const busyByDate: Record<string, number> = {};
 	for (const b of blocks) if (on.has(b.calendar_id)) busyByDate[b.date] = Math.min(1440, (busyByDate[b.date] ?? 0) + b.minutes);
 	return { projects, items, logs, availability, overrides, pins, deps, skips, labels, itemLabels, projectLabels, busyByDate };
+}
+
+/** Why one of these waits ([waiter, what it waits on], item or project ids) breaks a rule in `data`, as the rule code; null if none does. */
+export function waitRefusal(data: Data, tz: string, pairs: [string, string][]): string | null {
+	engine();
+	const ws = new Workspace(JSON.stringify(buildSnapshot(data as unknown as Parameters<typeof buildSnapshot>[0], dayIn(tz))));
+	try {
+		for (const [a, b] of pairs) {
+			const code = ws.can_wait(a, b);
+			if (code) return code;
+		}
+		return null;
+	} finally {
+		ws.free();
+	}
 }
 
 /** The plan and the totals, from one workspace. */

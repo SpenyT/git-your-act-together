@@ -3,6 +3,8 @@ import { sha1, workspace, type Kind, type Rule } from '../engine/index.js';
 import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput, buildSnapshot } from './plan-input.js';
+import { depRow, target, waiter, waitsOf, type Dep } from '../deps.js';
+import { projectTree } from '../projects.js';
 import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
 import { ruleMessage } from '../rules.js';
 import { FIELDS, isSealed, openRow, sealRow, UNREADABLE, type Table } from '../vault.js';
@@ -36,7 +38,7 @@ export interface ItemSnapshot {
 	logs: Row<'logs'>[];
 	pins: Row<'pins'>[];
 	skips: Row<'skips'>[];
-	deps: Row<'item_deps'>[];
+	deps: Dep[];
 	labels: Row<'item_labels'>[];
 }
 
@@ -86,8 +88,8 @@ class AppData {
 	overrides = $state<Row<'day_overrides'>[]>([]);
 	/** Study time placed on a day by hand; the planner works around it. */
 	pins = $state<Row<'pins'>[]>([]);
-	/** item_id waits on depends_on. */
-	deps = $state<Row<'item_deps'>[]>([]);
+	/** An item or project waits on an item or project (see deps.ts). */
+	deps = $state<Dep[]>([]);
 	/** Days an item must not be planned on ("skip for now"). */
 	skips = $state<Row<'skips'>[]>([]);
 	/** Built-in and the user's own labels, and what they are on. */
@@ -195,7 +197,7 @@ class AppData {
 			supabase.from('calendars').select('*').order('created_at'),
 			supabase.from('busy_blocks').select('*'),
 			supabase.from('study').select('*').maybeSingle(),
-			supabase.from('item_deps').select('*'),
+			supabase.from('deps').select('*'),
 			supabase.from('skips').select('*'),
 			supabase.from('commits').select('*').order('at', { ascending: false }).limit(200),
 			supabase.from('layouts').select('*').maybeSingle(),
@@ -432,7 +434,7 @@ class AppData {
 	/** Start listening for changes to this user's rows. Safe to call repeatedly. */
 	subscribe() {
 		if (this.channel) return;
-		const tables = ['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'item_deps', 'skips', 'commits', 'layouts', 'labels', 'item_labels', 'project_labels'] as const;
+		const tables = ['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'deps', 'skips', 'commits', 'layouts', 'labels', 'item_labels', 'project_labels'] as const;
 		let ch = supabase.channel(`sync:${this.userId}`);
 		for (const table of tables) {
 			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
@@ -574,6 +576,7 @@ class AppData {
 				this.projects = this.projects.filter((c) => !gone.has(c.id));
 				this.drop(new Set(this.tickets.filter((i) => gone.has(i.project_id ?? '')).map((i) => i.id)));
 				this.projectLabels = this.projectLabels.filter((l) => !gone.has(l.project_id));
+				this.deps = this.deps.filter((d) => !gone.has(waiter(d)) && !gone.has(target(d)));
 			},
 			() => supabase.from('projects').delete().eq('id', id),
 			{ message: `delete project: ${this.projectById.get(id)?.code ?? ''}` }
@@ -586,7 +589,7 @@ class AppData {
 		this.logs = this.logs.filter((l) => !gone.has(l.item_id));
 		this.pins = this.pins.filter((p) => !gone.has(p.item_id));
 		this.skips = this.skips.filter((s) => !gone.has(s.item_id));
-		this.deps = this.deps.filter((d) => !gone.has(d.item_id) && !gone.has(d.depends_on));
+		this.deps = this.deps.filter((d) => !gone.has(waiter(d)) && !gone.has(target(d)));
 		this.itemLabels = this.itemLabels.filter((l) => !gone.has(l.item_id));
 		// the log keeps its entries; they just no longer point at an item
 		this.commits = this.commits.map((c) => (c.item_id && gone.has(c.item_id) ? { ...c, item_id: null } : c));
@@ -741,9 +744,37 @@ class AppData {
 		return child.id;
 	}
 
-	/** Why `item` can't wait on `on` (itself, its own parent or sub-item, a loop); null if it can. */
-	canWait(item: string, on: string): Rule | null {
-		return this.ws.canWait(item, on);
+	/** Why `from` can't wait on `on` (itself, what it sits in or holds, a loop); null if it can. Each is an item or a project. */
+	canWait(from: string, on: string): Rule | null {
+		return this.ws.canWait(from, on);
+	}
+
+	/** What `id` (an item or a project) waits on. */
+	waitsOf(id: string): string[] {
+		return waitsOf(this.deps, id);
+	}
+
+	/**
+	 * Projects `from` could wait on, in tree order: live ones the engine allows, not in `taken`. A
+	 * draft (`from` null) can't wait on the project it is going into (`inProject`) or one above it.
+	 */
+	waitableProjects(from: string | null, taken: string[] = [], inProject?: string | null) {
+		const refused = from ? this.ws.notWaitable(from) : new Set<string>();
+		for (let p = this.projectById.get(inProject), n = 0; p && n < 4; p = this.projectById.get(p.parent_id), n++) refused.add(p.id);
+		return projectTree(this.projects).filter(({ project: p }) => !p.archived && !taken.includes(p.id) && !refused.has(p.id));
+	}
+
+	/** An item's title or a project's path, for the change log. */
+	nameOf(id: string): string {
+		return this.ticketById.get(id)?.title ?? this.pathOf(id);
+	}
+
+	private depRow(from: string, on: string): Dep {
+		return depRow(from, on, (id) => this.projectById.has(id), { user_id: this.userId, workspace_id: this.workspaceId });
+	}
+
+	private waits(from: string, on: string) {
+		return this.deps.some((d) => waiter(d) === from && target(d) === on);
 	}
 
 	/** The project named `code` inside `parentId`, made if there isn't one. Returns its id. */
@@ -772,43 +803,50 @@ class AppData {
 
 	// ---- Dependencies, skips ----------------------------------------------------------------
 
-	/** `item` waits on `dependsOn`: a merge. */
-	addDep(item: string, dependsOn: string) {
-		if (this.canWait(item, dependsOn) || this.deps.some((d) => d.item_id === item && d.depends_on === dependsOn)) return;
-		const row: Row<'item_deps'> = { user_id: this.userId, workspace_id: this.workspaceId, item_id: item, depends_on: dependsOn, created_at: new Date().toISOString() };
-		const t = (id: string) => this.ticketById.get(id)?.title ?? '';
+	/** `from` waits on `on`, each an item or a project: a merge. */
+	addDep(from: string, on: string) {
+		if (this.canWait(from, on) || this.waits(from, on)) return;
+		const row = this.depRow(from, on);
 		return this.save(
 			() => {
-				this.forget(item);
+				this.forgetWaiting(from);
 				this.deps = [...this.deps, row];
 			},
-			() => supabase.from('item_deps').insert(row),
-			{ message: `merge: ${t(dependsOn)} into ${t(item)}`, item }
+			() => supabase.from('deps').insert(row),
+			{ message: `merge: ${this.nameOf(on)} into ${this.nameOf(from)}`, item: row.item_id ?? undefined }
 		);
 	}
 
 	/** Many waits at once (an import), as one change in the log. Pairs are [item, waits for]. */
 	addDeps(pairs: [string, string][]) {
-		const fresh = pairs.filter(([a, b], i) => !this.canWait(a, b) && !this.deps.some((d) => d.item_id === a && d.depends_on === b) && pairs.findIndex(([x, y]) => x === a && y === b) === i);
+		const fresh = pairs.filter(([a, b], i) => !this.canWait(a, b) && !this.waits(a, b) && pairs.findIndex(([x, y]) => x === a && y === b) === i);
 		if (!fresh.length) return;
-		const now = new Date().toISOString();
-		const rows: Row<'item_deps'>[] = fresh.map(([item_id, depends_on]) => ({ user_id: this.userId, workspace_id: this.workspaceId, item_id, depends_on, created_at: now }));
+		const rows = fresh.map(([a, b]) => this.depRow(a, b));
 		return this.save(
 			() => (this.deps = [...this.deps, ...rows]),
-			() => supabase.from('item_deps').insert(rows),
+			() => supabase.from('deps').insert(rows),
 			{ message: `merge: ${rows.length} ${rows.length === 1 ? 'dependency' : 'dependencies'}` }
 		);
 	}
 
-	removeDep(item: string, dependsOn: string) {
+	removeDep(from: string, on: string) {
+		const gone = this.deps.filter((d) => waiter(d) === from && target(d) === on).map((d) => d.id);
+		if (!gone.length) return;
 		return this.save(
 			() => {
-				this.forget(item);
-				this.deps = this.deps.filter((d) => !(d.item_id === item && d.depends_on === dependsOn));
+				this.forgetWaiting(from);
+				this.deps = this.deps.filter((d) => !gone.includes(d.id));
 			},
-			() => supabase.from('item_deps').delete().eq('item_id', item).eq('depends_on', dependsOn),
-			{ message: `unmerge: ${this.ticketById.get(dependsOn)?.title ?? ''} from ${this.ticketById.get(item)?.title ?? ''}`, item }
+			() => supabase.from('deps').delete().in('id', gone),
+			{ message: `unmerge: ${this.nameOf(on)} from ${this.nameOf(from)}`, item: this.ticketById.has(from) ? from : undefined }
 		);
+	}
+
+	/** A change to what `id` waits on moves its work: let the planner place it afresh (a project: every item in it). */
+	private forgetWaiting(id: string) {
+		if (!this.projectById.has(id)) return this.forget(id);
+		const inside = new Set(this.ws.projectSubtree(id));
+		for (const t of this.tickets) if (inside.has(t.project_id ?? '')) this.forget(t.id);
 	}
 
 	/** Don't plan this item on this date; the planner works around it. */
@@ -890,7 +928,7 @@ class AppData {
 			logs: this.logs.filter((l) => gone.has(l.item_id)),
 			pins: this.pins.filter((p) => gone.has(p.item_id)),
 			skips: this.skips.filter((s) => gone.has(s.item_id)),
-			deps: this.deps.filter((d) => gone.has(d.item_id) || gone.has(d.depends_on)),
+			deps: this.deps.filter((d) => gone.has(waiter(d)) || gone.has(target(d))),
 			labels: this.itemLabels.filter((l) => gone.has(l.item_id))
 		};
 	}
@@ -899,9 +937,9 @@ class AppData {
 	restore(s: ItemSnapshot) {
 		const first = s.items[0];
 		if (!first || this.ticketById.has(first.id)) return; // nothing to restore, or already back
-		const here = (id: string) => s.items.some((i) => i.id === id) || this.ticketById.has(id);
+		const here = (id: string) => s.items.some((i) => i.id === id) || this.ticketById.has(id) || this.projectById.has(id);
 		// a wait on something that has since been deleted can't come back
-		const deps = s.deps.filter((d) => here(d.item_id) && here(d.depends_on));
+		const deps = s.deps.filter((d) => here(waiter(d)) && here(target(d)));
 		// a label deleted since can't come back on it
 		const labels = s.labels.filter((l) => this.labelById.has(l.label_id));
 		return this.save(
@@ -920,7 +958,7 @@ class AppData {
 					async () => (s.logs.length ? supabase.from('logs').insert(s.logs) : OK),
 					async () => (s.pins.length ? supabase.from('pins').insert(s.pins) : OK),
 					async () => (s.skips.length ? supabase.from('skips').insert(s.skips) : OK),
-					async () => (deps.length ? supabase.from('item_deps').insert(deps) : OK),
+					async () => (deps.length ? supabase.from('deps').insert(deps) : OK),
 					async () => (labels.length ? supabase.from('item_labels').insert(labels) : OK)
 				];
 				for (const step of steps) {

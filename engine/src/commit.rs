@@ -80,7 +80,7 @@ pub struct Context {
     pub projects: Vec<ProjectIn>,
     #[serde(default)]
     pub items: Vec<ItemIn>,
-    /// (item, depends_on)
+    /// (waits, on): each an item or a project id.
     #[serde(default)]
     pub deps: Vec<(String, String)>,
     #[serde(default)]
@@ -123,9 +123,9 @@ pub struct Parsed {
     pub kind: String,
     pub difficulty: u8,
     pub parent_id: Option<String>,
-    /// Items it waits on (commit), or the source of a merge.
+    /// Items and projects it waits on (commit), or the source of a merge.
     pub after: Vec<String>,
-    /// merge: the item that will wait.
+    /// merge: the item or project that will wait.
     pub item_id: Option<String>,
     /// Which of minutes / due / project / kind / difficulty / parent were typed.
     pub explicit: Vec<&'static str>,
@@ -481,9 +481,40 @@ impl Context {
         items.iter().take(4).map(|i| name(i)).collect::<Vec<_>>().join(", ")
     }
 
-    /// The items as a tree with their waits: what decides nesting and waiting (see workspace.rs).
+    /// The items as a tree: what decides nesting (see workspace.rs).
     fn tree(&self) -> Tree {
-        Tree::new(self.items.iter().map(|i| (i.id.as_str(), i.parent_id.as_deref())), self.deps.iter().map(|(a, b)| (a.as_str(), b.as_str())))
+        Tree::new(self.items.iter().map(|i| (i.id.as_str(), i.parent_id.as_deref())), std::iter::empty())
+    }
+
+    /// Items in their projects, projects in theirs, and the waits: what decides waiting (see workspace.rs).
+    fn graph(&self) -> Tree {
+        Tree::build(
+            self.items
+                .iter()
+                .map(|i| (i.id.as_str(), i.parent_id.as_deref().or(Some(i.project_id.as_str())), false))
+                .chain(self.projects.iter().map(|c| (c.id.as_str(), c.parent_id.as_deref(), true))),
+            self.deps.iter().map(|(a, b)| (a.as_str(), b.as_str())),
+        )
+    }
+
+    /// `@CODE` or `@MATH221/labs` as something to wait on; an unknown one is reported.
+    fn project_ref<'a>(&'a self, f: &mut Fields<'a>, t: &Tok) -> Option<&'a ProjectIn> {
+        let code = t.text.trim_start_matches('@');
+        let found = self.project(code);
+        if found.is_none() {
+            let paths: Vec<String> = self.projects.iter().map(|c| self.path(c)).collect();
+            let sug = closest(code, paths.iter().map(String::as_str)).unwrap_or_default();
+            f.add(Level::Error, "unknown_project", t.start, t.end, &[("text", code.to_string()), ("suggestion", sug)]);
+        }
+        found
+    }
+
+    /// One end of a merge: `@project` or an item. (id, name)
+    fn node_ref<'a>(&'a self, f: &mut Fields<'a>, t: &Tok) -> Option<(String, String)> {
+        if t.text.starts_with('@') && !t.quoted {
+            return self.project_ref(f, t).map(|c| (c.id.clone(), self.path(c)));
+        }
+        self.item_ref(f, t).map(|i| (i.id.clone(), i.title.clone()))
     }
 
     fn head_project(&self) -> Option<&ProjectIn> {
@@ -579,6 +610,11 @@ impl Context {
             },
             'D' => f.set_difficulty(&v.text, v),
             'p' => f.parent = self.item_ref(f, v).or(f.parent),
+            _ if v.text.starts_with('@') && !v.quoted => {
+                if let Some(c) = self.project_ref(f, v) {
+                    f.after_projects.push(c);
+                }
+            }
             _ => {
                 if let Some(it) = self.item_ref(f, v) {
                     f.after.push(it);
@@ -653,6 +689,13 @@ impl Context {
         let w = norm(&t.text);
         let next = toks.get(i + 1);
         let refish = |n: &Tok| n.quoted || (n.text.len() >= 4 && n.text.chars().all(|c| c.is_ascii_hexdigit()) && self.items.iter().any(|it| !it.hash.is_empty() && it.hash.starts_with(&n.text.to_lowercase())));
+        if let Some(n) = next.filter(|n| w == "after" && n.text.len() > 1 && n.text.starts_with('@') && !n.quoted) {
+            if let Some(c) = self.project_ref(f, n) {
+                f.after_projects.push(c);
+            }
+            f.mark("after", t.start, n.end);
+            return Some(i + 2);
+        }
         if let Some(n) = next.filter(|n| matches!(w.as_str(), "in" | "after") && refish(n)) {
             if let Some(it) = self.item_ref(f, n) {
                 if w == "in" {
@@ -764,20 +807,20 @@ impl Context {
             f.add(Level::Error, "merge_needs_two", span_start, span_end, &[]);
             return;
         };
-        let (src, dst) = (self.item_ref(f, a), self.item_ref(f, b));
-        let (Some(src), Some(dst)) = (src, dst) else { return };
-        let args = [("title", dst.title.clone()), ("other", src.title.clone())];
-        match self.tree().can_wait(&dst.id, &src.id) {
-            Err(Rule::SelfRef) => f.add(Level::Error, "self_ref", a.start, b.end, &[("title", src.title.clone())]),
+        let (src, dst) = (self.node_ref(f, a), self.node_ref(f, b));
+        let (Some((src, src_name)), Some((dst, dst_name))) = (src, dst) else { return };
+        let args = [("title", dst_name), ("other", src_name.clone())];
+        match self.graph().can_wait(&dst, &src) {
+            Err(Rule::SelfRef) => f.add(Level::Error, "self_ref", a.start, b.end, &[("title", src_name)]),
             Err(Rule::OwnTree) => f.add(Level::Error, "own_tree", a.start, b.end, &args),
             Err(Rule::DepCycle) => f.add(Level::Error, "cycle", a.start, b.end, &args),
             Err(_) => {}
             Ok(()) => {
-                out.after = vec![src.id.clone()];
-                out.item_id = Some(dst.id.clone());
-                if self.deps.iter().any(|(i, d)| *i == dst.id && *d == src.id) {
+                if self.deps.iter().any(|(i, d)| *i == dst && *d == src) {
                     f.add(Level::Warning, "already_merged", a.start, b.end, &args);
                 }
+                out.after = vec![src];
+                out.item_id = Some(dst);
             }
         }
     }
@@ -913,7 +956,7 @@ impl Context {
     /// Waits, and the warnings that come with them.
     fn check_waits(&self, out: &mut Parsed, f: &mut Fields, project: Option<&String>) {
         let span = f.span;
-        out.after = f.after.iter().map(|a| a.id.clone()).collect();
+        out.after = f.after.iter().map(|a| a.id.clone()).chain(f.after_projects.iter().map(|c| c.id.clone())).collect();
         for a in &f.after {
             if a.due > out.due {
                 push(&mut f.diags, Level::Warning, "dep_due_later", span, &[("title", a.title.clone()), ("due", a.due.clone())]);
@@ -945,6 +988,7 @@ struct Fields<'a> {
     new_project: Option<(String, usize, usize)>,
     parent: Option<&'a ItemIn>,
     after: Vec<&'a ItemIn>,
+    after_projects: Vec<&'a ProjectIn>,
     due: Option<(String, usize, usize)>,
     parts: DateParts,
     dated: bool,
@@ -1503,6 +1547,27 @@ mod tests {
         c.projects.push(ProjectIn { id: "plabs".into(), code: "labs".into(), parent_id: Some("p".into()) });
         assert_eq!(c.parse("x @PHIL101/labs").project_id.as_deref(), Some("plabs"));
         assert!(codes(&c.parse("git checkout labs")).contains(&"unknown_project"));
+    }
+
+    #[test]
+    fn a_wait_and_a_merge_can_name_a_project() {
+        let mut c = ctx();
+        let p = c.parse("\"Essay 2\" 2h @PHIL101 after @MATH221/labs");
+        assert_eq!(p.after, ["labs"]);
+        assert!(codes(&p).iter().all(|d| !d.starts_with("unknown")), "{:?}", codes(&p));
+        assert_eq!(c.parse("x -a @PHIL101 -a \"Lab 5\"").after, ["l5", "p"]);
+        assert!(codes(&c.parse("x after @nope")).contains(&"unknown_project"));
+        // a project waits on an item
+        let p = c.parse("git merge \"Essay\" @MATH221");
+        assert_eq!((p.action, p.item_id.as_deref(), p.after.clone()), ("merge", Some("m"), vec!["essay".to_string()]));
+        // an item can't wait on the project it is in
+        assert!(codes(&c.parse("git merge @MATH221 \"Lab 5\"")).contains(&"own_tree"));
+        // Essay waits on all of MATH 221, so MATH 221 (or anything in it) waiting on Essay is a loop
+        c.deps = vec![("essay".into(), "m".into())];
+        assert!(codes(&c.parse("git merge \"Essay\" @MATH221")).contains(&"cycle"));
+        assert!(codes(&c.parse("git merge \"Essay\" \"Lab 5\"")).contains(&"cycle"));
+        assert!(!codes(&c.parse("git merge \"Essay\" @MATH221/labs")).contains(&"cycle"), "labs holds no work, so it closes no loop");
+        assert!(codes(&c.parse("git merge @nope \"Essay\"")).contains(&"unknown_project"));
     }
 
     #[test]

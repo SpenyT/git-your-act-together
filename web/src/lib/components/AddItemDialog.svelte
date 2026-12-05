@@ -40,13 +40,15 @@
 	// sub-items go three levels deep
 	const canSplit = $derived(!!item && !data.canNest(null, item.id));
 	/** What this item waits on: saved for an existing item, picked so far for a new one. */
-	const waitingOn = $derived(item ? data.deps.filter((d) => d.item_id === item.id).map((d) => d.depends_on) : waits);
+	const waitingOn = $derived(item ? data.waitsOf(item.id) : waits);
 	/** What it could still wait on: open items the engine allows (not itself or its own pieces, nothing that would make a loop). */
 	const canWaitOn = $derived.by(() => {
 		const refused = item ? data.ws.notWaitable(item.id) : null;
 		return data.items.filter((i) => !i.done_at && !waitingOn.includes(i.id) && !refused?.has(i.id));
 	});
-	const waitTitle = (id: string) => data.itemById.get(id)?.title ?? '';
+	/** And the projects it could wait on (all their unfinished work). */
+	const canWaitOnProjects = $derived(data.waitableProjects(item?.id ?? null, waitingOn, item ? null : projectId));
+	const waitTitle = (id: string) => data.nameOf(id);
 	const kidMinutes = (id: string) => data.itemById.get(id)?.est_minutes ?? 0;
 
 	function close() {
@@ -312,12 +314,16 @@
 			{:else}
 				<p class="hint-text">{m.item_waits_none()}</p>
 			{/if}
-			{#if canWaitOn.length}
+			{#if canWaitOn.length || canWaitOnProjects.length}
 				<Select
 					value=""
 					ariaLabel={m.item_waits_add()}
 					onchange={wait}
-					options={[{ value: '', label: m.item_waits_add(), disabled: true }, ...canWaitOn.map((c) => ({ value: c.id, label: c.title, project: data.projectById.get(c.project_id) }))]}
+					options={[
+						{ value: '', label: m.item_waits_add(), disabled: true },
+						...canWaitOn.map((c) => ({ value: c.id, label: c.title, project: data.projectById.get(c.project_id), group: m.wait_group_items() })),
+						...canWaitOnProjects.map(({ project: p, depth }) => ({ value: p.id, label: p.name, project: p, depth, group: m.wait_group_projects() }))
+					]}
 				/>
 			{/if}
 			{#if item && waitingOn.length}
