@@ -15,6 +15,8 @@
 	import Select from '#lib/components/Select.svelte';
 	import TicketCard from '#lib/components/TicketCard.svelte';
 	import TicketPanel, { STATUSES } from '#lib/components/TicketPanel.svelte';
+	import { fly } from 'svelte/transition';
+	import { expoOut } from 'svelte/easing';
 
 	type Ticket = Row<'items'>;
 	type Status = (typeof STATUSES)[number];
@@ -55,6 +57,13 @@
 	let focusDue = $state(false);
 	let picking = $state(false);
 	const open = $derived(sel !== null || draft !== null);
+
+	// the panel slides in from the right beside the board and rises as a modal on a narrow screen; not at all for reduced motion
+	function slideIn() {
+		const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const wide = matchMedia('(min-width: 1280px)').matches;
+		return { x: wide ? 420 : 0, y: wide ? 0 : 16, duration: calm ? 0 : 280, easing: expoOut };
+	}
 	// a ticket deleted elsewhere (or by Delete) closes its panel
 	$effect(() => {
 		if (sel && !data.ticketById.has(sel)) sel = null;
@@ -180,18 +189,17 @@
 <!-- capture phase: C, J, K and the rest mean something else app-wide, and the board takes them first -->
 <svelte:window onkeydowncapture={onkeydown} />
 
-<div class="app-page board" class:open style="--page-w: none">
+<div class="app-page board" class:open class:isbacklog={backlog} style="--page-w: none">
 	<header class="page-head">
 		<div>
 			<h1>{m.nav_board()}</h1>
 			<p class="sub num">{backlog ? m.board_sub_backlog({ count: waiting.length }) : m.board_sub({ count: planner.length })}</p>
 		</div>
-		<button class="btn btn-primary" title={`${m.board_new()} (C)`} onclick={() => startDraft()}><Icon name="plus" size={16} />{m.board_new()} <kbd>C</kbd></button>
 	</header>
 
+	<FilterChips />
+
 	<div class="bar">
-		<FilterChips />
-		<span class="sp"></span>
 		<label class="find" title={`${m.board_filter()} (/)`}>
 			<Icon name="search" size={14} />
 			<input bind:this={queryInput} bind:value={query} name="q" type="search" placeholder={m.board_filter()} aria-label={m.board_filter()} maxlength="80" />
@@ -206,6 +214,8 @@
 		{#if !backlog}
 			<button class="toggle" class:on={board.lanes} aria-pressed={board.lanes} title={m.board_lanes_tip()} onclick={() => saveBoard({ lanes: !board.lanes })}>{m.board_lanes()}</button>
 		{/if}
+		<span class="sp"></span>
+		<button class="btn btn-primary" title={`${m.board_new()} (C)`} onclick={() => startDraft()}><Icon name="plus" size={16} />{m.board_new()} <kbd>C</kbd></button>
 	</div>
 
 	{#snippet card(t: Ticket)}
@@ -291,13 +301,12 @@
 
 		{#if open}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-			<div class="side" onclick={(e) => e.target === e.currentTarget && !picking && close()}>
+			<div class="side" transition:fly={slideIn()} onclick={(e) => e.target === e.currentTarget && !picking && close()}>
 				<TicketPanel id={sel} bind:draft {seq} {focusDue} {picking} fresh={() => blank()} onpick={(on) => (picking = on)} onclose={close} oncreated={(id) => select(id)} onchange={change} />
 			</div>
 		{/if}
 	</div>
 
-	{#if !backlog && !shown.length && !query}<p class="empty">{m.board_empty()}</p>{/if}
 </div>
 
 <style>
@@ -337,6 +346,13 @@
 	}
 	.sort {
 		width: 150px;
+	}
+	.sort :global(.sel) {
+		min-height: 32px;
+		height: 32px;
+		padding-top: 0;
+		padding-bottom: 0;
+		font-size: 13px;
 	}
 	.seg {
 		display: inline-flex;
@@ -490,11 +506,22 @@
 		min-height: 90px;
 	}
 
+	/* no heading above a lane's cards, so the same room above as below */
+	.cell .zone {
+		padding-top: 10px;
+		margin-top: 4px;
+	}
 	.backlog {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 		gap: 8px;
 		align-items: start;
+		align-content: start;
+		padding: 10px;
+		min-height: 420px;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 12px;
 	}
 	.empty {
 		grid-column: 1 / -1;
@@ -520,6 +547,10 @@
 		border-radius: 14px;
 	}
 	@media (min-width: 1280px) {
+		/* (not the backlog: its grid would reflow, and the cards swell, while the padding is mid-way) */
+		.board:not(.isbacklog) {
+			transition: padding-right 0.28s var(--ease-out-expo);
+		}
 		.board.open {
 			padding-right: 448px;
 		}
@@ -536,9 +567,9 @@
 			border-radius: 0;
 			border-width: 0 0 0 1px;
 		}
-		/* the columns fill what is left of the screen below the heading and filters */
+		/* the columns fill what is left of the screen below the heading and filters, so only they scroll */
 		.work {
-			height: calc(100dvh - 225px);
+			height: calc(100dvh - 240px);
 			min-height: 520px;
 		}
 		.cols,

@@ -87,9 +87,23 @@
 		else d.after = d.after.filter((x) => x !== tid);
 	}
 
-	function create(another = board.another) {
+	const NEW = '__new';
+	let newCode = $state('');
+	const creatingCourse = $derived(!id && d.course === NEW);
+
+	async function create(another = board.another) {
 		const text = d.title.trim();
-		if (!text || !d.course) return;
+		if (!text || !d.course || (creatingCourse && !newCode.trim())) return;
+		if (creatingCourse) {
+			const code = newCode.trim();
+			const existing = data.courses.find((c) => c.code.toLowerCase() === code.toLowerCase());
+			const cid = existing?.id ?? crypto.randomUUID();
+			// the ticket references the course, so the course is saved first
+			if (!existing) await data.addCourses([{ id: cid, code, name: code }]);
+			if (data.error) return;
+			d.course = cid;
+			newCode = '';
+		}
 		const newId = crypto.randomUUID();
 		void data.addItems([
 			{ id: newId, course_id: d.course, kind: 'other', title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: parseLabels(d.labels) }
@@ -171,8 +185,13 @@
 		<div class="fields" class:locks={locking}>
 			{#if !id}
 				<span class="l">{m.ticket_course()}</span>
-				<Select ariaLabel={m.ticket_course()} bind:value={d.course} options={data.courses.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, course: c }))} />
+				<Select ariaLabel={m.ticket_course()} bind:value={d.course} options={[...data.courses.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]} />
 				{@render lock('course', m.ticket_course())}
+				{#if creatingCourse}
+					<label class="l" for="tp-newcode">{m.item_course_code()}</label>
+					<input id="tp-newcode" class="input" bind:value={newCode} maxlength="24" placeholder="MATH 221" autocomplete="off" />
+					{#if locking}<span></span>{/if}
+				{/if}
 			{/if}
 
 			<span class="l" id="tp-status">{m.ticket_status()}</span>
@@ -496,15 +515,15 @@
 		padding-top: 12px;
 		border-top: 1px solid var(--line);
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 6px 14px;
+		/* key, label, key, label: the keys of a column share a width, so the labels line up */
+		grid-template-columns: auto 1fr auto 1fr;
+		align-items: center;
+		gap: 6px 10px;
 		color: var(--faint);
 		font-size: 12px;
 	}
 	.keys div {
-		display: flex;
-		align-items: center;
-		gap: 8px;
+		display: contents;
 	}
 	.keys dt {
 		display: flex;
@@ -512,7 +531,7 @@
 		align-items: center;
 	}
 	.keys dd {
-		margin: 0;
+		margin: 0 8px 0 0;
 	}
 	kbd {
 		font: 500 11px var(--font-sans);
