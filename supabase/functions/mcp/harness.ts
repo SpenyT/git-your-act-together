@@ -18,6 +18,9 @@ const get = (k: string) => Deno.env.get(k) ?? env.get(k);
 const URL = get('SUPABASE_URL') ?? get('VITE_SUPABASE_URL') ?? 'http://127.0.0.1:54321';
 const ANON = get('SUPABASE_ANON_KEY') ?? get('VITE_SUPABASE_ANON_KEY') ?? '';
 
+/** The local stack's admin client, for a test to set up what no user may (such as a second member). Never in the server. */
+export const admin = () => createClient(URL, get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { auth: { persistSession: false, autoRefreshToken: false } });
+
 export type Handler = (args: Record<string, unknown>) => Promise<{ isError?: boolean; content: { text: string }[] }>;
 
 /** A signed-up user and the tools as that user's assistant sees them. `key`: the shared data key of an encrypted account. */

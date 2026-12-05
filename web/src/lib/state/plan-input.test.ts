@@ -6,7 +6,7 @@ type Item = Row<'items'>;
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
 	id,
-	user_id: 'u',
+	user_id: 'u', workspace_id: 'w',
 	project_id: 'c',
 	kind: 'assignment',
 	title: id,
@@ -27,7 +27,7 @@ const item = (id: string, over: Partial<Item> = {}): Item => ({
 });
 const log = (item_id: string, minutes: number): Row<'logs'> => ({
 	id: crypto.randomUUID(),
-	user_id: 'u',
+	user_id: 'u', workspace_id: 'w',
 	item_id,
 	date: '2026-10-01',
 	minutes,
@@ -51,7 +51,7 @@ test('the snapshot gives the engine each item with its logged minutes and its pl
 				item('backlog', { due_at: null, project_id: null })
 			],
 			logs: [log('a', 45), log('a', 15), log('s', 30)],
-			deps: [{ user_id: 'u', item_id: 'a', depends_on: 'backlog', created_at: '' }]
+			deps: [{ user_id: 'u', workspace_id: 'w', item_id: 'a', depends_on: 'backlog', created_at: '' }]
 		})
 	);
 	expect(snap.projects).toEqual([{ id: 'c', parent_id: null }]);
@@ -100,7 +100,7 @@ test("time logged today comes off today's capacity, never below zero", () => {
 // Ticking a row on Today logs it. The item used to come straight back on today (it still had
 // minutes left and today still had room), so it showed under Done and again as the first open row.
 test('an item worked on today is not planned again today, and its pin for today goes', () => {
-	const pin = (item_id: string, date: string): Row<'pins'> => ({ id: crypto.randomUUID(), user_id: 'u', item_id, date, minutes: 30, created_at: '' }) as Row<'pins'>;
+	const pin = (item_id: string, date: string): Row<'pins'> => ({ id: crypto.randomUUID(), user_id: 'u', workspace_id: 'w', item_id, date, minutes: 30, created_at: '' }) as Row<'pins'>;
 	const input = buildPlanInput(
 		rows({
 			items: [item('a'), item('b')],

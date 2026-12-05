@@ -10,7 +10,7 @@ const at = (day: string, hh = 23, mm = 59) => {
 };
 const item = (id: string, due: string, est: number, over: Partial<Item> = {}): Item => ({
 	id,
-	user_id: 'u',
+	user_id: 'u', workspace_id: 'w',
 	project_id: 'c1',
 	kind: 'assignment',
 	title: id,
@@ -30,7 +30,7 @@ const item = (id: string, due: string, est: number, over: Partial<Item> = {}): I
 });
 const log = (item_id: string, date: string, minutes: number): Row<'logs'> => ({
 	id: `${item_id}-${date}-${minutes}`,
-	user_id: 'u',
+	user_id: 'u', workspace_id: 'w',
 	item_id,
 	date,
 	minutes,
@@ -101,7 +101,7 @@ test('week hours: past days show what was done, today onward what is planned', (
 });
 
 test('project progress is the engine total: done is what no longer remains', () => {
-	const project = { id: 'c1', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, note: null, created_at: '' };
+	const project = { id: 'c1', user_id: 'u', workspace_id: 'w', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, note: null, created_at: '' };
 	const empty = { ...project, id: 'c2' };
 	// the engine counts done items fully and caps over-logged time (workspace.rs rollup tests)
 	const [p, q] = projectProgress([project, empty], { c1: { est: 200, logged: 150, remaining: 50, open: 1 } });
