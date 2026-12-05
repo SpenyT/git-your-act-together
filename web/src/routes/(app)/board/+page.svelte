@@ -497,6 +497,10 @@
 		border-radius: 10px;
 		margin: 0 4px 4px;
 	}
+	/* a card with overflow: hidden may shrink to nothing in a full column: never let it */
+	.zone > :global(*) {
+		flex-shrink: 0;
+	}
 	.zone.over {
 		outline: 1.5px dashed var(--accent-text);
 		outline-offset: -2px;
