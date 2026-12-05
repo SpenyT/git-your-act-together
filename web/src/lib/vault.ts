@@ -25,13 +25,8 @@ export const FIELDS = {
 } as const;
 export type Table = keyof typeof FIELDS;
 
-/**
- * The name each value is sealed under (with its column): the table's, except where a table was
- * renamed. Projects were once `courses`; their text keeps that label, so what was sealed before the
- * rename still opens and older copies of the app can still read what is sealed now.
- */
-const LABEL: Partial<Record<Table, string>> = { projects: 'courses' };
-const column = (table: Table, f: string) => `${LABEL[table] ?? table}.${f}`;
+/** The name each value is sealed under: its table and column. */
+const column = (table: Table, f: string) => `${table}.${f}`;
 
 /** Argon2id cost: memory in KiB, passes, lanes (the OWASP minimum). Stored with the vault so it can be raised later. */
 export type KdfParams = { m: number; t: number; p: number };
