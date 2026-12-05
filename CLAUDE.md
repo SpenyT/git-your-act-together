@@ -1,11 +1,11 @@
 # Git Your Act Together
 
-SvelteKit 3 / Svelte 5 SPA in `web/`, Rust scheduling engine compiled to WASM in `engine/`, Supabase (migrations, Edge Functions incl. the `mcp` assistant server) in `supabase/`. Hosted on Cloudflare Pages + Supabase. Deploy and setup details: `DEPLOY.md`. Product and design: `PRODUCT.md`, `DESIGN.md`.
+SvelteKit 3 / Svelte 5 SPA in `web/`, Rust scheduling engine compiled to WASM in `engine/`, Supabase (migrations, Edge Functions incl. the `mcp` assistant server) in `supabase/`. User docs (Starlight, EN + FR) in `docs/`, at docs.gityouracttogether.com. Hosted on Cloudflare Pages + Supabase. Deploy and setup details: `DEPLOY.md`. Product and design: `PRODUCT.md`, `DESIGN.md`.
 
 ## Branch and PR flow
 1. Branch off `dev` in its own worktree, never commit on `dev` or `main` (a hook refuses):
    `git worktree add .claude/worktrees/<name> -b feat/<name> origin/dev`. Then `npm ci` in `web/` and `npm run build:wasm`.
-2. Push and open a PR into `dev` (`gh pr create --base dev`), then watch CI (`gh pr checks --watch`). Fix red checks in the same worktree.
+2. Push and open a PR into `dev` (`gh pr create --base dev`). **The PR title is a Conventional Commit** (`feat(board): ...`, `fix: ...`): it becomes the squash commit, and the changelog and the next version number (`v0.x`, cut on every merge to `main`) are built from it. CI fails a PR into `dev` with any other title. Then watch CI (`gh pr checks --watch`). Fix red checks in the same worktree.
 3. When CI is green, tell the user and **wait**. Merge to `dev` (squash) only after their go-ahead. This deploys the dev site.
 4. Open a PR `dev` into `main` and wait for every check, including the perf shard. Tell the user and **wait** again. Merge to `main` (merge commit, no squash) only on an explicit go-ahead. This deploys production.
 5. A migration must already be applied in production before anything that needs it reaches `main`.
@@ -28,6 +28,7 @@ Run from the worktree root. Plain `npm`/`node` work for lint, vitest and scripts
 - `cargo test --manifest-path engine/Cargo.toml`
 - `cargo test --release --manifest-path engine/Cargo.toml budget_`: the engine time budget (a busy term must plan in 20 ms)
 - `npm --prefix web run test:mcp`: assistant-tool contract tests (needs Deno, local Supabase, `npm --prefix web run vendor:mcp`). Change a tool? Add or update a test there.
+- `node --test scripts/*.test.mjs`: the release-notes script. `npm --prefix docs ci && npm --prefix docs run dev` (or `build`) for the docs; user-facing changes (a feature, a changed label) should update the matching page in `docs/src/content/docs/` in EN and FR (`fr/`).
 - `npm --prefix web run eval:mcp`: does a model use the tools correctly (needs `ANTHROPIC_API_KEY`, costs money, not in CI). Run it after changing a tool's description or schema; `-- --dry` checks the graders offline.
 
 ## House rules

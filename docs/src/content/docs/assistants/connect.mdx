@@ -1,0 +1,52 @@
+---
+title: Connect an assistant
+description: Connect Claude, or any assistant that supports remote MCP servers, to your plan.
+---
+
+Git Your Act Together can connect to Claude, and to any other assistant that supports remote **MCP** servers, so you can talk about your plan in a chat and have the assistant change it for you. You stay in control: you approve each connection, and you can cut it off at any time.
+
+## What it is for
+
+Ask what to work on today, how the next two weeks look, or what no longer fits before its deadline. Ask it to add the deadlines from a syllabus, log the time you worked, change your weekly hours or days off, or tidy a course. It uses the same planner as the app, so what it tells you matches what you see.
+
+## Connect it
+
+1. In Claude, open the connector settings and add a **custom connector**.
+2. Paste this address:
+
+   ```text
+   https://gityouracttogether.com/mcp
+   ```
+
+3. Sign in to Git Your Act Together if asked, check the name and address on the approval screen, and choose **Allow**.
+4. Ask something, for example "What should I work on today?"
+
+Other assistants that sign in through OAuth use the same address.
+
+## Things to try
+
+- "What should I work on today?"
+- "Does anything not fit before its deadline?"
+- "Add these deadlines from my syllabus: …"
+- "I studied 90 minutes for Calculus this afternoon. Log it."
+- "I can only work one hour on Friday, and I'm off on the 24th."
+- "Move the BIO 201 lab report to next Tuesday at noon."
+
+After a change, the assistant tells you if anything no longer fits. Every change it makes is recorded in your change log (the **git log** card), marked with the assistant's name.
+
+## If you use encryption
+
+With end-to-end encryption on, the approval screen asks whether to share a copy of your key with the assistant.
+
+- **If you do not**, it still sees dates and hours, but not your titles, notes or names.
+- **If you do**, the app's server keeps that copy, sealed with a secret key, only while the connection lasts.
+
+See [End-to-end encryption](/guides/encryption/).
+
+## Disconnect
+
+Open **Settings → Connected assistants** and choose **Disconnect**. The assistant stops working at once, and any copy of your key is deleted. It cannot undo what the assistant already read.
+
+## Questions
+
+Write to privacy@gityouracttogether.com.

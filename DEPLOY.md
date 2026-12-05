@@ -185,6 +185,28 @@ git push origin <branch>:dev --force
 ```
 CI runs the checks and the end-to-end tests, applies the migrations to the dev project, deploys the Edge Functions, and publishes the site. When it looks right, merge into `main`.
 
+## Docs site and releases
+
+`docs/` is a Starlight (Astro) site, English and French, at `https://docs.gityouracttogether.com`. It is a second Cloudflare Pages project, `gityouracttogether-docs`, and has no Supabase of its own.
+
+**Releases.** Every push to `main` that deployed (the `deploy` job) is followed by the `release` job: `scripts/changelog.mjs next` finds the last `v*` tag, picks the next version from the commit titles since (before 1.0: `feat` or a `!` breaking change bumps minor, anything else patch), and `gh release create` makes the tag and the GitHub release with notes grouped as Added (`feat`), Fixed (`fix`), Improved (`perf`) and Breaking changes. `ci`, `chore`, `test`, `refactor`, `style` and `docs` commits stay out of the notes. The first release is `v0.1.0`. The tag is the only record: CI never commits to `main`.
+
+That is why the PR title must be a Conventional Commit (`feat(board): ...`): the squash into `dev` takes it as the commit title, and the `checks` job fails a PR into `dev` whose title is not one.
+
+**The changelog page** (`/changelog/`, `/fr/changelog/`) is generated from the tags by `scripts/changelog.mjs page` when the docs build (`prebuild`), so it is not in git. The `deploy-docs` job rebuilds the site after each release.
+
+### One-time setup
+1. Create the Pages project: `npx wrangler pages project create gityouracttogether-docs --production-branch main`.
+2. In Cloudflare → Workers & Pages → `gityouracttogether-docs` → Custom domains, add `docs.gityouracttogether.com` (the DNS record is added for you, the zone is already on Cloudflare).
+3. Set the repo variable `DOCS_DEPLOY_ENABLED` to `true` (Settings → Secrets and variables → Actions → Variables). It reuses the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets; the token needs Pages edit on this project, which it already has for the main site.
+4. In GitHub → Settings → Rules, make sure no tag ruleset blocks `v*` tags created by Actions. The `release` job has `contents: write` for that.
+
+### Shared theme and sign-in hint
+The docs and the app are different origins. Two cookies on `.gityouracttogether.com` link them (`web/src/lib/account-cookie.ts`): `theme` (dark or light) and `gyat_account` (the signed-in email, display only, so the docs say "Open dashboard" instead of "Sign in"). Neither is a credential and the session never leaves the app. On localhost and `*.pages.dev` previews they stay on their own host, so there the docs always show "Sign in".
+
+### Working on the docs
+`npm --prefix docs ci`, then `npm --prefix docs run dev` (or `build`). The theme animation is `web/src/lib/theme-bubble.ts`, imported by the docs. French copy follows the house rules, with non-breaking spaces written as `&nbsp;` (never raw).
+
 ## Gotchas
 - **Use the GitHub website for secrets, not `gh secret set`.** If the hidden prompt gets an empty paste, it saves a blank secret without warning. The deploy log shows a blank secret as `NAME: ` with no `***`.
 - **CLI 3 runs `supabase db push` against the local database by default.** Add `--remote` to target production. The CI job already does.

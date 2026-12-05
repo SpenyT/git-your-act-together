@@ -1,0 +1,17 @@
+---
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+import AccountMenu from './AccountMenu.astro';
+---
+
+<div class="with-account">
+	<Default />
+	<AccountMenu />
+</div>
+
+<style>
+	.with-account {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+	}
+</style>

@@ -4,6 +4,7 @@ import { supabase } from '#lib/supabase.js';
 import { data } from '#lib/state/data.svelte.js';
 import { vault } from '#lib/state/vault.svelte.js';
 import { takeConsentReturn } from '#lib/oauth-return.js';
+import { rememberApp, takeAppReturn } from '#lib/app-return.js';
 
 // Guard for everything inside (app). getSession() also completes a magic-link
 // sign-in: supabase-js exchanges the ?code= in the URL before resolving.
@@ -14,12 +15,15 @@ export const load = async ({ url, fetch }) => {
 	// A bare visit to the home page gets the landing page; anything else (deep links, a sign-in
 	// link that didn't work) goes straight to sign-in.
 	if (!session) {
+		rememberApp(url.pathname + url.search); // a "Try it" link from the docs: back here after signing in
 		await vault.forgetAll();
 		redirect(307, url.pathname === '/' && !url.search ? '/welcome' : '/login');
 	}
 	// Signed in because an assistant asked to connect: carry on to its consent page.
 	const consent = takeConsentReturn();
 	if (consent) redirect(307, consent);
+	const back = takeAppReturn();
+	if (back) redirect(307, back);
 	// The slow part is not awaited, so the app's frame (nav, skeleton) paints at once; the layout
 	// waits on `ready` and shows the pages when `data.loaded`. Resolves false if another device
 	// ended this session.

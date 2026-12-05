@@ -1,0 +1,52 @@
+---
+title: Connecter un assistant
+description: Connectez Claude, ou tout assistant qui prend en charge les serveurs MCP distants, à votre plan.
+---
+
+Git Your Act Together peut se connecter à Claude, et à tout autre assistant qui prend en charge les serveurs **MCP** distants, pour que vous puissiez parler de votre plan dans une conversation et laisser l’assistant le modifier à votre place. Vous gardez la main&nbsp;: vous autorisez chaque connexion et vous pouvez la couper à tout moment.
+
+## À quoi cela sert
+
+Demandez sur quoi travailler aujourd’hui, à quoi ressemblent les deux prochaines semaines, ou ce qui ne tient plus avant son échéance. Demandez-lui d’ajouter les échéances d’un syllabus, de consigner le temps travaillé, de changer vos heures de la semaine ou vos jours de congé, ou de ranger un cours. Il utilise le même planificateur que l’application&nbsp;: ce qu’il vous dit correspond donc à ce que vous voyez.
+
+## Le connecter
+
+1. Dans Claude, ouvrez les réglages des connecteurs et ajoutez un **connecteur personnalisé**.
+2. Collez cette adresse&nbsp;:
+
+   ```text
+   https://gityouracttogether.com/mcp
+   ```
+
+3. Connectez-vous à Git Your Act Together si on vous le demande, vérifiez le nom et l’adresse sur l’écran d’autorisation, puis choisissez **Autoriser**.
+4. Posez une question, par exemple «&nbsp;Sur quoi dois-je travailler aujourd’hui&nbsp;?&nbsp;»
+
+Les autres assistants qui se connectent par OAuth utilisent la même adresse.
+
+## À essayer
+
+- «&nbsp;Sur quoi dois-je travailler aujourd’hui&nbsp;?&nbsp;»
+- «&nbsp;Y a-t-il quelque chose qui ne tient pas avant son échéance&nbsp;?&nbsp;»
+- «&nbsp;Ajoute ces échéances de mon syllabus&nbsp;: …&nbsp;»
+- «&nbsp;J’ai étudié 90 minutes en calcul cet après-midi. Consigne-les.&nbsp;»
+- «&nbsp;Je ne peux travailler qu’une heure vendredi, et je suis en congé le 24.&nbsp;»
+- «&nbsp;Reporte le rapport de laboratoire de BIO 201 à mardi prochain, à midi.&nbsp;»
+
+Après une modification, l’assistant vous dit si quelque chose ne tient plus. Chaque modification qu’il fait est inscrite dans votre journal des changements (la carte **git log**), avec le nom de l’assistant.
+
+## Si vous utilisez le chiffrement
+
+Quand le chiffrement de bout en bout est activé, l’écran d’autorisation vous demande si vous voulez partager une copie de votre clé avec l’assistant.
+
+- **Si vous ne la partagez pas**, il voit encore les dates et les heures, mais pas vos titres, vos notes ni vos noms.
+- **Si vous la partagez**, le serveur de l’application conserve cette copie, scellée par une clé secrète, uniquement tant que la connexion dure.
+
+Voir [Chiffrement de bout en bout](/fr/guides/encryption/).
+
+## Déconnecter
+
+Ouvrez **Paramètres → Assistants connectés** et choisissez **Déconnecter**. L’assistant cesse aussitôt de fonctionner et toute copie de votre clé est supprimée. Cela n’annule pas ce que l’assistant a déjà lu.
+
+## Des questions
+
+Écrivez à privacy@gityouracttogether.com.

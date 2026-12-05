@@ -31,6 +31,15 @@ jobs:
         working-directory: .
         run: node scripts/guard.mjs diff origin/${{ github.base_ref }}
 
+      # The squash commit takes the PR title, and the changelog is built from commit titles (scripts/changelog.mjs).
+      - name: PR title is a Conventional Commit (feat, fix, perf, ...)
+        if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+        working-directory: .
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "$TITLE" | grep -Eq '^((feat|fix|perf|refactor|style|test|docs|chore|ci|build)(\([^)]+\))?!?: .+|Revert ".+)' || { echo "::error::PR title must look like 'feat(board): what changed' (types: feat, fix, perf, refactor, style, test, docs, chore, ci, build), or a Revert title"; exit 1; }
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -80,6 +89,15 @@ jobs:
         run: npm test
       - name: Type-check
         run: npm run check
+      - name: Release notes script
+        working-directory: .
+        run: node --test scripts/*.test.mjs
+      # Builds the docs site, which also generates its changelog page from the tags (fetch-depth 0 above).
+      - name: Docs build
+        working-directory: docs
+        run: |
+          npm ci
+          npm run build
       - name: Production build
         if: github.ref != 'refs/heads/dev'
         run: npm run build
@@ -257,6 +275,64 @@ jobs:
           node-version: 24
       - name: Upload the site to Cloudflare Pages
         run: npx --yes wrangler@4 pages deploy site --project-name gityouracttogether --branch main --commit-hash "$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # Tags the release and writes its notes from the commits since the last tag (scripts/changelog.mjs).
+  # After the production deploy, so a release only exists for something that shipped.
+  release:
+    name: Tag the release
+    needs: deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # every tag and every commit between them
+      - name: Next version and notes
+        id: next
+        run: node scripts/changelog.mjs next
+      - name: Create the tag and the GitHub release
+        run: gh release create "${{ steps.next.outputs.version }}" --target "$GITHUB_SHA" --title "${{ steps.next.outputs.version }}" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The docs site, rebuilt after each release so its changelog page lists it. Off until the repo
+  # variable DOCS_DEPLOY_ENABLED is "true" and the Pages project exists (see DEPLOY.md, "Docs site").
+  deploy-docs:
+    name: Deploy the docs site
+    needs: release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DOCS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-docs
+      cancel-in-progress: false
+    environment:
+      name: docs
+      url: https://docs.gityouracttogether.com
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the tags, for the changelog page
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - name: Upload the docs to Cloudflare Pages
+        run: npx --yes wrangler@4 pages deploy dist --project-name gityouracttogether-docs --branch main --commit-hash "$GITHUB_SHA"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

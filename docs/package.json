@@ -1,0 +1,16 @@
+{
+	"name": "docs",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"predev": "node ../scripts/changelog.mjs page src/content/docs",
+		"dev": "astro dev",
+		"prebuild": "node ../scripts/changelog.mjs page src/content/docs",
+		"build": "astro build",
+		"preview": "astro preview"
+	},
+	"dependencies": {
+		"@astrojs/starlight": "^0.43.2",
+		"astro": "^7.4.14"
+	}
+}

@@ -1,0 +1,36 @@
+---
+title: Calendar
+description: See your plan by month, move sessions, export it, and keep busy time off your hours.
+---
+
+import TryIt from '../../../components/TryIt.astro';
+
+The **Calendar** shows the month, with due dates, work sessions and days off.
+
+<TryIt to="/calendar" />
+
+## Days
+
+Open a day to see its **Due** items and **Work sessions**. From there you can:
+
+- **Pin here** or **Move to** another day for a session, and **Unpin** it ([The plan](/guides/plan/#pinning-and-moving-work));
+- **Mark as day off**, or **Reset to usual hours**.
+
+## Export
+
+**Export .ics** downloads your plan as a calendar file: work sessions, exams and due dates, ready for another calendar app.
+
+## Keep busy time off your hours
+
+Your plan should work around what is already in your week. Two ways:
+
+**Your calendars.** Under **Your calendars**:
+
+- **Connect Google Calendar.** The app reads only *when you are busy*, never event details. Tick the calendars that count as busy.
+- **Import an .ics file**, or **subscribe by address** to stay up to date.
+
+Only the number of busy minutes per day is kept. Event titles, times and places are never stored. The address of a subscription is stored sealed with AES-256-GCM.
+
+**Importing a schedule.** In **Import**, **Import a schedule from a screenshot**: copy the prompt into an AI chat with a screenshot of one week of your timetable (or the page saved as HTML), paste the reply, check the classes it found and save. Busy time then comes off the matching days, with optional "every other week" classes and a term of up to a year.
+
+Each connected calendar can be switched off again without removing it.

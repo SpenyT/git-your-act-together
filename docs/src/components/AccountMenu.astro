@@ -1,0 +1,115 @@
+---
+// The app's account block, at the foot of the docs sidebar: who is signed in, the theme (with the
+// app's bubble), the language, and the way back to the dashboard.
+import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro';
+
+const fr = Astro.locals.starlightRoute.lang === 'fr';
+const t = fr
+	? { signIn: 'Se connecter', dashboard: 'Ouvrir le tableau de bord', light: 'Mode clair', dark: 'Mode sombre', account: 'Compte' }
+	: { signIn: 'Sign in', dashboard: 'Open dashboard', light: 'Light mode', dark: 'Dark mode', account: 'Account' };
+---
+
+<div class="account" aria-label={t.account} data-light={t.light} data-dark={t.dark} data-sign-in={t.signIn} data-dashboard={t.dashboard}>
+	<p class="email" hidden></p>
+	<button type="button" class="theme">
+		<svg class="sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+		<svg class="moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+		<span></span>
+	</button>
+	<LanguageSelect />
+	<a class="dashboard" href="https://gityouracttogether.com/login">{t.signIn}</a>
+</div>
+
+<script>
+	import { swapTheme, type Theme } from '../../../web/src/lib/theme-bubble';
+	import { shareTheme } from '../../../web/src/lib/account-cookie';
+
+	// every copy of the sidebar (desktop pane, mobile menu) gets the same wiring
+	document.querySelectorAll<HTMLElement>('.account').forEach((el) => {
+		const label = el.querySelector<HTMLElement>('.theme span')!;
+		const refresh = () => {
+			const dark = document.documentElement.dataset.theme !== 'light';
+			label.textContent = dark ? el.dataset.light! : el.dataset.dark!; // the mode a click switches to
+			el.classList.toggle('is-dark', dark);
+		};
+		refresh();
+		el.querySelector('.theme')!.addEventListener('click', () => {
+			const next: Theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+			swapTheme(next, () => {
+				document.documentElement.dataset.theme = next;
+				try {
+					localStorage.setItem('starlight-theme', next);
+				} catch {
+					/* storage blocked: the choice just won't persist here */
+				}
+				shareTheme(next); // the app picks the same theme
+				document.querySelectorAll('.account').forEach((a) => a.dispatchEvent(new Event('theme')));
+			});
+		});
+		el.addEventListener('theme', refresh);
+
+		// A display-only hint from the app (see web/src/lib/account-cookie.ts), never a credential.
+		const m = /(?:^|; )gyat_account=([^;]*)/.exec(document.cookie);
+		const link = el.querySelector<HTMLAnchorElement>('.dashboard')!;
+		if (m) {
+			const email = el.querySelector<HTMLElement>('.email')!;
+			email.textContent = decodeURIComponent(m[1]);
+			email.hidden = false;
+			link.textContent = el.dataset.dashboard!;
+			link.href = 'https://gityouracttogether.com/';
+		} else {
+			link.textContent = el.dataset.signIn!;
+		}
+	});
+</script>
+
+<style>
+	.account {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		position: sticky; /* stays at the foot of the sidebar while the list scrolls */
+		bottom: 0;
+		margin-top: 1rem;
+		padding: 0.5rem;
+		border: 1px solid var(--sl-color-hairline);
+		border-radius: 0.75rem;
+		background: var(--sl-color-bg-nav);
+	}
+	.email {
+		margin: 0;
+		padding: 0.25rem 0.5rem;
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.theme,
+	.dashboard {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.4rem 0.5rem;
+		border: 0;
+		border-radius: 0.5rem;
+		background: none;
+		color: var(--sl-color-white);
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.theme:hover,
+	.dashboard:hover {
+		background: var(--sl-color-gray-6);
+	}
+	.dashboard {
+		font-weight: 600;
+		color: var(--sl-color-accent-high);
+	}
+	/* the icon of the mode a click switches to */
+	.is-dark .moon,
+	.account:not(.is-dark) .sun {
+		display: none;
+	}
+</style>

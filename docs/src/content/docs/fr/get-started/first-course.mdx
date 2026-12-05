@@ -1,0 +1,54 @@
+---
+title: Ajouter votre premier cours
+description: Ajoutez les éléments un par un avec la barre de validation, ou importez un syllabus complet.
+---
+
+import TryIt from '../../../../components/TryIt.astro';
+
+Chaque élément appartient à un cours. Un cours peut être une classe, un projet ou un client&nbsp;: vous choisissez son code et, si vous le souhaitez, un nom. Un élément peut être un **examen**, un **travail**, une **lecture**, un **projet** ou **autre**, avec une échéance, une durée estimée et une difficulté de 1 à 5.
+
+<TryIt to="/" />
+
+## Ajouter un élément&nbsp;: la barre de validation
+
+La ligne en haut d’**Aujourd’hui** est le moyen le plus rapide. Tapez des mots dans n’importe quel ordre et choisissez **Valider** (ou appuyez sur Entrée)&nbsp;:
+
+```text
+"Rapport de labo" 3h ven 19 MATH221
+```
+
+- Les guillemets gardent une expression d’un seul bloc.
+- `3h` ou `1h30` est la durée estimée.
+- `ven 19` est l’échéance.
+- `MATH221` (ou `@MATH221`) est le cours. Un cours qui n’existe pas encore est créé pour vous.
+- Ajoutez un type comme `examen`, ou `!4` pour une difficulté de 4.
+
+Appuyez sur **C** ou **/** n’importe où pour aller à la barre. Tapez `/` dedans pour voir les options, et **Tab** complète une suggestion. **Formats**, sous la barre, les liste toutes, y compris une forme à la manière de git (`git commit -m "Cours 7" -e 1h30 -d ven 19 -c MATH221`).
+
+La barre permet aussi de découper le travail&nbsp;:
+
+| Vous tapez | Effet |
+| --- | --- |
+| `in "Examen 2"` | Fait de l’élément une sous-tâche d’un autre élément |
+| `after "Cours 6"` | Le fait attendre un autre élément |
+| `#labos` | Le place sur une branche |
+| `git branch labos` | Crée une branche |
+| `git checkout math221/labos` | Choisit où vont les prochains éléments |
+| `git merge "Labo 5" "Projet"` | Fait attendre Projet après Labo 5 |
+
+Pour le formulaire complet, appuyez sur **N** ou choisissez **Nouvel élément**.
+
+## Ajouter un syllabus complet&nbsp;: Importer
+
+Ouvrez **Importer** (**G** puis **I**).
+
+1. Choisissez ce que vous importez&nbsp;: **Un syllabus complet**, **Préparer un examen**, **Série d’exercices**, **Projet**, ou **À la main** (sans IA).
+2. **Copiez le prompt**, collez-le dans l’assistant IA de votre choix avec votre syllabus ou votre énoncé, puis demandez la réponse.
+3. **Collez la réponse** dans l’application. Elle la vérifie et affiche un aperçu que vous pouvez modifier&nbsp;: titres, types, dates, heures, difficulté, sous-tâches et ce qui attend quoi.
+4. **Vérifiez et ajoutez.** Les éléments déjà dans votre plan sont signalés, pour que rien ne soit ajouté deux fois.
+
+L’application ne reçoit que la réponse que vous collez. Ce que vous donnez à l’assistant IA relève de vous et de ce service.
+
+## Estimer
+
+Une estimation n’a pas besoin d’être exacte. Le plan se met à jour quand vous consignez le temps réel&nbsp;: un chiffre approximatif suffit pour commencer.

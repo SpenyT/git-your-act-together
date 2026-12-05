@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { shareAccount } from './account-cookie.js';
 import type { Database } from './database.types.js';
 
 // Anon key is public by design; RLS (see supabase/migrations) is what protects the data.
@@ -6,6 +7,10 @@ export const supabase = createClient<Database>(
 	import.meta.env.VITE_SUPABASE_URL,
 	import.meta.env.VITE_SUPABASE_ANON_KEY
 );
+
+// Every way in and out (sign-in, sign-out, deleted account, another device ending the session)
+// passes through here, so the docs site's "Sign in / Open dashboard" never goes stale.
+supabase.auth.onAuthStateChange((_event, session) => shareAccount(session?.user.email ?? null));
 
 /** Call an Edge Function; throws an Error with the function's own message, fit to show. */
 export async function callFunction<T>(name: string, body: unknown, fallback: string): Promise<T> {

@@ -1,0 +1,32 @@
+---
+title: Git Your Act Together
+description: Un planificateur qui transforme vos échéances et vos heures disponibles en un plan jour par jour.
+template: splash
+hero:
+  tagline: Vos échéances et vos heures en entrée, le plan du jour en sortie. Apprenez à le configurer, à l’utiliser chaque jour et à y connecter un assistant IA.
+  actions:
+    - text: Démarrer
+      link: /fr/get-started/what-it-is/
+      icon: right-arrow
+    - text: Ouvrir l’application
+      link: https://gityouracttogether.com
+      variant: minimal
+      icon: external
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid stagger>
+	<Card title="Démarrer" icon="rocket">
+		Connectez-vous, ajoutez votre premier cours et réglez les heures où vous pouvez travailler. [Commencer ici](/fr/get-started/what-it-is/).
+	</Card>
+	<Card title="Au quotidien" icon="open-book">
+		La page Aujourd’hui, le plan, le tableau et le minuteur. [Lire les guides](/fr/guides/today/).
+	</Card>
+	<Card title="Assistants IA" icon="puzzle">
+		Laissez Claude lire votre plan et le modifier quand vous le demandez. [Connecter un assistant](/fr/assistants/connect/).
+	</Card>
+	<Card title="Nouveautés" icon="star">
+		Chaque version, avec ce qui a été ajouté et ce qui a été corrigé. [Historique des versions](/fr/changelog/).
+	</Card>
+</CardGrid>

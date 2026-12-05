@@ -131,6 +131,7 @@
 	"nav_to_dark": "Passer au mode sombre",
 	"nav_save_failed": "Impossible d’enregistrer cette modification\u00a0; la dernière version enregistrée a été rechargée.",
 	"nav_account": "Compte",
+	"nav_help": "Aide et guides",
 	"commit_label": "Valider une échéance",
 	"commit_placeholder": "\"Rapport de labo\" 3h ven 19 MATH221",
 	"commit_button": "Valider",
