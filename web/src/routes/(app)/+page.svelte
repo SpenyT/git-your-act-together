@@ -295,6 +295,8 @@
 	   on to the page (no overscroll containment), and a card that fits captures nothing. */
 	.body > :global(*) {
 		height: 100%;
+		/* a card that keeps a square (aspect-ratio) takes its width from its tile, not from the tile's height */
+		width: 100%;
 		box-sizing: border-box;
 		overflow: auto;
 		scrollbar-width: thin;

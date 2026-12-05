@@ -60,8 +60,8 @@
 		short: number;
 		kids: number;
 		sub: boolean;
-		/** The sub-project it sits in, under the row's project ("labs"); empty in the project itself. */
-		branch: string;
+		/** Waits on something that is not done yet: its route is drawn hollow, with a lock. */
+		blocked: boolean;
 		/** Minutes planned for today: what has to be worked on now. */
 		todayMin: number;
 		/** 2 overdue, 1 work planned today, 0 neither: the first thing the chart sorts by. */
@@ -69,7 +69,19 @@
 	}
 
 	const isOpen = (i: Item) => !i.done_at && (data.loggedByItem.get(i.id) ?? 0) < i.est_minutes;
-	const branchOf = (i: Item) => (data.projectById.get(i.project_id)?.parent_id ? data.pathOf(i.project_id).split('/').slice(1).join('/') : '');
+
+	// ---- The lock: hover or click it to light the rows it waits on and the rows waiting on it ----
+	let lockHover = $state<string | null>(null);
+	let lockPinned = $state<string | null>(null);
+	const lockOf = $derived(lockPinned ?? lockHover);
+	/** The item, what holds it up, and what it holds up (the projects among them light their own rows). */
+	const lit = $derived.by(() => {
+		if (!lockOf) return null;
+		const out = new Set([lockOf, ...data.ws.blockers(lockOf)]);
+		for (const i of data.items) if (data.ws.blockers(i.id).includes(lockOf)) out.add(i.id);
+		return out;
+	});
+	const isLit = (i: Item) => !!lit && (lit.has(i.id) || lit.has(i.project_id ?? '') || lit.has(data.rootOf(i.project_id) ?? ''));
 
 	function line(item: Item, sub: boolean): Line {
 		const kids = data.items.filter((k) => k.parent_id === item.id && isOpen(k));
@@ -97,7 +109,7 @@
 			short: kids.length ? kids.reduce((s, k) => s + (short.get(k.id) ?? 0), 0) : (short.get(item.id) ?? 0),
 			kids: kids.length,
 			sub,
-			branch: branchOf(item),
+			blocked: data.ws.blockers(item.id).length > 0,
 			todayMin,
 			press: dueIdx < 0 ? 2 : todayMin > 0 ? 1 : 0
 		};
@@ -357,10 +369,25 @@
 					</div>
 					<div class="project-gap"></div>
 					{#each r.shown as it, ii (it.item.id)}
-						<div class="label" class:sub={it.sub} transition:slide|local={glide()}>
+						<div class="label" class:sub={it.sub} class:lit={isLit(it.item)} transition:slide|local={glide()}>
 							<p class="t">
+								{#if it.blocked}
+									{@const why = m.card_blocked({ titles: data.ws.blockers(it.item.id).map((id) => data.nameOf(id)).join(', ') })}
+									<button
+										type="button"
+										class="lock"
+										class:on={lockPinned === it.item.id}
+										aria-pressed={lockPinned === it.item.id}
+										title={why}
+										aria-label={why}
+										onmouseenter={() => (lockHover = it.item.id)}
+										onmouseleave={() => (lockHover = null)}
+										onfocus={() => (lockHover = it.item.id)}
+										onblur={() => (lockHover = null)}
+										onclick={() => (lockPinned = lockPinned === it.item.id ? null : it.item.id)}><Icon name="lock" size={12} /></button
+									>
+								{/if}
 								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
-								{#if it.branch && !it.sub}<span class="br">{it.branch}</span>{/if}
 							</p>
 							<p class="m">
 								<span class="kind">{kindLabel(data.kindOf(it.item.id))}</span>
@@ -373,6 +400,8 @@
 							class="track"
 							transition:slide|local={glide()}
 							class:sub={it.sub}
+							class:waiting={it.blocked}
+							class:lit={isLit(it.item)}
 							data-line={it.item.id}
 							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --row: {ri * 3 + ii}"
 							role="group"
@@ -828,16 +857,44 @@
 			transition: none;
 		}
 	}
-	.br {
-		margin-left: 6px;
-		padding: 0 6px;
-		border-radius: 8px;
-		background: var(--raised);
-		box-shadow: inset 0 0 0 1px var(--line-strong);
-		color: var(--accent-text);
-		font-size: 11px;
-		font-weight: 500;
-		white-space: nowrap;
+	/* waiting: the route is hollow, and a red lock before the title lights what it is tied to */
+	.tl .track.waiting .line {
+		height: 7px;
+		margin-top: -3.5px;
+		border: 1.5px solid var(--c);
+		background: transparent;
+		box-sizing: border-box;
+	}
+	.lock {
+		display: inline-grid;
+		place-items: center;
+		width: 20px;
+		height: 20px;
+		margin: -2px 4px -2px -2px;
+		padding: 0;
+		border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+		border-radius: 6px;
+		background: var(--danger-wash);
+		color: var(--danger);
+		vertical-align: middle;
+		cursor: pointer;
+	}
+	.lock.on {
+		background: var(--danger);
+		color: var(--bg);
+	}
+	.lock:focus-visible {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 2px;
+	}
+	/* a lock is lit: what is tied to it stays, the rest steps back */
+	.tl:has(.lit) .label:not(.lit),
+	.tl:has(.lit) .track:not(.lit) {
+		opacity: 0.35;
+	}
+	.tl .label,
+	.tl .track {
+		transition: opacity 0.15s ease-out;
 	}
 	.label.sub {
 		padding-left: 32px;

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Waits and project cards: variants</title>
+<style>
+	:root { --bg:#0b0c0e; --surface:#131519; --raised:#1b1e23; --hover:#1f2329; --line:#262a31; --line-strong:#343943; --text:#e8eaed; --muted:#8b919a; --faint:#80868f; --accent:#c8f65d; --on-accent:#0b0c0e; --accent-wash:rgb(200 246 93/.1); --ok:#3dd68c; --warn:#f5b54a; --danger:#ff6b6b; --danger-wash:rgb(255 107 107/.09); --hatch:repeating-linear-gradient(135deg,var(--danger) 0 2px,transparent 2px 6px); }
+	* { box-sizing: border-box; }
+	body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 Geist, ui-sans-serif, system-ui, sans-serif; }
+	header { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:14px 24px; background:#0b0c0eee; border-bottom:1px solid var(--line); }
+	h1 { font-size:18px; margin:0 8px 0 0; letter-spacing:-.02em; }
+	.tabs { display:flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:9px; }
+	.tabs button { font:inherit; color:var(--muted); background:none; border:0; border-radius:7px; padding:5px 12px; cursor:pointer; }
+	.tabs button[aria-pressed=true] { background:var(--raised); color:var(--text); }
+	.hint { color:var(--faint); font-size:13px; margin-left:auto; }
+	button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+	h2.grp { grid-column:1/-1; margin:18px 0 0; font-size:13px; font-weight:600; color:var(--muted); }
+	main { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:18px; padding:24px; align-items:start; }
+	main.wide { grid-template-columns:repeat(auto-fill,minmax(560px,1fr)); }
+	.card { border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden; }
+	.card.saved { border-color:#c8f65d88; }
+	.stage { padding:18px; background:var(--surface); display:flex; flex-direction:column; gap:10px; min-height:120px; }
+	.meta { display:flex; gap:12px; align-items:flex-start; padding:12px 16px; border-top:1px solid var(--line); }
+	.meta div { flex:1; } .meta b { font-weight:600; } .meta small { color:var(--faint); margin-left:6px; font-size:12px; }
+	.meta p { margin:3px 0 0; color:var(--muted); font-size:13px; }
+	.save { font:inherit; font-size:13px; font-weight:600; border-radius:8px; padding:6px 12px; cursor:pointer; border:1px solid var(--line-strong); background:none; color:var(--text); }
+	.saved .save { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+	.empty { grid-column:1/-1; color:var(--faint); text-align:center; padding:80px 0; }
+
+	/* ---- mock atoms (the app's own look) ---- */
+	.tk { position:relative; display:flex; flex-direction:column; gap:7px; padding:10px 11px; border:1px solid var(--line); border-radius:10px; background:var(--raised); }
+	.tk .t { font-weight:500; line-height:1.35; }
+	.row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
+	.sp { flex:1; }
+	.p { padding:0 5px; border:1px solid var(--line-strong); border-radius:4px; font-size:11px; font-weight:600; line-height:16px; color:var(--muted); }
+	.p1 { color:var(--danger); border-color:#ff6b6b80; background:var(--danger-wash); } .p2 { color:var(--warn); border-color:#f5b54a70; }
+	.cd { display:inline-flex; align-items:center; gap:6px; } .cd i { width:8px; height:8px; border-radius:2px; background:var(--c,#6e8bff); }
+	.num { font-variant-numeric:tabular-nums; } .late { color:var(--danger); } .due { color:var(--text); }
+	.lb { padding:0 7px; border:1px solid var(--line); border-radius:999px; font-size:11px; line-height:16px; }
+	.notes { margin:0; color:var(--muted); font-size:12.5px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+	.bar { height:3px; border-radius:2px; background:var(--line); overflow:hidden; } .bar b { display:block; height:100%; background:var(--accent); }
+	.dots { display:inline-flex; gap:3px; } .dots i { width:6px; height:6px; border-radius:50%; background:var(--line-strong); } .dots i.on { background:var(--muted); }
+	.chip { display:inline-flex; align-items:center; gap:5px; padding:0 7px; border:1px solid var(--line-strong); border-radius:6px; font-size:11.5px; line-height:18px; color:var(--muted); }
+	.chip.lock { color:var(--warn); border-color:#f5b54a60; }
+	.wf::before { content:''; position:absolute; left:-1px; top:8px; bottom:8px; width:4px; border-radius:2px; background:var(--hatch); }
+	.short { display:flex; gap:8px; align-items:center; padding:5px 8px; border-radius:7px; background:var(--danger-wash); color:var(--danger); font-size:12px; border:1px solid #ff6b6b40; }
+	.short::before { content:''; width:4px; align-self:stretch; background:var(--hatch); border-radius:2px; }
+	.dim { opacity:.55; } .stripe { border-left:3px solid var(--c,#6e8bff); }
+	.btn { font:inherit; font-size:13px; height:30px; padding:0 12px; border-radius:8px; border:1px solid var(--line-strong); background:none; color:var(--text); display:inline-flex; align-items:center; gap:6px; }
+	.btn.pri { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; }
+	.seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; padding:3px; gap:2px; background:var(--surface); }
+	.seg span { height:26px; padding:0 11px; border-radius:7px; display:inline-flex; align-items:center; color:var(--muted); font-size:13px; } .seg span.on { background:var(--raised); color:var(--text); }
+	.fchip { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border-radius:8px; color:var(--muted); font-size:13px; } .fchip.on { background:var(--raised); color:var(--text); border:1px solid var(--line-strong); }
+	.input { height:32px; padding:0 10px; border-radius:8px; border:1px solid var(--line-strong); background:var(--bg); color:var(--muted); font-size:13px; display:flex; align-items:center; gap:6px; }
+	/* panel */
+	.panel { background:var(--surface); border:1px solid var(--line); display:flex; flex-direction:column; gap:12px; padding:16px 18px; }
+	.fld { display:grid; grid-template-columns:84px 1fr 22px; align-items:center; gap:10px; font-size:13px; color:var(--muted); }
+	.fld.nolock { grid-template-columns:84px 1fr; }
+	.lockb { width:22px; height:22px; border-radius:6px; border:0; background:none; color:var(--faint); display:grid; place-items:center; font-size:12px; } .lockb.on { background:var(--accent-wash); color:var(--accent); }
+	.ctl { min-height:30px; border:1px solid var(--line-strong); border-radius:8px; display:flex; align-items:center; padding:0 10px; color:var(--text); gap:6px; }
+	.seg4 { display:flex; gap:2px; border:1px solid var(--line-strong); border-radius:8px; padding:2px; } .seg4 span { flex:1; text-align:center; font-size:12.5px; font-weight:600; padding:4px 0; border-radius:6px; color:var(--muted); } .seg4 span.on { background:var(--raised); color:var(--text); }
+	.ttl { height:40px; border:1px solid var(--accent); border-radius:8px; display:flex; align-items:center; padding:0 12px; font-size:17px; font-weight:600; color:var(--faint); }
+	.foot { display:flex; align-items:center; gap:12px; margin-top:auto; padding-top:12px; border-top:1px solid var(--line); }
+	.chk { display:flex; align-items:center; gap:7px; color:var(--text); font-size:13px; } .chk i { width:16px; height:16px; border-radius:4px; background:var(--accent); display:grid; place-items:center; color:var(--on-accent); font-size:11px; font-style:normal; font-weight:700; }
+	.shell { display:grid; grid-template-columns:150px 1fr 330px; height:430px; border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:12px; }
+	.shell .nav { background:var(--surface); border-right:1px solid var(--line); padding:12px 10px; color:var(--muted); display:flex; flex-direction:column; gap:6px; }
+	.shell .nav b { color:var(--text); background:var(--raised); padding:4px 8px; border-radius:7px; font-weight:500; } .shell .nav span.s { padding:2px 8px 2px 20px; } .shell .nav span.s.on { color:var(--accent); }
+	.shell .mid { padding:12px; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; background:var(--bg); } .shell .mid .col { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px; } .shell .mid .col h4 { margin:0; font-size:12px; }
+	.shell .panel { border:0; border-left:1px solid var(--line); border-radius:0; overflow:hidden; }
+	.modalwrap { position:relative; height:430px; background:var(--bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:grid; place-items:center; }
+	.modalwrap::before { content:''; position:absolute; inset:0; background:rgb(0 0 0/.6); }
+	.modalwrap .panel { position:relative; width:400px; border-radius:14px; box-shadow:0 18px 48px rgb(0 0 0/.55); gap:10px; }
+	/* round 1 additions */
+	.lockr { color:var(--danger); } .lockr svg,.lk { display:inline-block; }
+	.chip.red { color:var(--danger); border-color:#ff6b6b66; background:var(--danger-wash); }
+	.edge { position:relative; } .edge::before { content:''; position:absolute; left:-1px; top:8px; bottom:8px; width:4px; border-radius:2px; background:repeating-linear-gradient(180deg,var(--c) 0 5px,transparent 5px 9px); }
+	.tether { display:flex; align-items:center; gap:7px; margin:0 -11px -10px; padding:6px 11px; border-top:1px dashed var(--line-strong); color:var(--muted); font-size:12px; border-radius:0 0 9px 9px; }
+	.tether .sp { flex:1; }
+	.ghost { height:14px; border:1px dashed var(--line-strong); border-radius:4px; background:repeating-linear-gradient(135deg,transparent 0 4px,rgb(139 145 154/.14) 4px 5px); }
+	.solid { height:14px; border-radius:4px; background:var(--c); }
+	.trk { display:grid; grid-template-columns:150px 1fr; align-items:center; gap:10px; padding:5px 0; font-size:12.5px; border-bottom:1px solid var(--line); }
+	.trk:last-child { border-bottom:0; } .trk .lane { position:relative; height:14px; }
+	.trk .lane > * { position:absolute; top:0; }
+	.pc { border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden; display:flex; flex-direction:column; }
+	.pc.stripe { border-left:3px solid var(--c); }
+	.pc > header { position:static; background:none; padding:9px 11px; border-bottom:1px solid var(--line); gap:8px; flex-wrap:nowrap; }
+	.pc > header b { font-weight:600; } .pc > header .sp { flex:1; }
+	.pc .in { padding:8px; display:flex; flex-direction:column; gap:6px; background:var(--bg); }
+	.mini { display:flex; align-items:center; gap:8px; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--raised); font-size:13px; }
+	.mini .sp { flex:1; } .mini.done { color:var(--faint); text-decoration:line-through; }
+	.mini .st { width:8px; height:8px; border-radius:50%; border:1.5px solid var(--muted); } .mini .st.doing { border-color:var(--accent); background:var(--accent-wash); } .mini .st.done { background:var(--ok); border-color:var(--ok); }
+	.cols { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+	.cols .col { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:8px; min-height:60px; } .cols .col h4 { margin:0; font-size:12px; color:var(--muted); font-weight:600; }
+	.band { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; align-items:start; }
+	.band .name { grid-column:1/-1; display:flex; align-items:center; gap:8px; padding:4px 2px; font-weight:600; font-size:13px; }
+	.band .name .bar { width:90px; } .band + .band { margin-top:14px; }
+	.cell { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px; min-height:50px; display:flex; flex-direction:column; gap:6px; }
+</style>
+</head>
+<body>
+<header>
+	<h1>Waits and project cards</h1>
+	<div class="tabs" role="group" aria-label="Show">
+		<button data-view="all" aria-pressed="true">Variants</button>
+		<button data-view="saved" aria-pressed="false">Saved <span id="count"></span></button>
+	</div>
+	<span class="hint" id="status">Save keeps a copy under Saved and leaves the variant here. Rerolls are appended as new rounds.</span>
+</header>
+<main id="grid"></main>
+
+<script>
+// ---- shared snippets --------------------------------------------------------------------
+const C = { a: '#6e8bff', b: '#ff6fa8', c: '#2dd4bf', d: '#b48cff' };
+const tag = (code, c) => `<span class="cd"><i style="--c:${c}"></i>${code}</span>`;
+const dots = (n) => `<span class="dots" title="Difficulty ${n}/5">${[1,2,3,4,5].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+const dep = (t) => `<span class="chip" title="After: ${t}">after · ${t}</span>`;
+const blocked = (t) => `<span class="chip lock" title="Waiting on ${t}">🔒 ${t}</span>`;
+
+// ---- variants. Round N is appended; nothing is removed here. --------------------------------
+const LOCK = (c='currentColor') => `<svg class="lk" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`;
+const C2 = { math: '#6e8bff', phil: '#ff6fa8', side: '#2dd4bf' };
+const lab5 = (extra = '', cls = '') => `<div class="tk ${cls}" style="${extra}"><span class="row">${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="due num">Dec 12</span></span><span class="t">Lab 5</span>`;
+
+const V = [
+// ---------- WAITS: how a blocked card says "I'm waiting, and for what" ----------
+{ id:'w0', round:0, group:'Waits: today (for reference)', title:'Today · faded card with a bare lock', note:'What ships now: the card dims and a padlock appears top right. The reason lives in a tooltip only.',
+  html:`${lab5('opacity:.55')}<span class="row"><span class="p p2">P2</span></span></div>` },
+{ id:'w1', round:1, group:'Waits: how a blocked card looks', title:'W1 · Red lock + reason chip', note:'Your idea: a red padlock and a chip that names the blocker. Caveat: red already means "won\'t fit" (hatched). Red lock next to red hatch could read as the same warning, so this one is the loudest option.',
+  html:`${lab5()}<span class="row"><span class="chip red">${LOCK()} after PHIL</span><span class="sp"></span><span class="p p2">P2</span></span></div>
+        ${lab5('','')}<span class="row"><span class="chip red">${LOCK()} after Lab 4</span></span></div>` },
+{ id:'w2', round:1, group:'Waits: how a blocked card looks', title:'W2 · Amber lock chip, card stays readable', note:'Amber ("careful") instead of red, and the card is NOT faded: waiting is not disabled. Reason is a visible chip, not a tooltip.',
+  html:`${lab5()}<span class="row"><span class="chip lock">${LOCK()} after PHIL</span><span class="sp"></span><span class="p p2">P2</span></span></div>
+        ${lab5()}<span class="row"><span class="chip lock">${LOCK()} after Lab 4</span></span></div>` },
+{ id:'w3', round:1, group:'Waits: how a blocked card looks', title:'W3 · Dashed edge in the blocker\'s colour', note:'Colour code, as you suggested: the card\'s left edge is a dashed stripe in the colour of what it waits on (pink = PHIL), with the code written next to it. Reads as a chain link; no red, no fade.',
+  html:`<div class="tk edge" style="--c:${C2.phil}"><span class="row">${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="due num">Dec 12</span></span><span class="t">Lab 5</span><span class="row"><span class="cd"><i style="--c:${C2.phil}"></i>after PHIL</span><span class="sp"></span><span class="p p2">P2</span></span></div>
+        <div class="tk edge" style="--c:${C2.math}"><span class="row">${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="due num">Dec 14</span></span><span class="t">Lab 6</span><span class="row"><span class="cd"><i style="--c:${C2.math}"></i>after Lab 5</span></span></div>` },
+{ id:'w4', round:1, group:'Waits: how a blocked card looks', title:'W4 · Tether footer', note:'A ruled strip under the card: "waits on PHIL · due Dec 9". Gives the date the wait ends, so you can see when it unblocks. Card is not faded; the strip is the whole signal.',
+  html:`<div class="tk"><span class="row">${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="due num">Dec 12</span></span><span class="t">Lab 5</span><span class="tether">${LOCK()}<span>waits on</span>${tag('PHIL', C2.phil)}<span class="sp"></span><span class="num">free Dec 9</span></span></div>
+        <div class="tk"><span class="row">${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="due num">Dec 14</span></span><span class="t">Lab 6</span><span class="tether">${LOCK()}<span>waits on Lab 5</span><span class="sp"></span><span class="num">free Dec 12</span></span></div>` },
+{ id:'w5', round:1, group:'Waits: how a blocked card looks', title:'W5 · Quiet lock + reason line, hatch stays red-only', note:'Neutral grey padlock beside the title and one muted line "after PHIL". Least ink; keeps red and amber free for won\'t-fit and warnings. Works best when many cards wait.',
+  html:`<div class="tk"><span class="row">${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="due num">Dec 12</span></span><span class="t" style="display:flex;gap:6px;align-items:center;color:var(--muted)">${LOCK('var(--muted)')} Lab 5</span><span class="row">after PHIL</span></div>
+        <div class="tk wf"><span class="row">${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="due num late">Dec 12</span></span><span class="t" style="display:flex;gap:6px;align-items:center;color:var(--muted)">${LOCK('var(--muted)')} Lab 6</span><span class="row">after Lab 5</span><span class="short">Short by 1h: starts Dec 12, due Dec 12</span></div>` },
+{ id:'w6', round:1, group:'Waits: on the timeline', title:'T1 · Ghost bar until the blocker ends', note:'A blocked item\'s row shows a dashed, hatched ghost bar from today to when its blocker ends, then the solid work bar. You see the wait as time. Lock + "after PHIL" in the row label.',
+  wide:true,
+  html:`<div style="--c:${C2.phil}"><div class="trk"><span>${tag('PHIL', C2.phil)} Essay</span><span class="lane"><b class="solid" style="left:0;width:34%;--c:${C2.phil}"></b></span></div>
+        <div class="trk"><span style="display:flex;gap:6px;align-items:center">${LOCK('var(--muted)')} Lab 5 <small style="color:var(--faint)">after PHIL</small></span><span class="lane"><span class="ghost" style="left:0;width:34%"></span><b class="solid" style="left:34%;width:22%;--c:${C2.math}"></b></span></div>
+        <div class="trk"><span style="display:flex;gap:6px;align-items:center">${LOCK('var(--muted)')} Lab 6 <small style="color:var(--faint)">after Lab 5</small></span><span class="lane"><span class="ghost" style="left:0;width:56%"></span><b class="solid" style="left:56%;width:18%;--c:${C2.math}"></b></span></div></div>` },
+{ id:'w7', round:1, group:'Waits: on the timeline', title:'T2 · Connector with the wait named on it', note:'Keeps today\'s curved connector between bars, and adds a small label on it ("after PHIL") plus a lock at the blocked bar\'s start.',
+  wide:true,
+  html:`<svg viewBox="0 0 640 110" width="100%" role="img" aria-label="Lab 5 starts after PHIL ends"><g font-size="12" fill="#8b919a"><text x="0" y="22">PHIL Essay</text><text x="0" y="62">Lab 5</text><text x="0" y="98">Lab 6</text></g>
+        <rect x="90" y="12" width="190" height="14" rx="4" fill="${C2.phil}"/><rect x="300" y="52" width="130" height="14" rx="4" fill="${C2.math}"/><rect x="450" y="88" width="110" height="14" rx="4" fill="${C2.math}"/>
+        <path d="M280 19 C 296 19, 288 59, 300 59" fill="none" stroke="#8b919a" stroke-width="1.5" stroke-dasharray="3 3"/><path d="M430 59 C 446 59, 438 95, 450 95" fill="none" stroke="#8b919a" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <g font-size="11" fill="#e8eaed"><rect x="200" y="36" width="78" height="16" rx="8" fill="#1b1e23" stroke="#343943"/><text x="209" y="48">after PHIL</text></g></svg>` },
+
+// ---------- PROJECT CARDS ON THE BOARD ----------
+{ id:'g1', round:1, group:'Board: project cards that hold item cards', title:'G1 · Project card sits in a column, items stacked inside', note:'One card per leaf project (a sub-project, or a top project that holds only items). It lives in the column of its least-advanced open item, items listed inside with their own status dot. Parents that only hold other projects have no card.',
+  wide:true,
+  html:`<div class="cols"><div class="col"><h4>To do</h4>
+        <div class="pc stripe" style="--c:${C2.math}"><header>${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="num" style="color:var(--muted)">1/3</span></header><div class="in"><div class="mini"><i class="st done"></i>Lab 4<span class="sp"></span><span class="num">Dec 5</span></div><div class="mini"><i class="st doing"></i>Lab 5<span class="sp"></span><span class="chip lock">${LOCK()} PHIL</span></div><div class="mini"><i class="st"></i>Lab 6<span class="sp"></span><span class="num">Dec 14</span></div></div></div>
+        <div class="tk"><span class="row">${tag('SIDE', C2.side)}</span><span class="t">Loose item (no project)</span></div></div>
+        <div class="col"><h4>Doing</h4><div class="pc stripe" style="--c:${C2.phil}"><header>${tag('PHIL', C2.phil)}<span class="sp"></span><span class="num" style="color:var(--muted)">2/4</span></header><div class="in"><div class="mini done"><i class="st done"></i>Read ch. 1</div><div class="mini"><i class="st doing"></i>Essay draft<span class="sp"></span><span class="num">Dec 9</span></div></div></div></div>
+        <div class="col"><h4>Review</h4></div><div class="col"><h4>Done</h4></div></div>` },
+{ id:'g2', round:1, group:'Board: project cards that hold item cards', title:'G2 · Swim-lane band: project row across the four columns', note:'Each leaf project is a full-width band; its item cards fall into the four status columns inside the band. Strongest "project at a glance", longest page. This is the current "By course" idea made the default.',
+  wide:true,
+  html:`<div class="band"><div class="name">${tag('MATH221/labs', C2.math)}<span class="bar"><b style="width:33%"></b></span><span class="num" style="color:var(--muted);font-weight:400">1 of 3</span></div>
+        <div class="cell"><div class="tk"><span class="t">Lab 6</span><span class="row"><span class="due num">Dec 14</span></span></div></div><div class="cell"><div class="tk"><span class="t">Lab 5</span><span class="row"><span class="chip lock">${LOCK()} after PHIL</span></span></div></div><div class="cell"></div><div class="cell"><div class="tk dim"><span class="t">Lab 4</span></div></div></div>
+        <div class="band"><div class="name">${tag('PHIL', C2.phil)}<span class="bar"><b style="width:50%"></b></span><span class="num" style="color:var(--muted);font-weight:400">2 of 4</span></div>
+        <div class="cell"><div class="tk"><span class="t">Read ch. 3</span></div></div><div class="cell"><div class="tk"><span class="t">Essay draft</span><span class="row"><span class="due num">Dec 9</span></span></div></div><div class="cell"></div><div class="cell"><div class="tk dim"><span class="t">Read ch. 1</span></div><div class="tk dim"><span class="t">Read ch. 2</span></div></div></div>` },
+{ id:'g3', round:1, group:'Board: project cards that hold item cards', title:'G3 · One project card per column cell, items as rows, collapsed by default', note:'Compact: a project card shows its progress and next item; click to open it and see the items as full cards. Best when you have many projects; hides the work until opened.',
+  wide:true,
+  html:`<div class="cols"><div class="col"><h4>Projects</h4>
+        <div class="pc stripe" style="--c:${C2.math}"><header>${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="num" style="color:var(--muted)">1/3</span></header><div class="in"><div class="mini"><i class="st doing"></i>Next: Lab 5<span class="sp"></span><span class="chip lock">${LOCK()} PHIL</span></div><span class="row" style="justify-content:center">▾ 2 more</span></div></div>
+        <div class="pc stripe" style="--c:${C2.phil}"><header>${tag('PHIL', C2.phil)}<span class="sp"></span><span class="num" style="color:var(--muted)">2/4</span></header><div class="in"><div class="mini"><i class="st doing"></i>Next: Essay draft<span class="sp"></span><span class="num">Dec 9</span></div><span class="row" style="justify-content:center">▾ 2 more</span></div></div></div>
+        <div class="col" style="grid-column:span 3;min-height:140px;display:grid;place-items:center;color:var(--faint)">Opened project's item cards appear here, in status columns</div></div>` },
+{ id:'g4', round:1, group:'Board: project cards that hold item cards', title:'G4 · Project card with the item cards inside as real cards', note:'Closest to what you described: the project is a bordered container, stripe in its colour, header with code + progress; the same item cards used elsewhere sit inside it, status shown as a small chip on each. Columns stay the four statuses; a project card appears in each column that holds one of its items, showing only those items.',
+  wide:true,
+  html:`<div class="cols"><div class="col"><h4>To do</h4><div class="pc stripe" style="--c:${C2.math}"><header>${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="bar" style="width:60px"><b style="width:33%"></b></span></header><div class="in"><div class="tk"><span class="t">Lab 6</span><span class="row"><span class="due num">Dec 14</span><span class="sp"></span><span class="p p2">P2</span></span></div></div></div></div>
+        <div class="col"><h4>Doing</h4><div class="pc stripe" style="--c:${C2.math}"><header>${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="bar" style="width:60px"><b style="width:33%"></b></span></header><div class="in"><div class="tk"><span class="t">Lab 5</span><span class="row"><span class="chip lock">${LOCK()} after PHIL</span></span></div></div></div>
+        <div class="pc stripe" style="--c:${C2.phil}"><header>${tag('PHIL', C2.phil)}<span class="sp"></span><span class="bar" style="width:60px"><b style="width:50%"></b></span></header><div class="in"><div class="tk"><span class="t">Essay draft</span><span class="row"><span class="due num">Dec 9</span></span></div></div></div></div>
+        <div class="col"><h4>Review</h4></div><div class="col"><h4>Done</h4><div class="pc stripe" style="--c:${C2.phil}"><header>${tag('PHIL', C2.phil)}<span class="sp"></span><span class="num" style="color:var(--muted)">2 done</span></header><div class="in"><div class="tk dim"><span class="t">Read ch. 1</span></div><div class="tk dim"><span class="t">Read ch. 2</span></div></div></div></div></div>` },
+// ================= ROUND 2 (appended; round 1 above is untouched) =================
+// ---------- TIMELINE: more ideas, red lock as chosen in W1 ----------
+{ id:'t3', round:2, group:'Timeline: round 2', wide:true, title:'T3 · Gate line at the blocker\'s end', note:'A thin red vertical "gate" with a lock is drawn where the blocker finishes. Every blocked bar starts at the gate; nothing can sit left of it. The wait reads as a wall, and it is obvious which items one blocker holds up.',
+  html:`<div style="position:relative"><div class="trk"><span>${tag('PHIL', C2.phil)} Essay</span><span class="lane"><b class="solid" style="left:0;width:34%;--c:${C2.phil}"></b></span></div>
+        <div class="trk"><span>${tag('MATH221/labs', C2.math)} Lab 5 <span class="chip red" style="margin-left:4px">${LOCK()} PHIL</span></span><span class="lane"><b class="solid" style="left:34%;width:22%;--c:${C2.math}"></b></span></div>
+        <div class="trk"><span>${tag('MATH221/labs', C2.math)} Lab 6 <span class="chip red" style="margin-left:4px">${LOCK()} Lab 5</span></span><span class="lane"><b class="solid" style="left:56%;width:18%;--c:${C2.math}"></b></span></div>
+        <div class="trk"><span>${tag('SIDE', C2.side)} Draft logo</span><span class="lane"><b class="solid" style="left:6%;width:28%;--c:${C2.side}"></b></span></div>
+        <div style="position:absolute;left:calc(150px + 10px + (100% - 160px) * .34);top:0;bottom:0;width:0;border-left:2px solid var(--danger)"><span style="position:absolute;top:-2px;left:-9px;background:var(--surface);color:var(--danger)">${LOCK()}</span></div></div>` },
+{ id:'t4', round:2, group:'Timeline: round 2', wide:true, title:'T4 · Outline bar = not yet workable', note:'No ghost bar and no extra line. A blocked item\'s bar is drawn as an outline (hollow) with a red lock at its start; it fills solid the day its blocker is done. The chart shape stays the same as today; the state is one visual rule: hollow = waiting.',
+  html:`<div class="trk"><span>${tag('PHIL', C2.phil)} Essay</span><span class="lane"><b class="solid" style="left:0;width:34%;--c:${C2.phil}"></b></span></div>
+        <div class="trk"><span>${tag('MATH221/labs', C2.math)} Lab 5 <small style="color:var(--faint)">after PHIL</small></span><span class="lane"><span style="left:34%;width:22%;height:14px;border:2px solid ${C2.math};border-radius:4px;display:flex;align-items:center;padding-left:3px;color:var(--danger)">${LOCK()}</span></span></div>
+        <div class="trk"><span>${tag('MATH221/labs', C2.math)} Lab 6 <small style="color:var(--faint)">after Lab 5</small></span><span class="lane"><span style="left:56%;width:18%;height:14px;border:2px solid ${C2.math};border-radius:4px;display:flex;align-items:center;padding-left:3px;color:var(--danger)">${LOCK()}</span></span></div>` },
+{ id:'t5', round:2, group:'Timeline: round 2', wide:true, title:'T5 · Indented under the blocker (a tree)', note:'Blocked items sit directly under what they wait on, indented with an elbow line, like a file tree. The wait is shown by position, not by a label. Reads as "PHIL, then these"; best when a project unlocks several items.',
+  html:`<div class="trk"><span>${tag('PHIL', C2.phil)} Essay</span><span class="lane"><b class="solid" style="left:0;width:34%;--c:${C2.phil}"></b></span></div>
+        <div class="trk"><span style="padding-left:14px;border-left:2px solid var(--line-strong);margin-left:6px;display:flex;gap:6px;align-items:center"><span style="color:var(--danger)">${LOCK()}</span>Lab 5</span><span class="lane"><b class="solid" style="left:34%;width:22%;--c:${C2.math}"></b></span></div>
+        <div class="trk"><span style="padding-left:28px;border-left:2px solid var(--line-strong);margin-left:6px;display:flex;gap:6px;align-items:center"><span style="color:var(--danger)">${LOCK()}</span>Lab 6</span><span class="lane"><b class="solid" style="left:56%;width:18%;--c:${C2.math}"></b></span></div>
+        <div class="trk"><span>${tag('SIDE', C2.side)} Draft logo</span><span class="lane"><b class="solid" style="left:6%;width:28%;--c:${C2.side}"></b></span></div>` },
+{ id:'t6', round:2, group:'Timeline: round 2', wide:true, title:'T6 · "Unlocks" badge on the blocker', note:'Looks forward instead of back: the blocker\'s bar ends in a small badge "unlocks 2" (Lab 5, Lab 6). Blocked rows only carry the red lock. Answers "if this slips, what moves?", which is the question you ask about a blocker.',
+  html:`<div class="trk"><span>${tag('PHIL', C2.phil)} Essay</span><span class="lane"><b class="solid" style="left:0;width:34%;--c:${C2.phil}"></b><span class="chip red" style="left:calc(34% + 6px);top:-2px">${LOCK()} unlocks Lab 5, Lab 6</span></span></div>
+        <div class="trk"><span style="display:flex;gap:6px;align-items:center"><span style="color:var(--danger)">${LOCK()}</span>Lab 5</span><span class="lane"><b class="solid" style="left:34%;width:22%;--c:${C2.math}"></b></span></div>
+        <div class="trk"><span style="display:flex;gap:6px;align-items:center"><span style="color:var(--danger)">${LOCK()}</span>Lab 6</span><span class="lane"><b class="solid" style="left:56%;width:18%;--c:${C2.math}"></b></span></div>` },
+{ id:'t7', round:2, group:'Timeline: round 2', wide:true, title:'T7 · Wait drawn as a bridge with the days counted', note:'A red dotted bridge with a lock in the middle spans the gap between the blocker\'s end and the blocked bar\'s start, labelled with the days spent waiting ("3 days"). Makes the cost of a wait visible, and shows slack when the bridge is short.',
+  html:`<div class="trk"><span>${tag('PHIL', C2.phil)} Essay</span><span class="lane"><b class="solid" style="left:0;width:34%;--c:${C2.phil}"></b></span></div>
+        <div class="trk"><span>${tag('MATH221/labs', C2.math)} Lab 5</span><span class="lane"><span style="left:34%;width:12%;top:6px;border-top:2px dotted var(--danger)"></span><span style="left:34%;top:-3px;width:12%;display:flex;justify-content:center;color:var(--danger);font-size:11px;gap:4px;align-items:center;background:none">${LOCK()}3d</span><b class="solid" style="left:46%;width:22%;--c:${C2.math}"></b></span></div>
+        <div class="trk"><span>${tag('MATH221/labs', C2.math)} Lab 6</span><span class="lane"><span style="left:68%;width:4%;top:6px;border-top:2px dotted var(--danger)"></span><b class="solid" style="left:72%;width:18%;--c:${C2.math}"></b></span></div>` },
+
+// ---------- BOARD: G4 chosen; cards inside follow the Simple / Detailed toggle ----------
+{ id:'g5', round:2, group:'Board: G4 with the Simple / Detailed toggle', wide:true, title:'G5 · G4 with SIMPLE cards inside', note:'Toggle = Simple. The project card holds the app\'s simple item cards (course-stripe card, due date and priority on the right). A project card shows only the items that are in that status column.',
+  html:`<div class="cols"><div class="col"><h4>To do</h4><div class="pc stripe" style="--c:${C2.math}"><header>${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="bar" style="width:60px"><b style="width:33%"></b></span></header><div class="in">
+          <div class="tk"><span class="row" style="align-items:flex-start"><span class="t" style="flex:1">Lab 6</span><span style="display:flex;flex-direction:column;gap:5px;align-items:flex-end"><span class="due num">Dec 14</span><span class="p p2">P2</span></span></span></div></div></div></div>
+        <div class="col"><h4>Doing</h4><div class="pc stripe" style="--c:${C2.math}"><header>${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="bar" style="width:60px"><b style="width:33%"></b></span></header><div class="in">
+          <div class="tk"><span class="row" style="align-items:flex-start"><span style="display:flex;flex-direction:column;gap:6px;flex:1"><span class="t">Lab 5</span><span class="chip red" style="align-self:flex-start">${LOCK()} after PHIL</span></span><span style="display:flex;flex-direction:column;gap:5px;align-items:flex-end"><span class="due num">Dec 12</span><span class="p p2">P2</span></span></span></div></div></div>
+          <div class="pc stripe" style="--c:${C2.phil}"><header>${tag('PHIL', C2.phil)}<span class="sp"></span><span class="bar" style="width:60px"><b style="width:50%"></b></span></header><div class="in"><div class="tk"><span class="row" style="align-items:flex-start"><span class="t" style="flex:1">Essay draft</span><span style="display:flex;flex-direction:column;gap:5px;align-items:flex-end"><span class="due num">Dec 9</span><span class="p p1">P1</span></span></span></div></div></div></div>
+        <div class="col"><h4>Review</h4></div><div class="col"><h4>Done</h4><div class="pc stripe" style="--c:${C2.phil}"><header>${tag('PHIL', C2.phil)}<span class="sp"></span><span class="num" style="color:var(--muted)">2 done</span></header><div class="in"><div class="tk dim"><span class="t">Read ch. 1</span></div><div class="tk dim"><span class="t">Read ch. 2</span></div></div></div></div></div>` },
+{ id:'g6', round:2, group:'Board: G4 with the Simple / Detailed toggle', wide:true, title:'G6 · G4 with DETAILED cards inside', note:'Toggle = Detailed. Same project card, now holding the app\'s detailed item cards (header strip, notes, labels, progress bar, difficulty dots, subtasks). Project card header stays slim so the item cards carry the detail. Columns are wider here, so use 3 columns or let the board scroll sideways.',
+  html:`<div class="cols" style="grid-template-columns:repeat(3,minmax(280px,1fr))"><div class="col"><h4>To do</h4><div class="pc stripe" style="--c:${C2.math}"><header>${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="bar" style="width:60px"><b style="width:33%"></b></span></header><div class="in">
+          <div class="tk" style="padding:0;gap:0"><div class="row" style="padding:8px 11px;border-bottom:1px solid var(--line)"><span class="due num">Dec 14</span><span class="sp"></span><span class="p p2">P2</span></div><div style="padding:9px 11px;display:flex;flex-direction:column;gap:6px"><span class="t">Lab 6 – Eigenvalues</span><p class="notes">Problems 1 to 5 from section 6.2. Needs the Lab 5 solutions first.</p><span class="row"><span class="lb">lab</span><span class="lb">linear algebra</span></span></div><div style="padding:7px 11px 9px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px"><span class="bar"><b style="width:0"></b></span><span class="row"><span class="num">0m / 2h</span>${dots(3)}<span class="sp"></span><span class="num">0/4</span></span></div></div></div></div></div>
+        <div class="col"><h4>Doing</h4><div class="pc stripe" style="--c:${C2.math}"><header>${tag('MATH221/labs', C2.math)}<span class="sp"></span><span class="bar" style="width:60px"><b style="width:33%"></b></span></header><div class="in">
+          <div class="tk" style="padding:0;gap:0"><div class="row" style="padding:8px 11px;border-bottom:1px solid var(--line)"><span class="due num">Dec 12</span><span class="sp"></span><span class="p p2">P2</span></div><div style="padding:9px 11px;display:flex;flex-direction:column;gap:6px"><span class="t">Lab 5 – Determinants</span><p class="notes">Cofactor expansion, then the 4x4 case by row reduction.</p><span class="row"><span class="lb">lab</span><span class="chip red">${LOCK()} after PHIL</span></span></div><div style="padding:7px 11px 9px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px"><span class="bar"><b style="width:44%"></b></span><span class="row"><span class="num">1h 20m / 3h</span>${dots(4)}<span class="sp"></span><span class="num">2/5</span></span></div></div></div></div></div>
+        <div class="col"><h4>Done</h4><div class="pc stripe" style="--c:${C2.phil}"><header>${tag('PHIL', C2.phil)}<span class="sp"></span><span class="num" style="color:var(--muted)">2 done</span></header><div class="in"><div class="tk dim" style="padding:0;gap:0"><div class="row" style="padding:8px 11px;border-bottom:1px solid var(--line)"><span class="due num">Dec 2</span></div><div style="padding:9px 11px"><span class="t">Read ch. 1</span></div></div></div></div></div></div>` }
+
+];
+
+// ---- gallery: Saved persists in localStorage; Save never removes from Variants ------------------
+const KEY = 'waits-projects-saved';
+let saved; try { saved = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { saved = new Set(); }
+let view = 'all';
+const grid = document.getElementById('grid');
+function render() {
+	document.getElementById('count').textContent = saved.size ? `(${saved.size})` : '';
+	document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+	const list = V.filter((v) => view === 'all' || saved.has(v.id));
+	grid.className = view === 'saved' ? 'wide' : '';
+	grid.innerHTML = list.length ? '' : '<p class="empty">Nothing saved yet. Hit Save on any variant under Variants.</p>';
+	let last = '';
+	for (const v of list) {
+		if (view === 'all' && v.group !== last) { grid.insertAdjacentHTML('beforeend', `<h2 class="grp">${v.group}</h2>`); last = v.group; }
+		const el = document.createElement('div');
+		el.className = 'card' + (saved.has(v.id) ? ' saved' : '') + (v.wide && view === 'all' ? '' : '');
+		if (v.wide) el.style.gridColumn = '1 / -1';
+		el.innerHTML = `<div class="stage">${v.html}</div><div class="meta"><div><b>${v.title}</b><small>Round ${v.round}</small><p>${v.note}</p></div><button class="save" aria-pressed="${saved.has(v.id)}">${saved.has(v.id) ? 'Saved' : 'Save'}</button></div>`;
+		el.querySelector('.save').onclick = () => { saved.has(v.id) ? saved.delete(v.id) : saved.add(v.id); try { localStorage.setItem(KEY, JSON.stringify([...saved])); } catch {} render(); };
+		grid.append(el);
+	}
+}
+document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { view = b.dataset.view; render(); }));
+render();
+</script>
+</body>
+</html>

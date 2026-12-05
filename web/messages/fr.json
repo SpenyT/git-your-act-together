@@ -466,7 +466,8 @@
 	"item_title_placeholder": "De quoi s’agit-il\u00a0? Partiel 2, Labo 6, Chapitre 9…",
 	"item_title": "Titre",
 	"item_project": "Projet",
-	"item_new_project": "+ Nouveau projet",
+	"item_new_project": "+ Nouveau projet",
+
 	"project_none": "Aucun projet",
 	"item_project_code": "Code du projet",
 	"item_project_name": "Nom du projet",
@@ -1338,7 +1339,8 @@
 	"board_detailed": "Détaillé",
 	"board_detailed_tip": "Cartes détaillées\u00a0: notes, avancement, sous-tâches et ce qu’elles attendent",
 	"board_lanes": "Par projet",
-	"board_lanes_tip": "Une ligne par projet",
+	"board_lanes_tip": "Une ligne par projet",
+
 	"board_pin": "Garder le panneau latéral ouvert",
 	"board_filter": "Filtrer les tickets",
 	"board_wip": "Plus de {max} en cours\u00a0: terminez-en un d’abord",
@@ -1355,7 +1357,8 @@
 	"ticket_after_add_tip": "Choisir, directement sur le tableau, les tickets que celui-ci attend (A)",
 	"ticket_after_done": "Terminer le choix",
 	"ticket_after_hint": "Cliquez sur des tickets du tableau pour les ajouter ou les retirer. Entrée ou Échap pour terminer.",
-	"ticket_after_remove": "Ne plus attendre {title}",
+	"ticket_after_remove": "Ne plus attendre {title}",
+
 	"ticket_after_search": "Rechercher un ticket à attendre",
 	"ticket_after_none": "Aucun ticket à attendre",
 	"ticket_another": "En créer un autre",
@@ -1385,7 +1388,7 @@
 	"label_edit_name": "Modifier {name}",
 	"label_name": "Nom",
 	"label_note_ph": "Ce que veut dire cette étiquette, quand l’utiliser",
-	"label_cascade": "S’applique à l’intérieur",
+	"label_cascade": "Appliquer aux enfants",
 	"label_cascade_tip": "Aussi sur tout ce qu’il contient\u00a0: sous-éléments, ou éléments et sous-projets d’un projet",
 	"label_remove": "Retirer {name}",
 	"label_delete_confirm": "Supprimer l’étiquette «\u00a0{name}\u00a0»\u00a0? Elle sera retirée de tout ce qui la porte.",

@@ -64,7 +64,9 @@ function fit(n: unknown, range: Range, fallback: number) {
 }
 const fresh = (id: CardId, device: Device): Slot => ({ id, ...shape(id, device).def });
 
-export const defaults = (device: Device): Slot[] => CARD_IDS.map((id) => fresh(id, device));
+/** Off on a fresh page: the page starts short, and a card is one click from the layout bar away. */
+const OFF_BY_DEFAULT: CardId[] = ['streak', 'timer', 'load', 'year'];
+export const defaults = (device: Device): Slot[] => CARD_IDS.map((id) => ({ ...fresh(id, device), ...(OFF_BY_DEFAULT.includes(id) && { off: true }) }));
 export const reset = defaults;
 export const visible = (list: Slot[]) => list.filter((s) => !s.off);
 

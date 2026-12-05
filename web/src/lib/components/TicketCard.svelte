@@ -20,6 +20,7 @@
 		dim = false,
 		ring = false,
 		pickup = false,
+		bare = false,
 		onopen,
 		ondragstart,
 		ondragend,
@@ -35,6 +36,8 @@
 		ring?: boolean;
 		/** A backlog card: offers "Pick up" in place of a due date. */
 		pickup?: boolean;
+		/** Inside its project's card, which already names the project. */
+		bare?: boolean;
 		onopen: () => void;
 		ondragstart: (e: DragEvent) => void;
 		ondragend: () => void;
@@ -50,7 +53,8 @@
 	// what holds it back: its own waits and those of what it sits in (its parent, its project)
 	const waiting = $derived(data.ws.blockers(t.id));
 	const waitTitles = $derived(waiting.map((id) => data.nameOf(id)).join(', '));
-	const after = $derived(data.waitsOf(t.id).map((id) => ({ id, title: data.nameOf(id) })));
+	// the waits still holding it back are the red chip's; the rest (done, so no longer holding) stay here
+	const after = $derived(data.waitsOf(t.id).filter((id) => !waiting.includes(id)).map((id) => ({ id, title: data.nameOf(id) })));
 	const kids = $derived(data.tickets.filter((k) => k.parent_id === t.id));
 	const labels = $derived(data.labelsOf(t.id));
 	const logged = $derived(data.loggedByItem.get(t.id) ?? 0);
@@ -61,11 +65,12 @@
 <div
 	class="tk"
 	class:sel
-	class:dim={dim || (waiting.length > 0 && !sel)}
+	class:dim
 	class:ring
 	class:done={t.status === 'done'}
 	class:wf={!!short}
 	class:detailed
+	class:bare
 	style="--c: {project ? projectColor(project.color) : 'var(--line-strong)'}"
 	role="button"
 	tabindex="0"
@@ -79,15 +84,18 @@
 	onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), onopen())}
 >
 	<div class="head">
-		<span class="who"><ProjectTag {project} /></span>
+		{#if !bare}<span class="who"><ProjectTag {project} /></span>{/if}
 		<span class="when">
-			{#if waiting.length}<span class="lock" title={m.card_blocked({ titles: waitTitles })} role="img" aria-label={m.card_blocked({ titles: waitTitles })}><Icon name="lock" size={13} /></span>{/if}
 			{#if t.due_at}<span class="due num" class:late>{dayMonth(localDate(t.due_at))}</span>{/if}
 			<span class="p p{t.priority}" title={m.card_priority({ p: t.priority })}>P{t.priority}</span>
 		</span>
 	</div>
 
 	<span class="t">{t.title}</span>
+
+	{#if waiting.length}
+		<span class="wait" title={m.card_blocked({ titles: waitTitles })} role="img" aria-label={m.card_blocked({ titles: waitTitles })}><Icon name="lock" size={12} />{m.card_after_short({ title: data.nameOf(waiting[0]) })}{#if waiting.length > 1}<span class="num">+{waiting.length - 1}</span>{/if}</span>
+	{/if}
 
 	{#if detailed}
 		{#if t.notes}<p class="notes">{t.notes}</p>{/if}
@@ -166,6 +174,7 @@
 		grid-template-areas:
 			'who when'
 			't when'
+			'wait wait'
 			'pick pick';
 		gap: 6px 10px;
 	}
@@ -186,6 +195,19 @@
 	}
 	.tk:not(.detailed) .pick {
 		grid-area: pick;
+	}
+	.tk:not(.detailed) .wait {
+		grid-area: wait;
+	}
+	/* inside its project's card, which already carries the project colour */
+	.tk.bare {
+		border-left: 1px solid var(--line);
+	}
+	.tk.bare:not(.detailed) {
+		grid-template-areas:
+			't when'
+			'wait wait'
+			'pick pick';
 	}
 	.head {
 		display: flex;
@@ -214,9 +236,23 @@
 	.due.late {
 		color: var(--danger);
 	}
-	.lock {
-		display: grid;
-		color: var(--warn);
+	/* waiting: a red lock and what it is waiting for. Red is the lock's alone: the hatch marks won't-fit. */
+	.wait {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		align-self: flex-start;
+		max-width: 100%;
+		padding: 0 7px;
+		border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+		border-radius: 6px;
+		background: var(--danger-wash);
+		color: var(--danger);
+		font-size: 11.5px;
+		line-height: 18px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.p {
 		padding: 0 5px;

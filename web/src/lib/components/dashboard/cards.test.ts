@@ -88,6 +88,14 @@ describe('changing a layout', () => {
 		expect(l.at(-1)).toMatchObject({ id: 'year', ...shape('year', 'desktop').def });
 		expect(l.at(-1)!.off).toBeFalsy();
 	});
+	it('the default page is short: the alert, the next things to do and the plan; the extras start off', () => {
+		for (const device of ['desktop', 'phone'] as Device[]) {
+			const on = visible(defaults(device)).map((s) => s.id);
+			expect(on).toEqual(expect.arrayContaining(['commit', 'next', 'today', 'track']));
+			for (const extra of ['streak', 'timer', 'load', 'year'] as const) expect(on).not.toContain(extra);
+		}
+	});
+
 	it('reset is the default', () => {
 		expect(reset('phone')).toEqual(defaults('phone'));
 	});

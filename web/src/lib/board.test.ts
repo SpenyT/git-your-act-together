@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { canWaitOn, comparator, DEFAULT_DRAFT, matches, nextDraft, type BoardTicket } from './board.js';
+import { canWaitOn, comparator, DEFAULT_DRAFT, groupByProject, matches, nextDraft, type BoardTicket } from './board.js';
 
 const t = (id: string, o: Partial<BoardTicket> = {}): BoardTicket => ({
 	id,
@@ -64,4 +64,17 @@ test('the quick filter matches title, labels and notes, ignoring case', () => {
 	expect(matches(a, 'proof')).toBe(false);
 	expect(matches(a, 'dijk')).toBe(true);
 	expect(matches(a, 'bellman')).toBe(false);
+});
+
+test('groupByProject: a project that holds only items becomes one card, in order of its first item', () => {
+	const mk = (id: string, project_id: string | null) => ({ id, project_id });
+	const list = [mk('a', 'labs'), mk('b', null), mk('c', 'phil'), mk('d', 'labs'), mk('e', 'math')];
+	// math has sub-projects, so its own items stay loose cards
+	const leaf = (id: string) => id !== 'math';
+	expect(groupByProject(list, leaf)).toEqual([
+		{ project: 'labs', items: [mk('a', 'labs'), mk('d', 'labs')] },
+		{ item: mk('b', null) },
+		{ project: 'phil', items: [mk('c', 'phil')] },
+		{ item: mk('e', 'math') }
+	]);
 });

@@ -59,3 +59,29 @@ export function nextDraft(current: Draft, locks: readonly Lockable[], base: Draf
 	for (const k of locks) (next as Record<Lockable, unknown>)[k] = Array.isArray(current[k]) ? [...current[k]] : current[k];
 	return next;
 }
+
+export type Group<T> = { project: string; items: T[] } | { item: T };
+
+/**
+ * A column's cards with each project that holds only items folded into one card of its own, placed where
+ * its first item was. Items with no project, or whose project holds other projects, stay loose.
+ */
+export function groupByProject<T extends { project_id: string | null }>(list: T[], isLeaf: (projectId: string) => boolean): Group<T>[] {
+	const out: Group<T>[] = [];
+	const at = new Map<string, { project: string; items: T[] }>();
+	for (const item of list) {
+		const p = item.project_id;
+		if (!p || !isLeaf(p)) {
+			out.push({ item });
+			continue;
+		}
+		let g = at.get(p);
+		if (!g) {
+			g = { project: p, items: [] };
+			at.set(p, g);
+			out.push(g);
+		}
+		g.items.push(item);
+	}
+	return out;
+}

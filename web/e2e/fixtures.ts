@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type Browser, type Page } from '@playwright/test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { CARD_IDS, shape } from '../src/lib/components/dashboard/cards.js';
 
 /** Supabase URL and anon key: from the environment (CI), else web/.env.local. */
 function env() {
@@ -65,6 +66,10 @@ async function signUp(page: Page, asked: boolean) {
 	if (asked) {
 		const r = await db.from('vault').insert({ user_id: data.user!.id });
 		if (r.error) throw new Error(`vault row failed: ${r.error.message}`);
+		// Today starts short for a new account; the tests arrange every card, so they begin with every card on
+		const all = (device: 'desktop' | 'phone') => CARD_IDS.map((id) => ({ id, ...shape(id, device).def }));
+		const l = await db.from('layouts').upsert({ user_id: data.user!.id, desktop: all('desktop'), phone: all('phone') });
+		if (l.error) throw new Error(`layout row failed: ${l.error.message}`);
 	}
 	const s = data.session;
 	await page.goto(hashUrl(s));
