@@ -5,12 +5,14 @@
 	import { projectColor } from '#lib/color.js';
 
 	const active = $derived(filters.ids);
+	// a chip per top-level project: picking one shows its sub-projects' work too
+	const tops = $derived(data.projects.filter((c) => !c.parent_id));
 </script>
 
-{#if data.projects.length > 1}
+{#if tops.length > 1}
 	<div class="filters" role="group" aria-label={m.filter_label()}>
 		<button class="f" aria-pressed={!active.length} onclick={() => filters.set([])}>{m.filter_all()}</button>
-		{#each data.projects as c (c.id)}
+		{#each tops as c (c.id)}
 			<button class="f" aria-pressed={active.includes(c.id)} onclick={() => filters.toggle(c.id)} title={c.name}>
 				<i style="background: {projectColor(c.color)}"></i>{c.code}
 			</button>

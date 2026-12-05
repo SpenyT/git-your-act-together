@@ -7,11 +7,11 @@
 	import { addDays, fmtMinutes, localDate, MAX_DUE_DAYS } from '#lib/date.js';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
+	import { projectOptions } from '#lib/projects.js';
 	import LabelPicker from './LabelPicker.svelte';
 
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()];
 	const NEW = '__new';
-	const NEW_BRANCH = '__new_branch';
 
 	let dialog: HTMLDialogElement;
 	let title = $state('');
@@ -26,9 +26,7 @@
 	let difficulty = $state(3);
 	let notes = $state('');
 	let saving = $state(false);
-	// git-shaped extras: a branch (lane of work), what it waits on, and its subtasks
-	let branchId = $state('');
-	let branchName = $state('');
+	// git-shaped extras: what it waits on, and its sub-items
 	let waits = $state<string[]>([]);
 	let subTitle = $state('');
 	let subHours = $state(1);
@@ -41,7 +39,6 @@
 	const kids = $derived(item ? data.items.filter((i) => i.parent_id === item.id) : []);
 	// sub-items go three levels deep
 	const canSplit = $derived(!!item && !data.canNest(null, item.id));
-	const branches = $derived(creating ? [] : data.branches.filter((b) => b.project_id === projectId));
 	/** What this item waits on: saved for an existing item, picked so far for a new one. */
 	const waitingOn = $derived(item ? data.deps.filter((d) => d.item_id === item.id).map((d) => d.depends_on) : waits);
 	/** What it could still wait on: open items the engine allows (not itself or its own pieces, nothing that would make a loop). */
@@ -59,10 +56,9 @@
 
 	function reset() {
 		code = name = '';
-		branchName = subTitle = '';
+		subTitle = '';
 		subHours = 1;
 		waits = [];
-		branchId = item?.branch_id ?? '';
 		logHours = 1;
 		finishes = false;
 		if (item) {
@@ -176,8 +172,6 @@
 				if (!existing) await data.addProjects([{ id: cid, code: code.trim(), name: name.trim() || code.trim() }]);
 				if (data.error) return;
 			}
-			const branch =
-				branchId === NEW_BRANCH && cid ? (branchName.trim() ? data.addBranch(cid, branchName) : null) : branches.some((b) => b.id === branchId) ? branchId : null;
 			const fields = {
 				project_id: cid || null,
 				title: title.trim(),
@@ -185,8 +179,7 @@
 				// with subtasks the hours are theirs: the parent's total is kept in step by the store
 				est_minutes: item && kids.length ? item.est_minutes : Math.round(hours * 60),
 				difficulty,
-				notes: notes.trim() || null,
-				branch_id: branch
+				notes: notes.trim() || null
 			};
 			if (item) {
 				const { id } = item;
@@ -254,7 +247,7 @@
 				<Select
 					bind:value={projectId}
 					ariaLabel={m.item_project()}
-					options={[{ value: '', label: m.project_none() }, ...data.projects.map((c) => ({ value: c.id, label: c.name, project: c })), { value: NEW, label: m.item_new_project() }]}
+					options={[{ value: '', label: m.project_none() }, ...projectOptions(data.projects, projectId), { value: NEW, label: m.item_new_project() }]}
 				/>
 			</label>
 			{#if creating}
@@ -268,25 +261,6 @@
 				</label>
 			{/if}
 		</div>
-
-		{#if !creating && projectId}
-			<div class="two">
-				<label class="field" class:wide={branchId !== NEW_BRANCH}>
-					<span class="label">{m.item_branch()}</span>
-					<Select
-						bind:value={branchId}
-						ariaLabel={m.item_branch()}
-						options={[{ value: '', label: m.item_branch_main() }, ...branches.map((b) => ({ value: b.id, label: b.name })), { value: NEW_BRANCH, label: m.item_branch_new() }]}
-					/>
-				</label>
-				{#if branchId === NEW_BRANCH}
-					<label class="field">
-						<span class="label">{m.item_branch_name()}</span>
-						<input class="input" bind:value={branchName} required maxlength="40" autocomplete="off" />
-					</label>
-				{/if}
-			</div>
-		{/if}
 
 		<div class="field">
 			<span class="label">{m.ticket_labels()}</span>

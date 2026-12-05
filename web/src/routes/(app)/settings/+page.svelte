@@ -24,6 +24,7 @@
 	import { matches } from '#lib/search.js';
 	import { settingsSections } from '#lib/settings-index.js';
 	import { page } from '$app/state';
+	import { projectTree } from '#lib/projects.js';
 
 	// Monday-first week; 2026-11-29 is a Sunday, so addDays(SUNDAY, wd) lands on weekday wd.
 	const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -120,7 +121,11 @@
 
 	let editing = $state<{ open: boolean; id?: string }>({ open: false });
 	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
-	const itemCount = (projectId: string) => data.items.filter((i) => i.project_id === projectId).length;
+	/** The items in a project and the projects inside it: what deleting it takes with it. */
+	const itemCount = (projectId: string) => {
+		const inside = new Set(data.ws.projectSubtree(projectId));
+		return data.tickets.filter((i) => inside.has(i.project_id ?? '')).length;
+	};
 	function removeProject(id: string, code: string) {
 		const n = itemCount(id);
 		if (confirm(n ? m.set_delete_project_items({ code, count: n }) : m.set_delete_project({ code }))) void data.deleteProject(id);
@@ -293,8 +298,8 @@
 				</div>
 				{#if data.projects.length}
 					<ul class="list">
-						{#each data.projects as c (c.id)}
-							<li>
+						{#each projectTree(data.projects) as { project: c, depth } (c.id)}
+							<li style:--depth={depth || null}>
 								<span class="code"><ProjectTag project={c} /></span>
 								<button class="v edit" aria-label={m.proj_edit_code({ code: c.code })} onclick={() => (editing = { open: true, id: c.id })}
 									>{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></button
@@ -571,6 +576,8 @@
 		padding: 0;
 	}
 	.list li {
+		/* a sub-project sits in under the one it belongs to */
+		padding-inline-start: calc(var(--depth, 0) * 20px);
 		display: grid;
 		grid-template-columns: auto 1fr auto;
 		gap: 12px;

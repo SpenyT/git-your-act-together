@@ -60,6 +60,7 @@
 		short: number;
 		kids: number;
 		sub: boolean;
+		/** The sub-project it sits in, under the row's project ("labs"); empty in the project itself. */
 		branch: string;
 		/** Minutes planned for today: what has to be worked on now. */
 		todayMin: number;
@@ -68,7 +69,7 @@
 	}
 
 	const isOpen = (i: Item) => !i.done_at && (data.loggedByItem.get(i.id) ?? 0) < i.est_minutes;
-	const branchOf = (i: Item) => data.branches.find((b) => b.id === i.branch_id)?.name ?? '';
+	const branchOf = (i: Item) => (data.projectById.get(i.project_id)?.parent_id ? data.pathOf(i.project_id).split('/').slice(1).join('/') : '');
 
 	function line(item: Item, sub: boolean): Line {
 		const kids = data.items.filter((k) => k.parent_id === item.id && isOpen(k));
@@ -105,7 +106,7 @@
 	/** Most pressing first (overdue, then work due today), then the soonest deadline. */
 	const urgent = (a: Line, b: Line) => b.press - a.press || a.dueIdx - b.dueIdx || a.item.title.localeCompare(b.item.title);
 
-	// ---- Projects fold down to their one dominating branch: the most pressing top-level item ----
+	// ---- Projects fold down to their one dominating line: the most pressing top-level item ----
 	const KEY = 'tl-collapsed';
 	function saved(): Set<string> {
 		try {
@@ -128,11 +129,12 @@
 
 	const rows = $derived(
 		data.projects
-			.filter((c) => filters.visible(c.id))
+			.filter((c) => !c.parent_id && filters.visible(c.id))
 			.map((project) => {
+				// a row per top-level project, with what is in its sub-projects too
 				// most pressing first, then the soonest deadline; a parent's subtasks follow it the same way
 				const tops = data.items
-					.filter((i) => i.project_id === project.id && !i.parent_id && (isOpen(i) || data.items.some((k) => k.parent_id === i.id && isOpen(k))))
+					.filter((i) => data.rootOf(i.project_id) === project.id && !i.parent_id && (isOpen(i) || data.items.some((k) => k.parent_id === i.id && isOpen(k))))
 					.map((top) => line(top, false))
 					.sort(urgent);
 				const lines = tops.flatMap((top) => [
@@ -143,7 +145,7 @@
 						.sort(urgent)
 				]);
 				const folded = collapsed.has(project.id);
-				const shown = folded ? lines.slice(0, 1) : lines; // the first line is the dominating branch
+				const shown = folded ? lines.slice(0, 1) : lines; // the first line is the dominating one
 				return {
 					project,
 					color: projectColor(project.color),
@@ -356,7 +358,7 @@
 						<div class="label" class:sub={it.sub} transition:slide|local={glide()}>
 							<p class="t">
 								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
-								{#if it.branch && !it.sub}<span class="br">#{it.branch}</span>{/if}
+								{#if it.branch && !it.sub}<span class="br">{it.branch}</span>{/if}
 							</p>
 							<p class="m">
 								<span class="kind">{kindLabel(data.kindOf(it.item.id))}</span>

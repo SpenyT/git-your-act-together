@@ -13,6 +13,8 @@
 		project?: Row<'projects'>;
 		/** A heading is shown above the first option of each new group. */
 		group?: string;
+		/** How far in it sits under the one above (a sub-project): 0 at the top. */
+		depth?: number;
 		disabled?: boolean;
 	};
 
@@ -115,7 +117,7 @@
 >
 	{#each listed as o, i (i)}
 		{#if o.group && o.group !== listed[i - 1]?.group}<div class="grp" role="presentation">{o.group}</div>{/if}
-		<button type="button" role="option" aria-selected={o.value === value} onclick={() => pick(o)}>
+		<button type="button" role="option" aria-selected={o.value === value} style:--depth={o.depth || null} onclick={() => pick(o)}>
 			{@render content(o)}
 			{#if o.value === value}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
 		</button>
@@ -206,7 +208,7 @@
 		gap: 8px;
 		width: 100%;
 		min-height: 36px;
-		padding: 6px 10px;
+		padding: 6px 10px 6px calc(10px + var(--depth, 0) * 16px);
 		box-sizing: border-box;
 		border: 0;
 		border-radius: 7px;

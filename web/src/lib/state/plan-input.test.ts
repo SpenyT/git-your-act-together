@@ -16,7 +16,6 @@ const item = (id: string, over: Partial<Item> = {}): Item => ({
 	notes: null,
 	done_at: null,
 	parent_id: null,
-	branch_id: null,
 	unblocked: false,
 	status: 'todo',
 	priority: 3,
@@ -42,7 +41,7 @@ const rows = (over: Partial<Parameters<typeof buildPlanInput>[0]> = {}): Paramet
 test('the snapshot gives the engine each item with its logged minutes and its place in the tree', () => {
 	const snap = buildSnapshot(
 		rows({
-			projects: [{ id: 'c' }],
+			projects: [{ id: 'c', parent_id: null }, { id: 'labs', parent_id: 'c' }],
 			items: [
 				item('a'),
 				item('s', { parent_id: 'a', est_minutes: 30, done_at: '2026-10-01T00:00:00Z' }),
@@ -55,7 +54,7 @@ test('the snapshot gives the engine each item with its logged minutes and its pl
 			projectLabels: [{ project_id: 'c', label_id: 'x', cascade: false }]
 		})
 	);
-	expect(snap.projects).toEqual([{ id: 'c', parent_id: null }]);
+	expect(snap.projects).toEqual([{ id: 'c', parent_id: null }, { id: 'labs', parent_id: 'c' }]); // a sub-project keeps its place
 	expect(snap.items).toEqual([
 		{ id: 'a', project_id: 'c', parent_id: null, due: '2026-10-14', est: 120, logged: 60, done: false, difficulty: 3, unblocked: false },
 		{ id: 's', project_id: 'c', parent_id: 'a', due: '2026-10-14', est: 30, logged: 30, done: true, difficulty: 3, unblocked: false },

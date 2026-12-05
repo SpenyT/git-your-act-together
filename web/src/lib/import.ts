@@ -152,7 +152,7 @@ export function importPrompt(today: string, opts: Partial<PromptOptions> = {}): 
 			p.subtasks &&
 			'If I give you lecture slides, problem sets or reading lists, read them to decide the order inside an item. Problems for a lecture go after that lecture. A lecture goes after an earlier one only when it builds on it heavily (it re-uses its definitions, results or examples throughout). That is an exception: most lectures wait for nothing, so never chain every subtask. If in doubt, leave "after" out.',
 		p.waits && o.scenario === 'project' && 'Milestones are done in order: each one waits (after) for the one before it.',
-		p.branches && 'branch: a short lane name inside the project, like "labs", "exams" or "project", to group related items. Optional, at most 4 per project.',
+		p.branches && 'branch: a short sub-project name inside the project, like "labs", "exams" or "project", to group related items. Optional, at most 4 per project.',
 		p.notes && 'notes: optional and short (chapters, weight, format).',
 		mine && 'Reuse my project codes exactly when the material belongs to one of my projects (listed below).',
 		mine && p.subtasks && mine.items.length > 0 &&
@@ -209,14 +209,13 @@ export interface ReviewRow {
 	notes: string | null;
 	/** What other rows point at with `after`. */
 	ref: string | null;
-	/** A lane of work inside the project. */
+	/** The sub-project of the project it goes in (the reply calls it a branch). */
 	branch: string | null;
 	/** Refs of rows this waits for. */
 	after: string[];
 	subtasks: ReviewSub[];
 	/** One of the student's own items: this row only adds its subtasks to it, and its fields are read-only. */
 	existingItemId: string | null;
-	existingBranchId: string | null;
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -297,8 +296,7 @@ function existingRow(key: string, it: ImportItem, target: Item, projects: Row<'p
 		branch: null,
 		after: [],
 		subtasks: reviewSubs(key, it),
-		existingItemId: target.id,
-		existingBranchId: target.branch_id
+		existingItemId: target.id
 	};
 }
 
@@ -375,8 +373,7 @@ export function newRow(project: { code: string; name: string; id: string | null 
 		branch: null,
 		after: [],
 		subtasks: [],
-		existingItemId: null,
-		existingBranchId: null
+		existingItemId: null
 	};
 }
 
@@ -390,13 +387,12 @@ export function newProjects(rows: ReviewRow[]): { code: string; name: string }[]
 const due = (date: string, time: string) => new Date(`${date}T${time || '23:59'}`).toISOString();
 
 /**
- * What saving the ticked rows writes: items (parents before their subtasks), the waits between
- * them, and the branches they sit on. `projectId` and `branchId` say where each row goes.
+ * What saving the ticked rows writes: items (parents before their subtasks) and the waits between
+ * them. `projectId` says where each row goes: its project, or the sub-project `sub` inside it.
  */
 export function toSave(
 	rows: ReviewRow[],
-	projectId: (code: string) => string,
-	branchId: (code: string, name: string) => string | null,
+	projectId: (code: string, sub: string | null) => string,
 	/** The student's own items by the refs the prompt gave them, for waits that name them. */
 	known: Map<string, string> = new Map()
 ): { items: ItemInput[]; waits: [string, string][] } {
@@ -417,8 +413,8 @@ export function toSave(
 	};
 	for (const r of picked) {
 		const id = r.existingItemId ?? ((r.ref && idOf.get(r.ref)) || crypto.randomUUID());
-		const project_id = projectId(r.code);
-		const branch_id = r.existingItemId ? r.existingBranchId : r.branch ? branchId(r.code, r.branch) : null;
+		// (sub-items of an item the student already has go in its project, whatever the row says)
+		const project_id = r.existingItemId ? (r.existingProjectId ?? projectId(r.code, null)) : projectId(r.code, r.branch);
 		// an item the student already has is not saved again: its subtasks just go under it
 		if (!r.existingItemId)
 			items.push({
@@ -429,8 +425,7 @@ export function toSave(
 				due_at: due(r.date, r.time),
 				est_minutes: rowMinutes(r),
 				difficulty: r.difficulty,
-				notes: r.notes,
-				branch_id
+				notes: r.notes
 			});
 		for (const s of r.subtasks) {
 			const sid = (s.ref && idOf.get(s.ref)) || crypto.randomUUID();
@@ -443,8 +438,7 @@ export function toSave(
 				due_at: due(s.date, s.time),
 				est_minutes: Math.max(1, Math.round(s.hours * 60)),
 				difficulty: s.difficulty,
-				parent_id: id,
-				branch_id
+				parent_id: id
 			});
 		}
 		waitsFor(id, r.after);

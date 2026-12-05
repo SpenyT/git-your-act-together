@@ -47,15 +47,17 @@ test('what is wrong with the line is said as you type, and blocks the commit', a
 	await line(page).fill('"Study" in "Nope"');
 	await expect(page.locator('.lint .error')).toContainText('Can’t find “Nope”');
 
-	await line(page).fill('"Study" 2h dec 20 #night');
-	await expect(page.locator('.lint .hint')).toContainText('Creates the branch night.');
+	await line(page).fill('"Study" 2h dec 20 @test101/night');
+	await expect(page.locator('.lint .hint')).toContainText('Creates the project test101/night.');
 	await expect(page.getByRole('button', { name: 'Commit', exact: true })).toBeEnabled();
 });
 
 test('checkout sets where new commits go and where they land', async ({ signedIn: page }) => {
 	const saved = watchSaves(page);
 	await addFirstItem(page, 'Warm-up');
-	await line(page).fill('git checkout -b test101/labs');
+	await line(page).fill('"Lab 5" 1h @test101/labs'); // a path makes the sub-project
+	await line(page).press('Enter');
+	await line(page).fill('git checkout test101/labs');
 	await line(page).press('Enter');
 	await expect(page.locator('.head')).toHaveText('(TEST 101/labs)');
 
@@ -125,7 +127,7 @@ test('a slash lists the commands, narrows as you type, and Tab completes', async
 	await line(page).click();
 	await line(page).pressSequentially('/');
 	await expect(line(page)).toHaveAttribute('aria-expanded', 'true');
-	await expect(menu(page).getByRole('option')).toHaveCount(4);
+	await expect(menu(page).getByRole('option')).toHaveCount(3); // commit, checkout, merge
 	await expect(menu(page).getByRole('option').first()).toContainText('Add an item');
 	await line(page).pressSequentially('che');
 	await expect(menu(page).getByRole('option')).toHaveCount(1);

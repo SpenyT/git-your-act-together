@@ -29,7 +29,7 @@ const reply = JSON.stringify({
 	]
 });
 
-test('a v2 syllabus reply imports subtasks, waits and branches as one reviewed batch', async ({ signedIn: page }) => {
+test('a v2 syllabus reply imports subtasks, waits and sub-projects as one reviewed batch', async ({ signedIn: page }) => {
 	await page.goto('/import');
 	await expect(page.getByText('"version": 2')).toBeVisible(); // the prompt asks for the new shape
 	await page.locator('textarea.reply').fill(reply);
@@ -40,7 +40,7 @@ test('a v2 syllabus reply imports subtasks, waits and branches as one reviewed b
 	await expect(page.getByText('after Lab 2')).toBeVisible();
 	await expect(page.getByText('after Midterm 1')).toBeVisible();
 	await expect(page.getByText('after Lecture 1')).toBeVisible();
-	await expect(page.getByText('branch exams')).toBeVisible();
+	await expect(page.getByText('in exams', { exact: true })).toBeVisible(); // the reply's branch is a sub-project
 
 	// editing a subtask's hours changes the total
 	await page.getByLabel('Subtask hours').first().fill('2');
