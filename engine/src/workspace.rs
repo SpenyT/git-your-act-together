@@ -7,9 +7,8 @@ use crate::schedule::{self, Plan, PlanInput};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-/// Levels in a tree, the top one included.
-// ponytail: 2 (one level of sub-items) until the database enforces the rules; then 3.
-pub const MAX_DEPTH: usize = 2;
+/// Levels in a tree, the top one included (the database holds the same limit: 20261218000000_rules.sql).
+pub const MAX_DEPTH: usize = 3;
 
 #[derive(Deserialize)]
 pub struct ProjectIn {
@@ -721,15 +720,18 @@ mod tests {
 
     #[test]
     fn nesting_is_capped_and_never_loops() {
-        let w = ws(vec![item("p"), under("s", "p"), item("q"), under("r", "q")], &[]);
+        // p > s > ss is three levels; q > r is two
+        let w = ws(vec![item("p"), under("s", "p"), under("ss", "s"), item("q"), under("r", "q")], &[]);
         let t = w.tree();
         assert_eq!(t.can_nest(None, "p"), Ok(()));
-        assert_eq!(t.can_nest(None, "s"), Err(Rule::TooDeep));
+        assert_eq!(t.can_nest(None, "s"), Ok(()));
+        assert_eq!(t.can_nest(None, "ss"), Err(Rule::TooDeep), "a fourth level");
         assert_eq!(t.can_nest(Some("p"), "p"), Err(Rule::SelfRef));
-        assert_eq!(t.can_nest(Some("p"), "s"), Err(Rule::TreeCycle));
+        assert_eq!(t.can_nest(Some("p"), "ss"), Err(Rule::TreeCycle));
         // moving a whole subtree: its own height counts
-        assert_eq!(t.can_nest(Some("q"), "p"), Err(Rule::TooDeep));
-        assert_eq!(t.can_nest(Some("r"), "p"), Ok(()));
+        assert_eq!(t.can_nest(Some("q"), "s"), Err(Rule::TooDeep));
+        assert_eq!(t.can_nest(Some("q"), "p"), Ok(()));
+        assert_eq!(t.can_nest(Some("r"), "s"), Ok(()));
         assert_eq!(t.can_nest(None, "nowhere"), Err(Rule::Unknown));
     }
 

@@ -196,3 +196,95 @@ Deno.test('labels: add_items puts them on, update_item replaces them, and list_i
 	assertEquals((await call('list_items')).data.items[0].labels.sort(), ['deliverable', 'mine'], 'the kind once called project is a deliverable');
 	assertEquals((await db.from('labels').select('id').is('key', null)).data?.length, 1, "one label of the user's own was made");
 });
+
+// The ground rules are the database's (supabase/migrations/20261218000000_rules.sql): any writer is
+// bound by them, so these write through the user's own client, not through a tool.
+async function tree(db: Awaited<ReturnType<typeof connect>>['db']) {
+	const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
+	const p = await db.from('projects').insert([{ id: a, code: 'A', name: 'A', color: '#6e8bff' }, { id: b, code: 'B', name: 'B', color: '#6e8bff' }]);
+	assert(!p.error, p.error?.message);
+	const ids = [1, 2, 3, 4].map(() => crypto.randomUUID());
+	// one, two inside one, three inside two; four on its own in B
+	const rows = [
+		{ id: ids[0], project_id: a, parent_id: null, title: 'one', est_minutes: 10 },
+		{ id: ids[1], project_id: a, parent_id: ids[0], title: 'two', est_minutes: 20 },
+		{ id: ids[2], project_id: b, parent_id: ids[1], title: 'three', est_minutes: 30 },
+		{ id: ids[3], project_id: b, parent_id: null, title: 'four', est_minutes: 40 }
+	];
+	for (const r of rows) {
+		const w = await db.from('items').insert({ ...r, due_at: `${due(5)}T23:59:00Z`, difficulty: 3 });
+		assert(!w.error, w.error?.message);
+	}
+	const get = async () => new Map(((await db.from('items').select('id, project_id, parent_id, est_minutes, status, done_at')).data ?? []).map((i) => [i.id, i]));
+	return { projects: [a, b], ids, get };
+}
+
+Deno.test('db rules: items nest three levels deep, never in a loop, and a sub-item is in its parent\'s project', async () => {
+	const { db } = await connect();
+	const { projects, ids, get } = await tree(db);
+	assertEquals((await get()).get(ids[2])!.project_id, projects[0], 'a sub-item takes its parent\'s project');
+	const deeper = await db.from('items').insert({ project_id: projects[0], parent_id: ids[2], title: 'four deep', due_at: `${due(5)}T23:59:00Z`, est_minutes: 5, difficulty: 3 });
+	assertEquals(deeper.error?.message, 'too_deep');
+	assertEquals((await db.from('items').update({ parent_id: ids[3] }).eq('id', ids[0])).error?.message, 'too_deep', 'moving a three-level tree under another item');
+	assertEquals((await db.from('items').update({ parent_id: ids[2] }).eq('id', ids[0])).error?.message, 'tree_cycle');
+	assert(!(await db.from('items').update({ project_id: projects[1] }).eq('id', ids[0])).error);
+	const after = await get();
+	assertEquals([ids[0], ids[1], ids[2]].map((id) => after.get(id)!.project_id), [projects[1], projects[1], projects[1]], 'what is inside moves with it');
+});
+
+Deno.test('db rules: a parent\'s estimate is what is inside it added up, all the way up', async () => {
+	const { db } = await connect();
+	const { ids, get } = await tree(db);
+	let now = await get();
+	assertEquals([now.get(ids[0])!.est_minutes, now.get(ids[1])!.est_minutes], [30, 30]);
+	assert(!(await db.from('items').update({ est_minutes: 50 }).eq('id', ids[2])).error);
+	assert(!(await db.from('items').update({ est_minutes: 999 }).eq('id', ids[0])).error);
+	now = await get();
+	assertEquals([now.get(ids[0])!.est_minutes, now.get(ids[1])!.est_minutes], [50, 50], 'a write to a parent is put back');
+	assert(!(await db.from('items').update({ parent_id: ids[1] }).eq('id', ids[3])).error);
+	assertEquals((await get()).get(ids[0])!.est_minutes, 90, 'an item moved in adds to the chain');
+	assert(!(await db.from('items').delete().eq('id', ids[2])).error);
+	assertEquals((await get()).get(ids[0])!.est_minutes, 40, 'a deleted one is taken off');
+});
+
+Deno.test('db rules: status and done_at agree, closing closes what is inside, an open item reopens what it is in', async () => {
+	const { db } = await connect();
+	const { ids, get } = await tree(db);
+	assert(!(await db.from('items').update({ status: 'done' }).eq('id', ids[0])).error);
+	let now = await get();
+	assert(ids.slice(0, 3).every((id) => now.get(id)!.done_at && now.get(id)!.status === 'done'), 'closed all the way down');
+	assert(!(await db.from('items').update({ done_at: null }).eq('id', ids[2])).error);
+	now = await get();
+	assertEquals(ids.slice(0, 3).map((id) => now.get(id)!.status), ['todo', 'todo', 'todo'], 'reopened all the way up');
+	assert(!(await db.from('items').update({ status: 'doing' }).eq('id', ids[3])).error);
+	assertEquals((await get()).get(ids[3])!.done_at, null);
+});
+
+Deno.test('db rules: a wait is never on an item\'s own parent or sub-item, and never closes a loop', async () => {
+	const { db } = await connect();
+	const { ids } = await tree(db);
+	const wait = (item_id: string, depends_on: string) => db.from('item_deps').insert({ item_id, depends_on });
+	assertEquals((await wait(ids[2], ids[0])).error?.message, 'own_tree');
+	assertEquals((await wait(ids[0], ids[1])).error?.message, 'own_tree');
+	assert(!(await wait(ids[3], ids[2])).error);
+	assertEquals((await wait(ids[2], ids[3])).error?.message, 'dep_cycle');
+	const builtin = await db.from('labels').delete().eq('key', 'exam').select('id');
+	assertEquals(builtin.data?.length, 0, 'a built-in label stays');
+});
+
+Deno.test('update_item and add_items: parent_id nests, and a broken rule is said plainly', async () => {
+	const { db, call } = await connect();
+	const top = (await call('add_items', { items: [{ project: 'NEST', title: 'Report', due: due(6), estimate_minutes: 60 }] })).data.added[0].id;
+	const mid = (await call('add_items', { items: [{ parent_id: top, title: 'Draft', due: due(6), estimate_minutes: 30 }] })).data.added[0].id;
+	const low = (await call('add_items', { items: [{ parent_id: mid, title: 'Outline', due: due(6), estimate_minutes: 15 }] })).data.added[0].id;
+	assertEquals((await db.from('items').select('est_minutes').eq('id', top).single()).data?.est_minutes, 15);
+	const deep = await call('add_items', { items: [{ parent_id: low, title: 'Too far', due: due(6), estimate_minutes: 5 }] });
+	assert(deep.error);
+	assertEquals(deep.text, 'Items nest at most three levels deep.');
+	const out = await call('update_item', { item_id: low, parent_id: null });
+	assert(!out.error, out.text);
+	assertEquals((await db.from('items').select('parent_id').eq('id', low).single()).data?.parent_id, null);
+	const done = await call('update_item', { item_id: top, done: true });
+	assert(!done.error, done.text);
+	assertEquals((await db.from('items').select('status').eq('id', mid).single()).data?.status, 'done', 'closing it closed what is inside');
+});

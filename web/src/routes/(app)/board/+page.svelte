@@ -103,14 +103,9 @@
 	function change(id: string, patch: Record<string, unknown>) {
 		const t = data.ticketById.get(id);
 		if (!t) return;
-		const before: Record<string, unknown> = {};
-		const keys = new Set([...Object.keys(patch), ...('status' in patch ? ['done_at'] : [])]);
-		for (const k of keys) before[k] = t[k as keyof Ticket];
-		const after: Record<string, unknown> = { ...patch };
-		if ('status' in patch) after.done_at = patch.status === 'done' ? (t.done_at ?? new Date().toISOString()) : null;
 		const what = 'status' in patch ? m.ticket_moved({ title: t.title, status: label(patch.status as Status) }) : t.title;
-		void data.updateItem(id, after as Partial<Ticket>);
-		act(what, { undo: () => data.updateItem(id, before as Partial<Ticket>), redo: () => data.updateItem(id, after as Partial<Ticket>) });
+		let undo = data.changeItem(id, patch as Partial<Ticket>);
+		act(what, { undo: () => undo(), redo: () => (undo = data.changeItem(id, patch as Partial<Ticket>)) });
 	}
 
 	// ---- Clicking a card: open it, fill the draft's project, or pick it for After ------------------

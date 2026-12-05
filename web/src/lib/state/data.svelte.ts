@@ -4,6 +4,7 @@ import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput, buildSnapshot } from './plan-input.js';
 import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
+import { ruleMessage } from '../rules.js';
 import { FIELDS, isSealed, openRow, sealRow, UNREADABLE, type Table } from '../vault.js';
 import { vault } from './vault.svelte.js';
 
@@ -37,8 +38,6 @@ export interface ItemSnapshot {
 	skips: Row<'skips'>[];
 	deps: Row<'item_deps'>[];
 	labels: Row<'item_labels'>[];
-	/** Its parent's hours as they were, since they are the sum of its subtasks. */
-	parent?: { id: string; est_minutes: number };
 }
 
 /** Where some items' sessions are: their pins, and where the planner last put the rest. Kept so a move can be undone and redone. */
@@ -294,7 +293,7 @@ class AppData {
 		try {
 			for (const table of Object.keys(FIELDS) as Table[]) {
 				for (let from = 0, more = true; more; from += 1000) {
-					await this.save(
+					const { error } = await this.save(
 						() => {},
 						async () => {
 							// PostgREST returns at most 1000 rows, so go a page at a time
@@ -327,7 +326,7 @@ class AppData {
 							return { error: null };
 						}
 					);
-					if (this.error) throw new Error(this.error);
+					if (error) throw new Error(error);
 				}
 			}
 		} finally {
@@ -365,12 +364,15 @@ class AppData {
 		return Promise.all(rows.map((r) => this.out(table, r)));
 	}
 
-	/** `log` records the change in the commit log, saved right after the change itself. */
+	/**
+	 * `log` records the change in the commit log, saved right after the change itself. Resolves to
+	 * the error, if any, as the user should read it (a broken ground rule says which).
+	 */
 	private async save(
 		apply: () => void,
 		send: () => PromiseLike<{ error: { message: string } | null }>,
 		log?: { message: string; item?: string | null }
-	) {
+	): Promise<{ error: string | null }> {
 		this.error = '';
 		this.pending++;
 		this.writes++;
@@ -391,16 +393,22 @@ class AppData {
 			() => undefined,
 			() => undefined
 		);
+		const raw = await run.then(
+			(r) => r.error?.message ?? null,
+			(e: unknown) => (e instanceof Error ? e.message : String(e))
+		);
+		const error = raw && (ruleMessage(raw) ?? raw);
 		try {
-			const { error } = await run;
 			if (error) {
-				this.error = error.message;
-				await this.load(this.userId, { force: true });
+				this.error = error;
+				// the server copy is the truth; if it can't be read now, the next refresh tries again
+				await this.load(this.userId, { force: true }).catch(() => (this.stale = true));
 			}
 		} finally {
 			this.pending--;
 			if (this.stale) this.refresh();
 		}
+		return { error };
 	}
 
 	// ---- Live sync -------------------------------------------------------------------------
@@ -631,38 +639,88 @@ class AppData {
 		);
 	}
 
-	/** Status and done_at say the same thing (the planner reads done_at, the board reads status), so a change to one sets the other. */
+	/**
+	 * The database keeps the ground rules (status and done_at agree, closing an item closes what is
+	 * inside it, an open item reopens the one it is in); they are mirrored here so the screen doesn't wait.
+	 */
 	updateItem(id: string, patch: Partial<Ticket>) {
 		const it = this.ticketById.get(id);
 		const title = it?.title ?? '';
 		const verb = patch.done_at || patch.status === 'done' ? 'done' : (patch.done_at === null || (it?.status === 'done' && patch.status)) && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
-		if (patch.status && !('done_at' in patch)) patch = { ...patch, done_at: patch.status === 'done' ? (it?.done_at ?? new Date().toISOString()) : null };
-		else if ('done_at' in patch && !patch.status) patch = { ...patch, status: patch.done_at ? 'done' : it?.status === 'done' ? 'todo' : (it?.status ?? 'todo') };
-		// A parent's hours are the sum of its subtasks', so changing one changes the other.
-		const total = it?.parent_id && patch.est_minutes !== undefined ? this.sumKids(it.parent_id, { [id]: patch.est_minutes }) : null;
+		patch = this.agree(it, patch);
+		const { closes, reopens } = this.reach(it, patch);
 		return this.save(
 			() => {
 				// a new deadline, size or difficulty plans it afresh; a new title or notes leave it where it was
 				if (['due_at', 'est_minutes', 'difficulty'].some((k) => k in patch)) this.forget(id);
-				this.tickets = this.tickets.map((i) => (i.id === id ? { ...i, ...patch } : i.id === it?.parent_id && total ? { ...i, est_minutes: total } : i));
+				const done = { status: 'done' as const, done_at: patch.done_at ?? null };
+				const open = { status: 'todo' as const, done_at: null };
+				// what is inside it goes to its new project with it
+				const moves = 'project_id' in patch ? new Set(this.ws.subtree(id)) : null;
+				const move = { project_id: patch.project_id ?? null };
+				this.tickets = this.tickets.map((i) => {
+					if (i.id === id) return { ...i, ...patch };
+					if (moves?.has(i.id)) i = { ...i, ...move };
+					return closes?.has(i.id) && !i.done_at ? { ...i, ...done } : reopens?.has(i.id) && i.done_at ? { ...i, ...open } : i;
+				});
 			},
-			async () => {
-				const r = await supabase.from('items').update(await this.out('items', patch)).eq('id', id);
-				return r.error || !total || !it?.parent_id ? r : supabase.from('items').update({ est_minutes: total }).eq('id', it.parent_id);
-			},
+			async () => supabase.from('items').update(await this.out('items', patch)).eq('id', id),
 			{ message: `${verb}: ${title}`, item: id }
 		);
 	}
 
-	/** Total minutes of a parent's subtasks, with some of them swapped for other values. */
-	private sumKids(parentId: string, override: Record<string, number> = {}, without = ''): number {
-		return this.tickets.filter((i) => i.parent_id === parentId && i.id !== without).reduce((s, i) => s + (override[i.id] ?? i.est_minutes), 0);
+	/** status and done_at say the same thing: whichever one a change sets, the other follows. */
+	private agree(it: Ticket | undefined, patch: Partial<Ticket>): Partial<Ticket> {
+		if (patch.status && !('done_at' in patch)) return { ...patch, done_at: patch.status === 'done' ? (it?.done_at ?? new Date().toISOString()) : null };
+		if ('done_at' in patch && !patch.status) return { ...patch, status: patch.done_at ? 'done' : it?.status === 'done' ? 'todo' : (it?.status ?? 'todo') };
+		return patch;
 	}
 
-	/** Split a piece off an item as a subtask. The parent's hours become the sum of its subtasks. */
+	/** The other items a change to an item closes (everything inside it) or reopens (the items it sits in). */
+	private reach(it: Ticket | undefined, patch: Partial<Ticket>) {
+		return {
+			closes: it && patch.done_at && !it.done_at ? new Set(this.ws.subtree(it.id)) : null,
+			reopens: it && patch.done_at === null ? new Set(this.ancestors(it)) : null
+		};
+	}
+
+	/**
+	 * Change an item, and return how to take the change back: it gets back what it had, and so does
+	 * every item the change closed or reopened with it (reopening a parent leaves what is inside it closed).
+	 */
+	changeItem(id: string, patch: Partial<Ticket>): () => void {
+		const it = this.ticketById.get(id);
+		if (!it) return () => {};
+		const full = this.agree(it, patch);
+		const { closes, reopens } = this.reach(it, full);
+		const before = Object.fromEntries(Object.keys(full).map((k) => [k, it[k as keyof Ticket]])) as Partial<Ticket>;
+		const others = [...(closes ?? []), ...(reopens ?? [])]
+			.map((x) => this.ticketById.get(x))
+			.filter((t): t is Ticket => !!t && t.id !== id && !t.done_at === !!closes)
+			.map((t) => ({ id: t.id, status: t.status, done_at: t.done_at }));
+		void this.updateItem(id, full);
+		return () => {
+			void this.updateItem(id, before);
+			for (const { id: o, ...was } of others) void this.updateItem(o, was);
+		};
+	}
+
+	/** The items an item sits in, nearest first. */
+	private ancestors(it: Ticket): string[] {
+		const out: string[] = [];
+		for (let p = it.parent_id; p && !out.includes(p); p = this.ticketById.get(p)?.parent_id ?? null) out.push(p);
+		return out;
+	}
+
+	/** Why an item can't go inside `parent` (too deep, a loop); null if it can. `child` null: a new item. */
+	canNest(child: string | null, parent: string): Rule | null {
+		return this.ws.canNest(child, parent);
+	}
+
+	/** Split a piece off an item as a sub-item. The parent's hours become the sum of what is inside it (the database adds them up). */
 	addSubtask(parentId: string, title: string, minutes: number): string | undefined {
 		const parent = this.ticketById.get(parentId);
-		if (!parent || parent.parent_id || !(minutes > 0)) return; // one level only
+		if (!parent || this.canNest(null, parentId) || !(minutes > 0)) return;
 		const child: Ticket = {
 			id: crypto.randomUUID(),
 			user_id: this.userId,
@@ -681,13 +739,9 @@ class AppData {
 			unblocked: false,
 			created_at: new Date().toISOString()
 		};
-		const total = this.sumKids(parentId) + minutes;
 		void this.save(
-			() => (this.tickets = [...this.tickets.map((i) => (i.id === parentId ? { ...i, est_minutes: total } : i)), child]),
-			async () => {
-				const r = await supabase.from('items').insert(await this.out('items', child));
-				return r.error ? r : supabase.from('items').update({ est_minutes: total }).eq('id', parentId);
-			},
+			() => (this.tickets = [...this.tickets, child]),
+			async () => supabase.from('items').insert(await this.out('items', child)),
 			{ message: `add: ${child.title} in ${parent.title}`, item: child.id }
 		);
 		return child.id;
@@ -812,41 +866,29 @@ class AppData {
 
 	deleteItem(id: string) {
 		const it = this.ticketById.get(id);
-		// what's left of its parent's subtasks (the parent keeps its last total if none remain)
-		const total = it?.parent_id ? this.sumKids(it.parent_id, {}, id) : 0;
-		const parentId = total ? it?.parent_id : undefined;
 		return this.save(
-			() => {
-				// everything inside it goes with it
-				this.drop(new Set(this.ws.subtree(id)));
-				if (parentId) this.tickets = this.tickets.map((i) => (i.id === parentId ? { ...i, est_minutes: total } : i));
-			},
-			async () => {
-				const r = await supabase.from('items').delete().eq('id', id);
-				return r.error || !parentId ? r : supabase.from('items').update({ est_minutes: total }).eq('id', parentId);
-			},
+			() => this.drop(new Set(this.ws.subtree(id))), // everything inside it goes with it
+			() => supabase.from('items').delete().eq('id', id),
 			{ message: `delete: ${it?.title ?? ''}` }
 		);
 	}
 
 	/**
-	 * An item and everything deleting it takes with it (its subtasks, their work log, pins, skipped
-	 * days and waits, and its parent's total), taken before the delete so `restore` can undo it.
+	 * An item and everything deleting it takes with it (its sub-items, their work log, pins, skipped
+	 * days, waits and labels), taken before the delete so `restore` can undo it.
 	 */
 	snapshot(id: string): ItemSnapshot | undefined {
 		const it = this.ticketById.get(id);
 		if (!it) return;
 		const order = this.ws.subtree(id); // parents before what's inside them
 		const gone = new Set(order);
-		const parent = it.parent_id ? this.ticketById.get(it.parent_id) : undefined;
 		return {
 			items: order.map((x) => this.ticketById.get(x)).filter((x): x is Ticket => !!x),
 			logs: this.logs.filter((l) => gone.has(l.item_id)),
 			pins: this.pins.filter((p) => gone.has(p.item_id)),
 			skips: this.skips.filter((s) => gone.has(s.item_id)),
 			deps: this.deps.filter((d) => gone.has(d.item_id) || gone.has(d.depends_on)),
-			labels: this.itemLabels.filter((l) => gone.has(l.item_id)),
-			parent: parent && { id: parent.id, est_minutes: parent.est_minutes }
+			labels: this.itemLabels.filter((l) => gone.has(l.item_id))
 		};
 	}
 
@@ -861,7 +903,7 @@ class AppData {
 		const labels = s.labels.filter((l) => this.labelById.has(l.label_id));
 		return this.save(
 			() => {
-				this.tickets = [...this.tickets.map((i) => (i.id === s.parent?.id ? { ...i, est_minutes: s.parent.est_minutes } : i)), ...s.items];
+				this.tickets = [...this.tickets, ...s.items];
 				this.logs = [...this.logs, ...s.logs];
 				this.pins = [...this.pins, ...s.pins];
 				this.skips = [...this.skips, ...s.skips];
@@ -876,8 +918,7 @@ class AppData {
 					async () => (s.pins.length ? supabase.from('pins').insert(s.pins) : OK),
 					async () => (s.skips.length ? supabase.from('skips').insert(s.skips) : OK),
 					async () => (deps.length ? supabase.from('item_deps').insert(deps) : OK),
-					async () => (labels.length ? supabase.from('item_labels').insert(labels) : OK),
-					async () => (s.parent ? supabase.from('items').update({ est_minutes: s.parent.est_minutes }).eq('id', s.parent.id) : OK)
+					async () => (labels.length ? supabase.from('item_labels').insert(labels) : OK)
 				];
 				for (const step of steps) {
 					const r = await step();

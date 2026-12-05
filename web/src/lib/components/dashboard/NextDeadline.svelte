@@ -27,9 +27,9 @@
 	function markDone() {
 		if (!f) return;
 		const { id, title } = f.item;
-		const at = new Date().toISOString();
-		void data.updateItem(id, { done_at: at });
-		act(m.item_marked_done_toast({ title }), { undo: () => data.updateItem(id, { done_at: null }), redo: () => data.updateItem(id, { done_at: at }) });
+		const done = { done_at: new Date().toISOString() };
+		let undo = data.changeItem(id, done);
+		act(m.item_marked_done_toast({ title }), { undo: () => undo(), redo: () => (undo = data.changeItem(id, done)) });
 	}
 	const status = $derived(f ? { 'on-track': m.track_status_on_track, tight: m.track_status_tight, short: m.track_status_short }[f.status]() : '');
 </script>

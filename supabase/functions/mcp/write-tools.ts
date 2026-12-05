@@ -87,7 +87,8 @@ export function registerWriteTools(kit: Kit) {
 			items: z
 				.array(
 					z.object({
-						project: z.string().trim().min(1).max(40).describe('Project code such as "SOEN 384", or a project id from list_items. A new code creates the project.'),
+						project: z.string().trim().min(1).max(40).optional().describe('Project code such as "SOEN 384", or a project id from list_items. A new code creates the project. Not needed with parent_id.'),
+						parent_id: z.string().uuid().optional().describe("Put it inside this item (from list_items), in its project. Items nest at most three levels deep; the parent's estimate becomes the total of what is inside it."),
 						project_name: z.string().trim().max(200).optional().describe('Full name, used only when the project is new.'),
 						title: z.string().trim().min(1).max(300),
 						labels: labelList.optional(),
@@ -120,8 +121,12 @@ export function registerWriteTools(kit: Kit) {
 			const rows: Row[] = [];
 			const wanted = new Map<string, string[]>();
 			for (const i of items) {
-				const c = project(i.project, i.project_name);
-				const row = { id: crypto.randomUUID(), project_id: c.id, title: i.title, due_at: dueAt(i.due), est_minutes: i.estimate_minutes, difficulty: i.difficulty, notes: i.notes ?? null };
+				const pid = i.parent_id?.toLowerCase();
+				const parent = pid ? data.items.find((x) => x.id === pid) : undefined;
+				if (i.parent_id && !parent) throw new ToolError(`There is no item with id ${i.parent_id}.`);
+				if (!parent && !i.project) throw new ToolError(`Give a project or a parent_id for "${i.title}".`);
+				const c = parent ? byId.get(parent.project_id) : project(i.project!, i.project_name);
+				const row = { id: crypto.randomUUID(), project_id: c?.id ?? null, parent_id: parent?.id ?? null, title: i.title, due_at: dueAt(i.due), est_minutes: i.estimate_minutes, difficulty: i.difficulty, notes: i.notes ?? null };
 				const key = `${row.project_id}|${row.title.toLowerCase()}|${row.due_at}`;
 				if (have.has(key)) skipped.push(row.title);
 				else {
@@ -151,7 +156,7 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'update_item',
-		'Change an item: its title, notes, deadline, estimate, difficulty or labels, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it.',
+		'Change an item: its title, notes, deadline, estimate, difficulty, labels, project or parent, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it. Marking an item done marks what is inside it done too.',
 		{
 			item_id: itemId,
 			title: z.string().trim().min(1).max(300).optional(),
@@ -162,7 +167,9 @@ export function registerWriteTools(kit: Kit) {
 			done: z.boolean().optional(),
 			status: z.enum(['todo', 'doing', 'review', 'done']).optional().describe('The board column. done and status=done are the same thing.'),
 			priority: z.number().int().min(1).max(4).optional().describe('1 is the most urgent.'),
-			labels: labelList.optional().describe('Replaces the labels put on this item itself.')
+			labels: labelList.optional().describe('Replaces the labels put on this item itself.'),
+			project_id: z.string().uuid().nullable().optional().describe("Move it, and what is inside it, to this project (an id from list_items); null for no project. Not for an item inside another: it stays in its parent's project."),
+			parent_id: z.string().uuid().nullable().optional().describe("Put it inside this item (it joins that item's project); null takes it out. Items nest at most three levels deep.")
 		},
 		async (a) => {
 			const { data } = await load();
@@ -173,19 +180,23 @@ export function registerWriteTools(kit: Kit) {
 			if (a.notes !== undefined) patch.notes = a.notes;
 			if (a.due !== undefined) patch.due_at = dueAt(a.due);
 			if (a.difficulty !== undefined) patch.difficulty = a.difficulty;
-			// status and done_at say the same thing: setting one sets the other
+			// the database sets done_at from the status (and closes or reopens the items around it)
 			const column = a.status ?? (a.done === undefined ? undefined : a.done ? 'done' : it.status === 'done' ? 'todo' : it.status); // not `status`: that is the helper below
-			if (column !== undefined) {
-				patch.status = column;
-				patch.done_at = column === 'done' ? (it.done_at ?? new Date().toISOString()) : null;
-			}
+			if (column !== undefined) patch.status = column;
 			if (a.priority !== undefined) patch.priority = a.priority;
-			let parentTotal: number | null = null;
 			if (a.estimate_minutes !== undefined) {
-				if (data.items.some((i) => i.parent_id === it.id)) throw new ToolError('This item is split into subtasks, so its estimate is their total. Change a subtask instead.');
+				if (data.items.some((i) => i.parent_id === it.id)) throw new ToolError('This item is split into sub-items, so its estimate is their total. Change one of them instead.');
 				patch.est_minutes = a.estimate_minutes;
-				// a subtask's parent always shows the sum of its subtasks
-				if (it.parent_id) parentTotal = data.items.filter((i) => i.parent_id === it.parent_id).reduce((s, i) => s + (i.id === it.id ? a.estimate_minutes! : i.est_minutes), 0);
+			}
+			if (a.project_id !== undefined) {
+				if (a.project_id && !data.projects.some((c) => c.id === a.project_id!.toLowerCase())) throw new ToolError(`There is no project with id ${a.project_id}.`);
+				if (it.parent_id && a.parent_id === undefined) throw new ToolError('This item is inside another, so it stays in its project. Give parent_id null to take it out first.');
+				patch.project_id = a.project_id?.toLowerCase() ?? null;
+				patch.branch_id = null;
+			}
+			if (a.parent_id !== undefined) {
+				if (a.parent_id && !data.items.some((i) => i.id === a.parent_id!.toLowerCase())) throw new ToolError(`There is no item with id ${a.parent_id}.`);
+				patch.parent_id = a.parent_id?.toLowerCase() ?? null;
 			}
 			if (!Object.keys(patch).length && a.labels === undefined) throw new ToolError('Nothing to change: give at least one field besides item_id.');
 			if (Object.keys(patch).length) must(await ctx.db.from('items').update(await out('items', patch)).eq('id', it.id));
@@ -196,7 +207,6 @@ export function registerWriteTools(kit: Kit) {
 				if (tagged.length) must(await ctx.db.from('item_labels').insert(tagged));
 				patch.labels = a.labels;
 			}
-			if (parentTotal !== null) must(await ctx.db.from('items').update({ est_minutes: parentTotal }).eq('id', it.parent_id));
 			const verb = a.done === true ? 'done' : a.done === false && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
 			await commit(`${verb}: ${a.title ?? it.title}`, it.id);
 			return { updated: { id: it.id, title: a.title ?? it.title, fields: Object.keys(patch) }, ...(await status()) };
