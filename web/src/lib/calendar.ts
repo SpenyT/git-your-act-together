@@ -17,7 +17,7 @@ export function shiftMonth(day: string, n: number): string {
 	return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}-01`;
 }
 
-/** Study time for an item can be pinned from today up to its last work day (the day before an exam). */
-export function canPin(item: Item, date: string, today: string): boolean {
-	return daysBetween(today, date) >= 0 && date <= lastWorkDay(item, today);
+/** Study time for an item can be pinned from today up to its last work day (the day before an exam, for exam study). */
+export function canPin(item: Pick<Item, 'due_at'>, date: string, today: string, exam: boolean): boolean {
+	return daysBetween(today, date) >= 0 && date <= lastWorkDay(item, today, exam);
 }

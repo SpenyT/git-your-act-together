@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { blockers, canWaitOn, comparator, DEFAULT_DRAFT, matches, nextDraft, waitsOn, type BoardTicket } from './board.js';
+import { blockers, canWaitOn, comparator, DEFAULT_DRAFT, matches, nextDraft, type BoardTicket } from './board.js';
 
 const t = (id: string, o: Partial<BoardTicket> = {}): BoardTicket => ({
 	id,
@@ -54,14 +54,13 @@ test('a ticket is blocked by the unfinished tickets it waits on, not the finishe
 	expect(blockers('d', deps, byId)).toEqual([]);
 });
 
-test('After never offers a ticket that would make a loop, itself, or its own pieces', () => {
+test('After offers open tickets the engine allows: never one that would make a loop, itself, or its own pieces', () => {
 	const tickets = [t('a'), t('b'), t('c'), t('sub', { parent_id: 'a' }), t('gone', { status: 'done' })];
-	const deps = [{ item_id: 'b', depends_on: 'a' }]; // b waits on a
-	expect(waitsOn(deps, 'b', 'a')).toBe(true); // b waits on a, so a after b would close a loop
-	expect(waitsOn(deps, 'a', 'b')).toBe(false);
-	expect(ids(tickets.filter((x) => canWaitOn(x, 'a', tickets, deps)))).toEqual(['c']);
-	// a draft has no id of its own: everything open and not a piece of another ticket is offered
-	expect(ids(tickets.filter((x) => canWaitOn(x, null, tickets, deps)))).toEqual(['a', 'b', 'c']);
+	// what the engine (workspace.rs, which has the loop and tree tests) refuses for a: itself, b (b waits on a), its own piece
+	const refused = new Set(['a', 'b', 'sub']);
+	expect(ids(tickets.filter((x) => canWaitOn(x, refused)))).toEqual(['c']);
+	// a draft has no id of its own: everything open is offered, sub-items included
+	expect(ids(tickets.filter((x) => canWaitOn(x, null)))).toEqual(['a', 'b', 'c', 'sub']);
 });
 
 test('the next draft keeps locked fields and resets the rest; the title never carries', () => {

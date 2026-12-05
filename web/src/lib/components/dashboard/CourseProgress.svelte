@@ -10,7 +10,7 @@
 	import Num from '../Num.svelte';
 
 	const rows = $derived(
-		courseProgress(data.courses, data.items, data.logs).filter((r) => r.estimated && filters.visible(r.course.id))
+		courseProgress(data.courses, data.facts.projects).filter((r) => r.estimated && filters.visible(r.course.id))
 	);
 	const overall = $derived.by(() => {
 		const est = rows.reduce((s, r) => s + r.estimated, 0);

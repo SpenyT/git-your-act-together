@@ -15,7 +15,8 @@
 			scopePlan(data.plan, courseOf),
 			data.items.filter((i) => filters.visible(i.course_id)),
 			data.today,
-			(d) => capacityOn(data, d)
+			(d) => capacityOn(data, d),
+			(id) => data.isExam(id)
 		)
 	);
 	const planned = $derived(weeks.reduce((s, w) => s + w.planned + w.short, 0));

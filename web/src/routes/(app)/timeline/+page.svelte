@@ -243,7 +243,7 @@
 		if (!moves.length) return false;
 		const to = moves[0].to;
 		if (to < today) return refuse(m.tl_move_before_today());
-		if (moves.some((x) => !canPin(data.itemById.get(x.id)!, to, today))) return refuse(m.tl_move_past_due());
+		if (moves.some((x) => !canPin(data.itemById.get(x.id)!, to, today, data.isExam(x.id)))) return refuse(m.tl_move_past_due());
 		const ids = [...new Set(moves.map((x) => x.id))];
 		const before = data.placement(ids);
 		for (const x of moves) void data.pinSession(x.id, x.from, x.to, x.minutes, x.pinned);

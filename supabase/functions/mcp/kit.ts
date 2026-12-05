@@ -4,7 +4,7 @@
 import type { McpServer } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
-import { computePlan, dayIn, loadData, timeIn, type Data, type Plan, type Row } from './plan.ts';
+import { computePlan, dayIn, loadData, timeIn, type Data, type Facts, type Plan, type Row } from './plan.ts';
 import { openRow, sealRow, type Table } from './vendor/vault.ts';
 import { TITLES } from './meta.ts';
 
@@ -63,13 +63,13 @@ export function makeKit(server: McpServer, ctx: Ctx) {
 	const out = <T extends object>(table: Table, row: T): Promise<T> | T => (sealing ? sealRow(sealing, ctx.userId, table, row) : row);
 	const readable = (table: Table, row: Row): Promise<Row> => (sealing ? openRow(sealing, ctx.userId, table, row) : Promise.resolve(row));
 
-	let cached: Promise<{ data: Data; plan: Plan }> | undefined;
-	/** The user's rows and plan, loaded once per request (call invalidate() after a write). */
+	let cached: Promise<{ data: Data; plan: Plan; facts: Facts }> | undefined;
+	/** The user's rows, plan and totals, loaded once per request (call invalidate() after a write). */
 	const load = () =>
 		(cached ??= (async () => {
 			await guard();
 			const data = await loadData(ctx.db, readable);
-			return { data, plan: computePlan(data, today, ctx.tz) };
+			return { data, ...computePlan(data, today, ctx.tz) };
 		})());
 	const invalidate = () => (cached = undefined);
 

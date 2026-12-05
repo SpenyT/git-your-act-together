@@ -17,7 +17,7 @@
 		return () => clearInterval(t);
 	});
 	const late = (x: { item: { due_at: string } }) => new Date(x.item.due_at).getTime() < now;
-	const all = $derived(forecast(data.plan, data.items, data.logs, data.today).filter((x) => filters.visible(x.item.course_id)));
+	const all = $derived(forecast(data.plan, data.items, data.logs, data.today, (id) => data.isExam(id)).filter((x) => filters.visible(x.item.course_id)));
 	const overdue = $derived(all.filter(late));
 	const f = $derived(all.find((x) => !late(x)) ?? overdue[0]);
 	const isLate = $derived(!!f && late(f));

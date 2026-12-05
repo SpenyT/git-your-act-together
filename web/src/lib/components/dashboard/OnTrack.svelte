@@ -13,7 +13,7 @@
 	const today = $derived(data.today);
 	const courseOf = (id: string) => data.itemById.get(id)?.course_id;
 	const rows = $derived(
-		forecast(scopePlan(data.plan, courseOf), data.items.filter((i) => filters.visible(i.course_id)), data.logs, today)
+		forecast(scopePlan(data.plan, courseOf), data.items.filter((i) => filters.visible(i.course_id)), data.logs, today, (id) => data.isExam(id))
 	);
 	let all = $state(false);
 	const shown = $derived(all ? rows : rows.slice(0, LIMIT));

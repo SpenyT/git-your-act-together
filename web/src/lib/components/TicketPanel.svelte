@@ -106,8 +106,9 @@
 	let hi = $state(0);
 	const found = $derived.by(() => {
 		const q = find.trim().toLowerCase();
+		const refused = id ? data.ws.notWaitable(id) : null;
 		return data.tickets
-			.filter((c) => !after.includes(c.id) && canWaitOn(c, id, data.tickets, data.deps))
+			.filter((c) => !after.includes(c.id) && canWaitOn(c, refused))
 			.filter((c) => !q || `${data.courseById.get(c.course_id)?.code ?? ''} ${c.title}`.toLowerCase().includes(q))
 			.slice(0, 8);
 	});

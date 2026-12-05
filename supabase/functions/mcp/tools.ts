@@ -58,9 +58,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 		"The user's courses and their items (exams, assignments, readings, projects), with deadline, estimate, minutes logged and remaining, and what each waits on.",
 		{ include_done: z.boolean().default(false).describe('Also list finished items.') },
 		async ({ include_done }) => {
-			const { data } = await load();
-			const logged = new Map<string, number>();
-			for (const l of data.logs) logged.set(l.item_id, (logged.get(l.item_id) ?? 0) + l.minutes);
+			const { data, facts } = await load();
 			return {
 				time_zone: ctx.tz,
 				courses: data.courses.map((c) => ({ id: c.id, code: c.code, name: c.name, color: c.color, archived: c.archived })),
@@ -78,9 +76,10 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 						status: i.status,
 						priority: i.priority,
 						labels: i.labels,
-						estimate_minutes: i.est_minutes,
-						logged_minutes: logged.get(i.id) ?? 0,
-						remaining_minutes: Math.max(0, i.est_minutes - (logged.get(i.id) ?? 0)),
+						// with what's inside it: a parent's are its sub-items' totals
+						estimate_minutes: facts.items[i.id]?.est ?? i.est_minutes,
+						logged_minutes: facts.items[i.id]?.logged ?? 0,
+						remaining_minutes: facts.items[i.id]?.remaining ?? 0,
 						difficulty: i.difficulty,
 						done: !!i.done_at,
 						waits_on: data.deps.filter((d) => d.item_id === i.id).map((d) => d.depends_on)

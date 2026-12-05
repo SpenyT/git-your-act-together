@@ -50,7 +50,7 @@
 	let over = $state<string | null>(null);
 	function allowed(date: string) {
 		const item = drag && itemOf(drag.itemId);
-		return !!item && date !== drag!.from && canPin(item, date, today);
+		return !!item && date !== drag!.from && canPin(item, date, today, data.isExam(item.id));
 	}
 	function drop(e: DragEvent, date: string) {
 		e.preventDefault();
@@ -251,10 +251,10 @@
 											type="date"
 											value={selected}
 											min={today}
-											max={item ? lastWorkDay(item, today) : undefined}
+											max={item ? lastWorkDay(item, today, data.isExam(item.id)) : undefined}
 											onchange={(e) => {
 												const to = e.currentTarget.value;
-												if (item && to && canPin(item, to, today)) {
+												if (item && to && canPin(item, to, today, data.isExam(item.id))) {
 													data.pinSession(c.item_id, selected, to, c.minutes, c.pinned);
 													selected = to;
 													if (to.slice(0, 7) !== month.slice(0, 7)) month = shiftMonth(to, 0);

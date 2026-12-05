@@ -202,6 +202,7 @@
 	"lint_parent_other_course": "Une sous-tâche doit être dans le même cours que «\u00a0{title}\u00a0».",
 	"lint_self_ref": "«\u00a0{title}\u00a0» ne peut pas s’attendre lui-même.",
 	"lint_cycle": "«\u00a0{other}\u00a0» attend déjà «\u00a0{title}\u00a0». Ce serait une boucle.",
+	"lint_own_tree": "«\u00a0{title}\u00a0» et «\u00a0{other}\u00a0» sont l’un dans l’autre\u00a0: l’un ne peut pas attendre l’autre.",
 	"lint_already_merged": "«\u00a0{title}\u00a0» attend déjà «\u00a0{other}\u00a0».",
 	"lint_merge_needs_two": "merge demande deux éléments\u00a0: git merge «\u00a0premier\u00a0» «\u00a0ensuite\u00a0».",
 	"lint_subtask_after_parent": "Dû après son parent, «\u00a0{title}\u00a0» ({due}).",

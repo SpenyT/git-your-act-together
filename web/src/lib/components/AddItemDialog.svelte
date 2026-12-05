@@ -44,18 +44,11 @@
 	const branches = $derived(creating ? [] : data.branches.filter((b) => b.course_id === courseId));
 	/** What this item waits on: saved for an existing item, picked so far for a new one. */
 	const waitingOn = $derived(item ? data.deps.filter((d) => d.item_id === item.id).map((d) => d.depends_on) : waits);
-	/** What it could still wait on: open items, not itself or its own pieces, and nothing that would make a loop. */
-	const canWaitOn = $derived(
-		data.items.filter(
-			(i) =>
-				!i.done_at &&
-				!waitingOn.includes(i.id) &&
-				i.id !== item?.id &&
-				i.id !== item?.parent_id &&
-				i.parent_id !== item?.id &&
-				!(item && data.waitsOn(i.id, item.id))
-		)
-	);
+	/** What it could still wait on: open items the engine allows (not itself or its own pieces, nothing that would make a loop). */
+	const canWaitOn = $derived.by(() => {
+		const refused = item ? data.ws.notWaitable(item.id) : null;
+		return data.items.filter((i) => !i.done_at && !waitingOn.includes(i.id) && !refused?.has(i.id));
+	});
 	const waitTitle = (id: string) => data.itemById.get(id)?.title ?? '';
 	const kidMinutes = (id: string) => data.itemById.get(id)?.est_minutes ?? 0;
 

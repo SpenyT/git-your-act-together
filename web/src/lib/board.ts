@@ -39,27 +39,13 @@ export function blockers(id: string, deps: Dep[], byId: Map<string, BoardTicket>
 	return deps.filter((d) => d.item_id === id && open(byId.get(d.depends_on))).map((d) => d.depends_on);
 }
 
-/** Does `from` (transitively) wait on `target`? */
-export function waitsOn(deps: Dep[], from: string, target: string): boolean {
-	const seen = new Set<string>();
-	const stack = [from];
-	for (let x = stack.pop(); x !== undefined; x = stack.pop()) {
-		if (x === target) return true;
-		if (seen.has(x)) continue;
-		seen.add(x);
-		for (const d of deps) if (d.item_id === x) stack.push(d.depends_on);
-	}
-	return false;
-}
-
 /**
- * May `self` (a ticket's id, or null for a draft) wait on `c`? Open top-level tickets only, never
- * itself or its own pieces, and nothing that already waits on it (that would close a loop).
+ * May the ticket being edited wait on `c`? Open tickets only, and none the engine refuses for it
+ * (`refused`: itself, its own parent or pieces, anything that would close a loop; see
+ * `data.ws.notWaitable`). A draft has no id yet, so nothing is refused (pass null).
  */
-export function canWaitOn(c: BoardTicket, self: string | null, tickets: BoardTicket[], deps: Dep[]): boolean {
-	if (!open(c) || c.parent_id || c.id === self) return false;
-	if (self && (tickets.find((x) => x.id === self)?.parent_id === c.id || waitsOn(deps, c.id, self))) return false;
-	return true;
+export function canWaitOn(c: BoardTicket, refused: ReadonlySet<string> | null): boolean {
+	return open(c) && !refused?.has(c.id);
 }
 
 // ---- the new-ticket draft and its locks --------------------------------------------------------

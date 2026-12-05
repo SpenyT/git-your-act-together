@@ -1,0 +1,751 @@
+//! The shape of the work: items inside items, projects inside projects, items waiting on items.
+//! This is the one place the rules about that shape live (how deep a tree goes, what may wait on
+//! what, what a parent adds up to, which items the planner sees). The web app and the assistant
+//! server both ask it, so they can't drift apart.
+
+use crate::schedule::{self, Plan, PlanInput};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+/// Levels in a tree, the top one included.
+// ponytail: 2 (one level of sub-items) until the database enforces the rules; then 3.
+pub const MAX_DEPTH: usize = 2;
+
+#[derive(Deserialize)]
+pub struct ProjectIn {
+    pub id: String,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct ItemIn {
+    pub id: String,
+    #[serde(default)]
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    /// Local "YYYY-MM-DD". None = a backlog item, which the planner never sees.
+    #[serde(default)]
+    pub due: Option<String>,
+    pub est: u32,
+    /// Minutes logged on this item itself.
+    #[serde(default)]
+    pub logged: u32,
+    #[serde(default)]
+    pub done: bool,
+    /// An exam itself; its sub-items count as exam study too.
+    #[serde(default)]
+    pub exam: bool,
+    #[serde(default = "middling")]
+    pub difficulty: u8,
+    /// Plan it (and its sub-items) even though what it waits on isn't done.
+    #[serde(default)]
+    pub unblocked: bool,
+}
+
+fn middling() -> u8 {
+    3
+}
+
+#[derive(Deserialize)]
+pub struct Snapshot {
+    #[serde(default)]
+    pub projects: Vec<ProjectIn>,
+    #[serde(default)]
+    pub items: Vec<ItemIn>,
+    /// (item, waits on)
+    #[serde(default)]
+    pub deps: Vec<(String, String)>,
+}
+
+/// Why a change to the shape is refused. The page turns the code into a sentence.
+#[derive(Serialize, Debug, PartialEq, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum Rule {
+    /// Something can't be its own parent, or wait on itself.
+    SelfRef,
+    /// The new parent sits inside the thing being moved.
+    TreeCycle,
+    /// The tree would get more than MAX_DEPTH levels.
+    TooDeep,
+    /// An item can't wait on its own parent or sub-item: one already contains the other.
+    OwnTree,
+    /// The wait would close a loop.
+    DepCycle,
+    /// An id that isn't there.
+    Unknown,
+}
+
+impl Rule {
+    pub fn code(self) -> &'static str {
+        match self {
+            Rule::SelfRef => "self_ref",
+            Rule::TreeCycle => "tree_cycle",
+            Rule::TooDeep => "too_deep",
+            Rule::OwnTree => "own_tree",
+            Rule::DepCycle => "dep_cycle",
+            Rule::Unknown => "unknown",
+        }
+    }
+}
+
+// ---- The tree --------------------------------------------------------------------------------
+
+/// Nodes with parents, and (for items) waits between them. A wait on a node with children means
+/// waiting on all of its leaves, and a node's waits hold for everything inside it, so loops are
+/// looked for between leaves.
+pub struct Tree {
+    ids: Vec<String>,
+    index: HashMap<String, usize>,
+    parent: Vec<Option<usize>>,
+    kids: Vec<Vec<usize>>,
+    /// What each node waits on, as written.
+    waits: Vec<Vec<usize>>,
+    /// What each leaf waits on, in leaves: its own waits and those of everything above it.
+    leaf_waits: Vec<Vec<usize>>,
+}
+
+impl Tree {
+    pub fn new<'a>(nodes: impl IntoIterator<Item = (&'a str, Option<&'a str>)>, deps: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        let nodes: Vec<_> = nodes.into_iter().collect();
+        let index: HashMap<String, usize> = nodes.iter().enumerate().map(|(i, (id, _))| (id.to_string(), i)).collect();
+        let n = nodes.len();
+        let mut parent: Vec<Option<usize>> = nodes.iter().map(|(_, p)| p.and_then(|p| index.get(p).copied())).collect();
+        cut_parent_loops(&mut parent);
+        let mut kids = vec![vec![]; n];
+        for (i, p) in parent.iter().enumerate() {
+            if let Some(p) = *p {
+                kids[p].push(i);
+            }
+        }
+        let mut waits = vec![vec![]; n];
+        for (a, b) in deps {
+            if let (Some(&a), Some(&b)) = (index.get(a), index.get(b))
+                && a != b
+            {
+                waits[a].push(b);
+            }
+        }
+        for w in &mut waits {
+            w.sort_unstable();
+            w.dedup();
+        }
+        let mut tree = Tree { ids: nodes.iter().map(|(id, _)| id.to_string()).collect(), index, parent, kids, waits, leaf_waits: vec![] };
+        tree.leaf_waits = (0..n).map(|i| if tree.kids[i].is_empty() { tree.expanded_waits(i) } else { vec![] }).collect();
+        tree
+    }
+
+    fn expanded_waits(&self, leaf: usize) -> Vec<usize> {
+        let mut out: Vec<usize> = self.up(leaf).flat_map(|x| &self.waits[x]).flat_map(|&y| self.leaves(y)).filter(|&m| m != leaf).collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    pub fn idx(&self, id: &str) -> Option<usize> {
+        self.index.get(id).copied()
+    }
+
+    pub fn id(&self, i: usize) -> &str {
+        &self.ids[i]
+    }
+
+    pub fn len(&self) -> usize {
+        self.ids.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    pub fn parent(&self, i: usize) -> Option<usize> {
+        self.parent[i]
+    }
+
+    pub fn kids(&self, i: usize) -> &[usize] {
+        &self.kids[i]
+    }
+
+    /// The node itself, then its parent, and so on to the top.
+    pub fn up(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
+        std::iter::successors(Some(i), |&x| self.parent[x])
+    }
+
+    /// 1 for a node at the top.
+    pub fn depth(&self, i: usize) -> usize {
+        self.up(i).count()
+    }
+
+    /// 1 for a node with no children.
+    pub fn height(&self, i: usize) -> usize {
+        1 + self.kids[i].iter().map(|&k| self.height(k)).max().unwrap_or(0)
+    }
+
+    /// The node and everything inside it.
+    pub fn subtree(&self, i: usize) -> Vec<usize> {
+        let mut out = vec![];
+        let mut stack = vec![i];
+        while let Some(x) = stack.pop() {
+            out.push(x);
+            stack.extend(&self.kids[x]);
+        }
+        out
+    }
+
+    pub fn leaves(&self, i: usize) -> Vec<usize> {
+        self.subtree(i).into_iter().filter(|&x| self.kids[x].is_empty()).collect()
+    }
+
+    fn contains(&self, outer: usize, inner: usize) -> bool {
+        self.up(inner).any(|x| x == outer)
+    }
+
+    /// Can `child` (None: something new) go under `parent`?
+    pub fn can_nest(&self, child: Option<&str>, parent: &str) -> Result<(), Rule> {
+        let p = self.idx(parent).ok_or(Rule::Unknown)?;
+        let height = match child.and_then(|c| self.idx(c)) {
+            Some(c) if c == p => return Err(Rule::SelfRef),
+            Some(c) if self.contains(c, p) => return Err(Rule::TreeCycle),
+            Some(c) => self.height(c),
+            None => 1,
+        };
+        if self.depth(p) + height > MAX_DEPTH {
+            return Err(Rule::TooDeep);
+        }
+        Ok(())
+    }
+
+    /// Can `item` wait on `on`?
+    pub fn can_wait(&self, item: &str, on: &str) -> Result<(), Rule> {
+        let (a, b) = (self.idx(item).ok_or(Rule::Unknown)?, self.idx(on).ok_or(Rule::Unknown)?);
+        if a == b {
+            return Err(Rule::SelfRef);
+        }
+        if self.contains(a, b) || self.contains(b, a) {
+            return Err(Rule::OwnTree);
+        }
+        // Everything inside `item` would wait on everything inside `on`: a loop if `on` already
+        // (through any chain) waits on something inside `item`.
+        let inside: HashSet<usize> = self.leaves(a).into_iter().collect();
+        if self.reach(self.leaves(b), |x| &self.leaf_waits[x]).iter().any(|x| inside.contains(x)) {
+            return Err(Rule::DepCycle);
+        }
+        Ok(())
+    }
+
+    /// Every node `item` can't wait on, in one pass (for pickers). Agrees with `can_wait`.
+    pub fn not_waitable(&self, item: &str) -> Vec<&str> {
+        let Some(a) = self.idx(item) else { return vec![] };
+        let mut rev = vec![vec![]; self.len()];
+        for (x, ws) in self.leaf_waits.iter().enumerate() {
+            for &y in ws {
+                rev[y].push(x);
+            }
+        }
+        // Leaves that wait, through any chain, on something inside `item`: waiting on one of them closes a loop.
+        let behind: HashSet<usize> = self.reach(self.leaves(a), |x| &rev[x]).into_iter().collect();
+        (0..self.len())
+            .filter(|&b| b == a || self.contains(a, b) || self.contains(b, a) || self.leaves(b).iter().any(|l| behind.contains(l)))
+            .map(|b| self.id(b))
+            .collect()
+    }
+
+    /// Everything reachable from `start` along `next`, `start` included.
+    fn reach<'a>(&self, start: Vec<usize>, next: impl Fn(usize) -> &'a Vec<usize>) -> Vec<usize> {
+        let mut seen = vec![false; self.len()];
+        let mut stack = start;
+        let mut out = vec![];
+        while let Some(x) = stack.pop() {
+            if !std::mem::replace(&mut seen[x], true) {
+                out.push(x);
+                stack.extend(next(x));
+            }
+        }
+        out
+    }
+}
+
+/// A loop of parents (bad data the database doesn't refuse yet) would make every walk up endless:
+/// cut it where it closes.
+fn cut_parent_loops(parent: &mut [Option<usize>]) {
+    for i in 0..parent.len() {
+        let mut seen = HashSet::from([i]);
+        let mut x = i;
+        while let Some(p) = parent[x] {
+            if !seen.insert(p) {
+                parent[x] = None;
+                break;
+            }
+            x = p;
+        }
+    }
+}
+
+// ---- The workspace ---------------------------------------------------------------------------
+
+/// Minutes and counts, for an item with everything inside it, or a project with everything in it.
+#[derive(Serialize, Default, Clone, Copy, Debug, PartialEq)]
+pub struct Load {
+    pub est: u32,
+    pub logged: u32,
+    pub remaining: u32,
+    /// Leaves still to do: not done, with time left (as the planner sees them).
+    pub open: u32,
+}
+
+impl Load {
+    fn add(&mut self, o: Load) {
+        self.est += o.est;
+        self.logged += o.logged;
+        self.remaining += o.remaining;
+        self.open += o.open;
+    }
+}
+
+#[derive(Serialize, Debug)]
+pub struct ItemFacts {
+    #[serde(flatten)]
+    pub load: Load,
+    pub depth: usize,
+    /// Exam study, its own or its parent's: it ends the day before.
+    pub exam: bool,
+    /// The top project it sits in.
+    pub root_project: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Rollup {
+    pub items: HashMap<String, ItemFacts>,
+    pub projects: HashMap<String, Load>,
+}
+
+/// A wait the planner can't honour: what it waits on has no due date, so it's never planned.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Wait {
+    pub item_id: String,
+    pub waits_on: String,
+}
+
+#[derive(Serialize)]
+pub struct WorkPlan {
+    #[serde(flatten)]
+    pub plan: Plan,
+    pub unplanned_waits: Vec<Wait>,
+}
+
+pub struct Workspace {
+    items: Vec<ItemIn>,
+    projects: Vec<ProjectIn>,
+    deps: Vec<(String, String)>,
+    tree: Tree,
+    project_tree: Tree,
+}
+
+impl Workspace {
+    pub fn new(s: Snapshot) -> Self {
+        let tree = Tree::new(
+            s.items.iter().map(|i| (i.id.as_str(), i.parent_id.as_deref())),
+            s.deps.iter().map(|(a, b)| (a.as_str(), b.as_str())),
+        );
+        let project_tree = Tree::new(s.projects.iter().map(|p| (p.id.as_str(), p.parent_id.as_deref())), std::iter::empty());
+        Workspace { items: s.items, projects: s.projects, deps: s.deps, tree, project_tree }
+    }
+
+    pub fn tree(&self) -> &Tree {
+        &self.tree
+    }
+
+    pub fn project_tree(&self) -> &Tree {
+        &self.project_tree
+    }
+
+    fn exam(&self, i: usize) -> bool {
+        self.tree.up(i).any(|x| self.items[x].exam)
+    }
+
+    /// What the planner places: dated, open, with time left, and nothing dated inside it (an item
+    /// with dated sub-items is planned through them).
+    fn planned(&self) -> Vec<bool> {
+        let mut dated_inside = vec![false; self.items.len()];
+        for (i, it) in self.items.iter().enumerate() {
+            if let (Some(_), Some(p)) = (&it.due, self.tree.parent(i)) {
+                for x in self.tree.up(p) {
+                    dated_inside[x] = true;
+                }
+            }
+        }
+        self.items.iter().enumerate().map(|(i, it)| it.due.is_some() && !it.done && it.est > it.logged && !dated_inside[i]).collect()
+    }
+
+    /// The planner's input: `input` (days, hours, pins, skips, the previous plan) with the items
+    /// filled in, and pins and skips kept to what is planned.
+    pub fn plan_input(&self, mut input: PlanInput) -> (PlanInput, Vec<Wait>) {
+        let planned = self.planned();
+        let t = &self.tree;
+        input.items = (0..self.items.len())
+            .filter(|&i| planned[i])
+            .map(|i| {
+                let it = &self.items[i];
+                let mut deps: Vec<&str> = t.up(i).flat_map(|x| &t.waits[x]).flat_map(|&y| t.subtree(y)).filter(|&m| planned[m] && m != i).map(|m| t.id(m)).collect();
+                deps.sort_unstable();
+                deps.dedup();
+                schedule::Item {
+                    id: it.id.clone(),
+                    due: it.due.clone().unwrap_or_default(),
+                    remaining: it.est - it.logged,
+                    difficulty: it.difficulty,
+                    exam: self.exam(i),
+                    deps: deps.into_iter().map(String::from).collect(),
+                    unblocked: t.up(i).any(|x| self.items[x].unblocked),
+                }
+            })
+            .collect();
+        let is_planned = |id: &str| t.idx(id).is_some_and(|i| planned[i]);
+        input.pins.retain(|p| is_planned(&p.item_id));
+        input.skips.retain(|s| is_planned(&s.item_id));
+        (input, self.unplanned_waits(&planned))
+    }
+
+    /// Waits on open work that has no due date: the planner can't order around it, so the page warns.
+    fn unplanned_waits(&self, planned: &[bool]) -> Vec<Wait> {
+        let t = &self.tree;
+        let open = |i: usize| !self.items[i].done;
+        self.deps
+            .iter()
+            .filter_map(|(a, b)| Some((t.idx(a)?, t.idx(b)?)))
+            .filter(|&(a, b)| a != b && open(a) && open(b))
+            .filter(|&(_, b)| {
+                let inside = t.subtree(b);
+                !inside.iter().any(|&m| planned[m]) && inside.iter().any(|&m| open(m) && self.items[m].due.is_none())
+            })
+            .map(|(a, b)| Wait { item_id: t.id(a).into(), waits_on: t.id(b).into() })
+            .collect()
+    }
+
+    pub fn plan(&self, input: PlanInput) -> Result<WorkPlan, String> {
+        let (input, unplanned_waits) = self.plan_input(input);
+        Ok(WorkPlan { plan: schedule::plan(&input)?, unplanned_waits })
+    }
+
+    /// Totals for every item (with what's inside it) and every project (with its items and
+    /// sub-projects), each minute counted once. A parent's estimate is its children's sum; time
+    /// logged on a parent itself counts towards it, not towards a child's remaining.
+    pub fn rollup(&self) -> Rollup {
+        let t = &self.tree;
+        let mut loads: Vec<Load> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, it)| match (t.kids(i).is_empty(), it.done) {
+                (true, true) => Load { est: it.est, logged: it.logged, remaining: 0, open: 0 },
+                (true, false) => {
+                    let remaining = it.est.saturating_sub(it.logged);
+                    Load { est: it.est, logged: it.logged, remaining, open: u32::from(remaining > 0) }
+                }
+                (false, _) => Load { logged: it.logged, ..Load::default() },
+            })
+            .collect();
+        for i in deepest_first(t) {
+            if !t.kids(i).is_empty() && self.items[i].done {
+                loads[i].remaining = 0;
+                loads[i].open = 0;
+            }
+            if let Some(p) = t.parent(i) {
+                let l = loads[i];
+                loads[p].add(l);
+            }
+        }
+
+        let pt = &self.project_tree;
+        let mut projects = vec![Load::default(); self.projects.len()];
+        for (i, it) in self.items.iter().enumerate() {
+            let project = it.project_id.as_deref().and_then(|p| pt.idx(p));
+            let parent_project = t.parent(i).and_then(|p| self.items[p].project_id.as_deref()).and_then(|p| pt.idx(p));
+            // Counted where its tree starts in this project, so a sub-item isn't counted twice.
+            if let Some(p) = project
+                && (t.parent(i).is_none() || parent_project != Some(p))
+            {
+                projects[p].add(loads[i]);
+            }
+        }
+        for p in deepest_first(pt) {
+            if let Some(up) = pt.parent(p) {
+                let l = projects[p];
+                projects[up].add(l);
+            }
+        }
+
+        let root_project = |it: &ItemIn| it.project_id.as_deref().and_then(|p| pt.idx(p)).map(|p| pt.id(pt.up(p).last().unwrap_or(p)).to_string());
+        Rollup {
+            items: self
+                .items
+                .iter()
+                .enumerate()
+                .map(|(i, it)| (it.id.clone(), ItemFacts { load: loads[i], depth: t.depth(i), exam: self.exam(i), root_project: root_project(it) }))
+                .collect(),
+            projects: self.projects.iter().enumerate().map(|(p, pr)| (pr.id.clone(), projects[p])).collect(),
+        }
+    }
+}
+
+/// Every node, children before their parents.
+fn deepest_first(t: &Tree) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..t.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(t.depth(i)));
+    order
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schedule::{Pin, Skip};
+
+    fn item(id: &str) -> ItemIn {
+        ItemIn {
+            id: id.into(),
+            project_id: Some("c".into()),
+            parent_id: None,
+            due: Some("2026-10-14".into()),
+            est: 120,
+            logged: 0,
+            done: false,
+            exam: false,
+            difficulty: 3,
+            unblocked: false,
+        }
+    }
+
+    fn under(id: &str, parent: &str) -> ItemIn {
+        ItemIn { parent_id: Some(parent.into()), ..item(id) }
+    }
+
+    fn ws(items: Vec<ItemIn>, deps: &[(&str, &str)]) -> Workspace {
+        Workspace::new(Snapshot {
+            projects: vec![ProjectIn { id: "c".into(), parent_id: None }],
+            items,
+            deps: deps.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+        })
+    }
+
+    fn input() -> PlanInput {
+        serde_json::from_str(r#"{"today":"2026-10-01","weekly":[120,120,120,120,120,120,120]}"#).unwrap()
+    }
+
+    fn planned(w: &Workspace) -> HashMap<String, schedule::Item> {
+        w.plan_input(input()).0.items.into_iter().map(|i| (i.id.clone(), i)).collect()
+    }
+
+    // -- What the planner sees (ported from plan-input.test.ts) --
+
+    #[test]
+    fn remaining_is_estimate_minus_logged_and_finished_items_drop_out() {
+        let w = ws(
+            vec![
+                ItemIn { logged: 60, ..item("a") },
+                ItemIn { logged: 120, ..item("fully-logged") },
+                ItemIn { est: 30, logged: 90, ..item("over-logged") },
+                ItemIn { done: true, ..item("done") },
+                ItemIn { due: None, ..item("backlog") },
+            ],
+            &[],
+        );
+        let items = w.plan_input(input()).0.items;
+        assert_eq!(items.len(), 1);
+        assert_eq!((items[0].id.as_str(), items[0].remaining, items[0].exam), ("a", 60, false));
+    }
+
+    #[test]
+    fn a_parent_is_planned_through_its_sub_items_which_inherit_exam_and_waits() {
+        let w = ws(
+            vec![
+                ItemIn { exam: true, est: 180, ..item("midterm") },
+                ItemIn { est: 60, ..under("lec1", "midterm") },
+                ItemIn { est: 120, ..under("lec2", "midterm") },
+                ItemIn { est: 90, ..item("lab") },
+                ItemIn { est: 60, ..item("report") },
+            ],
+            // the midterm waits on the lab; the report waits on the whole midterm
+            &[("midterm", "lab"), ("report", "midterm")],
+        );
+        let by = planned(&w);
+        let mut ids: Vec<_> = by.keys().cloned().collect();
+        ids.sort();
+        assert_eq!(ids, ["lab", "lec1", "lec2", "report"]);
+        assert!(by["lec1"].exam && by["lec2"].exam && !by["lab"].exam);
+        assert_eq!(by["lec1"].deps, ["lab"]);
+        assert_eq!(by["report"].deps, ["lec1", "lec2"]);
+        assert!(by["lab"].deps.is_empty());
+    }
+
+    #[test]
+    fn finished_sub_items_unblocked_parents_and_skips_carry_through() {
+        let w = ws(vec![ItemIn { unblocked: true, ..item("p") }, ItemIn { done: true, ..under("s1", "p") }, under("s2", "p")], &[]);
+        let mut inp = input();
+        inp.skips = vec![Skip { item_id: "s2".into(), date: "2026-10-02".into() }, Skip { item_id: "s1".into(), date: "2026-10-02".into() }];
+        inp.pins = vec![Pin { item_id: "s1".into(), date: "2026-10-05".into(), minutes: 60 }, Pin { item_id: "s2".into(), date: "2026-10-05".into(), minutes: 45 }];
+        let (out, _) = w.plan_input(inp);
+        assert_eq!(out.items.iter().map(|i| (i.id.as_str(), i.unblocked)).collect::<Vec<_>>(), [("s2", true)]);
+        assert_eq!(out.skips.iter().map(|s| s.item_id.as_str()).collect::<Vec<_>>(), ["s2"]);
+        assert_eq!(out.pins.iter().map(|p| p.item_id.as_str()).collect::<Vec<_>>(), ["s2"]);
+    }
+
+    #[test]
+    fn a_parent_whose_sub_items_are_all_backlog_is_planned_itself() {
+        let w = ws(vec![item("p"), ItemIn { due: None, ..under("s", "p") }], &[]);
+        assert_eq!(planned(&w).keys().collect::<Vec<_>>(), ["p"]);
+    }
+
+    #[test]
+    fn a_wait_on_backlog_work_is_reported_not_dropped_silently() {
+        let w = ws(vec![item("a"), ItemIn { due: None, ..item("later") }, ItemIn { due: None, done: true, ..item("gone") }], &[("a", "later"), ("a", "gone")]);
+        let (inp, waits) = w.plan_input(input());
+        assert!(inp.items[0].deps.is_empty());
+        assert_eq!(waits, [Wait { item_id: "a".into(), waits_on: "later".into() }]);
+    }
+
+    #[test]
+    fn a_wait_on_an_unknown_or_finished_item_counts_as_satisfied() {
+        let w = ws(vec![item("a"), ItemIn { done: true, ..item("b") }], &[("a", "b"), ("a", "nowhere")]);
+        let (inp, waits) = w.plan_input(input());
+        assert!(inp.items[0].deps.is_empty() && waits.is_empty());
+    }
+
+    // -- Rules --
+
+    #[test]
+    fn nesting_is_capped_and_never_loops() {
+        let w = ws(vec![item("p"), under("s", "p"), item("q"), under("r", "q")], &[]);
+        let t = w.tree();
+        assert_eq!(t.can_nest(None, "p"), Ok(()));
+        assert_eq!(t.can_nest(None, "s"), Err(Rule::TooDeep));
+        assert_eq!(t.can_nest(Some("p"), "p"), Err(Rule::SelfRef));
+        assert_eq!(t.can_nest(Some("p"), "s"), Err(Rule::TreeCycle));
+        // moving a whole subtree: its own height counts
+        assert_eq!(t.can_nest(Some("q"), "p"), Err(Rule::TooDeep));
+        assert_eq!(t.can_nest(Some("r"), "p"), Ok(()));
+        assert_eq!(t.can_nest(None, "nowhere"), Err(Rule::Unknown));
+    }
+
+    #[test]
+    fn a_loop_of_parents_in_the_data_is_cut_rather_than_hanging() {
+        let w = ws(vec![under("a", "b"), under("b", "a"), under("c", "c")], &[]);
+        assert!(w.tree().depth(0) <= 2 && w.tree().depth(2) == 1);
+        let _ = w.rollup();
+    }
+
+    #[test]
+    fn waits_refuse_self_own_tree_and_loops() {
+        let w = ws(vec![item("p"), under("c1", "p"), under("c2", "p"), item("q"), item("x"), item("y")], &[("c1", "q"), ("x", "y")]);
+        let t = w.tree();
+        assert_eq!(t.can_wait("x", "x"), Err(Rule::SelfRef));
+        assert_eq!(t.can_wait("c1", "p"), Err(Rule::OwnTree));
+        assert_eq!(t.can_wait("p", "c2"), Err(Rule::OwnTree));
+        assert_eq!(t.can_wait("y", "x"), Err(Rule::DepCycle));
+        // the loop runs through the tree: c1 waits on q, so q can't wait on the whole of p
+        assert_eq!(t.can_wait("q", "p"), Err(Rule::DepCycle));
+        assert_eq!(t.can_wait("q", "c2"), Ok(()));
+        // fan-in and fan-out are fine
+        assert_eq!(t.can_wait("x", "q"), Ok(()));
+        assert_eq!(t.can_wait("p", "y"), Ok(()));
+    }
+
+    #[test]
+    fn not_waitable_agrees_with_can_wait_for_every_pair() {
+        let w = ws(
+            vec![item("p"), under("c1", "p"), under("c2", "p"), item("q"), under("q1", "q"), item("x"), item("y"), item("z")],
+            &[("c1", "q"), ("x", "y"), ("q1", "z"), ("y", "c2")],
+        );
+        let t = w.tree();
+        for a in 0..t.len() {
+            let blocked: HashSet<&str> = t.not_waitable(t.id(a)).into_iter().collect();
+            for b in 0..t.len() {
+                let (a, b) = (t.id(a), t.id(b));
+                assert_eq!(blocked.contains(b), t.can_wait(a, b).is_err(), "{a} → {b}");
+            }
+        }
+    }
+
+    // -- Rollups --
+
+    #[test]
+    fn rollup_counts_every_minute_once() {
+        let w = ws(
+            vec![
+                ItemIn { est: 999, logged: 15, ..item("p") }, // stored total is stale; logged on the parent itself
+                ItemIn { est: 60, logged: 30, ..under("s1", "p") },
+                ItemIn { est: 90, done: true, logged: 90, ..under("s2", "p") },
+                ItemIn { est: 30, ..item("solo") },
+                ItemIn { est: 20, logged: 50, ..item("over") }, // logged past its estimate: nothing left, not less than nothing
+            ],
+            &[],
+        );
+        let r = w.rollup();
+        assert_eq!(r.items["p"].load, Load { est: 150, logged: 135, remaining: 30, open: 1 });
+        assert_eq!(r.items["over"].load.remaining, 0);
+        assert_eq!(r.projects["c"], Load { est: 200, logged: 185, remaining: 60, open: 2 });
+        assert_eq!(r.items["s1"].depth, 2);
+        assert_eq!(r.items["s1"].root_project.as_deref(), Some("c"));
+    }
+
+    #[test]
+    fn a_finished_parent_has_nothing_left() {
+        let w = ws(vec![ItemIn { done: true, ..item("p") }, under("s", "p")], &[]);
+        assert_eq!(w.rollup().items["p"].load.remaining, 0);
+    }
+
+    #[test]
+    fn sub_projects_add_up_to_their_parent() {
+        let w = Workspace::new(Snapshot {
+            projects: vec![ProjectIn { id: "top".into(), parent_id: None }, ProjectIn { id: "sub".into(), parent_id: Some("top".into()) }],
+            items: vec![ItemIn { project_id: Some("top".into()), est: 30, ..item("a") }, ItemIn { project_id: Some("sub".into()), est: 45, ..item("b") }],
+            deps: vec![],
+        });
+        let r = w.rollup();
+        assert_eq!((r.projects["top"].est, r.projects["sub"].est), (75, 45));
+        assert_eq!(r.items["b"].root_project.as_deref(), Some("top"));
+    }
+
+    #[test]
+    fn exam_study_runs_down_the_tree() {
+        let w = ws(vec![ItemIn { exam: true, ..item("final") }, under("ch1", "final"), item("hw")], &[]);
+        let r = w.rollup();
+        assert!(r.items["ch1"].exam && !r.items["hw"].exam);
+    }
+
+    /// A nested term: 100 projects of items, each with sub-items, waiting across trees (fan-in and
+    /// fan-out). Building the workspace, planning, rolling up and filling a picker all fit the same
+    /// 20 ms budget as the planner alone (`cargo test --release budget_`).
+    #[test]
+    fn budget_a_nested_term_fits_the_time_limit() {
+        let mut items = vec![];
+        let mut deps = vec![];
+        for r in 0..100 {
+            let root = format!("r{r}");
+            let due = Some(crate::fmt_date(crate::parse_date("2026-10-02").unwrap() + (r * 7) % 90));
+            items.push(ItemIn { due: due.clone(), ..item(&root) });
+            for k in 0..5 {
+                let id = format!("r{r}k{k}");
+                items.push(ItemIn { est: 30 + 30 * k as u32, due: due.clone(), ..under(&id, &root) });
+                if k == 2 && r > 0 {
+                    deps.push((id, format!("r{}k1", r - 1))); // fan-out from the tree before
+                }
+            }
+            if r >= 2 {
+                deps.push((root.clone(), format!("r{}", r - 1))); // fan-in: two trees before
+                deps.push((root, format!("r{}", r - 2)));
+            }
+        }
+        let snapshot = Snapshot { projects: vec![ProjectIn { id: "c".into(), parent_id: None }], items, deps };
+        let start = std::time::Instant::now();
+        let w = Workspace::new(snapshot);
+        let p = w.plan(input()).unwrap();
+        let r = w.rollup();
+        let blocked = w.tree().not_waitable("r50");
+        let took = start.elapsed();
+        assert!(p.plan.cyclic.is_empty() && r.items.len() == 600 && !blocked.is_empty());
+        #[cfg(not(debug_assertions))]
+        assert!(took.as_millis() < 20, "a nested term took {took:?}, over the 20 ms budget");
+        println!("budget: {took:?}");
+    }
+}
