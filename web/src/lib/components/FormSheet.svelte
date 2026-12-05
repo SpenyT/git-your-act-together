@@ -60,6 +60,12 @@
 		color: var(--text);
 		box-shadow: var(--shadow-pop);
 	}
+	/* desktop: centre on the page area, not the window (the sidebar is 236px, see the app layout) */
+	@media (min-width: 900px) {
+		.sheet {
+			inset-inline-start: 236px;
+		}
+	}
 	.sheet::backdrop {
 		background: var(--overlay);
 	}
