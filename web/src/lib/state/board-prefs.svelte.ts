@@ -1,9 +1,9 @@
 import { DEFAULT_LOCKS, SORTS, type Lockable, type Sort } from '../board.js';
 
-/** Board preferences kept on this device (not synced): card density, sort, lanes, and the new-ticket locks. */
-type Prefs = { detailed: boolean; sort: Sort; lanes: boolean; another: boolean; locks: Lockable[] };
+/** Board preferences kept on this device (not synced): card density, sort, lanes, whether the side panel stays open, and the new-ticket locks. */
+type Prefs = { detailed: boolean; sort: Sort; lanes: boolean; another: boolean; pinned: boolean; locks: Lockable[] };
 
-const DEFAULTS: Prefs = { detailed: false, sort: 'priority', lanes: false, another: false, locks: DEFAULT_LOCKS };
+const DEFAULTS: Prefs = { detailed: false, sort: 'priority', lanes: false, another: false, pinned: false, locks: DEFAULT_LOCKS };
 
 function read(): Prefs {
 	try {

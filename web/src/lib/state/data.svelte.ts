@@ -17,6 +17,12 @@ type Rec = Record<string, unknown>;
 const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
 
 type Ticket = Row<'items'>;
+/** The courses by id. A ticket may have none, so asking for a missing or null id just finds nothing. */
+class CourseMap extends Map<string, Row<'courses'>> {
+	override get(id: string | null | undefined) {
+		return id ? super.get(id) : undefined;
+	}
+}
 type Item = Ticket & { due_at: string };
 
 /** What deleting an item takes with it, kept so the delete can be undone (see `snapshot` and `restore`). */
@@ -109,7 +115,7 @@ class AppData {
 		return plan;
 	});
 
-	courseById = $derived(new Map(this.courses.map((c) => [c.id, c])));
+	courseById = $derived(new CourseMap(this.courses.map((c) => [c.id, c])));
 	itemById = $derived(new Map(this.items.map((i) => [i.id, i])));
 	ticketById = $derived(new Map(this.tickets.map((i) => [i.id, i])));
 	/** Total minutes logged per item, for progress. */

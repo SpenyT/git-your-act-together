@@ -48,7 +48,8 @@ test('the board: My board holds the planner, the Backlog what is not picked up, 
 	await page.getByRole('link', { name: 'My board' }).click();
 	await expect(todo.getByText('Ask the TA')).toBeVisible();
 
-	// keys: select it, then 2 sends it to Doing
+	// keys: select it, then 2 sends it to Doing (a click on the ticket that is already open would unselect it, so close it first)
+	await page.keyboard.press('Escape');
 	await todo.getByText('Ask the TA').click();
 	await expect(page.getByRole('complementary', { name: 'Ask the TA' })).toBeVisible();
 	await page.keyboard.press('2');
@@ -129,4 +130,25 @@ test('the detailed card view is remembered', async ({ signedIn: page }) => {
 	await expect(page.getByRole('region', { name: 'To do' }).getByRole('img', { name: /logged/ })).toBeVisible();
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Detailed' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a new ticket starts with no course, and a course can be set on it afterwards', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	const todo = page.getByRole('region', { name: 'To do' });
+	await expect(todo.getByText('Warm-up')).toBeVisible();
+
+	await page.keyboard.press('c');
+	const draft = page.getByRole('complementary', { name: 'New ticket' });
+	await expect(draft.getByRole('button', { name: 'Course', exact: true })).toContainText('No course');
+	await draft.getByLabel('Title').fill('Loose end');
+	await draft.getByRole('button', { name: 'Create ticket' }).click();
+	await expect(todo.getByText('Loose end')).toBeVisible();
+
+	// it is now open as a ticket: give it the course
+	const panel = page.getByRole('complementary', { name: 'Loose end' });
+	await panel.getByRole('button', { name: 'Course', exact: true }).click();
+	await page.getByRole('option').filter({ hasNotText: 'No course' }).first().click();
+	await expect(panel.getByRole('button', { name: 'Course', exact: true })).not.toContainText('No course');
 });

@@ -68,7 +68,7 @@ export function mineOf(courses: Row<'courses'>[], refs: Map<string, Item>): Mine
 	const items = [...refs]
 		.sort(([, a], [, b]) => a.due_at.localeCompare(b.due_at))
 		.slice(0, MAX_MINE_ITEMS)
-		.map(([ref, i]) => ({ ref, code: code.get(i.course_id) ?? '', kind: i.kind, title: i.title.replace(/\s+/g, ' ').trim(), due: localDate(i.due_at) }));
+		.map(([ref, i]) => ({ ref, code: code.get(i.course_id ?? '') ?? '', kind: i.kind, title: i.title.replace(/\s+/g, ' ').trim(), due: localDate(i.due_at) }));
 	return { courses: courses.filter((c) => !c.archived).map((c) => ({ code: c.code, name: c.name })), items };
 }
 

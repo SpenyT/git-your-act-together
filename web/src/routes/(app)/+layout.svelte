@@ -3,6 +3,8 @@
 	import { goto, onNavigate } from '$app/navigation';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
+	import { slide } from 'svelte/transition';
+	import { expoOut } from 'svelte/easing';
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault } from '#lib/state/vault.svelte.js';
 	import VaultGate from '#lib/components/VaultGate.svelte';
@@ -77,9 +79,13 @@
 		return '/board' + (q.size ? `?${q}` : '');
 	};
 	const current = (href: string) => page.url.pathname === href;
-	// Keep the course filter when moving between Today and Timeline.
-	const withFilter = (href: string) =>
-		['/', '/calendar', '/timeline'].includes(href) ? href + page.url.search : href;
+	// Keep the course filter when moving between Today and Timeline (the Board's own view stays on the Board).
+	const withFilter = (href: string) => {
+		if (!['/', '/calendar', '/timeline'].includes(href)) return href;
+		const q = new URLSearchParams(page.url.search);
+		q.delete('view');
+		return q.size ? `${href}?${q}` : href;
+	};
 
 	// Cross-fade between pages (not on filter changes, which stay on the same page).
 	onNavigate((nav) => {
@@ -167,6 +173,11 @@
 		if (!going) e.preventDefault();
 		if (ui.focusCommit && page.url.pathname !== '/') goto(withFilter('/'));
 	}
+	// the submenu slides open and shut; none of it for someone who asked for less motion
+	const slideOpts = {
+		duration: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280,
+		easing: expoOut
+	};
 </script>
 
 <svelte:head>
@@ -210,14 +221,14 @@
 					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
 				{#if n.href === '/board' && current('/board')}
-					<div class="sub">
+					<div class="sub" transition:slide={slideOpts}>
 						{#each BOARD_SUB as s (s.view)}
 							<a href={boardHref(s.view)} aria-current={(page.url.searchParams.get('view') ?? '') === s.view ? 'location' : undefined}>{s.label()}</a>
 						{/each}
 					</div>
 				{/if}
 				{#if n.href === '/settings' && current('/settings')}
-					<div class="sub">
+					<div class="sub" transition:slide={slideOpts}>
 						{#each SETTINGS_SUB as s (s.hash)}
 							<a href="/settings#{s.hash}" aria-current={ui.settingsAt === s.hash ? 'location' : undefined}>{s.label()}</a>
 						{/each}
@@ -569,7 +580,6 @@
 			margin: 2px 0 4px 18px;
 			padding-left: 8px;
 			border-left: 1px solid var(--line);
-			animation: sub-in 0.32s var(--ease-out-expo);
 		}
 		.side nav .sub a {
 			height: 30px;
@@ -577,17 +587,6 @@
 		}
 		.side nav .sub a[aria-current='location'] {
 			color: var(--text);
-		}
-		@keyframes sub-in {
-			from {
-				opacity: 0;
-				transform: translateY(-4px);
-			}
-		}
-		@media (prefers-reduced-motion: reduce) {
-			.sub {
-				animation: none;
-			}
 		}
 		.account-row {
 			margin-top: auto;

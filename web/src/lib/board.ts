@@ -14,7 +14,7 @@ const byDue = (a: BoardTicket, b: BoardTicket) => (a.due_at ?? '9').localeCompar
 const byPriority = (a: BoardTicket, b: BoardTicket) => a.priority - b.priority || byDue(a, b) || a.created_at.localeCompare(b.created_at);
 
 /** Each sort by its own key; priority (then date, then age) settles a tie. Hardest, longest and newest come first. */
-export function comparator(sort: Sort, courseCode: (courseId: string) => string): (a: BoardTicket, b: BoardTicket) => number {
+export function comparator(sort: Sort, courseCode: (courseId: string | null) => string): (a: BoardTicket, b: BoardTicket) => number {
 	const key: Record<Sort, (a: BoardTicket, b: BoardTicket) => number> = {
 		priority: () => 0,
 		due: byDue,
