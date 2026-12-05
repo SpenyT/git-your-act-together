@@ -362,7 +362,7 @@
 					{m.ticket_another()}
 				</label>
 				<span class="sp"></span>
-				<button class="btn btn-primary" disabled={!d.title.trim() || !d.course} onclick={() => create()}>{m.ticket_create()}</button>
+				<button class="btn btn-primary" disabled={!d.title.trim() || (creatingCourse && !newCode.trim())} onclick={() => create()}>{m.ticket_create()}</button>
 			</div>
 			{#if !data.courses.length}<p class="hint wide">{m.board_no_course()}</p>{/if}
 		{:else}
