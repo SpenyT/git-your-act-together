@@ -1,30 +1,24 @@
 ---
-version: 1
+version: 2
 slug: "web-src-routes-app-board-page-svelte"
 primary_target: "web/src/routes/(app)/board/+page.svelte"
-related_targets: ["web/src/lib/components/TicketPanel.svelte"]
+related_targets: ["web/src/lib/components/TicketPanel.svelte", "web/src/lib/components/TicketCard.svelte"]
 ---
 
 Scope: Board tab (/board), Operate mode, desktop first (phone: off the tab bar in v1). Inherits Graphite + Signal; no DESIGN.md change.
 
-Audience/job: someone who keeps tickets for courses or projects, some dated (they're in the planner) and some undated (backlog). Triage status, priority and dates fast, keyboard first, with optimistic updates.
+Audience/job: someone who keeps tickets for courses or projects. Triage status, priority and dates fast, keyboard first, with optimistic updates, and enter a run of similar tickets quickly.
 
 ## Direction contract
 
-THESIS: One board, split by the planner line. Every status column is cut by a labelled hairline: dated tickets sit above it and are in the planner, undated ones sit below it in the backlog. Crossing the line is the act of giving or removing a due date. It refuses the category default of a flat kanban with a separate backlog page.
+THESIS: Two pages of one tab. My board is the active work (dated tickets, four status columns); the Backlog is a separate list of tickets not picked up yet (no due date). A backlog ticket never sits among the active ones; picking it up (giving it a date) is the act that moves it. It refuses a flat kanban with a "backlog" strip bolted under the columns.
 
-OWN-WORLD: Graphite surfaces (#131519 columns, #1b1e23 cards), 1px hairlines and no shadows except while a card is being dragged. Lime only for the New ticket button, the focus ring on the selected card and the drop slot. Backlog cards have dashed edges. P1 is a red chip, P2 amber, P3 and P4 neutral. A course dot always sits next to its written code. A won't-fit card carries the red hatch on its left edge.
+OWN-WORLD: Graphite surfaces (#131519 columns, #1b1e23 cards), 1px hairlines, no shadows except a dragged card and the modal. Every card carries its course colour as a 3px left edge, with the course code written beside the dot. Simple card: course and title on the left; due date with the priority chip under it on the right. Detailed card: header strip (course, due, priority), title, two lines of notes, labels, a ruled footer with an inset progress bar (logged / estimate), difficulty dots, subtask count and After chips. A blocked card dims and shows a lock; a won't-fit card carries the red hatch and says by how much. Lime only for New ticket, the focus ring, and the lock/picking states.
 
-STORY: The user sees what is planned and what is waiting, picks a ticket with a click or j/k, edits it in the docked panel, drags it across columns or across the line, and creates one with C, which opens the same panel with an empty title.
+STORY: The user sees what is planned, picks a ticket with a click or j/k, edits it in the second sidebar, drags it across columns, and creates tickets with C. With "Create another" on, locked fields (course and status by default) carry into the next ticket. Clicking a column while a draft is open sets its status; clicking a ticket sets its course; "After" picks tickets on the board.
 
-FIRST VIEWPORT: Sidebar 236px with Board current. Main column: h1 "Board", a subtitle explaining the line, the lime "New ticket C" at the top right, course filter chips, and an All / Planner / Backlog segment. Four columns, To do / Doing / Review / Done, each split about 55/45 by the hairline labelled "Backlog · no due date". When a ticket is selected or being created, a 400px panel docks on the right with course and kind, the title, a won't-fit warning, segmented Status and Priority controls, Due (with Clear, and a hint that clearing moves it to the backlog), Estimate, Labels, notes, and the shortcut legend at the foot. With nothing selected the panel is closed and the columns take the full width.
+FIRST VIEWPORT: Sidebar with Board current and its two sub-links (My board, Backlog). Main column: h1, subtitle, lime New ticket, then one toolbar row: course chips, filter, sort, Simple/Detailed, By course. Four columns. A ticket or draft opens a full-height 420px panel flush right (a centered modal under 1280px).
 
-FORM: structure 7 of 7 (the planner line), fused with structure 1 (docked detail panel) at the user's request; seed:b3120e20ceb1bbe5.
+FORM: two pages, docked second sidebar; picked from mock round 2 (S4, D4) in .impeccable/mocks/decision/board-redo.html. seed: none (pinned) "S2 course stripe but with priority below the date; D2 with D1's progress bar and the course stripe".
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
-
-Signature interaction: dragging across the planner line. Dropping above the line sets a due date (it opens the panel with the date field focused); dropping below clears it. A floating hint reads "Drop above the line: set a due date".
-
-Reference sketch: .impeccable/mocks/decision/board-planner-line-panel.html
-
-Unresolved: per-column scrolling of the two halves; whether labels are vault-encrypted (v1: plain text).

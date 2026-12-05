@@ -4,12 +4,11 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
-	import { ui } from '#lib/state/ui.svelte.js';
-	import { localDate } from '#lib/date.js';
-	import { fmtMinutes } from '#lib/date.js';
+	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
+	import { nextDraft, type Draft, type Lockable } from '#lib/board.js';
+	import { localDate, fmtMinutes } from '#lib/date.js';
 	import CourseTag from './CourseTag.svelte';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
@@ -18,35 +17,40 @@
 
 	/**
 	 * The ticket's side panel. With an `id` it edits that ticket, every change saved as it is made;
-	 * without one it is a blank ticket that is created by the button (or Ctrl+Enter).
+	 * without one it edits `draft` (owned by the board, so a click on a column or a ticket can fill it in)
+	 * and is created by the button (Enter in the title, Ctrl+Enter; Ctrl+Shift+Enter starts another).
 	 */
 	let {
 		id = null,
-		status = 'todo',
+		draft = $bindable(null),
+		seq = 0,
 		focusDue = false,
+		picking = false,
+		fresh,
 		onclose,
 		oncreated,
-		onchange
+		onchange,
+		onpick
 	}: {
 		id?: string | null;
-		status?: Status;
+		draft?: Draft | null;
+		/** Changes whenever a new draft starts, to put the cursor back in the title. */
+		seq?: number;
 		focusDue?: boolean;
+		/** The board is waiting for clicks on tickets to add to After. */
+		picking?: boolean;
+		/** A blank draft with the board's defaults, for the next ticket after one is created. */
+		fresh: () => Draft;
 		onclose: () => void;
 		oncreated: (id: string) => void;
 		/** A change to an existing ticket, so the board can make it undoable. */
 		onchange: (id: string, patch: Record<string, unknown>) => void;
+		onpick: (on: boolean) => void;
 	} = $props();
 
 	const t = $derived(id ? data.ticketById.get(id) : undefined);
-
-	// A blank ticket's fields. They start from HEAD's course, like the commit bar.
-	let d = $state({ title: '', course: '', status: 'todo' as Status, priority: 3, due: '', est: 60, labels: '', notes: '' });
-	// only a new ticket (or another column's +) starts it afresh: a live refresh of the data must not wipe what is being typed
-	$effect(() => {
-		if (id) return;
-		const s = status;
-		untrack(() => (d = { title: '', course: ui.head.course && data.courseById.has(ui.head.course) ? ui.head.course : (data.courses[0]?.id ?? ''), status: s, priority: 3, due: '', est: 60, labels: '', notes: '' }));
-	});
+	// the draft is always there when there is no id; this keeps the template free of null checks
+	const d = $derived(draft as Draft);
 
 	const toDay = (iso: string | null | undefined) => (iso ? localDate(iso) : '');
 	const toIso = (day: string) => (day ? new Date(`${day}T23:59`).toISOString() : null);
@@ -69,43 +73,81 @@
 	$effect(() => void (est = tEst));
 
 	const short = $derived(t ? data.plan.overloaded.find((o) => o.item_id === t.id) : undefined);
-	const course = $derived(data.courseById.get(t?.course_id ?? d.course));
+	const course = $derived(data.courseById.get(t?.course_id ?? d?.course ?? ''));
 
 	function set(patch: Record<string, unknown>) {
 		if (id) onchange(id, patch);
 	}
 
-	function create() {
+	/** What it waits on: saved for a ticket, picked so far for a draft. */
+	const after = $derived(id ? data.deps.filter((x) => x.item_id === id).map((x) => x.depends_on) : (d?.after ?? []));
+	const titleOf = (tid: string) => data.ticketById.get(tid)?.title ?? '';
+	function stopWaiting(tid: string) {
+		if (id) void data.removeDep(id, tid);
+		else d.after = d.after.filter((x) => x !== tid);
+	}
+
+	function create(another = board.another) {
 		const text = d.title.trim();
 		if (!text || !d.course) return;
 		const newId = crypto.randomUUID();
 		void data.addItems([
 			{ id: newId, course_id: d.course, kind: 'other', title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: parseLabels(d.labels) }
 		]);
-		oncreated(newId);
+		for (const w of d.after) void data.addDep(newId, w);
+		if (another) {
+			draft = nextDraft(d, board.locks, fresh());
+			titleInput?.focus();
+		} else oncreated(newId);
+	}
+
+	function toggleLock(k: Lockable) {
+		saveBoard({ locks: board.locks.includes(k) ? board.locks.filter((x) => x !== k) : [...board.locks, k] });
 	}
 
 	let dueInput = $state<HTMLInputElement>();
 	let titleInput = $state<HTMLInputElement>();
 	$effect(() => {
+		void seq; // a new draft: the cursor goes back to the title
 		if (focusDue && id) dueInput?.focus();
 		else if (!id) titleInput?.focus();
 	});
 
-	const current = $derived<Status>(t?.status ?? d.status);
-	const prio = $derived(t?.priority ?? d.priority);
-	const dueDay = $derived(id ? toDay(t?.due_at) : d.due);
+	const current = $derived<Status>(t?.status ?? d?.status ?? 'todo');
+	const prio = $derived(t?.priority ?? d?.priority ?? 3);
+	const dueDay = $derived(id ? toDay(t?.due_at) : (d?.due ?? ''));
+	const locking = $derived(!id && board.another);
 </script>
 
-{#if id ? t : true}
-	<aside class="panel" aria-label={id ? t?.title : m.board_new()}>
+{#snippet lock(k: Lockable, name: string)}
+	{#if locking}
+		{@const on = board.locks.includes(k)}
+		{@const tip = on ? m.ticket_lock_on({ field: name }) : m.ticket_lock_off({ field: name })}
+		<button type="button" class="lockb" class:on aria-pressed={on} aria-label={tip} title={tip} onclick={() => toggleLock(k)}><Icon name="lock" size={13} /></button>
+	{/if}
+{/snippet}
+
+{#if id ? t : d}
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<aside
+		class="panel"
+		aria-label={id ? t?.title : m.board_new()}
+		onkeydown={(e) => {
+			if (!id && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+				e.preventDefault();
+				create(e.shiftKey ? true : board.another);
+			}
+		}}
+	>
 		<div class="top">
 			<CourseTag {course} />
 			<span class="sp"></span>
-			<button class="btn btn-ghost icon-btn" aria-label={m.ticket_close()} onclick={onclose}><Icon name="x" size={16} /></button>
+			<button class="btn btn-ghost icon-btn" aria-label={m.ticket_close()} title={`${m.ticket_close()} (Esc)`} onclick={onclose}><Icon name="x" size={16} /></button>
 		</div>
 
 		<input
+			id="tp-title"
+			name="title"
 			class="input name"
 			aria-label={m.ticket_title()}
 			placeholder={m.ticket_title_ph()}
@@ -114,7 +156,7 @@
 			bind:value={() => (id ? title : d.title), (v) => (id ? (title = v) : (d.title = v))}
 			onblur={() => id && title.trim() && title.trim() !== t?.title && set({ title: title.trim() })}
 			onkeydown={(e) => {
-				if (e.key === 'Enter') {
+				if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
 					e.preventDefault();
 					if (id) (e.currentTarget as HTMLInputElement).blur();
 					else create();
@@ -126,10 +168,11 @@
 			<div class="warn" role="status"><i></i><span>{m.alert_short_by({ time: fmtMinutes(short.minutes) })}</span></div>
 		{/if}
 
-		<div class="fields">
+		<div class="fields" class:locks={locking}>
 			{#if !id}
 				<span class="l">{m.ticket_course()}</span>
 				<Select ariaLabel={m.ticket_course()} bind:value={d.course} options={data.courses.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, course: c }))} />
+				{@render lock('course', m.ticket_course())}
 			{/if}
 
 			<span class="l" id="tp-status">{m.ticket_status()}</span>
@@ -138,13 +181,15 @@
 					<button type="button" class:on={current === s} aria-pressed={current === s} onclick={() => (id ? set({ status: s }) : (d.status = s))}>{label(s)}</button>
 				{/each}
 			</div>
+			{@render lock('status', m.ticket_status())}
 
 			<span class="l" id="tp-prio">{m.ticket_priority()}</span>
 			<div class="seg" role="group" aria-labelledby="tp-prio">
 				{#each PRIORITIES as p (p)}
-					<button type="button" class:on={prio === p} class:p1={p === 1 && prio === 1} aria-pressed={prio === p} onclick={() => (id ? set({ priority: p }) : (d.priority = p))}>P{p}</button>
+					<button type="button" class:on={prio === p} class:p1={p === 1 && prio === 1} aria-pressed={prio === p} title={m.card_priority({ p })} onclick={() => (id ? set({ priority: p }) : (d.priority = p))}>P{p}</button>
 				{/each}
 			</div>
+			{@render lock('priority', m.ticket_priority())}
 
 			<label for="tp-due">{m.ticket_due()}</label>
 			<div class="due">
@@ -158,7 +203,20 @@
 				/>
 				{#if dueDay}<button type="button" class="btn btn-ghost" onclick={() => (id ? set({ due_at: null }) : (d.due = ''))}>{m.ticket_clear_due()}</button>{/if}
 			</div>
+			{@render lock('due', m.ticket_due())}
 			<p class="hint">{dueDay ? m.ticket_due_in() : m.ticket_due_out()}</p>
+
+			<span class="l" id="tp-after">{m.ticket_after()}</span>
+			<div class="afters" role="group" aria-labelledby="tp-after">
+				{#each after as a (a)}
+					<span class="chip">{titleOf(a)}<button type="button" aria-label={m.ticket_after_remove({ title: titleOf(a) })} title={m.ticket_after_remove({ title: titleOf(a) })} onclick={() => stopWaiting(a)}><Icon name="x" size={11} /></button></span>
+				{/each}
+				<button type="button" class="chip add" class:on={picking} aria-pressed={picking} title={picking ? m.ticket_after_done() : m.ticket_after_add_tip()} onclick={() => onpick(!picking)}>
+					{picking ? m.ticket_after_done() : `+ ${m.ticket_after_add()}`}
+				</button>
+			</div>
+			{@render lock('after', m.ticket_after())}
+			{#if picking}<p class="hint pick" role="status">{m.ticket_after_hint()}</p>{/if}
 
 			<label for="tp-est">{m.ticket_estimate()}</label>
 			<div class="due">
@@ -173,6 +231,7 @@
 				/>
 				<span class="unit">min</span>
 			</div>
+			{@render lock('est', m.ticket_estimate())}
 
 			<label for="tp-labels">{m.ticket_labels()}</label>
 			<input
@@ -182,23 +241,34 @@
 				bind:value={() => (id ? labels : d.labels), (v) => (id ? (labels = v) : (d.labels = v))}
 				onblur={() => id && set({ labels: parseLabels(labels) })}
 			/>
+			{@render lock('labels', m.ticket_labels())}
 		</div>
 
-		<label class="l" for="tp-notes">{m.ticket_notes()}</label>
+		<div class="notes-row">
+			<label class="l" for="tp-notes">{m.ticket_notes()}</label>
+			{@render lock('notes', m.ticket_notes())}
+		</div>
 		<textarea
 			id="tp-notes"
 			class="input notes"
-			rows="5"
+			rows="4"
 			maxlength="10000"
 			bind:value={() => (id ? notes : d.notes), (v) => (id ? (notes = v) : (d.notes = v))}
 			onblur={() => id && notes !== (t?.notes ?? '') && set({ notes: notes.trim() || null })}
 		></textarea>
 
 		{#if !id}
-			<button class="btn btn-primary" disabled={!d.title.trim() || !d.course} onclick={create}>{m.ticket_create()}</button>
-			{#if !data.courses.length}<p class="hint">{m.board_no_course()}</p>{/if}
+			<div class="create">
+				<label class="another" title={m.ticket_another_tip()}>
+					<input type="checkbox" name="another" checked={board.another} onchange={(e) => saveBoard({ another: e.currentTarget.checked })} />
+					{m.ticket_another()}
+				</label>
+				<span class="sp"></span>
+				<button class="btn btn-primary" disabled={!d.title.trim() || !d.course} onclick={() => create()}>{m.ticket_create()}</button>
+			</div>
+			{#if !data.courses.length}<p class="hint wide">{m.board_no_course()}</p>{/if}
 		{:else}
-			<button class="btn btn-ghost del" onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
+			<button class="btn btn-ghost del" title={m.ticket_delete()} onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
 		{/if}
 
 		<dl class="keys">
@@ -207,7 +277,9 @@
 			<div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>{m.ticket_keys_status()}</dd></div>
 			<div><dt><kbd>P</kbd> <kbd>1</kbd>–<kbd>4</kbd></dt><dd>{m.ticket_keys_priority()}</dd></div>
 			<div><dt><kbd>D</kbd></dt><dd>{m.ticket_keys_due()}</dd></div>
+			<div><dt><kbd>A</kbd></dt><dd>{m.ticket_keys_after()}</dd></div>
 			<div><dt><kbd>C</kbd></dt><dd>{m.ticket_keys_new()}</dd></div>
+			<div><dt><kbd>V</kbd></dt><dd>{m.ticket_keys_view()}</dd></div>
 		</dl>
 	</aside>
 {/if}
@@ -244,16 +316,26 @@
 		align-items: center;
 		gap: 10px 12px;
 	}
+	.fields.locks {
+		grid-template-columns: 84px minmax(0, 1fr) 26px;
+	}
 	.fields > label,
 	.l {
 		color: var(--muted);
 		font-size: 13px;
 	}
 	.hint {
-		grid-column: 2;
+		grid-column: 2 / -1;
 		margin: -4px 0 0;
 		color: var(--faint);
 		font-size: 12px;
+	}
+	.hint.pick {
+		color: var(--accent-text);
+		margin-top: -2px;
+	}
+	.hint.wide {
+		margin: 0;
 	}
 	.due {
 		display: flex;
@@ -297,12 +379,98 @@
 	.seg button.p1 {
 		color: var(--danger);
 	}
+	.afters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		max-width: 100%;
+		height: 26px;
+		padding: 0 8px;
+		border: 1px solid var(--control-line);
+		border-radius: 7px;
+		background: transparent;
+		color: var(--text);
+		font: inherit;
+		font-size: 12.5px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.chip button {
+		display: grid;
+		place-items: center;
+		width: 16px;
+		height: 16px;
+		padding: 0;
+		border: 0;
+		border-radius: 4px;
+		background: transparent;
+		color: var(--faint);
+	}
+	.chip button:hover {
+		background: var(--hover);
+		color: var(--text);
+	}
+	.chip.add {
+		border-style: dashed;
+		color: var(--muted);
+	}
+	.chip.add:hover {
+		background: var(--hover);
+	}
+	.chip.add.on {
+		border-style: solid;
+		border-color: var(--accent-text);
+		color: var(--accent-text);
+		background: var(--accent-wash);
+	}
+	.lockb {
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: var(--faint);
+	}
+	.lockb:hover {
+		background: var(--hover);
+		color: var(--text);
+	}
+	.lockb.on {
+		background: var(--accent-wash);
+		color: var(--accent-text);
+	}
+	.notes-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: -8px;
+	}
 	.notes {
 		resize: vertical;
-		min-height: 96px;
+		min-height: 80px;
 		line-height: 1.5;
 		height: auto;
 		padding-top: 8px;
+	}
+	.create {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.another {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--text);
+		font-size: 13px;
 	}
 	.warn {
 		display: flex;

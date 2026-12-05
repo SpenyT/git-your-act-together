@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Board redo: variants</title>
+<style>
+	:root { --bg:#0b0c0e; --surface:#131519; --raised:#1b1e23; --hover:#1f2329; --line:#262a31; --line-strong:#343943; --text:#e8eaed; --muted:#8b919a; --faint:#80868f; --accent:#c8f65d; --on-accent:#0b0c0e; --accent-wash:rgb(200 246 93/.1); --ok:#3dd68c; --warn:#f5b54a; --danger:#ff6b6b; --danger-wash:rgb(255 107 107/.09); --hatch:repeating-linear-gradient(135deg,var(--danger) 0 2px,transparent 2px 6px); }
+	* { box-sizing: border-box; }
+	body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 Geist, ui-sans-serif, system-ui, sans-serif; }
+	header { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:14px 24px; background:#0b0c0eee; border-bottom:1px solid var(--line); }
+	h1 { font-size:18px; margin:0 8px 0 0; letter-spacing:-.02em; }
+	.tabs { display:flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:9px; }
+	.tabs button { font:inherit; color:var(--muted); background:none; border:0; border-radius:7px; padding:5px 12px; cursor:pointer; }
+	.tabs button[aria-pressed=true] { background:var(--raised); color:var(--text); }
+	.hint { color:var(--faint); font-size:13px; margin-left:auto; }
+	button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+	h2.grp { grid-column:1/-1; margin:18px 0 0; font-size:13px; font-weight:600; color:var(--muted); }
+	main { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:18px; padding:24px; align-items:start; }
+	main.wide { grid-template-columns:repeat(auto-fill,minmax(560px,1fr)); }
+	.card { border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden; }
+	.card.saved { border-color:#c8f65d88; }
+	.stage { padding:18px; background:var(--surface); display:flex; flex-direction:column; gap:10px; min-height:120px; }
+	.meta { display:flex; gap:12px; align-items:flex-start; padding:12px 16px; border-top:1px solid var(--line); }
+	.meta div { flex:1; } .meta b { font-weight:600; } .meta small { color:var(--faint); margin-left:6px; font-size:12px; }
+	.meta p { margin:3px 0 0; color:var(--muted); font-size:13px; }
+	.save { font:inherit; font-size:13px; font-weight:600; border-radius:8px; padding:6px 12px; cursor:pointer; border:1px solid var(--line-strong); background:none; color:var(--text); }
+	.saved .save { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+	.empty { grid-column:1/-1; color:var(--faint); text-align:center; padding:80px 0; }
+
+	/* ---- mock atoms (the app's own look) ---- */
+	.tk { position:relative; display:flex; flex-direction:column; gap:7px; padding:10px 11px; border:1px solid var(--line); border-radius:10px; background:var(--raised); }
+	.tk .t { font-weight:500; line-height:1.35; }
+	.row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
+	.sp { flex:1; }
+	.p { padding:0 5px; border:1px solid var(--line-strong); border-radius:4px; font-size:11px; font-weight:600; line-height:16px; color:var(--muted); }
+	.p1 { color:var(--danger); border-color:#ff6b6b80; background:var(--danger-wash); } .p2 { color:var(--warn); border-color:#f5b54a70; }
+	.cd { display:inline-flex; align-items:center; gap:6px; } .cd i { width:8px; height:8px; border-radius:2px; background:var(--c,#6e8bff); }
+	.num { font-variant-numeric:tabular-nums; } .late { color:var(--danger); } .due { color:var(--text); }
+	.lb { padding:0 7px; border:1px solid var(--line); border-radius:999px; font-size:11px; line-height:16px; }
+	.notes { margin:0; color:var(--muted); font-size:12.5px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+	.bar { height:3px; border-radius:2px; background:var(--line); overflow:hidden; } .bar b { display:block; height:100%; background:var(--accent); }
+	.dots { display:inline-flex; gap:3px; } .dots i { width:6px; height:6px; border-radius:50%; background:var(--line-strong); } .dots i.on { background:var(--muted); }
+	.chip { display:inline-flex; align-items:center; gap:5px; padding:0 7px; border:1px solid var(--line-strong); border-radius:6px; font-size:11.5px; line-height:18px; color:var(--muted); }
+	.chip.lock { color:var(--warn); border-color:#f5b54a60; }
+	.wf::before { content:''; position:absolute; left:-1px; top:8px; bottom:8px; width:4px; border-radius:2px; background:var(--hatch); }
+	.short { display:flex; gap:8px; align-items:center; padding:5px 8px; border-radius:7px; background:var(--danger-wash); color:var(--danger); font-size:12px; border:1px solid #ff6b6b40; }
+	.short::before { content:''; width:4px; align-self:stretch; background:var(--hatch); border-radius:2px; }
+	.dim { opacity:.55; } .stripe { border-left:3px solid var(--c,#6e8bff); }
+	.btn { font:inherit; font-size:13px; height:30px; padding:0 12px; border-radius:8px; border:1px solid var(--line-strong); background:none; color:var(--text); display:inline-flex; align-items:center; gap:6px; }
+	.btn.pri { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; }
+	.seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; padding:3px; gap:2px; background:var(--surface); }
+	.seg span { height:26px; padding:0 11px; border-radius:7px; display:inline-flex; align-items:center; color:var(--muted); font-size:13px; } .seg span.on { background:var(--raised); color:var(--text); }
+	.fchip { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border-radius:8px; color:var(--muted); font-size:13px; } .fchip.on { background:var(--raised); color:var(--text); border:1px solid var(--line-strong); }
+	.input { height:32px; padding:0 10px; border-radius:8px; border:1px solid var(--line-strong); background:var(--bg); color:var(--muted); font-size:13px; display:flex; align-items:center; gap:6px; }
+	/* panel */
+	.panel { background:var(--surface); border:1px solid var(--line); display:flex; flex-direction:column; gap:12px; padding:16px 18px; }
+	.fld { display:grid; grid-template-columns:84px 1fr 22px; align-items:center; gap:10px; font-size:13px; color:var(--muted); }
+	.fld.nolock { grid-template-columns:84px 1fr; }
+	.lockb { width:22px; height:22px; border-radius:6px; border:0; background:none; color:var(--faint); display:grid; place-items:center; font-size:12px; } .lockb.on { background:var(--accent-wash); color:var(--accent); }
+	.ctl { min-height:30px; border:1px solid var(--line-strong); border-radius:8px; display:flex; align-items:center; padding:0 10px; color:var(--text); gap:6px; }
+	.seg4 { display:flex; gap:2px; border:1px solid var(--line-strong); border-radius:8px; padding:2px; } .seg4 span { flex:1; text-align:center; font-size:12.5px; font-weight:600; padding:4px 0; border-radius:6px; color:var(--muted); } .seg4 span.on { background:var(--raised); color:var(--text); }
+	.ttl { height:40px; border:1px solid var(--accent); border-radius:8px; display:flex; align-items:center; padding:0 12px; font-size:17px; font-weight:600; color:var(--faint); }
+	.foot { display:flex; align-items:center; gap:12px; margin-top:auto; padding-top:12px; border-top:1px solid var(--line); }
+	.chk { display:flex; align-items:center; gap:7px; color:var(--text); font-size:13px; } .chk i { width:16px; height:16px; border-radius:4px; background:var(--accent); display:grid; place-items:center; color:var(--on-accent); font-size:11px; font-style:normal; font-weight:700; }
+	.shell { display:grid; grid-template-columns:150px 1fr 330px; height:430px; border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:12px; }
+	.shell .nav { background:var(--surface); border-right:1px solid var(--line); padding:12px 10px; color:var(--muted); display:flex; flex-direction:column; gap:6px; }
+	.shell .nav b { color:var(--text); background:var(--raised); padding:4px 8px; border-radius:7px; font-weight:500; } .shell .nav span.s { padding:2px 8px 2px 20px; } .shell .nav span.s.on { color:var(--accent); }
+	.shell .mid { padding:12px; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; background:var(--bg); } .shell .mid .col { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px; } .shell .mid .col h4 { margin:0; font-size:12px; }
+	.shell .panel { border:0; border-left:1px solid var(--line); border-radius:0; overflow:hidden; }
+	.modalwrap { position:relative; height:430px; background:var(--bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:grid; place-items:center; }
+	.modalwrap::before { content:''; position:absolute; inset:0; background:rgb(0 0 0/.6); }
+	.modalwrap .panel { position:relative; width:400px; border-radius:14px; box-shadow:0 18px 48px rgb(0 0 0/.55); gap:10px; }
+</style>
+</head>
+<body>
+<header>
+	<h1>Board redo</h1>
+	<div class="tabs" role="group" aria-label="Show">
+		<button data-view="all" aria-pressed="true">Variants</button>
+		<button data-view="saved" aria-pressed="false">Saved <span id="count"></span></button>
+	</div>
+	<span class="hint" id="status">Save keeps a copy under Saved and leaves the variant here. Rerolls are appended as new rounds.</span>
+</header>
+<main id="grid"></main>
+
+<script>
+// ---- shared snippets --------------------------------------------------------------------
+const C = { a: '#6e8bff', b: '#ff6fa8', c: '#2dd4bf', d: '#b48cff' };
+const tag = (code, c) => `<span class="cd"><i style="--c:${c}"></i>${code}</span>`;
+const dots = (n) => `<span class="dots" title="Difficulty ${n}/5">${[1,2,3,4,5].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+const dep = (t) => `<span class="chip" title="After: ${t}">after · ${t}</span>`;
+const blocked = (t) => `<span class="chip lock" title="Waiting on ${t}">🔒 ${t}</span>`;
+
+// ---- variants. Round N is appended; nothing is removed here. --------------------------------
+const V = [
+// simple cards
+{ id:'s1', round:1, group:'Simple card', title:'S1 · Flat (today, tightened)', note:'Same anatomy as now. Title, P, course code, due. Quietest.',
+  html:`<div class="tk"><span class="t">Programming Assignment 3 – Scheduler</span><span class="row"><span class="p p3">P3</span>${tag('COMP 346',C.a)}<span class="sp"></span><span class="due num">Dec 5</span></span></div>
+        <div class="tk"><span class="t">WeBWorK Set 11</span><span class="row"><span class="p p1">P1</span>${tag('MATH 205',C.c)}<span class="sp"></span><span class="due num late">Dec 3</span></span></div>` },
+{ id:'s2', round:1, group:'Simple card', title:'S2 · Course stripe', note:'Course colour as a left stripe: the column reads by course at a glance. Code still written beside it.',
+  html:`<div class="tk stripe" style="--c:${C.a}"><span class="row">${tag('COMP 346',C.a)}<span class="sp"></span><span class="due num">Dec 5</span></span><span class="t">Programming Assignment 3 – Scheduler</span></div>
+        <div class="tk stripe" style="--c:${C.c}"><span class="row">${tag('MATH 205',C.c)}<span class="sp"></span><span class="due num late">Dec 3</span></span><span class="t">WeBWorK Set 11 <span class="p p1">P1</span></span></div>` },
+{ id:'s3', round:1, group:'Simple card', title:'S3 · Title first, relative due', note:'"in 2 days" instead of a date: what matters on a board is how soon.',
+  html:`<div class="tk"><span class="t">Programming Assignment 3 – Scheduler</span><span class="row">${tag('COMP 346',C.a)}<span>·</span><span class="num">in 1 day</span><span class="sp"></span><span class="p p3">P3</span></span></div>
+        <div class="tk"><span class="t">WeBWorK Set 11</span><span class="row">${tag('MATH 205',C.c)}<span>·</span><span class="num late">1 day late</span><span class="sp"></span><span class="p p1">P1</span></span></div>` },
+// detailed cards
+{ id:'d1', round:1, group:'Detailed card', title:'D1 · Stacked', note:'Everything in reading order: title, notes preview, labels, progress, then dependencies.',
+  html:`<div class="tk"><span class="t">Assignment 4 – Graphs &amp; Shortest Paths</span>
+        <p class="notes">Dijkstra and Bellman-Ford questions. Q3 needs the proof from lecture 18, start there.</p>
+        <span class="row"><span class="p p2">P2</span>${tag('COMP 352',C.a)}<span class="lb">proofs</span><span class="lb">graphs</span><span class="sp"></span><span class="due num">Dec 7</span></span>
+        <span class="bar" title="1h 20m of 3h logged"><b style="width:44%"></b></span>
+        <span class="row"><span class="num" title="1h 20m of 3h logged">1h 20m / 3h</span>${dots(4)}<span class="sp"></span><span class="num">2/5 subtasks</span></span>
+        <span class="row">${dep('Read CLRS Ch. 24')}</span></div>` },
+{ id:'d2', round:1, group:'Detailed card', title:'D2 · Header + footer', note:'Course and due live in a header strip; a ruled footer holds the numbers. Easier to scan down a column.',
+  html:`<div class="tk" style="padding:0;gap:0"><div class="row" style="padding:8px 11px;border-bottom:1px solid var(--line)">${tag('COMP 352',C.a)}<span class="sp"></span><span class="p p2">P2</span><span class="due num">Dec 7</span></div>
+        <div style="padding:9px 11px;display:flex;flex-direction:column;gap:6px"><span class="t">Assignment 4 – Graphs &amp; Shortest Paths</span><p class="notes">Dijkstra and Bellman-Ford questions. Q3 needs the proof from lecture 18.</p><span class="row"><span class="lb">proofs</span><span class="lb">graphs</span></span></div>
+        <div class="row" style="padding:7px 11px;border-top:1px solid var(--line)"><span class="num">1h 20m / 3h</span>${dots(4)}<span class="sp"></span><span class="num">2/5</span>${dep('CLRS 24')}</div>
+        <span class="bar" style="border-radius:0 0 9px 9px;height:3px"><b style="width:44%"></b></span></div>` },
+{ id:'d3', round:1, group:'Detailed card', title:'D3 · Blocked and won\'t-fit states', note:'A blocked card dims and names what it waits on. A won\'t-fit card carries the red hatch and says by how much.',
+  html:`<div class="tk dim"><span class="t">Final Essay (3,000 words)</span><span class="row"><span class="p p3">P3</span>${tag('ENGL 233',C.d)}<span class="sp"></span><span class="due num">Dec 12</span></span><span class="row">${blocked('Read Middlemarch VIII')}</span></div>
+        <div class="tk wf"><span class="t">Final Exam</span><span class="row"><span class="p p2">P2</span>${tag('COMP 346',C.a)}<span class="sp"></span><span class="due num">Dec 19</span></span><span class="short">Short by 2h before Dec 19</span><span class="row"><span class="num">0m / 6h</span>${dots(5)}</span></div>` },
+// round 2: the picks, from your notes
+{ id:'s4', round:2, group:'Simple card', title:'S4 · Course stripe, priority under the date', note:'S2 with the priority chip moved to a right column under the due date. Chosen direction.',
+  html:`<div class="tk stripe" style="--c:${C.a}"><span class="row" style="align-items:flex-start"><span style="display:flex;flex-direction:column;gap:6px;flex:1">${tag('COMP 346',C.a)}<span class="t">Programming Assignment 3 – Scheduler</span></span><span style="display:flex;flex-direction:column;gap:5px;align-items:flex-end"><span class="due num">Dec 5</span><span class="p p3">P3</span></span></span></div>
+        <div class="tk stripe" style="--c:${C.c}"><span class="row" style="align-items:flex-start"><span style="display:flex;flex-direction:column;gap:6px;flex:1">${tag('MATH 205',C.c)}<span class="t">WeBWorK Set 11</span></span><span style="display:flex;flex-direction:column;gap:5px;align-items:flex-end"><span class="due num late">Dec 3</span><span class="p p1">P1</span></span></span></div>` },
+{ id:'d4', round:2, group:'Detailed card', title:'D4 · D2 layout, D1 progress bar, course stripe', note:'Header strip and ruled footer from D2; D1\'s inset progress bar above the numbers; course stripe down the left. Chosen direction.',
+  html:`<div class="tk stripe" style="--c:${C.a};padding:0;gap:0"><div class="row" style="padding:8px 11px;border-bottom:1px solid var(--line)">${tag('COMP 352',C.a)}<span class="sp"></span><span class="due num">Dec 7</span><span class="p p2">P2</span></div>
+        <div style="padding:9px 11px;display:flex;flex-direction:column;gap:6px"><span class="t">Assignment 4 – Graphs &amp; Shortest Paths</span><p class="notes">Dijkstra and Bellman-Ford questions. Q3 needs the proof from lecture 18.</p><span class="row"><span class="lb">proofs</span><span class="lb">graphs</span></span></div>
+        <div style="padding:7px 11px 9px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px"><span class="bar" title="1h 20m of 3h logged"><b style="width:44%"></b></span><span class="row"><span class="num">1h 20m / 3h</span>${dots(4)}<span class="sp"></span><span class="num">2/5 subtasks</span></span><span class="row">${dep('Read CLRS Ch. 24')}</span></div></div>` },
+// toolbar
+{ id:'b1', round:1, group:'Toolbar', title:'B1 · One row', wide:true, note:'Course chips left; filter, sort, group and density on the right. Everything one click away.',
+  html:`<div class="row" style="gap:10px;flex-wrap:nowrap"><span class="seg"><span class="on">All</span><span>${tag('COMP 352',C.a)}</span><span>${tag('SOEN 384',C.b)}</span><span>${tag('MATH 205',C.c)}</span></span><span class="sp"></span>
+        <span class="input" style="width:170px">⌕ Filter <span class="sp"></span><kbd class="p">/</kbd></span><span class="input">Sort: Priority ▾</span><span class="seg"><span class="on" title="Simple cards (V)">▭</span><span title="Detailed cards (V)">▤</span></span><span class="seg"><span title="Group by course">≡ Lanes</span></span></div>` },
+{ id:'b2', round:1, group:'Toolbar', title:'B2 · Two rows', wide:true, note:'Chips on their own row (they grow with courses); view controls sit under the title, right-aligned.',
+  html:`<div style="display:flex;flex-direction:column;gap:8px"><span class="seg" style="align-self:flex-start"><span class="on">All</span><span>${tag('COMP 352',C.a)}</span><span>${tag('SOEN 384',C.b)}</span><span>${tag('MATH 205',C.c)}</span><span>${tag('ENGL 233',C.d)}</span></span>
+        <div class="row" style="gap:8px"><span class="input" style="width:220px">⌕ Filter tickets <span class="sp"></span><kbd class="p">/</kbd></span><span class="sp"></span><span class="chip">Sort: Due date ▾</span><span class="chip">Detailed ▾</span><span class="chip">Lanes: off</span></div></div>` },
+// panel
+{ id:'p1', round:1, group:'New-ticket panel', title:'P1 · Docked second sidebar', wide:true, note:'Full height, flush right like the app sidebar. Locks appear while "Create another" is on. Course tag takes the clicked ticket\'s course; clicking a column sets Status.',
+  html:`<div class="shell"><div class="nav"><b>Board</b><span class="s on">My board</span><span class="s">Backlog</span><span style="margin-top:6px">Import</span></div>
+   <div class="mid"><div class="col"><h4>To do 4</h4><div class="tk"><span class="t">Final Exam</span><span class="row">${tag('COMP 346',C.a)}<span class="sp"></span>Dec 19</span></div><div class="tk" style="outline:2px dashed var(--accent);outline-offset:1px"><span class="t">Assignment 4</span><span class="row">${tag('COMP 352',C.a)}<span class="sp"></span>Dec 7</span></div></div><div class="col" style="outline:1.5px dashed var(--accent);outline-offset:-2px"><h4>Doing 0</h4></div><div class="col"><h4>Review 0</h4></div></div>
+   <div class="panel"><div class="row">${tag('COMP 352',C.a)}<span class="sp"></span>✕</div><div class="ttl">What needs doing?</div>
+     <div class="fld"><span>Course</span><span class="ctl">COMP 352 Data Structures ▾</span><button class="lockb on" title="Keep for the next ticket">🔒</button></div>
+     <div class="fld"><span>Status</span><span class="seg4"><span>To do</span><span class="on">Doing</span><span>Review</span></span><button class="lockb on" title="Keep for the next ticket">🔒</button></div>
+     <div class="fld"><span>Priority</span><span class="seg4"><span>P1</span><span>P2</span><span class="on">P3</span><span>P4</span></span><button class="lockb" title="Keep for the next ticket">·</button></div>
+     <div class="fld"><span>Due</span><span class="ctl">yyyy-mm-dd</span><button class="lockb" title="Keep for the next ticket">·</button></div>
+     <div class="fld"><span>After</span><span class="ctl" style="flex-wrap:wrap;padding:4px 8px">${dep('Read CLRS 24')} <span class="chip" style="border-style:dashed">+ Add (A)</span></span><button class="lockb" title="Keep for the next ticket">·</button></div>
+     <div class="foot"><span class="chk"><i>✓</i>Create another</span><span class="sp"></span><span class="btn pri">Create ticket</span></div></div></div>` },
+{ id:'p2', round:1, group:'New-ticket panel', title:'P2 · Panel, sectioned', note:'Same dock, but grouped: what / when / depends on. Locks sit in a single column so the eye runs down them.',
+  html:`<div class="panel" style="border-radius:12px"><div class="row">${tag('COMP 352',C.a)}<span class="sp"></span>✕</div><div class="ttl">What needs doing?</div>
+     <span class="row" style="text-transform:none;color:var(--faint);margin-top:2px">Where</span>
+     <div class="fld"><span>Course</span><span class="ctl">COMP 352 ▾</span><button class="lockb on">🔒</button></div><div class="fld"><span>Status</span><span class="seg4"><span>To do</span><span class="on">Doing</span><span>Rev</span></span><button class="lockb on">🔒</button></div>
+     <span class="row" style="color:var(--faint);margin-top:2px">When</span>
+     <div class="fld"><span>Due</span><span class="ctl">Dec 10</span><button class="lockb on">🔒</button></div><div class="fld"><span>Estimate</span><span class="ctl">60 min</span><button class="lockb">·</button></div>
+     <span class="row" style="color:var(--faint);margin-top:2px">Depends on</span>
+     <div class="fld"><span>After</span><span class="ctl">${dep('Assignment 4')}</span><button class="lockb">·</button></div>
+     <div class="foot"><span class="chk"><i>✓</i>Create another</span><span class="sp"></span><span class="btn pri">Create ticket</span></div></div>` },
+{ id:'p3', round:1, group:'New-ticket panel', title:'P3 · Modal (narrow screens / overflow)', wide:true, note:'Centered, backdrop, Esc closes. Same fields and locks; used under 1280px.',
+  html:`<div class="modalwrap"><div class="panel"><div class="row">${tag('COMP 352',C.a)}<span class="sp"></span>✕</div><div class="ttl">What needs doing?</div>
+     <div class="fld"><span>Course</span><span class="ctl">COMP 352 ▾</span><button class="lockb on" title="Keep for the next ticket">🔒</button></div><div class="fld"><span>Status</span><span class="seg4"><span class="on">To do</span><span>Doing</span><span>Review</span></span><button class="lockb on">🔒</button></div>
+     <div class="fld"><span>Priority</span><span class="seg4"><span>P1</span><span>P2</span><span class="on">P3</span><span>P4</span></span><button class="lockb">·</button></div><div class="fld"><span>After</span><span class="ctl">${dep('Assignment 4')}</span><button class="lockb">·</button></div>
+     <div class="foot"><span class="chk"><i>✓</i>Create another</span><span class="sp"></span><span class="btn pri">Create ticket</span></div></div></div>` }
+];
+
+// ---- gallery: Saved persists in localStorage; Save never removes from Variants ------------------
+const KEY = 'board-redo-saved';
+let saved; try { saved = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { saved = new Set(); }
+let view = 'all';
+const grid = document.getElementById('grid');
+function render() {
+	document.getElementById('count').textContent = saved.size ? `(${saved.size})` : '';
+	document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+	const list = V.filter((v) => view === 'all' || saved.has(v.id));
+	grid.className = view === 'saved' ? 'wide' : '';
+	grid.innerHTML = list.length ? '' : '<p class="empty">Nothing saved yet. Hit Save on any variant under Variants.</p>';
+	let last = '';
+	for (const v of list) {
+		if (view === 'all' && v.group !== last) { grid.insertAdjacentHTML('beforeend', `<h2 class="grp">${v.group}</h2>`); last = v.group; }
+		const el = document.createElement('div');
+		el.className = 'card' + (saved.has(v.id) ? ' saved' : '') + (v.wide && view === 'all' ? '' : '');
+		if (v.wide) el.style.gridColumn = '1 / -1';
+		el.innerHTML = `<div class="stage">${v.html}</div><div class="meta"><div><b>${v.title}</b><small>Round ${v.round}</small><p>${v.note}</p></div><button class="save" aria-pressed="${saved.has(v.id)}">${saved.has(v.id) ? 'Saved' : 'Save'}</button></div>`;
+		el.querySelector('.save').onclick = () => { saved.has(v.id) ? saved.delete(v.id) : saved.add(v.id); try { localStorage.setItem(KEY, JSON.stringify([...saved])); } catch {} render(); };
+		grid.append(el);
+	}
+}
+document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { view = b.dataset.view; render(); }));
+render();
+</script>
+</body>
+</html>
