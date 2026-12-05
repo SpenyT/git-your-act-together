@@ -17,7 +17,7 @@
 	import TodayCard from '#lib/components/dashboard/TodayCard.svelte';
 	import WeekHours from '#lib/components/dashboard/WeekHours.svelte';
 	import OnTrack from '#lib/components/dashboard/OnTrack.svelte';
-	import CourseProgress from '#lib/components/dashboard/CourseProgress.svelte';
+	import ProjectProgress from '#lib/components/dashboard/ProjectProgress.svelte';
 	import WorkloadAhead from '#lib/components/dashboard/WorkloadAhead.svelte';
 	import YearGrid from '#lib/components/dashboard/YearGrid.svelte';
 	import UpNext from '#lib/components/dashboard/UpNext.svelte';
@@ -40,7 +40,7 @@
 		today: TodayCard,
 		week: WeekHours,
 		track: OnTrack,
-		courses: CourseProgress,
+		projects: ProjectProgress,
 		load: WorkloadAhead,
 		year: YearGrid
 	};
@@ -56,7 +56,7 @@
 		today: m.today_title,
 		week: m.week_title,
 		track: m.track_title,
-		courses: m.courses_title,
+		projects: m.projects_title,
 		load: m.load_title,
 		year: m.year_title
 	};

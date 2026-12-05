@@ -5,15 +5,15 @@
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
 	import { forecast, type Forecast } from '#lib/metrics.js';
-	import { courseColor } from '#lib/color.js';
+	import { projectColor } from '#lib/color.js';
 	import { dayMonth, daysBetween, fmtMinutes, localDate, parseDay, shortWeekday } from '#lib/date.js';
-	import CourseTag from '../CourseTag.svelte';
+	import ProjectTag from '../ProjectTag.svelte';
 
 	const LIMIT = 6;
 	const today = $derived(data.today);
-	const courseOf = (id: string) => data.itemById.get(id)?.course_id;
+	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const rows = $derived(
-		forecast(scopePlan(data.plan, courseOf), data.items.filter((i) => filters.visible(i.course_id)), data.logs, today, (id) => data.isExam(id))
+		forecast(scopePlan(data.plan, projectOf), data.items.filter((i) => filters.visible(i.project_id)), data.logs, today, (id) => data.isExam(id))
 	);
 	let all = $state(false);
 	const shown = $derived(all ? rows : rows.slice(0, LIMIT));
@@ -52,8 +52,8 @@
 		<ul class="rows">
 			{#each shown as f, i (f.item.id)}
 				{@const due = localDate(f.item.due_at)}
-				{@const course = data.courseById.get(f.item.course_id)}
-				{@const ink = course ? courseColor(course.color) : 'var(--text)'}
+				{@const project = data.projectById.get(f.item.project_id)}
+				{@const ink = project ? projectColor(project.color) : 'var(--text)'}
 				{@const n = cells(f)}
 				{@const fin = f.finish ? f.days.findIndex((d) => d.date === f.finish) : -1}
 				<li class="row {f.status}" style="--i: {i}">
@@ -62,7 +62,7 @@
 					</span>
 					<div class="main">
 						<p class="t"><button class="edit-link" onclick={() => (ui.editing = f.item.id)}>{f.item.title}</button></p>
-						<p class="m"><CourseTag {course} /><span class="kind">{kindLabel(f.item.kind)}</span></p>
+						<p class="m"><ProjectTag {project} /><span class="kind">{kindLabel(f.item.kind)}</span></p>
 						<p class="p num">{m.track_progress({ pct: f.pct, time: fmtMinutes(f.remaining) })}</p>
 					</div>
 					<span class="status num">
@@ -154,7 +154,7 @@
 		height: 10px;
 		border-radius: 2px;
 	}
-	/* "this task" is drawn in each course's own ink, so the key shows several */
+	/* "this task" is drawn in each project's own ink, so the key shows several */
 	.k.own {
 		background: conic-gradient(#6e8bff 0 33%, #f07ab0 0 66%, #3cc8c8 0);
 	}
@@ -260,7 +260,7 @@
 		color: var(--danger);
 	}
 
-	/* The runway: one cell per day from today to the deadline, filled with this task (course ink)
+	/* The runway: one cell per day from today to the deadline, filled with this task (project ink)
 	   and other work; empty space is free time. The tick marks where this task finishes. */
 	.lane {
 		grid-area: lane;

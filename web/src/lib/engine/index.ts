@@ -93,7 +93,7 @@ export interface ImportItem {
 	notes: string | null;
 	/** Lowercase name other items point at. */
 	ref: string | null;
-	/** A lane of work inside the course. */
+	/** A lane of work inside the project. */
 	branch: string | null;
 	/** Refs of items this waits for (they exist in the same reply). */
 	after: string[];
@@ -113,12 +113,12 @@ export interface KnownItem {
 /** Something wrong with, or fixed in, a syllabus reply: a code the page turns into a sentence, and its values. */
 export interface ImportIssue {
 	code: string;
-	/** Where it happened (course, item number `n`, `title`, subtask `sub`) and what it got. */
+	/** Where it happened (project, item number `n`, `title`, subtask `sub`) and what it got. */
 	args: Record<string, string>;
 }
 
 export interface ImportResult {
-	courses: { code: string; name: string; items: ImportItem[] }[];
+	projects: { code: string; name: string; items: ImportItem[] }[];
 	/** Things that stopped an item or piece from being imported. */
 	errors: ImportIssue[];
 	/** Things that were fixed or dropped on the way, with the rest imported. */
@@ -128,10 +128,10 @@ export interface ImportResult {
 /** What the commit line knows about the student's data (see engine/src/commit.rs). */
 export interface CommitContextInput {
 	today: string;
-	head: { course: string | null; branch: string | null };
-	courses: { id: string; code: string }[];
-	branches: { id: string; course_id: string; name: string }[];
-	items: { id: string; title: string; course_id: string; parent_id: string | null; branch_id: string | null; due: string; kind: string; hash: string; done: boolean }[];
+	head: { project: string | null; branch: string | null };
+	projects: { id: string; code: string }[];
+	branches: { id: string; project_id: string; name: string }[];
+	items: { id: string; title: string; project_id: string; parent_id: string | null; branch_id: string | null; due: string; kind: string; hash: string; done: boolean }[];
 	deps: [string, string][];
 	/** Lowercase, accent-free words in the app's language and English. */
 	names: { weekdays: string[][]; months: string[][]; relative: Record<string, number>; kinds: Record<string, string[]> };
@@ -148,11 +148,11 @@ export interface CommitDiag {
 
 /** One row of the menu under the commit line. */
 export interface CommitSuggestion {
-	kind: 'command' | 'option' | 'item' | 'course' | 'branch' | 'kind' | 'date' | 'duration' | 'difficulty';
+	kind: 'command' | 'option' | 'item' | 'project' | 'branch' | 'kind' | 'date' | 'duration' | 'difficulty';
 	/** Replaces start..end of the line; it carries its own trailing space or open quote. */
 	insert: string;
 	label: string;
-	/** The item / course / branch it stands for. */
+	/** The item / project / branch it stands for. */
 	id: string | null;
 	/** An option's key, a resolved date, a kind's key … */
 	value: string | null;
@@ -173,9 +173,9 @@ export interface CommitParse {
 	/** Effective values: what was typed, else the default that will be used. */
 	minutes: number;
 	due: string;
-	course_id: string | null;
-	/** A course that will be created (its code) when the line names one you don't have. */
-	new_course: string | null;
+	project_id: string | null;
+	/** A project that will be created (its code) when the line names one you don't have. */
+	new_project: string | null;
 	kind: string;
 	difficulty: number;
 	parent_id: string | null;
@@ -186,9 +186,9 @@ export interface CommitParse {
 	after: string[];
 	/** merge: the item that will wait. */
 	item_id: string | null;
-	/** Which of minutes / due / course / kind / difficulty / parent / branch were typed. */
+	/** Which of minutes / due / project / kind / difficulty / parent / branch were typed. */
 	explicit: string[];
-	/** Where each part was typed (UTF-16 offsets): title, course, minutes, due, kind, difficulty, parent, after, branch. */
+	/** Where each part was typed (UTF-16 offsets): title, project, minutes, due, kind, difficulty, parent, after, branch. */
 	spans: Record<string, [number, number]>;
 	diagnostics: CommitDiag[];
 }

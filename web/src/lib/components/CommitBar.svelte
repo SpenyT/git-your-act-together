@@ -18,7 +18,7 @@
 	import { dayMonth, fmtMinutes, relativeDay, shortWeekday } from '#lib/date.js';
 	import { kindLabel } from '#lib/labels.js';
 	import type { Item, Row } from '#lib/supabase.js';
-	import CourseTag from './CourseTag.svelte';
+	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
 
 	let text = $state('');
@@ -103,11 +103,11 @@
 			case 'difficulty':
 				return key(`commit_diff_${s.value}`);
 			case 'item':
-				return item ? `${data.courseById.get(item.course_id)?.code ?? ''} · ${relativeDay(item.due_at.slice(0, 10), data.today)}` : '';
-			case 'course':
-				return data.courseById.get(s.id ?? '')?.name ?? '';
+				return item ? `${data.projectById.get(item.project_id)?.code ?? ''} · ${relativeDay(item.due_at.slice(0, 10), data.today)}` : '';
+			case 'project':
+				return data.projectById.get(s.id ?? '')?.name ?? '';
 			case 'branch':
-				return data.courseById.get(data.branches.find((b) => b.id === s.id)?.course_id ?? '')?.code ?? '';
+				return data.projectById.get(data.branches.find((b) => b.id === s.id)?.project_id ?? '')?.code ?? '';
 			case 'kind':
 				return s.value ? kindLabel(s.value) : '';
 			case 'date':
@@ -202,11 +202,11 @@
 
 	// Would it fit? Plan the student's week with this item added and see if it comes back overloaded.
 	const fit = $derived.by(() => {
-		if (!p || p.action !== 'commit' || !p.title || !(p.course_id || p.new_course) || p.diagnostics.some((d) => d.level === 'error')) return null;
+		if (!p || p.action !== 'commit' || !p.title || !(p.project_id || p.new_project) || p.diagnostics.some((d) => d.level === 'error')) return null;
 		const draft: Item = {
 			id: '__draft',
 			user_id: '',
-			course_id: p.course_id ?? '__course',
+			project_id: p.project_id ?? '__project',
 			kind: p.kind as Kind,
 			title: p.title,
 			due_at: new Date(`${p.due}T23:59`).toISOString(),
@@ -224,7 +224,7 @@
 		};
 		const waits: Row<'item_deps'>[] = p.after.map((a) => ({ user_id: '', item_id: '__draft', depends_on: a, created_at: '' }));
 		// a workspace of its own, with the draft in it (freed right away: this runs on every keystroke)
-		const ws = workspace(buildSnapshot({ courses: data.courses, items: [...data.tickets, draft], logs: data.logs, deps: [...data.deps, ...waits] }));
+		const ws = workspace(buildSnapshot({ projects: data.projects, items: [...data.tickets, draft], logs: data.logs, deps: [...data.deps, ...waits] }));
 		try {
 			return ws.plan({ ...buildPlanInput(data, data.today), prev: [] }).overloaded.find((o) => o.item_id === '__draft') ?? null;
 		} finally {
@@ -242,14 +242,14 @@
 	const runs = $derived(segments(text, p?.diagnostics ?? []));
 
 	const headLabel = $derived.by(() => {
-		const course = data.courseById.get(ui.head.course ?? '');
-		if (!course) return '';
+		const project = data.projectById.get(ui.head.project ?? '');
+		if (!project) return '';
 		const branch = data.branches.find((b) => b.id === ui.head.branch);
-		return branch ? `${course.code}/${branch.name}` : course.code;
+		return branch ? `${project.code}/${branch.name}` : project.code;
 	});
 
 	const title = (id: string) => data.itemById.get(id)?.title ?? '';
-	const course = $derived(p?.course_id ? data.courseById.get(p.course_id) : undefined);
+	const project = $derived(p?.project_id ? data.projectById.get(p.project_id) : undefined);
 	const typed = (field: string) => p?.explicit.includes(field);
 
 	/** A chip was clicked: select what it says in the line, or, if the line doesn't say it, offer that option. */
@@ -272,7 +272,7 @@
 	}
 
 	function more() {
-		if (p) ui.prefill = { title: p.title, minutes: typed('minutes') ? p.minutes : undefined, due: typed('due') ? p.due : undefined, courseId: p.course_id ?? undefined, kind: typed('kind') ? (p.kind as Kind) : undefined };
+		if (p) ui.prefill = { title: p.title, minutes: typed('minutes') ? p.minutes : undefined, due: typed('due') ? p.due : undefined, projectId: p.project_id ?? undefined, kind: typed('kind') ? (p.kind as Kind) : undefined };
 		ui.adding = true;
 		text = '';
 	}
@@ -289,18 +289,18 @@
 		}
 		if (p.action === 'commit') {
 			if (!p.title) return;
-			// a course the line names but you don't have yet is made first (saves are kept in order)
-			let courseId = p.course_id;
-			if (p.new_course) {
-				courseId = crypto.randomUUID();
-				void data.addCourses([{ id: courseId, code: p.new_course, name: p.new_course }]);
+			// a project the line names but you don't have yet is made first (saves are kept in order)
+			let projectId = p.project_id;
+			if (p.new_project) {
+				projectId = crypto.randomUUID();
+				void data.addProjects([{ id: projectId, code: p.new_project, name: p.new_project }]);
 			}
-			if (!courseId) return; // the line already says why (it needs a course code)
+			if (!projectId) return; // the line already says why (it needs a project code)
 			const id = crypto.randomUUID();
-			const branch = p.new_branch ? data.addBranch(courseId, p.new_branch) : p.branch_id;
+			const branch = p.new_branch ? data.addBranch(projectId, p.new_branch) : p.branch_id;
 			const input = {
 				id,
-				course_id: courseId,
+				project_id: projectId,
 				kind: p.kind as Kind,
 				title: p.title,
 				due_at: new Date(`${p.due}T23:59`).toISOString(),
@@ -316,14 +316,14 @@
 			};
 			make();
 			act(m.commit_toast({ sha: sha(id), title: p.title }), { undo: () => data.deleteItem(id), redo: make });
-		} else if (p.action === 'checkout' && p.course_id) {
-			const branch = p.new_branch ? data.addBranch(p.course_id, p.new_branch) : (p.branch_id ?? null);
-			setHead(p.course_id, branch);
-			const code = data.courseById.get(p.course_id)?.code ?? '';
+		} else if (p.action === 'checkout' && p.project_id) {
+			const branch = p.new_branch ? data.addBranch(p.project_id, p.new_branch) : (p.branch_id ?? null);
+			setHead(p.project_id, branch);
+			const code = data.projectById.get(p.project_id)?.code ?? '';
 			const name = p.new_branch ?? data.branches.find((b) => b.id === branch)?.name;
 			notify(m.commit_toast_checkout({ name: name ? `${code}/${name}` : code }));
-		} else if (p.action === 'branch' && p.course_id && p.new_branch) {
-			data.addBranch(p.course_id, p.new_branch);
+		} else if (p.action === 'branch' && p.project_id && p.new_branch) {
+			data.addBranch(p.project_id, p.new_branch);
 			notify(m.commit_toast_branch({ name: p.new_branch }));
 		} else if (p.action === 'merge' && p.item_id && p.after[0]) {
 			void data.addDep(p.item_id, p.after[0]);
@@ -423,8 +423,8 @@
 		{#if p?.action === 'commit' && p.title}
 			<p class="staged">
 				<button type="button" class="chip t" title={m.commit_chip_edit()} onclick={() => change('title')}>+ {p.title}</button>
-				{#if course}<button type="button" class="chip" class:dflt={!typed('course')} title={m.commit_chip_edit()} onclick={() => change('course')}><CourseTag {course} /></button>{/if}
-				{#if p.new_course}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('course')}>+ {p.new_course}</button>{/if}
+				{#if project}<button type="button" class="chip" class:dflt={!typed('project')} title={m.commit_chip_edit()} onclick={() => change('project')}><ProjectTag {project} /></button>{/if}
+				{#if p.new_project}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('project')}>+ {p.new_project}</button>{/if}
 				<button type="button" class="chip" class:dflt={!typed('minutes')} title={m.commit_chip_edit()} onclick={() => change('minutes')}>{fmtMinutes(p.minutes)}</button>
 				<button type="button" class="chip" class:dflt={!typed('due')} title={m.commit_chip_edit()} onclick={() => change('due')}>{relativeDay(p.due, data.today)}</button>
 				<button type="button" class="chip" class:dflt={!typed('kind')} title={m.commit_chip_edit()} onclick={() => change('kind')}>{kindLabel(p.kind)}</button>

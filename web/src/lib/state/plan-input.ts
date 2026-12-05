@@ -6,7 +6,7 @@ import { localDate, parseDay } from '../date-core.js';
 export const DEFAULT_DAILY_MINUTES = 120;
 
 interface Rows {
-	courses?: Pick<Row<'courses'>, 'id'>[];
+	projects?: Pick<Row<'projects'>, 'id'>[];
 	items: Row<'items'>[];
 	logs: Row<'logs'>[];
 	availability: Row<'availability'>[];
@@ -38,14 +38,14 @@ export function capacityOn(rows: Pick<Rows, 'availability' | 'overrides' | 'busy
  * `dayOf` maps a due timestamp to its calendar day: the browser's own zone by default, the user's
  * saved zone on the server (the `mcp` function).
  */
-export function buildSnapshot(rows: Pick<Rows, 'courses' | 'items' | 'logs' | 'deps'>, dayOf: (iso: string) => string = localDate): Snapshot {
+export function buildSnapshot(rows: Pick<Rows, 'projects' | 'items' | 'logs' | 'deps'>, dayOf: (iso: string) => string = localDate): Snapshot {
 	const logged = new Map<string, number>();
 	for (const l of rows.logs) logged.set(l.item_id, (logged.get(l.item_id) ?? 0) + l.minutes);
 	return {
-		projects: (rows.courses ?? []).map((c) => ({ id: c.id, parent_id: null })),
+		projects: (rows.projects ?? []).map((c) => ({ id: c.id, parent_id: null })),
 		items: rows.items.map((i) => ({
 			id: i.id,
-			project_id: i.course_id,
+			project_id: i.project_id,
 			parent_id: i.parent_id,
 			due: i.due_at ? dayOf(i.due_at) : null,
 			est: i.est_minutes,

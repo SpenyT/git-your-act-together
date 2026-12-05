@@ -6,7 +6,7 @@
 	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { forecast } from '#lib/metrics.js';
 	import { fmtMinutes, localDate, relativeDay } from '#lib/date.js';
-	import CourseTag from '../CourseTag.svelte';
+	import ProjectTag from '../ProjectTag.svelte';
 
 	// The nearest open deadline, counting down, and whether the plan still gets it done in time.
 	// A missed deadline doesn't hold the card: the next one coming shows, with a count of what's overdue.
@@ -17,7 +17,7 @@
 		return () => clearInterval(t);
 	});
 	const late = (x: { item: { due_at: string } }) => new Date(x.item.due_at).getTime() < now;
-	const all = $derived(forecast(data.plan, data.items, data.logs, data.today, (id) => data.isExam(id)).filter((x) => filters.visible(x.item.course_id)));
+	const all = $derived(forecast(data.plan, data.items, data.logs, data.today, (id) => data.isExam(id)).filter((x) => filters.visible(x.item.project_id)));
 	const overdue = $derived(all.filter(late));
 	const f = $derived(all.find((x) => !late(x)) ?? overdue[0]);
 	const isLate = $derived(!!f && late(f));
@@ -63,7 +63,7 @@
 		<div class="what">
 			<p class="t"><button class="edit-link" onclick={() => (ui.editing = f.item.id)}>{f.item.title}</button></p>
 			<p class="m">
-				<CourseTag course={data.courseById.get(f.item.course_id)} />
+				<ProjectTag project={data.projectById.get(f.item.project_id)} />
 				<span>{(f.item.kind === 'exam' ? m.due_exam : m.due_due)({ when: relativeDay(localDate(f.item.due_at), data.today) })}</span>
 				{#if f.short}<span class="short">{m.track_short_by({ time: fmtMinutes(f.short) })}</span>{/if}
 			</p>

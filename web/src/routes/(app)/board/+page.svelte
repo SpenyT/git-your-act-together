@@ -10,7 +10,7 @@
 	import { blockers, canWaitOn, comparator, DEFAULT_DRAFT, matches, SORTS, type Draft, type Sort } from '#lib/board.js';
 	import type { Row } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
-	import CourseTag from '#lib/components/CourseTag.svelte';
+	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import TicketCard from '#lib/components/TicketCard.svelte';
@@ -33,22 +33,22 @@
 	const SORT_LABEL: Record<Sort, () => string> = {
 		priority: m.board_sort_priority,
 		due: m.board_sort_due,
-		course: m.board_sort_course,
+		project: m.board_sort_project,
 		difficulty: m.board_sort_difficulty,
 		estimate: m.board_sort_estimate,
 		added: m.board_sort_added
 	};
 	const sortOptions = SORTS.map((s) => ({ value: s, label: SORT_LABEL[s]() }));
-	const cmp = $derived(comparator(board.sort, (id) => data.courseById.get(id)?.code ?? ''));
+	const cmp = $derived(comparator(board.sort, (id) => data.projectById.get(id)?.code ?? ''));
 
 	/** Subtasks live inside their parent; the board lists the parents. */
-	const shown = $derived(data.tickets.filter((t) => !t.parent_id && filters.visible(t.course_id) && matches(t, query)));
+	const shown = $derived(data.tickets.filter((t) => !t.parent_id && filters.visible(t.project_id) && matches(t, query)));
 	const planner = $derived(shown.filter((t) => !!t.due_at).sort(cmp));
 	const waiting = $derived(shown.filter((t) => !t.due_at).sort(cmp));
 	const cols = $derived(STATUSES.map((s) => ({ s, all: planner.filter((t) => t.status === s) })));
 	/** The cards as j and k walk them. ponytail: in lanes the walk is by column, not lane by lane. */
 	const walk = (ci: number) => (backlog ? waiting : (cols[ci]?.all ?? []));
-	const lanes = $derived(data.courses.filter((c) => !c.archived && filters.visible(c.id) && planner.some((t) => t.course_id === c.id)));
+	const lanes = $derived(data.projects.filter((c) => !c.archived && filters.visible(c.id) && planner.some((t) => t.project_id === c.id)));
 
 	// ---- Selection, the draft and the panel ----------------------------------------------------
 	let sel = $state<string | null>(null);
@@ -72,10 +72,10 @@
 		if (!open) picking = false;
 	});
 
-	/** A blank ticket: HEAD's course, and on My board a week out (a ticket needs a date to be on it). */
+	/** A blank ticket: HEAD's project, and on My board a week out (a ticket needs a date to be on it). */
 	function blank(status: Status = 'todo'): Draft {
-		const course = ui.head.course && data.courseById.has(ui.head.course) ? ui.head.course : '';
-		return { ...DEFAULT_DRAFT, after: [], course, status, due: backlog ? '' : addDays(data.today, 7) };
+		const project = ui.head.project && data.projectById.has(ui.head.project) ? ui.head.project : '';
+		return { ...DEFAULT_DRAFT, after: [], project, status, due: backlog ? '' : addDays(data.today, 7) };
 	}
 	const select = (id: string | null, due = false) => ((sel = id), (draft = null), (focusDue = due), (picking = false));
 	function startDraft(s: Status = 'todo') {
@@ -113,7 +113,7 @@
 		act(what, { undo: () => data.updateItem(id, before as Partial<Ticket>), redo: () => data.updateItem(id, after as Partial<Ticket>) });
 	}
 
-	// ---- Clicking a card: open it, fill the draft's course, or pick it for After ------------------
+	// ---- Clicking a card: open it, fill the draft's project, or pick it for After ------------------
 	const refused = $derived(sel ? data.ws.notWaitable(sel) : null);
 	const canPick = (t: Ticket) => canWaitOn(t, refused);
 	/** What After holds right now, for the ticket or the draft being edited. */
@@ -293,10 +293,10 @@
 				</div>
 				{#each lanes as c (c.id)}
 					<section class="lane" aria-label={c.code}>
-						<h3><CourseTag course={c} name /></h3>
+						<h3><ProjectTag project={c} name /></h3>
 						<div class="cells">
 							{#each cols as col (col.s)}
-								<div class="cell" aria-label={`${c.code} · ${label(col.s)}`} role="group">{@render zone(col.s, col.all.filter((t) => t.course_id === c.id))}</div>
+								<div class="cell" aria-label={`${c.code} · ${label(col.s)}`} role="group">{@render zone(col.s, col.all.filter((t) => t.project_id === c.id))}</div>
 							{/each}
 						</div>
 					</section>
@@ -499,7 +499,7 @@
 		background: var(--accent-wash);
 	}
 
-	/* swimlanes: one row per course across the four statuses */
+	/* swimlanes: one row per project across the four statuses */
 	.lanes {
 		display: flex;
 		flex-direction: column;

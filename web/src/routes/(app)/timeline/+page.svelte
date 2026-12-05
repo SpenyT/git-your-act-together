@@ -11,17 +11,17 @@
 	import { fade, slide } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { courseColor } from '#lib/color.js';
+	import { projectColor } from '#lib/color.js';
 	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
 	import type { Item } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
-	import CourseTag from '#lib/components/CourseTag.svelte';
+	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	// no fade-in on a phone: a tab change there should be instant
 	const fadeMs = () => (prefersReducedMotion.current || matchMedia('(max-width: 899px)').matches ? 0 : 260);
 
 	const MIN_DAYS = 21;
-	// folding a course (or items coming and going) slides their rows open and shut instead of snapping
+	// folding a project (or items coming and going) slides their rows open and shut instead of snapping
 	const glide = () => ({ duration: prefersReducedMotion.current ? 0 : 280, easing: expoOut });
 	const today = $derived(data.today);
 
@@ -105,7 +105,7 @@
 	/** Most pressing first (overdue, then work due today), then the soonest deadline. */
 	const urgent = (a: Line, b: Line) => b.press - a.press || a.dueIdx - b.dueIdx || a.item.title.localeCompare(b.item.title);
 
-	// ---- Courses fold down to their one dominating branch: the most pressing top-level item ----
+	// ---- Projects fold down to their one dominating branch: the most pressing top-level item ----
 	const KEY = 'tl-collapsed';
 	function saved(): Set<string> {
 		try {
@@ -127,12 +127,12 @@
 	}
 
 	const rows = $derived(
-		data.courses
+		data.projects
 			.filter((c) => filters.visible(c.id))
-			.map((course) => {
+			.map((project) => {
 				// most pressing first, then the soonest deadline; a parent's subtasks follow it the same way
 				const tops = data.items
-					.filter((i) => i.course_id === course.id && !i.parent_id && (isOpen(i) || data.items.some((k) => k.parent_id === i.id && isOpen(k))))
+					.filter((i) => i.project_id === project.id && !i.parent_id && (isOpen(i) || data.items.some((k) => k.parent_id === i.id && isOpen(k))))
 					.map((top) => line(top, false))
 					.sort(urgent);
 				const lines = tops.flatMap((top) => [
@@ -142,11 +142,11 @@
 						.map((k) => line(k, true))
 						.sort(urgent)
 				]);
-				const folded = collapsed.has(course.id);
+				const folded = collapsed.has(project.id);
 				const shown = folded ? lines.slice(0, 1) : lines; // the first line is the dominating branch
 				return {
-					course,
-					color: courseColor(course.color),
+					project,
+					color: projectColor(project.color),
 					items: lines,
 					shown,
 					folded,
@@ -157,7 +157,7 @@
 				};
 			})
 			.filter((r) => r.items.length)
-			.sort((a, b) => b.press - a.press || a.nextDue - b.nextDue || a.course.code.localeCompare(b.course.code))
+			.sort((a, b) => b.press - a.press || a.nextDue - b.nextDue || a.project.code.localeCompare(b.project.code))
 	);
 
 	const span = $derived(Math.max(MIN_DAYS, ...rows.flatMap((r) => r.shown.map((i) => i.end + 4))));
@@ -336,22 +336,22 @@
 					{/each}
 				</div>
 
-				{#each rows as r, ri (r.course.id)}
-					<div class="course-label">
+				{#each rows as r, ri (r.project.id)}
+					<div class="project-label">
 						<button
 							type="button"
-							class="course-toggle"
+							class="project-toggle"
 							aria-expanded={!r.folded}
-							aria-label={(r.folded ? m.tl_expand : m.tl_collapse)({ course: r.course.code })}
-							onclick={() => toggle(r.course.id)}
+							aria-label={(r.folded ? m.tl_expand : m.tl_collapse)({ project: r.project.code })}
+							onclick={() => toggle(r.project.id)}
 						>
 							<span class="chev" class:open={!r.folded}><Icon name="right" size={14} /></span>
-							<CourseTag course={r.course} name />
+							<ProjectTag project={r.project} name />
 							{#if r.todayMin}<span class="today num">{m.tl_today_time({ time: fmtMinutes(r.todayMin) })}</span>{/if}
 							{#if r.hidden}<span class="more num">{m.tl_more_hidden({ count: r.hidden })}</span>{/if}
 						</button>
 					</div>
-					<div class="course-gap"></div>
+					<div class="project-gap"></div>
 					{#each r.shown as it, ii (it.item.id)}
 						<div class="label" class:sub={it.sub} transition:slide|local={glide()}>
 							<p class="t">
@@ -428,7 +428,7 @@
 							<span class="num">{fmtMinutes(c.minutes)}</span>
 						</div>
 						<div class="da">
-							<CourseTag course={data.courseById.get(item?.course_id ?? '')} />
+							<ProjectTag project={data.projectById.get(item?.project_id ?? '')} />
 							{#if !c.pinned}
 								<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_skip({ title: item?.title ?? '' })} title={m.today_skip_title()} onclick={() => data.skip(c.item_id, popPlan.date)}><Icon name="x" size={14} /></button>
 							{/if}
@@ -486,11 +486,11 @@
 		background: var(--accent-wash);
 	}
 	.tl .corner,
-	.tl .course-gap {
+	.tl .project-gap {
 		display: none;
 	}
 	.tl .label,
-	.tl .course-label {
+	.tl .project-label {
 		position: sticky;
 		left: 0;
 		z-index: 2;
@@ -502,7 +502,7 @@
 	.tl .label {
 		padding: 8px 16px 0;
 	}
-	.tl .course-label {
+	.tl .project-label {
 		padding: 18px 16px 2px;
 	}
 	.scale {
@@ -555,13 +555,13 @@
 		text-decoration: line-through;
 	}
 
-	.course-label :global(.tag) {
+	.project-label :global(.tag) {
 		color: var(--text);
 		font-size: 12.5px;
 		font-weight: 600;
 	}
-	/* the course header is a button: click to fold the course down to its dominating branch */
-	.course-toggle {
+	/* the project header is a button: click to fold the project down to its dominating branch */
+	.project-toggle {
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -575,7 +575,7 @@
 		text-align: left;
 		cursor: pointer;
 	}
-	.course-toggle:focus-visible {
+	.project-toggle:focus-visible {
 		outline: 2px solid var(--accent-text);
 		outline-offset: 4px;
 		border-radius: 4px;
@@ -591,7 +591,7 @@
 	.chev.open {
 		rotate: 90deg;
 	}
-	.course-toggle:hover .chev {
+	.project-toggle:hover .chev {
 		color: var(--text);
 	}
 	.today {
@@ -771,7 +771,7 @@
 			grid-template-columns: var(--label) calc(var(--day) * var(--days));
 		}
 		.tl .corner,
-		.tl .course-gap {
+		.tl .project-gap {
 			display: block;
 		}
 		.corner {
@@ -784,7 +784,7 @@
 			border-bottom: 1px solid var(--line);
 		}
 		.tl .label,
-		.tl .course-label {
+		.tl .project-label {
 			width: auto;
 			max-width: none;
 			background: var(--surface);
@@ -793,7 +793,7 @@
 		.tl .label {
 			padding: 8px 12px 8px 16px;
 		}
-		.tl .course-label {
+		.tl .project-label {
 			padding: 16px 12px 4px 16px;
 		}
 		.tl .track {

@@ -4,14 +4,14 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { fmtMinutes, localDate, relativeDay } from '#lib/date.js';
-	import CourseTag from '../CourseTag.svelte';
+	import ProjectTag from '../ProjectTag.svelte';
 	import Icon from '../Icon.svelte';
 
 	// The one thing to do now: today's most urgent planned work (the order Today's plan uses).
 	const chunks = $derived(data.plan.days[0]?.date === data.today ? data.plan.days[0].chunks : []);
 	const open = $derived(
 		chunks
-			.filter((c) => filters.visible(data.itemById.get(c.item_id)?.course_id))
+			.filter((c) => filters.visible(data.itemById.get(c.item_id)?.project_id))
 			.slice()
 			.sort((a, b) => (data.itemById.get(a.item_id)?.due_at ?? '').localeCompare(data.itemById.get(b.item_id)?.due_at ?? '') || b.minutes - a.minutes)
 	);
@@ -30,7 +30,7 @@
 			<div class="main">
 				<p class="t"><button class="edit-link" onclick={() => (ui.editing = item.id)}>{parent ? `${parent.title} › ${item.title}` : item.title}</button></p>
 				<p class="m">
-					<CourseTag course={data.courseById.get(item.course_id)} />
+					<ProjectTag project={data.projectById.get(item.project_id)} />
 					<span>{(item.kind === 'exam' ? m.due_exam : m.due_due)({ when: relativeDay(localDate(item.due_at), data.today) })}</span>
 				</p>
 			</div>

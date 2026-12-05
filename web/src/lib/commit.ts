@@ -27,7 +27,7 @@ export function commitNames(): CommitContextInput['names'] {
 
 interface Source {
 	today: string;
-	courses: Row<'courses'>[];
+	projects: Row<'projects'>[];
 	branches: Row<'branches'>[];
 	items: Item[];
 	deps: Row<'item_deps'>[];
@@ -35,22 +35,22 @@ interface Source {
 	commits: Row<'commits'>[];
 }
 
-/** Everything the engine needs to read a line against this student's courses, items and HEAD. */
-export function buildContext(d: Source, head: { course: string | null; branch: string | null }): CommitContextInput {
+/** Everything the engine needs to read a line against this student's projects, items and HEAD. */
+export function buildContext(d: Source, head: { project: string | null; branch: string | null }): CommitContextInput {
 	// the oldest commit naming an item is the one that created it
 	const hash = new Map<string, string>();
 	for (const c of d.commits) if (c.item_id) hash.set(c.item_id, c.hash);
-	const courseIds = new Set(d.courses.map((c) => c.id));
+	const projectIds = new Set(d.projects.map((c) => c.id));
 	return {
 		today: d.today,
-		head: { course: head.course && courseIds.has(head.course) ? head.course : null, branch: head.branch },
-		courses: d.courses.map((c) => ({ id: c.id, code: c.code })),
-		branches: d.branches.map((b) => ({ id: b.id, course_id: b.course_id, name: b.name })),
-		// (a ticket with no course has nothing for a commit to name it by)
-		items: d.items.flatMap((i) => i.course_id ? [{
+		head: { project: head.project && projectIds.has(head.project) ? head.project : null, branch: head.branch },
+		projects: d.projects.map((c) => ({ id: c.id, code: c.code })),
+		branches: d.branches.map((b) => ({ id: b.id, project_id: b.project_id, name: b.name })),
+		// (a ticket with no project has nothing for a commit to name it by)
+		items: d.items.flatMap((i) => i.project_id ? [{
 			id: i.id,
 			title: i.title,
-			course_id: i.course_id,
+			project_id: i.project_id,
 			parent_id: i.parent_id,
 			branch_id: i.branch_id,
 			due: localDate(i.due_at),

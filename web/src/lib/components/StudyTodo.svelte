@@ -2,7 +2,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { fmtMinutes } from '#lib/date.js';
-	import CourseTag from './CourseTag.svelte';
+	import ProjectTag from './ProjectTag.svelte';
 
 	/** The item the timer is on, whether it can be changed, and how to change it. */
 	let { itemId, locked, pick }: { itemId: string; locked: boolean; pick: (id: string) => void } = $props();
@@ -11,7 +11,7 @@
 	const chunks = $derived(data.plan.days[0]?.date === data.today ? data.plan.days[0].chunks : []);
 	const logs = $derived(data.logs.filter((l) => l.date === data.today));
 	const title = (id: string) => data.itemById.get(id)?.title ?? '';
-	const tag = (id: string) => data.courseById.get(data.itemById.get(id)?.course_id ?? '');
+	const tag = (id: string) => data.projectById.get(data.itemById.get(id)?.project_id ?? '');
 </script>
 
 <section class="card" aria-labelledby="todo-h">
@@ -22,7 +22,7 @@
 				<li class="row" aria-current={c.item_id === itemId ? 'true' : undefined}>
 					<input type="checkbox" aria-label={m.today_mark_done({ title: title(c.item_id), time: fmtMinutes(c.minutes) })} onchange={() => data.logWork(c.item_id, c.minutes)} />
 					<span class="t">{title(c.item_id)}</span>
-					<CourseTag course={tag(c.item_id)} />
+					<ProjectTag project={tag(c.item_id)} />
 					<span class="min num">{fmtMinutes(c.minutes)}</span>
 					<button class="btn" disabled={locked || c.item_id === itemId} aria-label={m.timer_todo_time({ title: title(c.item_id) })} onclick={() => pick(c.item_id)}>{c.item_id === itemId ? m.timer_todo_now() : m.timer_todo_this()}</button>
 				</li>
@@ -31,7 +31,7 @@
 				<li class="row done">
 					<input type="checkbox" checked aria-label={m.today_undo({ title: title(l.item_id), time: fmtMinutes(l.minutes) })} onchange={() => data.unlog(l.id)} />
 					<span class="t">{title(l.item_id)}</span>
-					<CourseTag course={tag(l.item_id)} />
+					<ProjectTag project={tag(l.item_id)} />
 					<span class="min num">{fmtMinutes(l.minutes)}</span>
 					<span></span>
 				</li>

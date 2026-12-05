@@ -1,14 +1,14 @@
 <script lang="ts">
 	import type { Row } from '#lib/supabase.js';
-	import { courseColor } from '#lib/color.js';
+	import { projectColor } from '#lib/color.js';
 
-	// Colour dot plus the course code, always written out: colours are user-chosen and may collide.
-	let { course, name = false }: { course: Row<'courses'> | undefined; name?: boolean } = $props();
+	// Colour dot plus the project code, always written out: colours are user-chosen and may collide.
+	let { project, name = false }: { project: Row<'projects'> | undefined; name?: boolean } = $props();
 </script>
 
-{#if course}
-	<span class="tag" title={course.name}>
-		<i style="background: {courseColor(course.color)}"></i><span class="code">{course.code}</span>{#if name}<span class="name">{course.name}</span>{/if}
+{#if project}
+	<span class="tag" title={project.name}>
+		<i style="background: {projectColor(project.color)}"></i><span class="code">{project.code}</span>{#if name}<span class="name">{project.name}</span>{/if}
 	</span>
 {/if}
 

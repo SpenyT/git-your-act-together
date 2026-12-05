@@ -18,8 +18,8 @@ test('long lines fold at 75 octets without splitting a character', () => {
 
 test('sessions are all-day events, deadlines are timed, all with stable UIDs and CRLF lines', () => {
 	const ics = toIcs(
-		[{ itemId: 'a1', date: '2026-12-31', title: 'Midterm 2', minutes: 90, course: 'MATH 221' }],
-		[{ itemId: 'a1', at: '2027-01-02T23:00:00.000Z', title: 'Midterm 2', kind: 'exam', course: 'MATH 221' }],
+		[{ itemId: 'a1', date: '2026-12-31', title: 'Midterm 2', minutes: 90, project: 'MATH 221' }],
+		[{ itemId: 'a1', at: '2027-01-02T23:00:00.000Z', title: 'Midterm 2', kind: 'exam', project: 'MATH 221' }],
 		new Date('2026-11-29T12:00:00Z')
 	);
 	expect(ics.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n')).toBe(true);

@@ -1,6 +1,6 @@
 // The shape of the "Download my data" file. No imports, so it is unit-tested without Supabase.
 /** The user's own tables, in the order they appear in the file. */
-export const TABLES = ['courses', 'items', 'branches', 'item_deps', 'logs', 'availability', 'day_overrides', 'pins', 'skips', 'calendars', 'busy_blocks', 'commits'] as const;
+export const TABLES = ['projects', 'items', 'branches', 'item_deps', 'logs', 'availability', 'day_overrides', 'pins', 'skips', 'calendars', 'busy_blocks', 'commits'] as const;
 export type Name = (typeof TABLES)[number];
 export type Rec = Record<string, unknown>;
 

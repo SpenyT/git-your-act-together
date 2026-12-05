@@ -9,11 +9,11 @@
 	import { toIcs } from '#lib/ics.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { lastWorkDay } from '#lib/metrics.js';
-	import { courseColor } from '#lib/color.js';
+	import { projectColor } from '#lib/color.js';
 	import { dayMonth, fmtMinutes, localDate, longWeekday, parseDay } from '#lib/date.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
-	import CourseTag from '#lib/components/CourseTag.svelte';
+	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 
 	const SHOWN = 3;
@@ -24,16 +24,16 @@
 	const monthLabel = $derived(parseDay(month).toLocaleDateString(getLocale(), { month: 'long', year: 'numeric' }));
 
 	const itemOf = (id: string) => data.itemById.get(id);
-	const courseOf = (id: string) => itemOf(id)?.course_id;
+	const projectOf = (id: string) => itemOf(id)?.project_id;
 	const inkOf = (id: string) => {
-		const c = data.courseById.get(courseOf(id) ?? '');
-		return c ? courseColor(c.color) : 'var(--muted)';
+		const c = data.projectById.get(projectOf(id) ?? '');
+		return c ? projectColor(c.color) : 'var(--muted)';
 	};
-	const byDate = $derived(new Map(scopePlan(data.plan, courseOf).days.map((d) => [d.date, d])));
+	const byDate = $derived(new Map(scopePlan(data.plan, projectOf).days.map((d) => [d.date, d])));
 	const dueByDate = $derived.by(() => {
 		const m = new Map<string, typeof data.items>();
 		for (const i of data.items) {
-			if (i.done_at || !filters.visible(i.course_id)) continue;
+			if (i.done_at || !filters.visible(i.project_id)) continue;
 			const d = localDate(i.due_at);
 			m.set(d, [...(m.get(d) ?? []), i]);
 		}
@@ -41,7 +41,7 @@
 	});
 	const doneByDate = $derived.by(() => {
 		const m = new Map<string, number>();
-		for (const l of data.logs) if (filters.visible(courseOf(l.item_id))) m.set(l.date, (m.get(l.date) ?? 0) + l.minutes);
+		for (const l of data.logs) if (filters.visible(projectOf(l.item_id))) m.set(l.date, (m.get(l.date) ?? 0) + l.minutes);
 		return m;
 	});
 
@@ -72,17 +72,17 @@
 	// its contents mount on first open, so Google's script (~100 KB) loads only for someone who imports
 	let importOpened = $state(false);
 
-	/** Download upcoming study sessions and deadlines (for the courses shown) as an .ics file. */
+	/** Download upcoming study sessions and deadlines (for the projects shown) as an .ics file. */
 	function exportIcs() {
-		const code = (itemId: string) => data.courseById.get(courseOf(itemId) ?? '')?.code ?? '';
+		const code = (itemId: string) => data.projectById.get(projectOf(itemId) ?? '')?.code ?? '';
 		const sessions = [...byDate.values()]
 			.filter((d) => d.date >= today)
 			.flatMap((d) =>
-				d.chunks.map((c) => ({ itemId: c.item_id, date: d.date, title: itemOf(c.item_id)?.title ?? '', minutes: c.minutes, course: code(c.item_id) }))
+				d.chunks.map((c) => ({ itemId: c.item_id, date: d.date, title: itemOf(c.item_id)?.title ?? '', minutes: c.minutes, project: code(c.item_id) }))
 			);
 		const deadlines = data.items
-			.filter((i) => !i.done_at && filters.visible(i.course_id) && localDate(i.due_at) >= today)
-			.map((i) => ({ itemId: i.id, at: i.due_at, title: i.title, kind: i.kind, course: code(i.id) }));
+			.filter((i) => !i.done_at && filters.visible(i.project_id) && localDate(i.due_at) >= today)
+			.map((i) => ({ itemId: i.id, at: i.due_at, title: i.title, kind: i.kind, project: code(i.id) }));
 		const url = URL.createObjectURL(new Blob([toIcs(sessions, deadlines)], { type: 'text/calendar;charset=utf-8' }));
 		const a = Object.assign(document.createElement('a'), { href: url, download: `${m.cal_export_file()}-${today}.ics` });
 		a.click();
@@ -225,7 +225,7 @@
 				<p class="lbl">{m.cal_due()}</p>
 				<ul class="list">
 					{#each dueByDate.get(selected) ?? [] as it (it.id)}
-						<li><CourseTag course={data.courseById.get(it.course_id)} /><button class="edit-link t" onclick={() => (ui.editing = it.id)}>{it.title}</button><span class="kind">{kindLabel(it.kind)}</span></li>
+						<li><ProjectTag project={data.projectById.get(it.project_id)} /><button class="edit-link t" onclick={() => (ui.editing = it.id)}>{it.title}</button><span class="kind">{kindLabel(it.kind)}</span></li>
 					{/each}
 				</ul>
 			{/if}
@@ -588,7 +588,7 @@
 		gap: 10px;
 		padding: 6px 0;
 	}
-	/* the course tag keeps its width (it used to shrink and print over a long title) */
+	/* the project tag keeps its width (it used to shrink and print over a long title) */
 	.list li > :global(.tag) {
 		flex: none;
 	}

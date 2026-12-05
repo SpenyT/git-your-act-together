@@ -3,7 +3,7 @@
 //! so the preview can show both and let the user import what's good.
 //!
 //! Version 2 adds, per item: `ref` (a name other items can point at), `branch` (a lane of work
-//! inside the course), `after` (refs it waits for, in any course) and `subtasks` (pieces whose
+//! inside the project), `after` (refs it waits for, in any project) and `subtasks` (pieces whose
 //! hours add up to the item's). Version 1 files (none of those) are still accepted.
 //!
 //! An item may instead be `{"existing": "<ref>", "subtasks": [...]}`: the page told the AI the refs
@@ -19,11 +19,13 @@ const MAX_SUBTASKS: usize = 60;
 #[derive(Deserialize)]
 struct RawDoc {
     version: u32,
-    courses: Vec<RawCourse>,
+    /// Replies made from an older prompt say "courses".
+    #[serde(alias = "courses")]
+    projects: Vec<RawProject>,
 }
 
 #[derive(Deserialize)]
-struct RawCourse {
+struct RawProject {
     code: String,
     name: String,
     #[serde(default)]
@@ -104,7 +106,7 @@ struct RawSubtask {
 }
 
 #[derive(Serialize, Debug, PartialEq)]
-pub struct Course {
+pub struct Project {
     pub code: String,
     pub name: String,
     pub items: Vec<Item>,
@@ -148,7 +150,7 @@ pub struct Item {
 
 /// Something wrong with the reply (an error) or fixed in it (a warning), as a code the page turns
 /// into a sentence in the student's language (`imp_issue_<code>`), plus the values to put in it.
-/// Where it happened is in the arguments: `course`, the item's number `n` and its `title`, and for
+/// Where it happened is in the arguments: `project`, the item's number `n` and its `title`, and for
 /// a subtask its number `sub`.
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct Issue {
@@ -161,9 +163,9 @@ fn issue(code: &'static str, args: &[(&'static str, String)]) -> Issue {
 }
 
 impl Issue {
-    /// Says where it happened: the course code, the item's number and (when it has one) its title.
-    fn at(mut self, course: &str, n: usize, title: &str) -> Self {
-        self.args.insert("course", course.to_string());
+    /// Says where it happened: the project code, the item's number and (when it has one) its title.
+    fn at(mut self, project: &str, n: usize, title: &str) -> Self {
+        self.args.insert("project", project.to_string());
         self.args.insert("n", n.to_string());
         if !title.is_empty() {
             self.args.insert("title", title.to_string());
@@ -179,7 +181,7 @@ impl Issue {
 
 #[derive(Serialize, Debug, Default)]
 pub struct ImportResult {
-    pub courses: Vec<Course>,
+    pub projects: Vec<Project>,
     /// Things that stopped an item or piece from being imported.
     pub errors: Vec<Issue>,
     /// Things that were fixed or dropped on the way, with the rest imported.
@@ -209,14 +211,14 @@ pub fn validate_with(text: &str, known: &[Known]) -> ImportResult {
         out.errors.push(issue("bad_version", &[("version", doc.version.to_string())]));
         return out;
     }
-    if doc.courses.is_empty() {
-        out.errors.push(issue("no_courses", &[]));
+    if doc.projects.is_empty() {
+        out.errors.push(issue("no_projects", &[]));
     }
 
-    for (ci, c) in doc.courses.into_iter().enumerate() {
+    for (ci, c) in doc.projects.into_iter().enumerate() {
         let code = c.code.trim().to_string();
         if code.is_empty() {
-            out.errors.push(issue("course_no_code", &[("n", (ci + 1).to_string())]));
+            out.errors.push(issue("project_no_code", &[("n", (ci + 1).to_string())]));
             continue;
         }
         let mut items = vec![];
@@ -230,7 +232,7 @@ pub fn validate_with(text: &str, known: &[Known]) -> ImportResult {
             "" => code.clone(),
             n => n.to_string(),
         };
-        out.courses.push(Course { code, name, items });
+        out.projects.push(Project { code, name, items });
     }
     resolve_refs(&mut out, known);
     out
@@ -239,13 +241,13 @@ pub fn validate_with(text: &str, known: &[Known]) -> ImportResult {
 /// Where an item or one of its subtasks sits in the result.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct At {
-    course: usize,
+    project: usize,
     item: usize,
     sub: Option<usize>,
 }
 
 fn title_of(out: &ImportResult, n: At) -> String {
-    let it = &out.courses[n.course].items[n.item];
+    let it = &out.projects[n.project].items[n.item];
     match n.sub {
         None if it.title.is_empty() => it.existing.clone().unwrap_or_default(),
         None => it.title.clone(),
@@ -255,7 +257,7 @@ fn title_of(out: &ImportResult, n: At) -> String {
 
 /// The ref and the waits of an item or subtask.
 fn slot(out: &mut ImportResult, n: At) -> (&mut Option<String>, &mut Vec<String>) {
-    let it = &mut out.courses[n.course].items[n.item];
+    let it = &mut out.projects[n.project].items[n.item];
     match n.sub {
         None => (&mut it.name, &mut it.after),
         Some(s) => {
@@ -271,10 +273,10 @@ fn slot(out: &mut ImportResult, n: At) -> (&mut Option<String>, &mut Vec<String>
 fn resolve_refs(out: &mut ImportResult, known: &[Known]) {
     let is_known = |r: &str| known.iter().any(|k| k.name == r);
     let mut nodes: Vec<At> = vec![];
-    for (course, c) in out.courses.iter().enumerate() {
+    for (project, c) in out.projects.iter().enumerate() {
         for (item, it) in c.items.iter().enumerate() {
-            nodes.push(At { course, item, sub: None });
-            nodes.extend((0..it.subtasks.len()).map(|s| At { course, item, sub: Some(s) }));
+            nodes.push(At { project, item, sub: None });
+            nodes.extend((0..it.subtasks.len()).map(|s| At { project, item, sub: Some(s) }));
         }
     }
 
@@ -305,7 +307,7 @@ fn resolve_refs(out: &mut ImportResult, known: &[Known]) {
             let (own, after) = slot(out, n);
             (own.clone(), std::mem::take(after))
         };
-        let parent = out.courses[n.course].items[n.item].existing.clone();
+        let parent = out.projects[n.project].items[n.item].existing.clone();
         let mut kept: Vec<String> = vec![];
         for r in after {
             let why = match at.get(&r) {
@@ -314,7 +316,7 @@ fn resolve_refs(out: &mut ImportResult, known: &[Known]) {
                 _ if n.sub.is_some() && parent.as_ref() == Some(&r) => Some("after_same_item"),
                 None if is_known(&r) => None,
                 None => Some("after_missing"),
-                Some(g) if g.course == n.course && g.item == n.item && g.sub.is_none() != n.sub.is_none() => Some("after_same_item"),
+                Some(g) if g.project == n.project && g.item == n.item && g.sub.is_none() != n.sub.is_none() => Some("after_same_item"),
                 Some(_) => None,
             };
             match why {
@@ -408,7 +410,7 @@ fn check_item(it: RawItem, known: &[Known], errors: &mut Vec<Issue>, warnings: &
     if title.is_empty() {
         return Err(issue("item_no_title", &[]).at(code, n, ""));
     }
-    // every problem with this item says which course, item number and title it is about
+    // every problem with this item says which project, item number and title it is about
     let at = |i: Issue| i.at(code, n, &title);
 
     let kind = it.kind.trim().to_lowercase();
@@ -487,7 +489,7 @@ mod tests {
         v.iter().map(|i| i.code).collect()
     }
 
-    const GOOD: &str = r#"{"version":1,"courses":[{"code":"MATH 221","name":"Linear Algebra",
+    const GOOD: &str = r#"{"version":1,"projects":[{"code":"MATH 221","name":"Linear Algebra",
         "items":[{"kind":"Exam","title":"Midterm 1","due":"2026-10-14T18:00","est_hours":10,"difficulty":4,"notes":"Ch 1–4"},
                  {"kind":"reading","title":"Ch 5","due":"2026-10-20","est_hours":1.5,"difficulty":2}]}]}"#;
 
@@ -497,7 +499,7 @@ mod tests {
         for text in [GOOD, fenced.as_str()] {
             let r = validate(text);
             assert!(r.errors.is_empty() && r.warnings.is_empty(), "{:?}", r.errors);
-            let items = &r.courses[0].items;
+            let items = &r.projects[0].items;
             assert_eq!(items.len(), 2);
             assert_eq!(items[0].kind, "exam");
             assert_eq!(items[0].est_minutes, 600);
@@ -509,16 +511,25 @@ mod tests {
     }
 
     #[test]
+    fn a_reply_from_an_older_prompt_still_reads() {
+        let old = GOOD.replace(r#""projects""#, r#""courses""#);
+        assert_ne!(old, GOOD);
+        let r = validate(&old);
+        assert!(r.errors.is_empty(), "{:?}", r.errors);
+        assert_eq!(r.projects[0].items.len(), 2);
+    }
+
+    #[test]
     fn reports_bad_items_but_keeps_good_ones() {
         let text = GOOD
             .replace(r#""difficulty":4"#, r#""difficulty":7"#)
             .replace("2026-10-20", "2026-13-20");
         let r = validate(&text);
-        assert_eq!(r.courses[0].items.len(), 0);
+        assert_eq!(r.projects[0].items.len(), 0);
         assert_eq!(codes(&r.errors), vec!["bad_difficulty", "bad_due"]);
-        // each says where: the course, the item's number and its title, and what it got
+        // each says where: the project, the item's number and its title, and what it got
         let first = &r.errors[0].args;
-        assert_eq!((first["course"].as_str(), first["n"].as_str(), first["title"].as_str(), first["got"].as_str()), ("MATH 221", "1", "Midterm 1", "7"));
+        assert_eq!((first["project"].as_str(), first["n"].as_str(), first["title"].as_str(), first["got"].as_str()), ("MATH 221", "1", "Midterm 1", "7"));
         assert_eq!(r.errors[1].args["n"], "2");
 
         let r = validate(&GOOD.replace("Exam", "quiz"));
@@ -529,16 +540,16 @@ mod tests {
     fn rejects_garbage() {
         assert_eq!(codes(&validate("no json here").errors), vec!["no_json"]);
         assert_eq!(codes(&validate("{ not json }").errors), vec!["bad_json"]);
-        let r = validate(r#"{"version":3,"courses":[]}"#);
+        let r = validate(r#"{"version":3,"projects":[]}"#);
         assert_eq!((r.errors[0].code, r.errors[0].args["version"].as_str()), ("bad_version", "3"));
-        assert_eq!(codes(&validate(r#"{"version":1,"courses":[]}"#).errors), vec!["no_courses"]);
+        assert_eq!(codes(&validate(r#"{"version":1,"projects":[]}"#).errors), vec!["no_projects"]);
         for bad in ["2026-10-14T25:00", "2026-10-14T18", "2026-10-14T18:00:00:00", "Oct 14"] {
             assert_eq!(normalize_due(bad), None, "{bad}");
         }
         assert_eq!(normalize_due("2026-10-14 08:05:30").as_deref(), Some("2026-10-14T08:05"));
     }
 
-    const V2: &str = r#"{"version":2,"courses":[
+    const V2: &str = r#"{"version":2,"projects":[
       {"code":"MATH 221","name":"Linear Algebra","items":[
         {"ref":"Midterm","kind":"exam","title":"Midterm 1","due":"2026-10-14T18:00","difficulty":4,"branch":"exams","after":["lab3"],
          "subtasks":[{"title":"Lecture 1","est_hours":1.5},{"title":"Practice set","est_hours":3,"due":"2026-10-12","difficulty":2}]},
@@ -550,20 +561,20 @@ mod tests {
     fn version_2_has_subtasks_waits_and_branches() {
         let r = validate(V2);
         assert!(r.errors.is_empty() && r.warnings.is_empty(), "{:?} {:?}", r.errors, r.warnings);
-        let mid = &r.courses[0].items[0];
+        let mid = &r.projects[0].items[0];
         assert_eq!(mid.est_minutes, 270, "the parent's hours are the sum of its subtasks");
         assert_eq!((mid.name.as_deref(), mid.branch.as_deref()), (Some("midterm"), Some("exams")));
         assert_eq!(mid.after, vec!["lab3".to_string()]);
         assert_eq!(mid.subtasks[0].due, "2026-10-14T18:00", "a subtask without a date is due with its parent");
         assert_eq!((mid.subtasks[0].difficulty, mid.subtasks[1].difficulty), (4, 2));
-        assert_eq!(r.courses[1].items[0].after, vec!["midterm".to_string()], "a single string works for after, across courses");
+        assert_eq!(r.projects[1].items[0].after, vec!["midterm".to_string()], "a single string works for after, across projects");
     }
 
     #[test]
     fn bad_subtasks_are_skipped_not_the_item() {
         let r = validate(&V2.replace(r#""est_hours":1.5"#, r#""est_hours":0"#));
-        assert_eq!(r.courses[0].items[0].subtasks.len(), 1);
-        assert_eq!(r.courses[0].items[0].est_minutes, 180);
+        assert_eq!(r.projects[0].items[0].subtasks.len(), 1);
+        assert_eq!(r.projects[0].items[0].est_minutes, 180);
         assert_eq!(codes(&r.errors), vec!["sub_bad_hours"]);
         assert_eq!((r.errors[0].args["sub"].as_str(), r.errors[0].args["sub_title"].as_str()), ("1", "Lecture 1"));
         // without subtasks an estimate is required
@@ -574,7 +585,7 @@ mod tests {
     #[test]
     fn unknown_duplicate_and_looping_refs_are_dropped_with_a_warning() {
         let r = validate(&V2.replace(r#""after":["lab3"]"#, r#""after":["nope"]"#));
-        assert!(r.courses[0].items[0].after.is_empty());
+        assert!(r.projects[0].items[0].after.is_empty());
         assert_eq!((r.warnings[0].code, r.warnings[0].args["ref"].as_str()), ("after_missing", "nope"));
 
         let r = validate(&V2.replace(r#""ref":"lab3""#, r#""ref":"midterm""#));
@@ -584,12 +595,12 @@ mod tests {
         let r = validate(&V2.replace(r#""kind":"assignment","title":"Lab 3""#, r#""after":["midterm"],"kind":"assignment","title":"Lab 3""#));
         assert!(codes(&r.warnings).contains(&"loop"), "{:?}", r.warnings);
         // Report still waits for Midterm: it isn't part of the loop
-        assert_eq!(r.courses[1].items[0].after, vec!["midterm".to_string()]);
+        assert_eq!(r.projects[1].items[0].after, vec!["midterm".to_string()]);
     }
 
     // An exam split by lecture: lecture 3 builds heavily on lecture 2, and the problems come after
     // both. Items and subtasks share one set of names, so a subtask can also wait for another item.
-    const LECTURES: &str = r#"{"version":2,"courses":[{"code":"MATH 221","name":"Linear Algebra","items":[
+    const LECTURES: &str = r#"{"version":2,"projects":[{"code":"MATH 221","name":"Linear Algebra","items":[
       {"ref":"lab","kind":"assignment","title":"Lab 3","due":"2026-10-07","est_hours":3,"difficulty":2},
       {"ref":"mid","kind":"exam","title":"Midterm","due":"2026-10-14","difficulty":4,"subtasks":[
         {"ref":"l2","title":"Lecture 2","est_hours":1.5,"after":["lab"]},
@@ -600,7 +611,7 @@ mod tests {
     fn subtasks_can_wait_for_each_other_and_for_items() {
         let r = validate(LECTURES);
         assert!(r.errors.is_empty() && r.warnings.is_empty(), "{:?} {:?}", r.errors, r.warnings);
-        let subs = &r.courses[0].items[1].subtasks;
+        let subs = &r.projects[0].items[1].subtasks;
         assert_eq!((subs[0].name.as_deref(), subs[0].after.clone()), (Some("l2"), vec!["lab".to_string()]));
         assert_eq!(subs[1].after, vec!["l2".to_string()], "a single string works for after");
         assert_eq!((subs[2].name.as_deref(), subs[2].after.clone()), (None, vec!["l2".to_string(), "l3".to_string()]));
@@ -610,7 +621,7 @@ mod tests {
     fn bad_subtask_waits_are_dropped_with_a_warning() {
         // not in the list
         let r = validate(&LECTURES.replace(r#""after":"l2""#, r#""after":"nope""#));
-        assert!(r.courses[0].items[1].subtasks[1].after.is_empty());
+        assert!(r.projects[0].items[1].subtasks[1].after.is_empty());
         let w = &r.warnings[0];
         assert_eq!((w.code, w.args["title"].as_str(), w.args["ref"].as_str()), ("after_missing", "Lecture 3", "nope"));
 
@@ -619,7 +630,7 @@ mod tests {
         assert_eq!(codes(&r.warnings), vec!["after_same_item"]);
         let r = validate(&LECTURES.replace(r#""difficulty":4,"subtasks""#, r#""difficulty":4,"after":["l2"],"subtasks""#));
         assert_eq!(codes(&r.warnings), vec!["after_same_item"]);
-        assert!(r.courses[0].items[1].after.is_empty());
+        assert!(r.projects[0].items[1].after.is_empty());
 
         // a name used by an item and a subtask
         let r = validate(&LECTURES.replace(r#""ref":"l3""#, r#""ref":"mid""#));
@@ -628,7 +639,7 @@ mod tests {
         // lecture 2 after lecture 3 and lecture 3 after lecture 2: a loop, both waits dropped
         let r = validate(&LECTURES.replace(r#""ref":"l2","title":"Lecture 2","est_hours":1.5,"after":["lab"]"#, r#""ref":"l2","title":"Lecture 2","est_hours":1.5,"after":["l3"]"#));
         assert!(codes(&r.warnings).contains(&"loop"), "{:?}", r.warnings);
-        let subs = &r.courses[0].items[1].subtasks;
+        let subs = &r.projects[0].items[1].subtasks;
         assert!(subs[0].after.is_empty() && subs[1].after.is_empty(), "the loop's waits are dropped");
         // the problems still wait for both lectures: they are not part of the loop
         assert_eq!(subs[2].after, vec!["l2".to_string(), "l3".to_string()]);
@@ -640,13 +651,13 @@ mod tests {
 
     #[test]
     fn an_existing_item_takes_subtasks_and_waits_may_name_known_refs() {
-        let text = r#"{"version":2,"courses":[{"code":"MATH 221","name":"x","items":[
+        let text = r#"{"version":2,"projects":[{"code":"MATH 221","name":"x","items":[
           {"existing":"X3F9A21","subtasks":[{"ref":"l1","title":"Lecture 1","est_hours":2},
                                           {"title":"Problems","est_hours":1,"after":["l1","x3f9a21"]}]},
           {"kind":"assignment","title":"Report","due":"2026-12-01","est_hours":2,"after":"x77aaaa"}]}]}"#;
         let r = validate_with(text, &[known("x3f9a21", "2026-12-10T23:59", 4), known("x77aaaa", "2026-11-20T23:59", 2)]);
         assert!(r.errors.is_empty(), "{:?}", r.errors);
-        let (sub, report) = (&r.courses[0].items[0], &r.courses[0].items[1]);
+        let (sub, report) = (&r.projects[0].items[0], &r.projects[0].items[1]);
         assert_eq!((sub.existing.as_deref(), sub.est_minutes, sub.title.as_str()), (Some("x3f9a21"), 180, ""));
         assert_eq!((sub.subtasks[0].due.as_str(), sub.subtasks[0].difficulty), ("2026-12-10T23:59", 4), "from the item");
         // waiting for its own parent means nothing; waiting for a sibling is kept
@@ -657,7 +668,7 @@ mod tests {
 
     #[test]
     fn existing_items_that_are_unknown_empty_or_given_waits_are_reported() {
-        let item = |body: &str| format!(r#"{{"version":2,"courses":[{{"code":"A","name":"A","items":[{{{body}}}]}}]}}"#);
+        let item = |body: &str| format!(r#"{{"version":2,"projects":[{{"code":"A","name":"A","items":[{{{body}}}]}}]}}"#);
         let k = [known("x1", "2026-12-10T23:59", 3)];
         let r = validate_with(&item(r#""existing":"nope","subtasks":[{"title":"a","est_hours":1}]"#), &k);
         assert_eq!((codes(&r.errors), r.errors[0].args["ref"].as_str()), (vec!["existing_unknown"], "nope"));
@@ -671,16 +682,16 @@ mod tests {
 
     #[test]
     fn a_new_ref_cannot_take_the_name_of_a_known_item() {
-        let text = r#"{"version":2,"courses":[{"code":"A","name":"A","items":[{"ref":"X1","kind":"exam","title":"New","due":"2026-12-01","est_hours":1,"difficulty":2}]}]}"#;
+        let text = r#"{"version":2,"projects":[{"code":"A","name":"A","items":[{"ref":"X1","kind":"exam","title":"New","due":"2026-12-01","est_hours":1,"difficulty":2}]}]}"#;
         let r = validate_with(text, &[known("x1", "2026-12-10T23:59", 3)]);
-        assert_eq!((codes(&r.warnings), r.courses[0].items[0].name.clone()), (vec!["ref_twice"], None));
+        assert_eq!((codes(&r.warnings), r.projects[0].items[0].name.clone()), (vec!["ref_twice"], None));
     }
 
     #[test]
     fn difficulty_is_optional_and_medium_when_left_out() {
-        let text = r#"{"version":2,"courses":[{"code":"A","name":"A","items":[{"kind":"exam","title":"Mid","due":"2026-12-01","est_hours":1}]}]}"#;
+        let text = r#"{"version":2,"projects":[{"code":"A","name":"A","items":[{"kind":"exam","title":"Mid","due":"2026-12-01","est_hours":1}]}]}"#;
         let r = validate(text);
         assert!(r.errors.is_empty(), "{:?}", r.errors);
-        assert_eq!(r.courses[0].items[0].difficulty, 3);
+        assert_eq!(r.projects[0].items[0].difficulty, 3);
     }
 }

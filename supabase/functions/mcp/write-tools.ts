@@ -31,7 +31,7 @@ export function describeLayouts(saved: { desktop?: unknown; phone?: unknown } | 
 	);
 }
 
-// the app's palette (web/src/lib/state/data.svelte.ts), for courses created here
+// the app's palette (web/src/lib/state/data.svelte.ts), for projects created here
 const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
 const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
@@ -64,13 +64,13 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'add_items',
-		'Add deadlines (exams, assignments, readings, projects) to the plan, creating a course the first time its code is used. Safe to retry: an item with the same course, title and due date is skipped. The reply says what no longer fits before its deadline.',
+		'Add deadlines (exams, assignments, readings, projects) to the plan, creating a project the first time its code is used. Safe to retry: an item with the same project, title and due date is skipped. The reply says what no longer fits before its deadline.',
 		{
 			items: z
 				.array(
 					z.object({
-						course: z.string().trim().min(1).max(40).describe('Course code such as "SOEN 384", or a course id from list_items. A new code creates the course.'),
-						course_name: z.string().trim().max(200).optional().describe('Full name, used only when the course is new.'),
+						project: z.string().trim().min(1).max(40).describe('Project code such as "SOEN 384", or a project id from list_items. A new code creates the project.'),
+						project_name: z.string().trim().max(200).optional().describe('Full name, used only when the project is new.'),
 						title: z.string().trim().min(1).max(300),
 						kind: z.enum(KINDS).default('assignment'),
 						due: when.describe('Deadline in the user\'s own time zone; a bare date means 23:59 that day.'),
@@ -84,40 +84,40 @@ export function registerWriteTools(kit: Kit) {
 		},
 		async ({ items }) => {
 			const { data } = await load();
-			const byCode = new Map<string, Row>(data.courses.map((c) => [c.code.trim().toLowerCase(), c]));
-			const byId = new Map<string, Row>(data.courses.map((c) => [c.id, c]));
+			const byCode = new Map<string, Row>(data.projects.map((c) => [c.code.trim().toLowerCase(), c]));
+			const byId = new Map<string, Row>(data.projects.map((c) => [c.id, c]));
 			const created: Row[] = [];
-			const course = (ref: string, name?: string): Row => {
+			const project = (ref: string, name?: string): Row => {
 				const known = UUID.test(ref) ? byId.get(ref.toLowerCase()) : byCode.get(ref.toLowerCase());
 				if (known) return known;
-				if (UUID.test(ref)) throw new ToolError(`There is no course with id ${ref}.`);
-				const c = { id: crypto.randomUUID(), code: ref.slice(0, 40), name: name || ref, color: PALETTE[(data.courses.length + created.length) % PALETTE.length] };
+				if (UUID.test(ref)) throw new ToolError(`There is no project with id ${ref}.`);
+				const c = { id: crypto.randomUUID(), code: ref.slice(0, 40), name: name || ref, color: PALETTE[(data.projects.length + created.length) % PALETTE.length] };
 				created.push(c);
 				byCode.set(c.code.toLowerCase(), c);
 				return c;
 			};
 			// the database writes a time as +00:00 and dueAt() as Z: compare them as instants
-			const have = new Set(data.items.map((i) => `${i.course_id}|${i.title.trim().toLowerCase()}|${i.due_at ? new Date(i.due_at).toISOString() : ''}`));
+			const have = new Set(data.items.map((i) => `${i.project_id}|${i.title.trim().toLowerCase()}|${i.due_at ? new Date(i.due_at).toISOString() : ''}`));
 			const skipped: string[] = [];
 			const rows: Row[] = [];
 			for (const i of items) {
-				const c = course(i.course, i.course_name);
-				const row = { id: crypto.randomUUID(), course_id: c.id, kind: i.kind, title: i.title, due_at: dueAt(i.due), est_minutes: i.estimate_minutes, difficulty: i.difficulty, notes: i.notes ?? null };
-				const key = `${row.course_id}|${row.title.toLowerCase()}|${row.due_at}`;
+				const c = project(i.project, i.project_name);
+				const row = { id: crypto.randomUUID(), project_id: c.id, kind: i.kind, title: i.title, due_at: dueAt(i.due), est_minutes: i.estimate_minutes, difficulty: i.difficulty, notes: i.notes ?? null };
+				const key = `${row.project_id}|${row.title.toLowerCase()}|${row.due_at}`;
 				if (have.has(key)) skipped.push(row.title);
 				else rows.push(row);
 				have.add(key);
 			}
-			if (created.length) must(await ctx.db.from('courses').insert(await Promise.all(created.map((c) => out('courses', c)))));
+			if (created.length) must(await ctx.db.from('projects').insert(await Promise.all(created.map((c) => out('projects', c)))));
 			if (rows.length) {
 				must(await ctx.db.from('items').insert(await Promise.all(rows.map((r) => out('items', r)))));
 				await commit(rows.length === 1 ? `add: ${rows[0].title}` : `add: ${rows.length} items`, rows.length === 1 ? rows[0].id : null);
 			}
-			const code = new Map([...data.courses, ...created].map((c) => [c.id, c.code]));
+			const code = new Map([...data.projects, ...created].map((c) => [c.id, c.code]));
 			return {
-				added: rows.map((r) => ({ id: r.id, title: r.title, course: code.get(r.course_id), due: r.due_at })),
+				added: rows.map((r) => ({ id: r.id, title: r.title, project: code.get(r.project_id), due: r.due_at })),
 				already_existed: skipped,
-				created_courses: created.map((c) => c.code),
+				created_projects: created.map((c) => c.code),
 				...(await status())
 			};
 		},
@@ -249,23 +249,23 @@ export function registerWriteTools(kit: Kit) {
 	);
 
 	tool(
-		'update_course',
-		"Rename a course or change its code or colour. Only the fields you give change. `archived` only hides the course from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
+		'update_project',
+		"Rename a project or change its code or colour. Only the fields you give change. `archived` only hides the project from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
 		{
-			course_id: z.string().uuid().describe('A course id from list_items.'),
+			project_id: z.string().uuid().describe('A project id from list_items.'),
 			code: z.string().trim().min(1).max(40).optional(),
 			name: z.string().trim().min(1).max(200).optional(),
 			color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour such as #6E8BFF.').optional(),
 			archived: z.boolean().optional()
 		},
-		async ({ course_id, ...patch }) => {
+		async ({ project_id, ...patch }) => {
 			const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-			if (!Object.keys(set).length) throw new ToolError('Nothing to change: give at least one field besides course_id.');
+			if (!Object.keys(set).length) throw new ToolError('Nothing to change: give at least one field besides project_id.');
 			await kit.guard();
-			const r = await ctx.db.from('courses').update(await out('courses', set)).eq('id', course_id).select('id, code, name, color, archived');
+			const r = await ctx.db.from('projects').update(await out('projects', set)).eq('id', project_id).select('id, code, name, color, archived');
 			must(r);
-			if (!r.data?.length) throw new ToolError('There is no such course. Use list_items for the ids.');
-			return { course: await kit.readable('courses', r.data[0]) }; // what was stored, opened if it is sealed
+			if (!r.data?.length) throw new ToolError('There is no such project. Use list_items for the ids.');
+			return { project: await kit.readable('projects', r.data[0]) }; // what was stored, opened if it is sealed
 		},
 		rewrite
 	);

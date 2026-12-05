@@ -5,8 +5,8 @@
 	import { fmtMinutes } from '#lib/date.js';
 	import Icon from '../Icon.svelte';
 
-	const courseOf = (id: string) => data.itemById.get(id)?.course_id;
-	const short = $derived(scopePlan(data.plan, courseOf).overloaded);
+	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
+	const short = $derived(scopePlan(data.plan, projectOf).overloaded);
 	const first = $derived(short[0] && data.itemById.get(short[0].item_id));
 </script>
 
@@ -15,7 +15,7 @@
 		<span class="icon"><Icon name="alert" size={16} /></span>
 		<p>
 			{m.alert_lead({ count: short.length })}
-			<b>{data.courseById.get(first.course_id)?.code} {first.title}</b>
+			<b>{data.projectById.get(first.project_id)?.code} {first.title}</b>
 			<span class="num">{m.alert_short_by({ time: fmtMinutes(short[0].minutes) })}</span>
 		</p>
 		<a class="btn" href="/settings">{m.alert_add_time()}<Icon name="arrow" size={14} /></a>

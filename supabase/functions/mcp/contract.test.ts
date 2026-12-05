@@ -14,17 +14,17 @@ Deno.test('every tool is registered, and the contract below covers the write too
 
 Deno.test('add_items: what it reports is what is stored, and a retry adds nothing', async () => {
 	const { db, call } = await connect();
-	const args = { items: [{ course: 'SOEN 384', course_name: 'Management', title: 'Essay', kind: 'assignment', due: due(5), estimate_minutes: 120, difficulty: 3 }] };
+	const args = { items: [{ project: 'SOEN 384', project_name: 'Management', title: 'Essay', kind: 'assignment', due: due(5), estimate_minutes: 120, difficulty: 3 }] };
 	const r = await call('add_items', args);
 	assert(!r.error, r.text);
-	assertEquals(r.data.created_courses, ['SOEN 384']);
-	const items = await db.from('items').select('id, title, est_minutes, difficulty, kind, course_id');
+	assertEquals(r.data.created_projects, ['SOEN 384']);
+	const items = await db.from('items').select('id, title, est_minutes, difficulty, kind, project_id');
 	assertEquals(items.data?.length, 1);
 	assertEquals(items.data![0].id, r.data.added[0].id);
 	assertEquals([items.data![0].title, items.data![0].est_minutes, items.data![0].kind], ['Essay', 120, 'assignment']);
-	const courses = await db.from('courses').select('id, code');
-	assertEquals(courses.data?.map((c) => c.code), ['SOEN 384']);
-	assertEquals(courses.data![0].id, items.data![0].course_id);
+	const projects = await db.from('projects').select('id, code');
+	assertEquals(projects.data?.map((c) => c.code), ['SOEN 384']);
+	assertEquals(projects.data![0].id, items.data![0].project_id);
 	// it leaves a line in the user's change log, marked as coming from the assistant
 	const log = await db.from('commits').select('message');
 	assertMatch(log.data![0].message, /add: Essay \(via Contract test\)/);
@@ -36,7 +36,7 @@ Deno.test('add_items: what it reports is what is stored, and a retry adds nothin
 
 Deno.test('update_item and log_work: changes land in the rows and the replies agree', async () => {
 	const { db, call } = await connect();
-	const added = await call('add_items', { items: [{ course: 'MATH 1', title: 'Sheet', due: due(4), estimate_minutes: 100 }] });
+	const added = await call('add_items', { items: [{ project: 'MATH 1', title: 'Sheet', due: due(4), estimate_minutes: 100 }] });
 	const id = added.data.added[0].id;
 	const logged = await call('log_work', { item_id: id, minutes: 40 });
 	assert(!logged.error, logged.text);
@@ -55,19 +55,19 @@ Deno.test('update_item and log_work: changes land in the rows and the replies ag
 	assertNotEquals(reopened.data!.status, 'done');
 });
 
-Deno.test('update_course: archived is stored, and only the given fields change', async () => {
+Deno.test('update_project: archived is stored, and only the given fields change', async () => {
 	const { db, call } = await connect();
-	await call('add_items', { items: [{ course: 'ART 2', course_name: 'Painting', title: 'Study', due: due(3), estimate_minutes: 30 }] });
-	const course = (await db.from('courses').select('id, code, name, archived').single()).data!;
-	assertEquals(course.archived, false);
-	const r = await call('update_course', { course_id: course.id, archived: true });
+	await call('add_items', { items: [{ project: 'ART 2', project_name: 'Painting', title: 'Study', due: due(3), estimate_minutes: 30 }] });
+	const project = (await db.from('projects').select('id, code, name, archived').single()).data!;
+	assertEquals(project.archived, false);
+	const r = await call('update_project', { project_id: project.id, archived: true });
 	assert(!r.error, r.text);
-	assertEquals(r.data.course.archived, true);
-	const after = (await db.from('courses').select('code, name, archived').eq('id', course.id).single()).data!;
+	assertEquals(r.data.project.archived, true);
+	const after = (await db.from('projects').select('code, name, archived').eq('id', project.id).single()).data!;
 	assertEquals([after.code, after.name, after.archived], ['ART 2', 'Painting', true]); // what it said is what is stored; code and name untouched
-	// the archived course and its items are still listed: archiving only hides it from the app's import suggestions
+	// the archived project and its items are still listed: archiving only hides it from the app's import suggestions
 	const listed = await call('list_items');
-	assertEquals(listed.data.courses[0].archived, true);
+	assertEquals(listed.data.projects[0].archived, true);
 	assertEquals(listed.data.items.length, 1);
 });
 
@@ -92,7 +92,7 @@ Deno.test('availability, day overrides and the study timer are stored as asked',
 
 Deno.test('read tools answer for a user with data', async () => {
 	const { call } = await connect();
-	await call('add_items', { items: [{ course: 'X 1', title: 'Soon', due: due(1), estimate_minutes: 60 }] });
+	await call('add_items', { items: [{ project: 'X 1', title: 'Soon', due: due(1), estimate_minutes: 60 }] });
 	for (const name of ['get_today', 'get_plan', 'list_items', 'get_settings']) {
 		const r = await call(name);
 		assert(!r.error, `${name}: ${r.text}`);
@@ -101,13 +101,13 @@ Deno.test('read tools answer for a user with data', async () => {
 
 Deno.test('bad input comes back as a readable tool error and changes nothing', async () => {
 	const { db, call } = await connect();
-	const typo = await call('add_items', { items: [{ course: 'X 1', title: 'Y', due: '2099-01-01', estimate_minutes: 10 }] });
+	const typo = await call('add_items', { items: [{ project: 'X 1', title: 'Y', due: '2099-01-01', estimate_minutes: 10 }] });
 	assert(typo.error);
 	assertMatch(typo.text, /typo|not a real date/);
 	const missing = await call('log_work', { item_id: crypto.randomUUID(), minutes: 5 });
 	assert(missing.error);
 	assertMatch(missing.text, /no such item/);
-	const nothing = await call('update_course', { course_id: crypto.randomUUID() });
+	const nothing = await call('update_project', { project_id: crypto.randomUUID() });
 	assert(nothing.error);
 	assertMatch(nothing.text, /Nothing to change/);
 	assertEquals((await db.from('items').select('id')).data?.length, 0);
@@ -116,7 +116,7 @@ Deno.test('bad input comes back as a readable tool error and changes nothing', a
 Deno.test('another user sees none of it (row-level security)', async () => {
 	const a = await connect();
 	const b = await connect();
-	const added = await a.call('add_items', { items: [{ course: 'P 1', title: 'Private', due: due(2), estimate_minutes: 30 }] });
+	const added = await a.call('add_items', { items: [{ project: 'P 1', title: 'Private', due: due(2), estimate_minutes: 30 }] });
 	const id = added.data.added[0].id;
 	assertEquals((await b.call('list_items')).data.items.length, 0);
 	const sneaky = await b.call('update_item', { item_id: id, title: 'Hacked' });
@@ -126,25 +126,25 @@ Deno.test('another user sees none of it (row-level security)', async () => {
 
 Deno.test('encrypted account: without the shared key the tools refuse and write nothing', async () => {
 	const { db, call } = await connect({ encrypted: true });
-	const r = await call('add_items', { items: [{ course: 'E 1', title: 'Secret', due: due(2), estimate_minutes: 30 }] });
+	const r = await call('add_items', { items: [{ project: 'E 1', title: 'Secret', due: due(2), estimate_minutes: 30 }] });
 	assert(r.error);
 	assertMatch(r.text, /end-to-end encryption/);
 	assertEquals((await db.from('items').select('id')).data?.length, 0);
-	assertEquals((await db.from('courses').select('id')).data?.length, 0);
+	assertEquals((await db.from('projects').select('id')).data?.length, 0);
 });
 
 Deno.test('encrypted account with the key shared: text is sealed in the database and readable through the tools', async () => {
 	const { db, call } = await connect({ encrypted: true, share: true });
-	const r = await call('add_items', { items: [{ course: 'E 2', course_name: 'Hidden name', title: 'Secret essay', due: due(3), estimate_minutes: 45 }] });
+	const r = await call('add_items', { items: [{ project: 'E 2', project_name: 'Hidden name', title: 'Secret essay', due: due(3), estimate_minutes: 45 }] });
 	assert(!r.error, r.text);
-	const raw = JSON.stringify((await db.from('items').select('*')).data) + JSON.stringify((await db.from('courses').select('*')).data);
+	const raw = JSON.stringify((await db.from('items').select('*')).data) + JSON.stringify((await db.from('projects').select('*')).data);
 	assert(!raw.includes('Secret essay') && !raw.includes('Hidden name') && !raw.includes('E 2'), 'text is stored sealed');
 	const listed = await call('list_items');
 	assertEquals(listed.data.items[0].title, 'Secret essay');
-	assertEquals(listed.data.courses[0].name, 'Hidden name');
+	assertEquals(listed.data.projects[0].name, 'Hidden name');
 	// archiving still stores the flag (not sealed) and the reply opens the sealed fields
-	const c = await call('update_course', { course_id: listed.data.courses[0].id, archived: true, name: 'Renamed' });
+	const c = await call('update_project', { project_id: listed.data.projects[0].id, archived: true, name: 'Renamed' });
 	assert(!c.error, c.text);
-	assertEquals(c.data.course.name, 'Renamed');
-	assertEquals((await db.from('courses').select('archived').single()).data?.archived, true);
+	assertEquals(c.data.project.name, 'Renamed');
+	assertEquals((await db.from('projects').select('archived').single()).data?.archived, true);
 });

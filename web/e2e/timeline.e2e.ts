@@ -61,8 +61,8 @@ test('a refused move says so as a warning, not as a confirmation', async ({ sign
 	await expect(page.getByRole('status').filter({ hasText: 'after the deadline' })).toHaveCount(0);
 });
 
-// A course with several lines to fold and unfold.
-async function courseWithLines(page: import('@playwright/test').Page) {
+// A project with several lines to fold and unfold.
+async function projectWithLines(page: import('@playwright/test').Page) {
 	await addFirstItem(page, 'Warm-up');
 	await line(page).fill('"Midterm 2" exam 6h');
 	await line(page).press('Enter');
@@ -73,8 +73,8 @@ async function courseWithLines(page: import('@playwright/test').Page) {
 	await expect(page.locator('.label.sub', { hasText: 'Lecture 7' })).toBeVisible();
 }
 
-test('folding a course slides its rows shut instead of snapping, and opening slides them back', async ({ signedIn: page }) => {
-	await courseWithLines(page);
+test('folding a project slides its rows shut instead of snapping, and opening slides them back', async ({ signedIn: page }) => {
+	await projectWithLines(page);
 	await page.waitForTimeout(1800); // the entrance motion is over
 	const grid = page.locator('.tl');
 	const sample = () =>
@@ -100,12 +100,12 @@ test('folding a course slides its rows shut instead of snapping, and opening sli
 	}
 });
 
-// On a narrow screen the course's name, "today" pill and "+N more" used to be painted over each other.
-test('the course header never paints one part over another on a narrow screen', async ({ signedIn: page }) => {
+// On a narrow screen the project's name, "today" pill and "+N more" used to be painted over each other.
+test('the project header never paints one part over another on a narrow screen', async ({ signedIn: page }) => {
 	await page.setViewportSize({ width: 260, height: 700 });
-	await courseWithLines(page);
+	await projectWithLines(page);
 	await page.getByRole('button', { name: 'Collapse TEST 101' }).click(); // hides some lines: "+N more"
-	const head = page.locator('.course-toggle');
+	const head = page.locator('.project-toggle');
 	await expect(head.locator('.more')).toBeVisible();
 	const box = async (sel: string) => (await head.locator(sel).first().boundingBox())!;
 	const [tag, today, more] = [await box('.tag'), await box('.today'), await box('.more')];

@@ -9,8 +9,8 @@
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
 	import { canWaitOn, nextDraft, type Draft, type Lockable } from '#lib/board.js';
 	import { localDate, fmtMinutes } from '#lib/date.js';
-	import { courseColor } from '#lib/color.js';
-	import CourseTag from './CourseTag.svelte';
+	import { projectColor } from '#lib/color.js';
+	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
 
@@ -77,7 +77,7 @@
 	$effect(() => void (est = tEst));
 
 	const short = $derived(t ? data.plan.overloaded.find((o) => o.item_id === t.id) : undefined);
-	const course = $derived(data.courseById.get(t?.course_id ?? d?.course ?? ''));
+	const project = $derived(data.projectById.get(t?.project_id ?? d?.project ?? ''));
 
 	function set(patch: Record<string, unknown>) {
 		if (id) onchange(id, patch);
@@ -86,10 +86,10 @@
 	/** What it waits on: saved for a ticket, picked so far for a draft. */
 	const after = $derived(id ? data.deps.filter((x) => x.item_id === id).map((x) => x.depends_on) : (d?.after ?? []));
 	const titleOf = (tid: string) => data.ticketById.get(tid)?.title ?? '';
-	/** The colour of a ticket's course, for the edge of its chip (as on the board's cards). */
+	/** The colour of a ticket's project, for the edge of its chip (as on the board's cards). */
 	const edge = (tid: string) => {
-		const c = data.courseById.get(data.ticketById.get(tid)?.course_id ?? '');
-		return `--c: ${c ? courseColor(c.color) : 'var(--line-strong)'}`;
+		const c = data.projectById.get(data.ticketById.get(tid)?.project_id ?? '');
+		return `--c: ${c ? projectColor(c.color) : 'var(--line-strong)'}`;
 	};
 	function stopWaiting(tid: string) {
 		if (id) void data.removeDep(id, tid);
@@ -109,7 +109,7 @@
 		const refused = id ? data.ws.notWaitable(id) : null;
 		return data.tickets
 			.filter((c) => !after.includes(c.id) && canWaitOn(c, refused))
-			.filter((c) => !q || `${data.courseById.get(c.course_id)?.code ?? ''} ${c.title}`.toLowerCase().includes(q))
+			.filter((c) => !q || `${data.projectById.get(c.project_id)?.code ?? ''} ${c.title}`.toLowerCase().includes(q))
 			.slice(0, 8);
 	});
 	function findKey(e: KeyboardEvent) {
@@ -135,24 +135,24 @@
 
 	const NEW = '__new';
 	let newCode = $state('');
-	const creatingCourse = $derived(!id && d.course === NEW);
+	const creatingProject = $derived(!id && d.project === NEW);
 
 	async function create(another = board.another) {
 		const text = d.title.trim();
-		if (!text || (creatingCourse && !newCode.trim())) return;
-		if (creatingCourse) {
+		if (!text || (creatingProject && !newCode.trim())) return;
+		if (creatingProject) {
 			const code = newCode.trim();
-			const existing = data.courses.find((c) => c.code.toLowerCase() === code.toLowerCase());
+			const existing = data.projects.find((c) => c.code.toLowerCase() === code.toLowerCase());
 			const cid = existing?.id ?? crypto.randomUUID();
-			// the ticket references the course, so the course is saved first
-			if (!existing) await data.addCourses([{ id: cid, code, name: code }]);
+			// the ticket references the project, so the project is saved first
+			if (!existing) await data.addProjects([{ id: cid, code, name: code }]);
 			if (data.error) return;
-			d.course = cid;
+			d.project = cid;
 			newCode = '';
 		}
 		const newId = crypto.randomUUID();
 		void data.addItems([
-			{ id: newId, course_id: d.course || null, kind: 'other', title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: parseLabels(d.labels) }
+			{ id: newId, project_id: d.project || null, kind: 'other', title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: parseLabels(d.labels) }
 		]);
 		for (const w of d.after) void data.addDep(newId, w);
 		if (another) {
@@ -200,7 +200,7 @@
 		}}
 	>
 		<div class="top">
-			<CourseTag {course} />
+			<ProjectTag {project} />
 			<span class="sp"></span>
 			<button class="btn btn-ghost icon-btn" aria-label={m.ticket_close()} title={`${m.ticket_close()} (Esc)`} onclick={onhide}><Icon name="x" size={16} /></button>
 		</div>
@@ -230,14 +230,14 @@
 
 		<div class="fields" class:locks={locking}>
 			{#if id && t}
-				<span class="l">{m.ticket_course()}</span>
-				<Select ariaLabel={m.ticket_course()} value={t.course_id ?? ''} options={[{ value: '', label: m.course_none() }, ...data.courses.filter((c) => !c.archived || c.id === t.course_id).map((c) => ({ value: c.id, label: c.name, course: c }))]} onchange={(v) => v !== (t.course_id ?? '') && set({ course_id: v || null, branch_id: null })} />
+				<span class="l">{m.ticket_project()}</span>
+				<Select ariaLabel={m.ticket_project()} value={t.project_id ?? ''} options={[{ value: '', label: m.project_none() }, ...data.projects.filter((c) => !c.archived || c.id === t.project_id).map((c) => ({ value: c.id, label: c.name, project: c }))]} onchange={(v) => v !== (t.project_id ?? '') && set({ project_id: v || null, branch_id: null })} />
 			{:else}
-				<span class="l">{m.ticket_course()}</span>
-				<Select ariaLabel={m.ticket_course()} bind:value={d.course} options={[{ value: '', label: m.course_none() }, ...data.courses.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]} />
-				{@render lock('course', m.ticket_course())}
-				{#if creatingCourse}
-					<label class="l" for="tp-newcode">{m.item_course_code()}</label>
+				<span class="l">{m.ticket_project()}</span>
+				<Select ariaLabel={m.ticket_project()} bind:value={d.project} options={[{ value: '', label: m.project_none() }, ...data.projects.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, project: c })), { value: NEW, label: m.item_new_project() }]} />
+				{@render lock('project', m.ticket_project())}
+				{#if creatingProject}
+					<label class="l" for="tp-newcode">{m.item_project_code()}</label>
 					<input id="tp-newcode" class="input" bind:value={newCode} maxlength="24" placeholder="MATH 221" autocomplete="off" />
 					{#if locking}<span></span>{/if}
 				{/if}
@@ -297,7 +297,7 @@
 						<ul id="tp-found" class="found" role="listbox" aria-label={m.ticket_after_search()}>
 							{#each found as c, i (c.id)}
 								<li role="option" aria-selected={i === hi} class:on={i === hi} style={edge(c.id)} onpointerdown={(e) => (e.preventDefault(), pickFound(c.id))} onpointermove={() => (hi = i)}>
-									<span class="fc">{data.courseById.get(c.course_id)?.code}</span>{c.title}
+									<span class="fc">{data.projectById.get(c.project_id)?.code}</span>{c.title}
 								</li>
 							{:else}
 								<li class="none" role="presentation">{m.ticket_after_none()}</li>
@@ -363,9 +363,9 @@
 					{m.ticket_another()}
 				</label>
 				<span class="sp"></span>
-				<button class="btn btn-primary" disabled={!d.title.trim() || (creatingCourse && !newCode.trim())} onclick={() => create()}>{m.ticket_create()}</button>
+				<button class="btn btn-primary" disabled={!d.title.trim() || (creatingProject && !newCode.trim())} onclick={() => create()}>{m.ticket_create()}</button>
 			</div>
-			{#if !data.courses.length}<p class="hint wide">{m.board_no_course()}</p>{/if}
+			{#if !data.projects.length}<p class="hint wide">{m.board_no_project()}</p>{/if}
 		{:else}
 			<button class="btn btn-ghost del" title={m.ticket_delete()} onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
 		{/if}

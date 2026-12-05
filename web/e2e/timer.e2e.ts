@@ -42,7 +42,7 @@ test('the buttons are not there for the open stopwatch', async ({ signedIn: page
 
 test('the timer page lists the work planned today: tick it there, or pick it to time', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
-	await page.keyboard.press('n'); // a second one, in the same course
+	await page.keyboard.press('n'); // a second one, in the same project
 	const dialog = page.getByRole('dialog', { name: 'New item' });
 	await dialog.getByLabel('Title').fill('Reading');
 	await dialog.getByRole('button', { name: 'Add to plan' }).click();

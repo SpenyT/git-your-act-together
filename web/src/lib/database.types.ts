@@ -37,6 +37,26 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"branches": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"project_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string,"project_id": string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"project_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "branches_project_id_user_id_fkey"
+      columns: ["project_id","user_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","user_id"]
+    }
+                  ]
                 },"busy_blocks": {
                   Row: {
                     "calendar_id": string,"date": string,"minutes": number,"user_id": string
@@ -54,26 +74,6 @@ export type Database = {
       columns: ["calendar_id","user_id"]
 isOneToOne: false
       referencedRelation: "calendars"
-      referencedColumns: ["id","user_id"]
-    }
-                  ]
-                },"branches": {
-                  Row: {
-                    "course_id": string,"created_at": string,"id": string,"name": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "course_id": string,"created_at"?: string,"id"?: string,"name": string,"user_id"?: string
-                  }
-                  Update: {
-                    "course_id"?: string,"created_at"?: string,"id"?: string,"name"?: string,"user_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "branches_course_id_user_id_fkey"
-      columns: ["course_id","user_id"]
-isOneToOne: false
-      referencedRelation: "courses"
       referencedColumns: ["id","user_id"]
     }
                   ]
@@ -111,20 +111,6 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
-                },"courses": {
-                  Row: {
-                    "archived": boolean,"code": string,"color": string,"created_at": string,"id": string,"name": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "archived"?: boolean,"code": string,"color"?: string,"created_at"?: string,"id"?: string,"name": string,"user_id"?: string
-                  }
-                  Update: {
-                    "archived"?: boolean,"code"?: string,"color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"user_id"?: string
-                  }
-                  Relationships: [
-                    
-                  ]
                 },"day_overrides": {
                   Row: {
                     "date": string,"minutes": number,"user_id": string
@@ -135,6 +121,20 @@ isOneToOne: false
                   }
                   Update: {
                     "date"?: string,"minutes"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"devices": {
+                  Row: {
+                    "created_at": string,"id": string,"label": string,"last_seen_at": string,"revoked_at": string | null,"session_id": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"label": string,"last_seen_at"?: string,"revoked_at"?: string | null,"session_id"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"label"?: string,"last_seen_at"?: string,"revoked_at"?: string | null,"session_id"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -152,14 +152,14 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "item_deps_item_id_user_id_fkey"
-      columns: ["item_id","user_id"]
+      foreignKeyName: "item_deps_depends_on_user_id_fkey"
+      columns: ["depends_on","user_id"]
 isOneToOne: false
       referencedRelation: "items"
       referencedColumns: ["id","user_id"]
     },{
-      foreignKeyName: "item_deps_depends_on_user_id_fkey"
-      columns: ["depends_on","user_id"]
+      foreignKeyName: "item_deps_item_id_user_id_fkey"
+      columns: ["item_id","user_id"]
 isOneToOne: false
       referencedRelation: "items"
       referencedColumns: ["id","user_id"]
@@ -167,23 +167,49 @@ isOneToOne: false
                   ]
                 },"items": {
                   Row: {
-                    "course_id": string | null,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string | null,"est_minutes": number,"id": string,"kind": Database["public"]['Enums']["item_kind"],"notes": string | null,"title": string,"user_id": string,"parent_id": string | null,"branch_id": string | null,"unblocked": boolean,"status": Database["public"]['Enums']["ticket_status"],"priority": number,"labels": string[]
+                    "branch_id": string | null,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string | null,"est_minutes": number,"id": string,"kind": Database["public"]['Enums']["item_kind"],"labels": (string)[],"notes": string | null,"parent_id": string | null,"priority": number,"project_id": string | null,"status": Database["public"]['Enums']["ticket_status"],"title": string,"unblocked": boolean,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "course_id"?: string | null,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes": number,"id"?: string,"kind": Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title": string,"user_id"?: string,"parent_id"?: string | null,"branch_id"?: string | null,"unblocked"?: boolean,"status"?: Database["public"]['Enums']["ticket_status"],"priority"?: number,"labels"?: string[]
+                    "branch_id"?: string | null,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes": number,"id"?: string,"kind": Database["public"]['Enums']["item_kind"],"labels"?: (string)[],"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title": string,"unblocked"?: boolean,"user_id"?: string
                   }
                   Update: {
-                    "course_id"?: string | null,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["item_kind"],"notes"?: string | null,"title"?: string,"user_id"?: string,"parent_id"?: string | null,"branch_id"?: string | null,"unblocked"?: boolean,"status"?: Database["public"]['Enums']["ticket_status"],"priority"?: number,"labels"?: string[]
+                    "branch_id"?: string | null,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["item_kind"],"labels"?: (string)[],"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title"?: string,"unblocked"?: boolean,"user_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "items_course_id_user_id_fkey"
-      columns: ["course_id","user_id"]
+      foreignKeyName: "items_branch_id_user_id_fkey"
+      columns: ["branch_id","user_id"]
 isOneToOne: false
-      referencedRelation: "courses"
+      referencedRelation: "branches"
+      referencedColumns: ["id","user_id"]
+    },{
+      foreignKeyName: "items_parent_id_user_id_fkey"
+      columns: ["parent_id","user_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","user_id"]
+    },{
+      foreignKeyName: "items_project_id_user_id_fkey"
+      columns: ["project_id","user_id"]
+isOneToOne: false
+      referencedRelation: "projects"
       referencedColumns: ["id","user_id"]
     }
+                  ]
+                },"layouts": {
+                  Row: {
+                    "desktop": Json | null,"phone": Json | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "desktop"?: Json | null,"phone"?: Json | null,"user_id"?: string
+                  }
+                  Update: {
+                    "desktop"?: Json | null,"phone"?: Json | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"logs": {
                   Row: {
@@ -205,6 +231,20 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
+                },"mcp_grants": {
+                  Row: {
+                    "client_id": string,"client_name": string | null,"created_at": string,"sealed_key": string | null,"timezone": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id": string,"client_name"?: string | null,"created_at"?: string,"sealed_key"?: string | null,"timezone"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "client_id"?: string,"client_name"?: string | null,"created_at"?: string,"sealed_key"?: string | null,"timezone"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"pins": {
                   Row: {
                     "created_at": string,"date": string,"item_id": string,"minutes": number,"user_id": string
@@ -225,18 +265,20 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
-                },"mcp_grants": {
+                },"projects": {
                   Row: {
-                    "client_id": string,"client_name": string | null,"created_at": string,"sealed_key": string | null,"timezone": string,"user_id": string
+                    "archived": boolean,"code": string,"color": string,"created_at": string,"id": string,"name": string,"note": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_id": string,"client_name"?: string | null,"created_at"?: string,"sealed_key"?: string | null,"timezone"?: string,"user_id"?: string
+                    "archived"?: boolean,"code": string,"color"?: string,"created_at"?: string,"id"?: string,"name": string,"note"?: string | null,"user_id"?: string
                   }
                   Update: {
-                    "client_id"?: string,"client_name"?: string | null,"created_at"?: string,"sealed_key"?: string | null,"timezone"?: string,"user_id"?: string
+                    "archived"?: boolean,"code"?: string,"color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"note"?: string | null,"user_id"?: string
                   }
-                  Relationships: []
+                  Relationships: [
+                    
+                  ]
                 },"skips": {
                   Row: {
                     "date": string,"item_id": string,"user_id": string
@@ -257,18 +299,6 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
-                },"layouts": {
-                  Row: {
-                    "desktop": Json | null,"phone": Json | null,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "desktop"?: Json | null,"phone"?: Json | null,"user_id"?: string
-                  }
-                  Update: {
-                    "desktop"?: Json | null,"phone"?: Json | null,"user_id"?: string
-                  }
-                  Relationships: []
                 },"study": {
                   Row: {
                     "count_up": boolean,"elapsed_ms": number,"extra_ms": number,"focus_min": number,"item_id": string | null,"long_every": number,"long_min": number,"phase": string,"round": number,"run_id": string,"short_min": number,"sound": string,"started_at": string | null,"user_id": string
@@ -300,19 +330,9 @@ isOneToOne: false
                   Update: {
                     "asked_at"?: string,"kdf"?: string | null,"kdf_params"?: Json | null,"kdf_salt"?: string | null,"user_id"?: string,"wrapped_by_passphrase"?: string | null,"wrapped_by_recovery"?: string | null,"wrapped_previous"?: string | null
                   }
-                  Relationships: []
-                },"devices": {
-                  Row: {
-                    "created_at": string,"id": string,"label": string,"last_seen_at": string,"revoked_at": string | null,"session_id": string | null,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "created_at"?: string,"id"?: string,"label": string,"last_seen_at"?: string,"revoked_at"?: string | null,"session_id"?: string | null,"user_id"?: string
-                  }
-                  Update: {
-                    "created_at"?: string,"id"?: string,"label"?: string,"last_seen_at"?: string,"revoked_at"?: string | null,"session_id"?: string | null,"user_id"?: string
-                  }
-                  Relationships: []
+                  Relationships: [
+                    
+                  ]
                 },"vault_passkeys": {
                   Row: {
                     "created_at": string,"credential_id": string,"label": string,"user_id": string,"wrapped_key": string
@@ -324,22 +344,27 @@ isOneToOne: false
                   Update: {
                     "created_at"?: string,"credential_id"?: string,"label"?: string,"user_id"?: string,"wrapped_key"?: string
                   }
-                  Relationships: []
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            "revoke_device":
-{ Args: { "device": string }; Returns: undefined
-                           },"ping":
+            "agent_ok":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"ping":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"revoke_device":
+{ Args: { "device": string }; Returns: undefined
                            }
           }
           Enums: {
-            "item_kind": "exam"|"assignment"|"reading"|"project"|"other"
-            "ticket_status": "todo"|"doing"|"review"|"done"
+            "item_kind": "exam"|"assignment"|"reading"|"project"|"other","ticket_status": "todo"|"doing"|"review"|"done"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -459,8 +484,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "item_kind": ["exam", "assignment", "reading", "project", "other"],
-            "ticket_status": ["todo", "doing", "review", "done"]
+            "item_kind": ["exam", "assignment", "reading", "project", "other"],"ticket_status": ["todo", "doing", "review", "done"]
           }
         }
 } as const

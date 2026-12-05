@@ -6,7 +6,7 @@ const line = (page: import('@playwright/test').Page) => page.getByRole('combobox
 
 test('commits show up in the log with a hash, and subtasks and waits are saved', async ({ signedIn: page }) => {
 	const saved = watchSaves(page);
-	await addFirstItem(page, 'Warm-up'); // creates the course
+	await addFirstItem(page, 'Warm-up'); // creates the project
 	const log = page.getByRole('complementary', { name: 'git log' });
 	await expect(log.getByText('add: Warm-up')).toBeVisible();
 	await expect(log.locator('.sha').first()).toHaveText(/^[0-9a-f]{7}$/);
@@ -69,33 +69,33 @@ test('checkout sets where new commits go and where they land', async ({ signedIn
 	await expect(page.locator('.head')).toHaveText('(TEST 101/labs)');
 });
 
-test('a first commit makes its course instead of opening the form', async ({ signedIn: page }) => {
+test('a first commit makes its project instead of opening the form', async ({ signedIn: page }) => {
 	const saved = watchSaves(page);
 	const sheet = page.getByRole('dialog', { name: 'New item' });
-	// with no courses yet, a course-looking word starts one, and the line says so
+	// with no projects yet, a project-looking word starts one, and the line says so
 	await line(page).fill('"Lab report" 3h MATH221');
-	await expect(page.locator('.lint .hint')).toContainText('Creates the course MATH221.');
+	await expect(page.locator('.lint .hint')).toContainText('Creates the project MATH221.');
 	await line(page).press('Enter');
 	await expect(sheet).toBeHidden();
 	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lab report');
 
-	// both were saved: the course and the item are there after a reload
+	// both were saved: the project and the item are there after a reload
 	await saved();
 	await page.reload();
 	await expect(page.getByRole('region', { name: "Today's plan" }).getByText('MATH221')).toBeVisible();
 	await expect(page.getByRole('region', { name: "Today's plan" }).getByRole('checkbox', { name: /Mark Lab report done/ })).toBeVisible();
 
-	// a second course is named on purpose, with @
+	// a second project is named on purpose, with @
 	await line(page).fill('"Essay" @ENGL110');
-	await expect(page.locator('.lint .hint')).toContainText('Creates the course ENGL110.');
+	await expect(page.locator('.lint .hint')).toContainText('Creates the project ENGL110.');
 	await line(page).press('Enter');
 	await expect(sheet).toBeHidden();
 	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Essay');
 });
 
-test('with no course and no course code, the line says what is missing and never opens the form', async ({ signedIn: page }) => {
+test('with no project and no project code, the line says what is missing and never opens the form', async ({ signedIn: page }) => {
 	await line(page).fill('Read chapter 4');
-	await expect(page.locator('.lint .error')).toContainText('Add a course code, like MATH221');
+	await expect(page.locator('.lint .error')).toContainText('Add a project code, like MATH221');
 	await expect(page.getByRole('button', { name: /Fix 1 to commit/ })).toBeVisible();
 	await line(page).press('Enter');
 	await expect(page.getByRole('dialog', { name: 'New item' })).toBeHidden();
@@ -132,7 +132,7 @@ test('a slash lists the commands, narrows as you type, and Tab completes', async
 	await line(page).press('Tab');
 	await expect(line(page)).toHaveValue('/checkout ');
 
-	// the course is the next thing it offers; Tab takes it, and Enter (nothing arrowed) runs the line
+	// the project is the next thing it offers; Tab takes it, and Enter (nothing arrowed) runs the line
 	await expect(menu(page).getByRole('option', { name: /TEST 101/ })).toBeVisible();
 	await line(page).press('Tab');
 	await expect(line(page)).toHaveValue('/checkout TEST101 ');
@@ -155,7 +155,7 @@ test('a tap on a row completes it, and Escape hides the menu until the next key'
 	await expect(menu(page)).toBeVisible();
 });
 
-test('every project it could join is offered after -p, and only the typed course after -c', async ({ signedIn: page }) => {
+test('every project it could join is offered after -p, and only the typed project after -c', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	await line(page).fill('"Midterm 2" exam 10h dec 20');
 	await line(page).press('Enter');

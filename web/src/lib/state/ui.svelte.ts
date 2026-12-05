@@ -16,11 +16,11 @@ import { record, redo, undo } from './history.js';
  *   or a warning (tone "error") for something that was refused.
  * - now: the clock, ticking each second while the study timer runs.
  * - prefill: what the commit bar already understood, for the sheet when it opens empty.
- * - head: the course (and branch) new commits default to, like git's HEAD. Kept per device.
+ * - head: the project (and branch) new commits default to, like git's HEAD. Kept per device.
  */
 export const ui = $state<{
 	adding: boolean;
-	prefill?: { title: string; minutes?: number; due?: string; courseId?: string; kind?: Kind } | null;
+	prefill?: { title: string; minutes?: number; due?: string; projectId?: string; kind?: Kind } | null;
 	editing: string | null;
 	keys: boolean;
 	search: boolean;
@@ -30,20 +30,21 @@ export const ui = $state<{
 	intro: boolean;
 	notice: { text: string; undo?: () => void; redo?: () => void; tone?: 'error' } | null;
 	now: number;
-	head: { course: string | null; branch: string | null };
+	head: { project: string | null; branch: string | null };
 }>({ adding: false, editing: null, keys: false, search: false, focusCommit: false, layoutEdit: false, settingsAt: '', intro: true, notice: null, now: Date.now(), head: readHead() });
 
-function readHead(): { course: string | null; branch: string | null } {
+function readHead(): { project: string | null; branch: string | null } {
 	try {
 		const h = JSON.parse(localStorage.getItem('head') ?? '');
-		return { course: typeof h.course === 'string' ? h.course : null, branch: typeof h.branch === 'string' ? h.branch : null };
+		const project = h.project ?? h.course; // saved before projects were called courses
+		return { project: typeof project === 'string' ? project : null, branch: typeof h.branch === 'string' ? h.branch : null };
 	} catch {
-		return { course: null, branch: null }; // no storage, or nothing saved yet
+		return { project: null, branch: null }; // no storage, or nothing saved yet
 	}
 }
-/** Point HEAD at a course (and branch). */
-export function setHead(course: string | null, branch: string | null = null) {
-	ui.head = { course, branch };
+/** Point HEAD at a project (and branch). */
+export function setHead(project: string | null, branch: string | null = null) {
+	ui.head = { project, branch };
 	try {
 		localStorage.setItem('head', JSON.stringify(ui.head));
 	} catch {
