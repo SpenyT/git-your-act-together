@@ -39,7 +39,8 @@
 	const open = $derived(ui.adding || !!item);
 	const logged = $derived(item ? (data.loggedByItem.get(item.id) ?? 0) : 0);
 	const kids = $derived(item ? data.items.filter((i) => i.parent_id === item.id) : []);
-	const isSubtask = $derived(!!item?.parent_id);
+	// sub-items go three levels deep
+	const canSplit = $derived(!!item && !data.canNest(null, item.id));
 	const branches = $derived(creating ? [] : data.branches.filter((b) => b.project_id === projectId));
 	/** What this item waits on: saved for an existing item, picked so far for a new one. */
 	const waitingOn = $derived(item ? data.deps.filter((d) => d.item_id === item.id).map((d) => d.depends_on) : waits);
@@ -100,10 +101,10 @@
 	function markDone() {
 		if (!item) return;
 		const { id, title: t } = item;
-		const at = new Date().toISOString();
-		void data.updateItem(id, { done_at: at });
+		const done = { done_at: new Date().toISOString() };
+		let undo = data.changeItem(id, done);
 		close();
-		act(m.item_marked_done_toast({ title: t }), { undo: () => data.updateItem(id, { done_at: null }), redo: () => data.updateItem(id, { done_at: at }) });
+		act(m.item_marked_done_toast({ title: t }), { undo: () => undo(), redo: () => (undo = data.changeItem(id, done)) });
 	}
 	// Log real study time: more than planned gets you ahead (the plan shrinks), and
 	// "this finishes it" closes the item even if it took less than estimated.
@@ -115,18 +116,18 @@
 		const minutes = Math.round(logHours * 60);
 		const day = data.today;
 		let logId = data.logWork(id, minutes, day);
-		const at = new Date().toISOString();
+		const done = { done_at: new Date().toISOString() };
 		const closes = finishes;
-		if (closes) void data.updateItem(id, { done_at: at });
+		let undo = closes ? data.changeItem(id, done) : () => {};
 		close();
 		act((closes ? m.item_logged_done_toast : m.item_logged_toast)({ time: fmtMinutes(minutes), title: t }), {
 			undo: () => {
 				void data.unlog(logId);
-				if (closes) void data.updateItem(id, { done_at: null });
+				undo();
 			},
 			redo: () => {
 				logId = data.logWork(id, minutes, day);
-				if (closes) void data.updateItem(id, { done_at: at });
+				if (closes) undo = data.changeItem(id, done);
 			}
 		});
 	}
@@ -351,7 +352,7 @@
 			{/if}
 		</fieldset>
 
-		{#if item && !isSubtask}
+		{#if item && canSplit}
 			<fieldset class="field">
 				<legend class="label">{m.item_subtasks()}</legend>
 				<p class="hint-text">{m.item_subtasks_help()}</p>

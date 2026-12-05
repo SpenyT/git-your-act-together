@@ -30,7 +30,8 @@ export interface Snapshot {
 }
 
 /** Why a change to the shape is refused (a message key: `rule_<code>`). */
-export type Rule = 'self_ref' | 'tree_cycle' | 'too_deep' | 'own_tree' | 'dep_cycle' | 'unknown';
+export const RULES = ['self_ref', 'tree_cycle', 'too_deep', 'own_tree', 'dep_cycle', 'unknown'] as const;
+export type Rule = (typeof RULES)[number];
 
 /** Minutes for an item with everything inside it, or a project with everything in it; each counted once. */
 export interface Load {

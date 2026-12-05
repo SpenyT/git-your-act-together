@@ -857,7 +857,7 @@ impl Context {
         explicit.push("parent");
         out.parent_id = Some(p.id.clone());
         if self.tree().can_nest(None, &p.id) == Err(Rule::TooDeep) {
-            push(&mut f.diags, Level::Error, "parent_is_subtask", span, &[("title", p.title.clone())]);
+            push(&mut f.diags, Level::Error, "too_deep", span, &[("title", p.title.clone())]);
         }
         if f.project.is_some_and(|c| c.id != p.project_id) {
             push(&mut f.diags, Level::Error, "parent_other_project", span, &[("title", p.title.clone())]);
@@ -1508,10 +1508,14 @@ mod tests {
     }
 
     #[test]
-    fn subtasks_stay_one_level() {
+    fn sub_items_go_three_levels_deep() {
         let mut c = ctx();
         c.items[1].parent_id = Some("mid".into());
-        assert!(codes(&c.parse("x in \"Lab 5\"")).contains(&"parent_is_subtask"));
+        assert!(!codes(&c.parse("x in \"Lab 5\"")).contains(&"too_deep"), "a third level is fine");
+        let l = &c.items[1];
+        let deeper = ItemIn { id: "deep".into(), title: "Lab 5 part".into(), parent_id: Some(l.id.clone()), project_id: l.project_id.clone(), branch_id: None, due: l.due.clone(), kind: String::new(), hash: "88bb00cc22".into(), done: false };
+        c.items.push(deeper);
+        assert!(codes(&c.parse("x in \"Lab 5 part\"")).contains(&"too_deep"));
         assert!(codes(&c.parse("x in \"Essay\" MATH221")).contains(&"parent_other_project"));
     }
 

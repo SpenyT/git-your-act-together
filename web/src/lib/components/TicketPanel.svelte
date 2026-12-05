@@ -68,7 +68,9 @@
 	// (read through primitives, so a refresh that brings the same values back leaves what is being typed alone)
 	const tTitle = $derived(t?.title ?? '');
 	const tNotes = $derived(t?.notes ?? '');
-	const tEst = $derived(t?.est_minutes ?? 60);
+	/** A ticket with sub-items: its estimate is theirs added up, kept by the database. */
+	const holds = $derived(!!t && data.tickets.some((i) => i.parent_id === t.id));
+	const tEst = $derived(t ? (holds ? (data.facts.items[t.id]?.est ?? t.est_minutes) : t.est_minutes) : 60);
 	$effect(() => void (title = tTitle));
 	$effect(() => void (notes = tNotes));
 	$effect(() => void (est = tEst));
@@ -228,7 +230,7 @@
 		<div class="fields" class:locks={locking}>
 			{#if id && t}
 				<span class="l">{m.ticket_project()}</span>
-				<Select ariaLabel={m.ticket_project()} value={t.project_id ?? ''} options={[{ value: '', label: m.project_none() }, ...data.projects.filter((c) => !c.archived || c.id === t.project_id).map((c) => ({ value: c.id, label: c.name, project: c }))]} onchange={(v) => v !== (t.project_id ?? '') && set({ project_id: v || null, branch_id: null })} />
+				<Select ariaLabel={m.ticket_project()} disabled={!!t.parent_id} value={t.project_id ?? ''} options={[{ value: '', label: m.project_none() }, ...data.projects.filter((c) => !c.archived || c.id === t.project_id).map((c) => ({ value: c.id, label: c.name, project: c }))]} onchange={(v) => v !== (t.project_id ?? '') && set({ project_id: v || null, branch_id: null })} />
 			{:else}
 				<span class="l">{m.ticket_project()}</span>
 				<Select ariaLabel={m.ticket_project()} bind:value={d.project} options={[{ value: '', label: m.project_none() }, ...data.projects.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, project: c })), { value: NEW, label: m.item_new_project() }]} />
@@ -322,8 +324,10 @@
 					type="number"
 					min="5"
 					step="5"
+					readonly={holds}
+					title={holds ? m.item_hours_sum() : undefined}
 					bind:value={() => (id ? est : d.est), (v) => (id ? (est = v) : (d.est = v))}
-					onchange={() => id && est >= 5 && est !== t?.est_minutes && set({ est_minutes: Math.round(est) })}
+					onchange={() => id && !holds && est >= 5 && est !== t?.est_minutes && set({ est_minutes: Math.round(est) })}
 				/>
 				<span class="unit">min</span>
 			</div>

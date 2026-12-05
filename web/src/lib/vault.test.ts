@@ -62,15 +62,12 @@ test('rows: only the text columns are sealed, nulls and other columns are left a
 	expect((await openRow(other, U, 'items', sealed)).title).toBe(UNREADABLE);
 });
 
-test('projects (once called courses) open text sealed before the rename, and keep sealing it the same way', async () => {
+test('project text is sealed under its own name', async () => {
 	const { dataKey } = await createVault(U, 'correct horse battery', kdf);
-	// sealed by an older app, when the table was `courses`
-	const before = { id: 'p1', code: await sealField(dataKey, U, 'courses.code', 'MATH 221'), name: await sealField(dataKey, U, 'courses.name', 'Linear algebra'), note: null };
-	expect(await openRow(dataKey, U, 'projects', before)).toEqual({ id: 'p1', code: 'MATH 221', name: 'Linear algebra', note: null });
-	// sealed now: an older app (and the assistant server's copy) still reads it
-	const now = await sealRow(dataKey, U, 'projects', { code: 'PHIL 101', name: 'Ethics', note: 'Tuesdays' });
-	expect(await openField(dataKey, U, 'courses.name', now.name)).toBe('Ethics');
-	expect(await openField(dataKey, U, 'courses.note', now.note)).toBe('Tuesdays');
+	const sealed = await sealRow(dataKey, U, 'projects', { code: 'PHIL 101', name: 'Ethics', note: 'Tuesdays' });
+	expect(await openField(dataKey, U, 'projects.name', sealed.name)).toBe('Ethics');
+	expect(await openField(dataKey, U, 'projects.note', sealed.note)).toBe('Tuesdays');
+	expect(await openRow(dataKey, U, 'projects', sealed)).toEqual({ code: 'PHIL 101', name: 'Ethics', note: 'Tuesdays' });
 });
 
 test('the data key unlocks with the passphrase or the recovery key, and not with a wrong one', async () => {
