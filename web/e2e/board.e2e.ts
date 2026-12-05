@@ -48,7 +48,8 @@ test('the board: My board holds the planner, the Backlog what is not picked up, 
 	await page.getByRole('link', { name: 'My board' }).click();
 	await expect(todo.getByText('Ask the TA')).toBeVisible();
 
-	// keys: select it, then 2 sends it to Doing
+	// keys: select it, then 2 sends it to Doing (a click on the ticket that is already open would unselect it, so close it first)
+	await page.keyboard.press('Escape');
 	await todo.getByText('Ask the TA').click();
 	await expect(page.getByRole('complementary', { name: 'Ask the TA' })).toBeVisible();
 	await page.keyboard.press('2');
@@ -136,6 +137,7 @@ test('a new ticket starts with no course, and a course can be set on it afterwar
 	await page.keyboard.press('g');
 	await page.keyboard.press('b');
 	const todo = page.getByRole('region', { name: 'To do' });
+	await expect(todo.getByText('Warm-up')).toBeVisible();
 
 	await page.keyboard.press('c');
 	const draft = page.getByRole('complementary', { name: 'New ticket' });
