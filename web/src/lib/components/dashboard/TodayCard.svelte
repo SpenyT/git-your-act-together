@@ -76,7 +76,7 @@
 		const when = relativeDay(localDate(item.due_at), today);
 		return {
 			text: (item.kind === 'exam' ? m.due_exam : m.due_due)({ when }),
-			urgent: daysBetween(today, lastWorkDay(item, today)) <= 1
+			urgent: daysBetween(today, lastWorkDay(item, today, data.isExam(item.id))) <= 1
 		};
 	}
 	const pct = (m: number) => (capacity ? Math.min(100, (m / capacity) * 100) : 0);

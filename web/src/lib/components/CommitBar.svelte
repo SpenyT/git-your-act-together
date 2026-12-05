@@ -12,8 +12,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { act, notify, setHead, ui } from '#lib/state/ui.svelte.js';
-	import { buildPlanInput } from '#lib/state/plan-input.js';
-	import { commitContext, plan as computePlan, type CommitCompletion, type CommitDiag, type CommitParse, type CommitSuggestion, type Kind } from '#lib/engine/index.js';
+	import { buildPlanInput, buildSnapshot } from '#lib/state/plan-input.js';
+	import { commitContext, workspace, type CommitCompletion, type CommitDiag, type CommitParse, type CommitSuggestion, type Kind } from '#lib/engine/index.js';
 	import { buildContext, lintMessage, segments } from '#lib/commit.js';
 	import { dayMonth, fmtMinutes, relativeDay, shortWeekday } from '#lib/date.js';
 	import { kindLabel } from '#lib/labels.js';
@@ -223,21 +223,13 @@
 			created_at: ''
 		};
 		const waits: Row<'item_deps'>[] = p.after.map((a) => ({ user_id: '', item_id: '__draft', depends_on: a, created_at: '' }));
-		// (not `{ ...data }`: a class's reactive fields aren't own properties, so they wouldn't be copied)
-		const input = buildPlanInput(
-			{
-				items: [...data.items, draft],
-				logs: data.logs,
-				availability: data.availability,
-				overrides: data.overrides,
-				pins: data.pins,
-				deps: [...data.deps, ...waits],
-				skips: data.skips,
-				busyByDate: data.busyByDate
-			},
-			data.today
-		);
-		return computePlan(input).overloaded.find((o) => o.item_id === '__draft') ?? null;
+		// a workspace of its own, with the draft in it (freed right away: this runs on every keystroke)
+		const ws = workspace(buildSnapshot({ courses: data.courses, items: [...data.tickets, draft], logs: data.logs, deps: [...data.deps, ...waits] }));
+		try {
+			return ws.plan({ ...buildPlanInput(data, data.today), prev: [] }).overloaded.find((o) => o.item_id === '__draft') ?? null;
+		} finally {
+			ws.free();
+		}
 	});
 
 	const rank = { error: 0, warning: 1, hint: 2 } as const;

@@ -114,7 +114,8 @@
 	}
 
 	// ---- Clicking a card: open it, fill the draft's course, or pick it for After ------------------
-	const canPick = (t: Ticket) => canWaitOn(t, sel, data.tickets, data.deps);
+	const refused = $derived(sel ? data.ws.notWaitable(sel) : null);
+	const canPick = (t: Ticket) => canWaitOn(t, refused);
 	/** What After holds right now, for the ticket or the draft being edited. */
 	const picked = $derived(sel ? data.deps.filter((d) => d.item_id === sel).map((d) => d.depends_on) : (draft?.after ?? []));
 	function clickCard(t: Ticket) {

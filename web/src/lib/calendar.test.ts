@@ -18,12 +18,12 @@ test('shiftMonth crosses years both ways', () => {
 
 test('pins allowed from today to the last work day only', () => {
 	const due = new Date(2026, 11, 4, 18, 0).toISOString(); // Fri Dec 4
-	const exam = { kind: 'exam', due_at: due } as Item;
-	const lab = { kind: 'assignment', due_at: due } as Item;
+	const it = { due_at: due } as Item;
 	const today = '2026-12-01';
-	expect(canPin(exam, '2026-11-30', today)).toBe(false); // past
-	expect(canPin(exam, '2026-12-03', today)).toBe(true);
-	expect(canPin(exam, '2026-12-04', today)).toBe(false); // exam day itself
-	expect(canPin(lab, '2026-12-04', today)).toBe(true); // assignments can be worked on the due day
-	expect(canPin(lab, '2026-12-05', today)).toBe(false);
+	// exam study (an exam, or part of one: the engine decides) stops the day before
+	expect(canPin(it, '2026-11-30', today, true)).toBe(false); // past
+	expect(canPin(it, '2026-12-03', today, true)).toBe(true);
+	expect(canPin(it, '2026-12-04', today, true)).toBe(false); // exam day itself
+	expect(canPin(it, '2026-12-04', today, false)).toBe(true); // other work can be done on the due day
+	expect(canPin(it, '2026-12-05', today, false)).toBe(false);
 });

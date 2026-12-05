@@ -1,9 +1,10 @@
-// Loads a user's rows and computes their plan with the same code as the app: buildPlanInput and
-// the Rust engine, both copied into ./vendor by `npm run vendor:mcp` (web/scripts/vendor-mcp.mjs).
+// Loads a user's rows and computes their plan with the same code as the app: buildSnapshot,
+// buildPlanInput and the Rust engine (whose workspace owns every rule about the shape of the work),
+// all copied into ./vendor by `npm run vendor:mcp` (web/scripts/vendor-mcp.mjs).
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { initSync, plan as wasmPlan } from './vendor/engine.js';
+import { initSync, Workspace } from './vendor/engine.js';
 import { WASM_BASE64 } from './vendor/engine-wasm.ts';
-import { buildPlanInput } from './vendor/plan-input.ts';
+import { buildPlanInput, buildSnapshot } from './vendor/plan-input.ts';
 
 // deno-lint-ignore no-explicit-any
 export type Row = Record<string, any>;
@@ -12,6 +13,21 @@ export interface Plan {
 	days: { date: string; capacity: number; used: number; chunks: { item_id: string; minutes: number; pinned: boolean }[] }[];
 	overloaded: { item_id: string; minutes: number; reason: 'capacity' | 'waiting' }[];
 	cyclic: string[];
+	/** Waits on open work with no due date: the planner can't order around them. */
+	unplanned_waits: { item_id: string; waits_on: string }[];
+}
+
+interface Load {
+	est: number;
+	logged: number;
+	remaining: number;
+	open: number;
+}
+
+/** The engine's totals, each minute counted once (see engine/src/workspace.rs). */
+export interface Facts {
+	items: Record<string, Load & { depth: number; exam: boolean; root_project: string | null }>;
+	projects: Record<string, Load>;
 }
 
 export interface Data {
@@ -70,7 +86,13 @@ export async function loadData(db: SupabaseClient, decrypt: (table: 'courses' | 
 	return { courses, items, logs, availability, overrides, pins, deps, skips, busyByDate };
 }
 
-export function computePlan(data: Data, today: string, tz: string): Plan {
+/** The plan and the totals, from one workspace. */
+export function computePlan(data: Data, today: string, tz: string): { plan: Plan; facts: Facts } {
 	engine();
-	return JSON.parse(wasmPlan(JSON.stringify(buildPlanInput(data, today, dayIn(tz)))));
+	const ws = new Workspace(JSON.stringify(buildSnapshot(data, dayIn(tz))));
+	try {
+		return { plan: JSON.parse(ws.plan(JSON.stringify(buildPlanInput(data, today)))), facts: JSON.parse(ws.rollup()) };
+	} finally {
+		ws.free();
+	}
 }

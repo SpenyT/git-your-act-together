@@ -1,15 +1,54 @@
 // Typed wrapper over the Rust/WASM engine (built by `npm run build:wasm` into ./pkg).
-import init, { plan as wasmPlan, validate_import, sha1 as wasmSha1, derive_key, CommitContext } from './pkg/engine.js';
+import init, { validate_import, sha1 as wasmSha1, derive_key, CommitContext, Workspace } from './pkg/engine.js';
 
 export type Kind = 'exam' | 'assignment' | 'reading' | 'project' | 'other';
 
+/** The shape of the work, as the engine reads it (engine/src/workspace.rs). */
+export interface Snapshot {
+	projects: { id: string; parent_id: string | null }[];
+	items: {
+		id: string;
+		project_id: string | null;
+		parent_id: string | null;
+		/** Local "YYYY-MM-DD"; null for a backlog item, which is never planned. */
+		due: string | null;
+		est: number;
+		/** Minutes logged on the item itself. */
+		logged: number;
+		done: boolean;
+		/** An exam itself; what's inside it is exam study too. */
+		exam: boolean;
+		difficulty: number;
+		unblocked: boolean;
+	}[];
+	/** [item, waits on] */
+	deps: [string, string][];
+}
+
+/** Why a change to the shape is refused (a message key: `rule_<code>`). */
+export type Rule = 'self_ref' | 'tree_cycle' | 'too_deep' | 'own_tree' | 'dep_cycle' | 'unknown';
+
+/** Minutes for an item with everything inside it, or a project with everything in it; each counted once. */
+export interface Load {
+	est: number;
+	logged: number;
+	remaining: number;
+	/** Leaves still to do: not done, with time left. */
+	open: number;
+}
+
+export interface Rollup {
+	items: Record<string, Load & { depth: number; exam: boolean; root_project: string | null }>;
+	projects: Record<string, Load>;
+}
+
+/** The planner's days. The workspace fills in the items. */
 export interface PlanInput {
 	/** Local "YYYY-MM-DD" */
 	today: string;
 	/** Minutes available per weekday, index 0 = Sunday */
 	weekly: number[];
 	overrides?: Record<string, number>;
-	items: { id: string; due: string; remaining: number; difficulty: number; kind: Kind; deps?: string[]; unblocked?: boolean }[];
 	pins?: { item_id: string; date: string; minutes: number }[];
 	/** Days an item must not be planned on ("skip for now"). */
 	skips?: { item_id: string; date: string }[];
@@ -28,6 +67,8 @@ export interface Plan {
 	overloaded: { item_id: string; minutes: number; reason: 'capacity' | 'waiting' }[];
 	/** Items that wait on each other in a loop (their waits are ignored). */
 	cyclic: string[];
+	/** Waits on open work with no due date: the planner can't order around them. */
+	unplanned_waits: { item_id: string; waits_on: string }[];
 }
 
 export interface ImportSubtask {
@@ -157,7 +198,28 @@ let ready: Promise<unknown> | undefined;
 export const initEngine = (loadFetch: typeof fetch = fetch) =>
 	(ready ??= init({ module_or_path: loadFetch(new URL('./pkg/engine_bg.wasm', import.meta.url)) }));
 
-export const plan = (input: PlanInput): Plan => JSON.parse(wasmPlan(JSON.stringify(input)));
+/**
+ * The engine's view of the work: build one per change of the data, then ask it for the plan, the
+ * totals, and whether a change keeps the rules. Freed by the garbage collector (built with
+ * --weak-refs); call free() to let go of it sooner.
+ */
+export function workspace(snapshot: Snapshot) {
+	const ws = new Workspace(JSON.stringify(snapshot));
+	return {
+		plan: (input: PlanInput): Plan => JSON.parse(ws.plan(JSON.stringify(input))),
+		rollup: (): Rollup => JSON.parse(ws.rollup()),
+		/** Why `child` (null: a new item) can't go under `parent`; null if it can. */
+		canNest: (child: string | null, parent: string) => (ws.can_nest(child ?? undefined, parent) ?? null) as Rule | null,
+		/** Why `item` can't wait on `on`; null if it can. */
+		canWait: (item: string, on: string) => (ws.can_wait(item, on) ?? null) as Rule | null,
+		/** Every item `item` can't wait on. */
+		notWaitable: (item: string): Set<string> => new Set(ws.not_waitable(item)),
+		/** The item and everything inside it. */
+		subtree: (id: string): string[] => ws.subtree(id),
+		free: () => ws.free()
+	};
+}
+export type EngineWorkspace = ReturnType<typeof workspace>;
 /** A commit-line reader for this data. Call free() when the data changes or the page goes away. */
 export function commitContext(input: CommitContextInput) {
 	const ctx = new CommitContext(JSON.stringify(input));

@@ -1,8 +1,8 @@
 import type { Json } from '../database.types.js';
-import { plan as computePlan, sha1 } from '../engine/index.js';
+import { sha1, workspace, type Rule } from '../engine/index.js';
 import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
-import { buildPlanInput } from './plan-input.js';
+import { buildPlanInput, buildSnapshot } from './plan-input.js';
 import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
 import { FIELDS, isSealed, openRow, sealRow, UNREADABLE, type Table } from '../vault.js';
 import { vault } from './vault.svelte.js';
@@ -108,12 +108,23 @@ class AppData {
 		this.prev = this.prev.filter((c) => c.item_id !== id);
 	}
 
+	/** The engine's view of every item, project and wait: what decides the plan, the totals and the rules. */
+	ws = $derived(workspace(buildSnapshot({ courses: this.courses, items: this.tickets, logs: this.logs, deps: this.deps })));
+
 	/** Recomputed in WASM whenever any of the above changes. */
 	plan = $derived.by(() => {
-		const plan = computePlan({ ...buildPlanInput(this, this.today), prev: this.prev });
+		const plan = this.ws.plan({ ...buildPlanInput(this, this.today), prev: this.prev });
 		this.prev = plan.days.flatMap((d) => d.chunks.filter((c) => !c.pinned).map((c) => ({ item_id: c.item_id, date: d.date, minutes: c.minutes })));
 		return plan;
 	});
+
+	/** Per item and per project: estimate, logged, remaining and open work, each minute counted once; and each item's depth, exam study and top project. */
+	facts = $derived(this.ws.rollup());
+
+	/** Exam study, its own or its parent's: it ends the day before. */
+	isExam(id: string): boolean {
+		return this.facts.items[id]?.exam ?? false;
+	}
 
 	courseById = $derived(new CourseMap(this.courses.map((c) => [c.id, c])));
 	itemById = $derived(new Map(this.items.map((i) => [i.id, i])));
@@ -515,17 +526,9 @@ class AppData {
 		return child.id;
 	}
 
-	/** Does `from` (transitively) wait on `target`? A dependency that would close a loop is refused. */
-	waitsOn(from: string, target: string): boolean {
-		const seen = new Set<string>();
-		const stack = [from];
-		for (let x = stack.pop(); x !== undefined; x = stack.pop()) {
-			if (x === target) return true;
-			if (seen.has(x)) continue;
-			seen.add(x);
-			for (const d of this.deps) if (d.item_id === x) stack.push(d.depends_on);
-		}
-		return false;
+	/** Why `item` can't wait on `on` (itself, its own parent or sub-item, a loop); null if it can. */
+	canWait(item: string, on: string): Rule | null {
+		return this.ws.canWait(item, on);
 	}
 
 	// ---- Branches, dependencies, skips ----------------------------------------------------------
@@ -547,7 +550,7 @@ class AppData {
 
 	/** `item` waits on `dependsOn`. A merge when they sit on different branches or courses. */
 	addDep(item: string, dependsOn: string) {
-		if (item === dependsOn || this.deps.some((d) => d.item_id === item && d.depends_on === dependsOn)) return;
+		if (this.canWait(item, dependsOn) || this.deps.some((d) => d.item_id === item && d.depends_on === dependsOn)) return;
 		const row: Row<'item_deps'> = { user_id: this.userId, item_id: item, depends_on: dependsOn, created_at: new Date().toISOString() };
 		const t = (id: string) => this.ticketById.get(id)?.title ?? '';
 		return this.save(
@@ -562,7 +565,7 @@ class AppData {
 
 	/** Many waits at once (an import), as one change in the log. Pairs are [item, waits for]. */
 	addDeps(pairs: [string, string][]) {
-		const fresh = pairs.filter(([a, b], i) => a !== b && !this.deps.some((d) => d.item_id === a && d.depends_on === b) && pairs.findIndex(([x, y]) => x === a && y === b) === i);
+		const fresh = pairs.filter(([a, b], i) => !this.canWait(a, b) && !this.deps.some((d) => d.item_id === a && d.depends_on === b) && pairs.findIndex(([x, y]) => x === a && y === b) === i);
 		if (!fresh.length) return;
 		const now = new Date().toISOString();
 		const rows: Row<'item_deps'>[] = fresh.map(([item_id, depends_on]) => ({ user_id: this.userId, item_id, depends_on, created_at: now }));
@@ -647,8 +650,8 @@ class AppData {
 		const parentId = total ? it?.parent_id : undefined;
 		return this.save(
 			() => {
-				// its subtasks go with it
-				this.drop(new Set([id, ...this.tickets.filter((i) => i.parent_id === id).map((i) => i.id)]));
+				// everything inside it goes with it
+				this.drop(new Set(this.ws.subtree(id)));
 				if (parentId) this.tickets = this.tickets.map((i) => (i.id === parentId ? { ...i, est_minutes: total } : i));
 			},
 			async () => {
@@ -666,10 +669,11 @@ class AppData {
 	snapshot(id: string): ItemSnapshot | undefined {
 		const it = this.ticketById.get(id);
 		if (!it) return;
-		const gone = new Set([id, ...this.tickets.filter((i) => i.parent_id === id).map((i) => i.id)]);
+		const order = this.ws.subtree(id); // parents before what's inside them
+		const gone = new Set(order);
 		const parent = it.parent_id ? this.ticketById.get(it.parent_id) : undefined;
 		return {
-			items: this.tickets.filter((i) => gone.has(i.id)).sort((a, b) => Number(!!a.parent_id) - Number(!!b.parent_id)), // parents first
+			items: order.map((x) => this.ticketById.get(x)).filter((x): x is Ticket => !!x),
 			logs: this.logs.filter((l) => gone.has(l.item_id)),
 			pins: this.pins.filter((p) => gone.has(p.item_id)),
 			skips: this.skips.filter((s) => gone.has(s.item_id)),

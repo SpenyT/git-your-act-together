@@ -202,6 +202,7 @@
 	"lint_parent_other_course": "A subtask has to be in the same course as “{title}”.",
 	"lint_self_ref": "“{title}” can’t wait for itself.",
 	"lint_cycle": "“{other}” already waits for “{title}”. That would be a loop.",
+	"lint_own_tree": "“{title}” and “{other}” are part of one another: one can’t wait for the other.",
 	"lint_already_merged": "“{title}” already waits for “{other}”.",
 	"lint_merge_needs_two": "merge needs two items: git merge “first” “then”.",
 	"lint_subtask_after_parent": "Due after its parent, “{title}” ({due}).",

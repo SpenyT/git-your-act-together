@@ -8,9 +8,10 @@
 //! Quotes keep a phrase together. Diagnostics carry codes and spans (UTF-16 offsets, so the
 //! page can underline them); the page turns codes into translated sentences.
 
+use crate::workspace::{Rule, Tree};
 use crate::{civil_from_days, fmt_date, parse_date, weekday};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 // ---- What the page tells us about the student's data -------------------------------------------
 
@@ -462,19 +463,9 @@ impl Context {
         items.iter().take(4).map(|i| name(i)).collect::<Vec<_>>().join(", ")
     }
 
-    /// Does `from` (transitively) wait on `target`?
-    fn waits_on(&self, from: &str, target: &str) -> bool {
-        let mut seen = HashSet::new();
-        let mut stack = vec![from];
-        while let Some(x) = stack.pop() {
-            if x == target {
-                return true;
-            }
-            if seen.insert(x) {
-                stack.extend(self.deps.iter().filter(|(i, _)| i == x).map(|(_, d)| d.as_str()));
-            }
-        }
-        false
+    /// The items as a tree with their waits: what decides nesting and waiting (see workspace.rs).
+    fn tree(&self) -> Tree {
+        Tree::new(self.items.iter().map(|i| (i.id.as_str(), i.parent_id.as_deref())), self.deps.iter().map(|(a, b)| (a.as_str(), b.as_str())))
     }
 
     fn branch_in(&self, course: &str, name: &str) -> Option<&BranchIn> {
@@ -794,15 +785,18 @@ impl Context {
         };
         let (src, dst) = (self.item_ref(f, a), self.item_ref(f, b));
         let (Some(src), Some(dst)) = (src, dst) else { return };
-        if src.id == dst.id {
-            f.add(Level::Error, "self_ref", a.start, b.end, &[("title", src.title.clone())]);
-        } else if self.waits_on(&src.id, &dst.id) {
-            f.add(Level::Error, "cycle", a.start, b.end, &[("title", dst.title.clone()), ("other", src.title.clone())]);
-        } else {
-            out.after = vec![src.id.clone()];
-            out.item_id = Some(dst.id.clone());
-            if self.deps.iter().any(|(i, d)| *i == dst.id && *d == src.id) {
-                f.add(Level::Warning, "already_merged", a.start, b.end, &[("title", dst.title.clone()), ("other", src.title.clone())]);
+        let args = [("title", dst.title.clone()), ("other", src.title.clone())];
+        match self.tree().can_wait(&dst.id, &src.id) {
+            Err(Rule::SelfRef) => f.add(Level::Error, "self_ref", a.start, b.end, &[("title", src.title.clone())]),
+            Err(Rule::OwnTree) => f.add(Level::Error, "own_tree", a.start, b.end, &args),
+            Err(Rule::DepCycle) => f.add(Level::Error, "cycle", a.start, b.end, &args),
+            Err(_) => {}
+            Ok(()) => {
+                out.after = vec![src.id.clone()];
+                out.item_id = Some(dst.id.clone());
+                if self.deps.iter().any(|(i, d)| *i == dst.id && *d == src.id) {
+                    f.add(Level::Warning, "already_merged", a.start, b.end, &args);
+                }
             }
         }
     }
@@ -862,7 +856,7 @@ impl Context {
         let (span, Some(p)) = (f.span, f.parent) else { return };
         explicit.push("parent");
         out.parent_id = Some(p.id.clone());
-        if p.parent_id.is_some() {
+        if self.tree().can_nest(None, &p.id) == Err(Rule::TooDeep) {
             push(&mut f.diags, Level::Error, "parent_is_subtask", span, &[("title", p.title.clone())]);
         }
         if f.course.is_some_and(|c| c.id != p.course_id) {
@@ -1553,6 +1547,14 @@ mod tests {
         assert!(codes(&c.parse("git merge \"Lab 5\" \"Project\"")).contains(&"cycle"));
         assert!(codes(&c.parse("git merge \"Lab 5\" \"Lab 5\"")).contains(&"self_ref"));
         assert_eq!(codes(&c.parse("git merge \"Lab 5\"")), vec!["merge_needs_two"]);
+
+        // a sub-item can't wait on its own parent, nor a parent on its sub-item
+        c.items[1].parent_id = Some("mid".into()); // Lab 5 is part of Midterm 2
+        assert!(codes(&c.parse("git merge \"Midterm 2\" \"Lab 5\"")).contains(&"own_tree"));
+        assert!(codes(&c.parse("git merge \"Lab 5\" \"Midterm 2\"")).contains(&"own_tree"));
+        // a loop through the tree: Project waits on Midterm 2, so Lab 5 (inside it) can't wait on Project
+        c.deps = vec![("proj".into(), "mid".into())];
+        assert!(codes(&c.parse("git merge \"Project\" \"Lab 5\"")).contains(&"cycle"));
     }
 
     #[test]
