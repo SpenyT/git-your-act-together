@@ -408,6 +408,7 @@
 							aria-label={m.tl_route_label({ title: label(it.item), count: it.st.length, due: (data.isExam(it.item.id) ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
 						>
 							<i class="line"></i>
+							{#if it.blocked}<span class="wlock" aria-hidden="true"><Icon name="lock" size={11} /></span>{/if}
 							{#if it.short}<i class="over"></i>{/if}
 							{#each it.st as s (s.i)}
 								{@const dragging = drag?.it.item.id === it.item.id && drag.from === s.i && drag.moved}
@@ -859,11 +860,32 @@
 	}
 	/* waiting: the route is hollow, and a red lock before the title lights what it is tied to */
 	.tl .track.waiting .line {
-		height: 7px;
-		margin-top: -3.5px;
-		border: 1.5px solid var(--c);
+		height: 12px;
+		margin-top: -6px;
+		border: 2px solid var(--c);
+		border-radius: 6px;
 		background: transparent;
 		box-sizing: border-box;
+	}
+	.tl .track.waiting.sub .line {
+		height: 9px;
+		margin-top: -4.5px;
+	}
+	/* the red lock sits at the start of the hollow route: not workable yet */
+	.wlock {
+		position: absolute;
+		top: 50%;
+		left: calc(var(--day) * (var(--s) + 0.5) - 22px);
+		display: grid;
+		place-items: center;
+		width: 18px;
+		height: 18px;
+		transform: translateY(-50%);
+		border-radius: 50%;
+		background: var(--danger-wash);
+		color: var(--danger);
+		z-index: 2;
+		pointer-events: none;
 	}
 	.lock {
 		display: inline-grid;
