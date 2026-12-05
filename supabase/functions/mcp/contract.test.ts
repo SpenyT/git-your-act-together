@@ -14,14 +14,17 @@ Deno.test('every tool is registered, and the contract below covers the write too
 
 Deno.test('add_items: what it reports is what is stored, and a retry adds nothing', async () => {
 	const { db, call } = await connect();
-	const args = { items: [{ project: 'SOEN 384', project_name: 'Management', title: 'Essay', kind: 'assignment', due: due(5), estimate_minutes: 120, difficulty: 3 }] };
+	const args = { items: [{ project: 'SOEN 384', project_name: 'Management', title: 'Essay', labels: ['assignment', 'Group work'], due: due(5), estimate_minutes: 120, difficulty: 3 }] };
 	const r = await call('add_items', args);
 	assert(!r.error, r.text);
 	assertEquals(r.data.created_projects, ['SOEN 384']);
-	const items = await db.from('items').select('id, title, est_minutes, difficulty, kind, project_id');
+	const items = await db.from('items').select('id, title, est_minutes, difficulty, project_id');
 	assertEquals(items.data?.length, 1);
 	assertEquals(items.data![0].id, r.data.added[0].id);
-	assertEquals([items.data![0].title, items.data![0].est_minutes, items.data![0].kind], ['Essay', 120, 'assignment']);
+	assertEquals([items.data![0].title, items.data![0].est_minutes], ['Essay', 120]);
+	// a built-in label by its key, a new one of the user's own by its name
+	const on = await db.from('item_labels').select('labels(key, name)').eq('item_id', items.data![0].id);
+	assertEquals(on.data?.map((l) => (l.labels as unknown as { key: string | null; name: string | null }).key ?? (l.labels as unknown as { name: string }).name).sort(), ['Group work', 'assignment']);
 	const projects = await db.from('projects').select('id, code');
 	assertEquals(projects.data?.map((c) => c.code), ['SOEN 384']);
 	assertEquals(projects.data![0].id, items.data![0].project_id);
@@ -180,4 +183,16 @@ Deno.test('workspaces: a new account has its own, a stranger cannot reach it, an
 	// deleting A's account takes A's workspace and its work with it
 	assert(!(await admin().auth.admin.deleteUser(a.userId)).error);
 	assertEquals((await b.db.from('items').select('id')).data?.length, 0);
+});
+
+Deno.test('labels: add_items puts them on, update_item replaces them, and list_items shows what applies', async () => {
+	const { db, call } = await connect();
+	const added = await call('add_items', { items: [{ project: 'LAB 1', title: 'Final', labels: ['Exam'], due: due(6), estimate_minutes: 60 }] });
+	const id = added.data.added[0].id;
+	const listed = await call('list_items');
+	assertEquals(listed.data.items[0].labels, ['exam']);
+	const changed = await call('update_item', { item_id: id, labels: ['project', 'mine'] });
+	assert(!changed.error, changed.text);
+	assertEquals((await call('list_items')).data.items[0].labels.sort(), ['deliverable', 'mine'], 'the kind once called project is a deliverable');
+	assertEquals((await db.from('labels').select('id').is('key', null)).data?.length, 1, "one label of the user's own was made");
 });

@@ -13,6 +13,7 @@
 	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
+	import LabelPicker from './LabelPicker.svelte';
 
 	type Status = (typeof STATUSES)[number];
 
@@ -58,22 +59,18 @@
 
 	const toDay = (iso: string | null | undefined) => (iso ? localDate(iso) : '');
 	const toIso = (day: string) => (day ? new Date(`${day}T23:59`).toISOString() : null);
-	const parseLabels = (s: string) => [...new Set(s.split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean))].slice(0, 20);
 	const label = (s: Status) => ({ todo: m.status_todo, doing: m.status_doing, review: m.status_review, done: m.status_done })[s]();
 
 	// the fields that are being typed in hold their own text, and take the ticket's again when another one is picked
 	let title = $state('');
 	let notes = $state('');
-	let labels = $state('');
 	let est = $state(60);
 	// (read through primitives, so a refresh that brings the same values back leaves what is being typed alone)
 	const tTitle = $derived(t?.title ?? '');
 	const tNotes = $derived(t?.notes ?? '');
-	const tLabels = $derived(t?.labels.join(', ') ?? '');
 	const tEst = $derived(t?.est_minutes ?? 60);
 	$effect(() => void (title = tTitle));
 	$effect(() => void (notes = tNotes));
-	$effect(() => void (labels = tLabels));
 	$effect(() => void (est = tEst));
 
 	const short = $derived(t ? data.plan.overloaded.find((o) => o.item_id === t.id) : undefined);
@@ -152,7 +149,7 @@
 		}
 		const newId = crypto.randomUUID();
 		void data.addItems([
-			{ id: newId, project_id: d.project || null, kind: 'other', title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: parseLabels(d.labels) }
+			{ id: newId, project_id: d.project || null, title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: d.labels }
 		]);
 		for (const w of d.after) void data.addDep(newId, w);
 		if (another) {
@@ -332,14 +329,12 @@
 			</div>
 			{@render lock('est', m.ticket_estimate())}
 
-			<label for="tp-labels">{m.ticket_labels()}</label>
-			<input
-				id="tp-labels"
-				class="input"
-				placeholder={m.ticket_labels_ph()}
-				bind:value={() => (id ? labels : d.labels), (v) => (id ? (labels = v) : (d.labels = v))}
-				onblur={() => id && set({ labels: parseLabels(labels) })}
-			/>
+			<span class="l">{m.ticket_labels()}</span>
+			{#if id}
+				<LabelPicker value={data.ownLabels(id)} onchange={(v) => data.setLabels({ item: id }, v)} />
+			{:else}
+				<LabelPicker bind:value={d.labels} />
+			{/if}
 			{@render lock('labels', m.ticket_labels())}
 		</div>
 

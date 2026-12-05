@@ -13,7 +13,8 @@ use crate::parse_date;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{hash_map::Entry, HashMap};
 
-const KINDS: [&str; 5] = ["exam", "assignment", "reading", "project", "other"];
+/// The built-in labels an imported item can carry.
+const KINDS: [&str; 5] = ["exam", "assignment", "reading", "deliverable", "other"];
 const MAX_SUBTASKS: usize = 60;
 
 #[derive(Deserialize)]
@@ -413,7 +414,10 @@ fn check_item(it: RawItem, known: &[Known], errors: &mut Vec<Issue>, warnings: &
     // every problem with this item says which project, item number and title it is about
     let at = |i: Issue| i.at(code, n, &title);
 
-    let kind = it.kind.trim().to_lowercase();
+    let kind = match it.kind.trim().to_lowercase() {
+        k if k == "project" => "deliverable".to_string(), // its name before labels
+        k => k,
+    };
     if !KINDS.contains(&kind.as_str()) {
         return Err(at(issue("bad_kind", &[("got", it.kind.clone())])));
     }
@@ -568,6 +572,7 @@ mod tests {
         assert_eq!(mid.subtasks[0].due, "2026-10-14T18:00", "a subtask without a date is due with its parent");
         assert_eq!((mid.subtasks[0].difficulty, mid.subtasks[1].difficulty), (4, 2));
         assert_eq!(r.projects[1].items[0].after, vec!["midterm".to_string()], "a single string works for after, across projects");
+        assert_eq!(r.projects[1].items[0].kind, "deliverable", "the kind once called project is a deliverable");
     }
 
     #[test]

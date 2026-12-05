@@ -34,9 +34,6 @@ pub struct ItemIn {
     pub logged: u32,
     #[serde(default)]
     pub done: bool,
-    /// An exam itself; its sub-items count as exam study too.
-    #[serde(default)]
-    pub exam: bool,
     #[serde(default = "middling")]
     pub difficulty: u8,
     /// Plan it (and its sub-items) even though what it waits on isn't done.
@@ -48,7 +45,7 @@ fn middling() -> u8 {
     3
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 pub struct Snapshot {
     #[serde(default)]
     pub projects: Vec<ProjectIn>,
@@ -57,7 +54,36 @@ pub struct Snapshot {
     /// (item, waits on)
     #[serde(default)]
     pub deps: Vec<(String, String)>,
+    #[serde(default)]
+    pub labels: Vec<LabelIn>,
+    /// Which label is on which item or project.
+    #[serde(default)]
+    pub labelled: Vec<Labelled>,
 }
+
+/// A label: built in (`key`, such as "exam") or the user's own (no key).
+#[derive(Deserialize)]
+pub struct LabelIn {
+    pub id: String,
+    #[serde(default)]
+    pub key: Option<String>,
+}
+
+/// A label on an item or a project. `cascade`: it also applies to everything inside.
+#[derive(Deserialize)]
+pub struct Labelled {
+    pub owner: String,
+    pub label: String,
+    #[serde(default = "yes")]
+    pub cascade: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// The one label with behaviour: exam study ends the day before the exam.
+pub const EXAM: &str = "exam";
 
 /// Why a change to the shape is refused. The page turns the code into a sentence.
 #[derive(Serialize, Debug, PartialEq, Clone, Copy)]
@@ -308,8 +334,11 @@ pub struct ItemFacts {
     #[serde(flatten)]
     pub load: Load,
     pub depth: usize,
-    /// Exam study, its own or its parent's: it ends the day before.
+    /// Exam study (an exam label on it or reaching down to it): it ends the day before.
     pub exam: bool,
+    /// Every label that applies to it: its own, then those reaching down from its parent items,
+    /// then from its project and that project's parents.
+    pub labels: Vec<String>,
     /// The top project it sits in.
     pub root_project: Option<String>,
 }
@@ -318,6 +347,8 @@ pub struct ItemFacts {
 pub struct Rollup {
     pub items: HashMap<String, ItemFacts>,
     pub projects: HashMap<String, Load>,
+    /// Every label that applies to a project: its own, then those reaching down from its parents.
+    pub project_labels: HashMap<String, Vec<String>>,
 }
 
 /// A wait the planner can't honour: what it waits on has no due date, so it's never planned.
@@ -340,6 +371,10 @@ pub struct Workspace {
     deps: Vec<(String, String)>,
     tree: Tree,
     project_tree: Tree,
+    /// Effective labels per item and per project (indexes as in the trees).
+    item_labels: Vec<Vec<String>>,
+    project_labels: Vec<Vec<String>>,
+    exam: Vec<bool>,
 }
 
 impl Workspace {
@@ -349,7 +384,10 @@ impl Workspace {
             s.deps.iter().map(|(a, b)| (a.as_str(), b.as_str())),
         );
         let project_tree = Tree::new(s.projects.iter().map(|p| (p.id.as_str(), p.parent_id.as_deref())), std::iter::empty());
-        Workspace { items: s.items, projects: s.projects, deps: s.deps, tree, project_tree }
+        let (item_labels, project_labels) = effective_labels(&s, &tree, &project_tree);
+        let exam_ids: HashSet<&str> = s.labels.iter().filter(|l| l.key.as_deref() == Some(EXAM)).map(|l| l.id.as_str()).collect();
+        let exam = item_labels.iter().map(|ls| ls.iter().any(|l| exam_ids.contains(l.as_str()))).collect();
+        Workspace { items: s.items, projects: s.projects, deps: s.deps, tree, project_tree, item_labels, project_labels, exam }
     }
 
     pub fn tree(&self) -> &Tree {
@@ -361,7 +399,7 @@ impl Workspace {
     }
 
     fn exam(&self, i: usize) -> bool {
-        self.tree.up(i).any(|x| self.items[x].exam)
+        self.exam[i]
     }
 
     /// What the planner places: dated, open, with time left, and nothing dated inside it (an item
@@ -482,11 +520,60 @@ impl Workspace {
                 .items
                 .iter()
                 .enumerate()
-                .map(|(i, it)| (it.id.clone(), ItemFacts { load: loads[i], depth: t.depth(i), exam: self.exam(i), root_project: root_project(it) }))
+                .map(|(i, it)| (it.id.clone(), ItemFacts { load: loads[i], depth: t.depth(i), exam: self.exam(i), labels: self.item_labels[i].clone(), root_project: root_project(it) }))
                 .collect(),
             projects: self.projects.iter().enumerate().map(|(p, pr)| (pr.id.clone(), projects[p])).collect(),
+            project_labels: self.projects.iter().enumerate().map(|(p, pr)| (pr.id.clone(), self.project_labels[p].clone())).collect(),
         }
     }
+}
+
+/// The labels that apply to every item and project: a node's own labels, then the cascading
+/// labels of its parents, nearest first; an item also gets its project's (own and inherited, but
+/// only those that cascade). Labels that aren't in `s.labels` are left out.
+fn effective_labels(s: &Snapshot, items: &Tree, projects: &Tree) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
+    let known: HashSet<&str> = s.labels.iter().map(|l| l.id.as_str()).collect();
+    let mut own: HashMap<&str, Vec<(&str, bool)>> = HashMap::new();
+    for l in s.labelled.iter().filter(|l| known.contains(l.label.as_str())) {
+        own.entry(l.owner.as_str()).or_default().push((l.label.as_str(), l.cascade));
+    }
+    // a node's own labels, then what cascades from each parent up the tree
+    let gather = |t: &Tree, i: usize, out: &mut Vec<String>| {
+        for (n, x) in t.up(i).enumerate() {
+            for &(l, cascade) in own.get(t.id(x)).into_iter().flatten() {
+                if (n == 0 || cascade) && !out.iter().any(|o| o == l) {
+                    out.push(l.to_string());
+                }
+            }
+        }
+    };
+    let project_labels: Vec<Vec<String>> = (0..projects.len())
+        .map(|p| {
+            let mut out = vec![];
+            gather(projects, p, &mut out);
+            out
+        })
+        .collect();
+    let item_labels = s
+        .items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| {
+            let mut out = vec![];
+            gather(items, i, &mut out);
+            if let Some(p) = it.project_id.as_deref().and_then(|p| projects.idx(p)) {
+                for x in projects.up(p) {
+                    for &(l, cascade) in own.get(projects.id(x)).into_iter().flatten() {
+                        if cascade && !out.iter().any(|o| o == l) {
+                            out.push(l.to_string());
+                        }
+                    }
+                }
+            }
+            out
+        })
+        .collect();
+    (item_labels, project_labels)
 }
 
 /// Every node, children before their parents.
@@ -510,7 +597,6 @@ mod tests {
             est: 120,
             logged: 0,
             done: false,
-            exam: false,
             difficulty: 3,
             unblocked: false,
         }
@@ -524,6 +610,25 @@ mod tests {
         Workspace::new(Snapshot {
             projects: vec![ProjectIn { id: "c".into(), parent_id: None }],
             items,
+            deps: deps.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+            ..Snapshot::default()
+        })
+    }
+
+    /// The built-in exam label, as label "x".
+    fn exam_label() -> LabelIn {
+        LabelIn { id: "x".into(), key: Some("exam".into()) }
+    }
+
+    /// Items in project "c", with labels put on them: (owner, label, cascade). Label "x" is the exam.
+    fn labelled(items: Vec<ItemIn>, on: &[(&str, &str, bool)], deps: &[(&str, &str)]) -> Workspace {
+        let mut labels = vec![exam_label()];
+        labels.extend(on.iter().filter(|(_, l, _)| *l != "x").map(|(_, l, _)| LabelIn { id: l.to_string(), key: None }));
+        Workspace::new(Snapshot {
+            projects: vec![ProjectIn { id: "c".into(), parent_id: None }],
+            items,
+            labels,
+            labelled: on.iter().map(|(o, l, c)| Labelled { owner: o.to_string(), label: l.to_string(), cascade: *c }).collect(),
             deps: deps.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
         })
     }
@@ -557,14 +662,15 @@ mod tests {
 
     #[test]
     fn a_parent_is_planned_through_its_sub_items_which_inherit_exam_and_waits() {
-        let w = ws(
+        let w = labelled(
             vec![
-                ItemIn { exam: true, est: 180, ..item("midterm") },
+                ItemIn { est: 180, ..item("midterm") },
                 ItemIn { est: 60, ..under("lec1", "midterm") },
                 ItemIn { est: 120, ..under("lec2", "midterm") },
                 ItemIn { est: 90, ..item("lab") },
                 ItemIn { est: 60, ..item("report") },
             ],
+            &[("midterm", "x", true)],
             // the midterm waits on the lab; the report waits on the whole midterm
             &[("midterm", "lab"), ("report", "midterm")],
         );
@@ -699,7 +805,7 @@ mod tests {
         let w = Workspace::new(Snapshot {
             projects: vec![ProjectIn { id: "top".into(), parent_id: None }, ProjectIn { id: "sub".into(), parent_id: Some("top".into()) }],
             items: vec![ItemIn { project_id: Some("top".into()), est: 30, ..item("a") }, ItemIn { project_id: Some("sub".into()), est: 45, ..item("b") }],
-            deps: vec![],
+            ..Snapshot::default()
         });
         let r = w.rollup();
         assert_eq!((r.projects["top"].est, r.projects["sub"].est), (75, 45));
@@ -708,9 +814,45 @@ mod tests {
 
     #[test]
     fn exam_study_runs_down_the_tree() {
-        let w = ws(vec![ItemIn { exam: true, ..item("final") }, under("ch1", "final"), item("hw")], &[]);
+        let w = labelled(vec![item("final"), under("ch1", "final"), item("hw")], &[("final", "x", true)], &[]);
         let r = w.rollup();
         assert!(r.items["ch1"].exam && !r.items["hw"].exam);
+    }
+
+    #[test]
+    fn a_label_applies_inside_only_when_it_cascades() {
+        let w = Workspace::new(Snapshot {
+            projects: vec![ProjectIn { id: "top".into(), parent_id: None }, ProjectIn { id: "sub".into(), parent_id: Some("top".into()) }],
+            items: vec![ItemIn { project_id: Some("sub".into()), ..item("a") }, ItemIn { project_id: Some("sub".into()), ..under("b", "a") }],
+            labels: vec![exam_label(), LabelIn { id: "math".into(), key: None }, LabelIn { id: "here".into(), key: None }, LabelIn { id: "mine".into(), key: None }],
+            labelled: vec![
+                Labelled { owner: "top".into(), label: "math".into(), cascade: true },
+                Labelled { owner: "top".into(), label: "here".into(), cascade: false },
+                Labelled { owner: "a".into(), label: "mine".into(), cascade: false },
+                Labelled { owner: "a".into(), label: "x".into(), cascade: true },
+            ],
+            deps: vec![],
+        });
+        let r = w.rollup();
+        // its own first, then what reaches down from its parents, then from its projects
+        assert_eq!(r.items["a"].labels, ["mine", "x", "math"]);
+        assert_eq!(r.items["b"].labels, ["x", "math"]);
+        assert!(r.items["b"].exam);
+        assert_eq!(r.project_labels["top"], ["math", "here"]);
+        assert_eq!(r.project_labels["sub"], ["math"]);
+    }
+
+    #[test]
+    fn a_custom_label_is_never_an_exam_and_unknown_labels_are_ignored() {
+        let w = Workspace::new(Snapshot {
+            items: vec![item("a")],
+            labels: vec![LabelIn { id: "c1".into(), key: None }],
+            labelled: vec![Labelled { owner: "a".into(), label: "c1".into(), cascade: true }, Labelled { owner: "a".into(), label: "gone".into(), cascade: true }],
+            ..Snapshot::default()
+        });
+        let r = w.rollup();
+        assert!(!r.items["a"].exam);
+        assert_eq!(r.items["a"].labels, ["c1"]);
     }
 
     /// A nested term: 100 projects of items, each with sub-items, waiting across trees (fan-in and
@@ -736,7 +878,7 @@ mod tests {
                 deps.push((root, format!("r{}", r - 2)));
             }
         }
-        let snapshot = Snapshot { projects: vec![ProjectIn { id: "c".into(), parent_id: None }], items, deps };
+        let snapshot = Snapshot { projects: vec![ProjectIn { id: "c".into(), parent_id: None }], items, deps, ..Snapshot::default() };
         let start = std::time::Instant::now();
         let w = Workspace::new(snapshot);
         let p = w.plan(input()).unwrap();

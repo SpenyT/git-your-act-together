@@ -1,7 +1,7 @@
 // The commit line, page side. The parsing and the "what's wrong" checks live in the Rust engine
 // (engine/src/commit.rs); this builds what the engine needs to know about the student's data,
 // and turns its diagnostics into translated sentences and underline segments.
-import type { CommitContextInput, CommitDiag } from './engine/index.js';
+import { BUILTIN, type CommitContextInput, type CommitDiag } from './engine/index.js';
 import { getLocale } from './i18n.js';
 import { kindLabel } from './labels.js';
 import { m } from './paraglide/messages.js';
@@ -9,7 +9,6 @@ import { localDate } from './date.js';
 import { fold } from './search.js';
 import type { Item, Row } from './supabase.js';
 
-const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
 const unique = (xs: string[]) => [...new Set(xs)];
 
 /** Weekday, month, "tomorrow" and kind words in the app's language and English. */
@@ -21,7 +20,7 @@ export function commitNames(): CommitContextInput['names'] {
 		weekdays: Array.from({ length: 7 }, (_, wd) => names(new Date(2026, 10, 29 + wd), { weekday: 'long' })),
 		months: Array.from({ length: 12 }, (_, mo) => names(new Date(2026, mo, 1), { month: 'long' })),
 		relative: { today: 0, tomorrow: 1, tmrw: 1, [fold(m.date_today())]: 0, [fold(m.date_tomorrow())]: 1 },
-		kinds: Object.fromEntries(KINDS.map((k) => [k, unique([k, fold(kindLabel(k))])]))
+		kinds: Object.fromEntries(BUILTIN.map((k) => [k, unique([k, fold(kindLabel(k))])]))
 	};
 }
 
@@ -33,6 +32,8 @@ interface Source {
 	deps: Row<'item_deps'>[];
 	/** Newest first. */
 	commits: Row<'commits'>[];
+	/** What an item is (its first built-in label), so a sub-item line can say it. */
+	kindOf(id: string): string | null;
 }
 
 /** Everything the engine needs to read a line against this student's projects, items and HEAD. */
@@ -54,7 +55,7 @@ export function buildContext(d: Source, head: { project: string | null; branch: 
 			parent_id: i.parent_id,
 			branch_id: i.branch_id,
 			due: localDate(i.due_at),
-			kind: i.kind,
+			kind: d.kindOf(i.id) ?? '',
 			hash: hash.get(i.id) ?? '',
 			done: !!i.done_at
 		}] : []),

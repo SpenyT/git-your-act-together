@@ -82,7 +82,7 @@
 			);
 		const deadlines = data.items
 			.filter((i) => !i.done_at && filters.visible(i.project_id) && localDate(i.due_at) >= today)
-			.map((i) => ({ itemId: i.id, at: i.due_at, title: i.title, kind: i.kind, project: code(i.id) }));
+			.map((i) => ({ itemId: i.id, at: i.due_at, title: i.title, kind: data.isExam(i.id) ? 'exam' : '', project: code(i.id) }));
 		const url = URL.createObjectURL(new Blob([toIcs(sessions, deadlines)], { type: 'text/calendar;charset=utf-8' }));
 		const a = Object.assign(document.createElement('a'), { href: url, download: `${m.cal_export_file()}-${today}.ics` });
 		a.click();
@@ -225,7 +225,7 @@
 				<p class="lbl">{m.cal_due()}</p>
 				<ul class="list">
 					{#each dueByDate.get(selected) ?? [] as it (it.id)}
-						<li><ProjectTag project={data.projectById.get(it.project_id)} /><button class="edit-link t" onclick={() => (ui.editing = it.id)}>{it.title}</button><span class="kind">{kindLabel(it.kind)}</span></li>
+						<li><ProjectTag project={data.projectById.get(it.project_id)} /><button class="edit-link t" onclick={() => (ui.editing = it.id)}>{it.title}</button><span class="kind">{kindLabel(data.kindOf(it.id))}</span></li>
 					{/each}
 				</ul>
 			{/if}

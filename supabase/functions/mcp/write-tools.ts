@@ -33,10 +33,18 @@ export function describeLayouts(saved: { desktop?: unknown; phone?: unknown } | 
 
 // the app's palette (web/src/lib/state/data.svelte.ts), for projects created here
 const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
-const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
+const labelList = z
+	.array(z.string().trim().min(1).max(100))
+	.max(20)
+	.describe("Labels: exam, assignment, reading, deliverable or other, or any name of the user's own (made if new). An exam label ends study the day before. Inner items get their parents' labels too.");
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A label name as it is matched: any case; "project" is what deliverable was once called. */
+const norm = (name: string) => {
+	const n = name.trim().toLowerCase();
+	return n === 'project' ? 'deliverable' : n;
+};
 
 const when = z.string().regex(LOCAL_TIME, 'Use YYYY-MM-DD or YYYY-MM-DDTHH:MM, in the user\'s own time zone.');
 const day = z.string().regex(DAY, 'Use YYYY-MM-DD.');
@@ -57,6 +65,16 @@ export function registerWriteTools(kit: Kit) {
 		if (daysBetween(today, kit.day(at)) > MAX_DUE_DAYS) throw new ToolError(`"${text}" is more than three years away. Is the year a typo?`);
 		return at.toISOString();
 	}
+	/** Label ids for names (built-in keys or the user's own names, any case), making the user's own that are new. */
+	async function labelIds(have: Row[], names: string[]): Promise<Map<string, string>> {
+		const ids = new Map<string, string>();
+		for (const l of have) ids.set(norm(l.key ?? l.name ?? ''), l.id);
+		const fresh = [...new Set(names.map(norm))].filter((n) => !ids.has(n));
+		const made = fresh.map((n) => ({ id: crypto.randomUUID(), name: names.find((x) => norm(x) === n)!.trim() }));
+		if (made.length) must(await ctx.db.from('labels').insert(await Promise.all(made.map((l) => out('labels', l)))));
+		for (const l of made) ids.set(norm(l.name), l.id);
+		return ids;
+	}
 	const realDay = (text: string) => {
 		if (!zonedToUtc(text, 'UTC')) throw new ToolError(`"${text}" is not a real date.`);
 		return text;
@@ -64,7 +82,7 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'add_items',
-		'Add deadlines (exams, assignments, readings, projects) to the plan, creating a project the first time its code is used. Safe to retry: an item with the same project, title and due date is skipped. The reply says what no longer fits before its deadline.',
+		'Add deadlines (exams, assignments, readings, deliverables) to the plan, creating a project the first time its code is used. Safe to retry: an item with the same project, title and due date is skipped. The reply says what no longer fits before its deadline.',
 		{
 			items: z
 				.array(
@@ -72,7 +90,7 @@ export function registerWriteTools(kit: Kit) {
 						project: z.string().trim().min(1).max(40).describe('Project code such as "SOEN 384", or a project id from list_items. A new code creates the project.'),
 						project_name: z.string().trim().max(200).optional().describe('Full name, used only when the project is new.'),
 						title: z.string().trim().min(1).max(300),
-						kind: z.enum(KINDS).default('assignment'),
+						labels: labelList.optional(),
 						due: when.describe('Deadline in the user\'s own time zone; a bare date means 23:59 that day.'),
 						estimate_minutes: z.number().int().min(1).max(60000).describe('Total working time needed, in minutes.'),
 						difficulty: z.number().int().min(1).max(5).default(3).describe('1 easy to 5 hard; harder work starts earlier.'),
@@ -100,17 +118,24 @@ export function registerWriteTools(kit: Kit) {
 			const have = new Set(data.items.map((i) => `${i.project_id}|${i.title.trim().toLowerCase()}|${i.due_at ? new Date(i.due_at).toISOString() : ''}`));
 			const skipped: string[] = [];
 			const rows: Row[] = [];
+			const wanted = new Map<string, string[]>();
 			for (const i of items) {
 				const c = project(i.project, i.project_name);
-				const row = { id: crypto.randomUUID(), project_id: c.id, kind: i.kind, title: i.title, due_at: dueAt(i.due), est_minutes: i.estimate_minutes, difficulty: i.difficulty, notes: i.notes ?? null };
+				const row = { id: crypto.randomUUID(), project_id: c.id, title: i.title, due_at: dueAt(i.due), est_minutes: i.estimate_minutes, difficulty: i.difficulty, notes: i.notes ?? null };
 				const key = `${row.project_id}|${row.title.toLowerCase()}|${row.due_at}`;
 				if (have.has(key)) skipped.push(row.title);
-				else rows.push(row);
+				else {
+					rows.push(row);
+					wanted.set(row.id, i.labels ?? []);
+				}
 				have.add(key);
 			}
 			if (created.length) must(await ctx.db.from('projects').insert(await Promise.all(created.map((c) => out('projects', c)))));
 			if (rows.length) {
 				must(await ctx.db.from('items').insert(await Promise.all(rows.map((r) => out('items', r)))));
+				const ids = await labelIds(data.labels, [...wanted.values()].flat());
+				const tagged = [...wanted].flatMap(([item_id, names]) => [...new Set(names.map((n) => ids.get(norm(n))!))].map((label_id) => ({ item_id, label_id })));
+				if (tagged.length) must(await ctx.db.from('item_labels').insert(tagged));
 				await commit(rows.length === 1 ? `add: ${rows[0].title}` : `add: ${rows.length} items`, rows.length === 1 ? rows[0].id : null);
 			}
 			const code = new Map([...data.projects, ...created].map((c) => [c.id, c.code]));
@@ -126,7 +151,7 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'update_item',
-		'Change an item: its title, notes, deadline, estimate, difficulty or kind, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it.',
+		'Change an item: its title, notes, deadline, estimate, difficulty or labels, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it.',
 		{
 			item_id: itemId,
 			title: z.string().trim().min(1).max(300).optional(),
@@ -134,11 +159,10 @@ export function registerWriteTools(kit: Kit) {
 			due: when.optional(),
 			estimate_minutes: z.number().int().min(1).max(60000).optional().describe('Not for an item split into subtasks: its estimate is their total.'),
 			difficulty: z.number().int().min(1).max(5).optional(),
-			kind: z.enum(KINDS).optional(),
 			done: z.boolean().optional(),
 			status: z.enum(['todo', 'doing', 'review', 'done']).optional().describe('The board column. done and status=done are the same thing.'),
 			priority: z.number().int().min(1).max(4).optional().describe('1 is the most urgent.'),
-			labels: z.array(z.string().trim().min(1).max(30)).max(20).optional().describe('Replaces the ticket labels.')
+			labels: labelList.optional().describe('Replaces the labels put on this item itself.')
 		},
 		async (a) => {
 			const { data } = await load();
@@ -149,7 +173,6 @@ export function registerWriteTools(kit: Kit) {
 			if (a.notes !== undefined) patch.notes = a.notes;
 			if (a.due !== undefined) patch.due_at = dueAt(a.due);
 			if (a.difficulty !== undefined) patch.difficulty = a.difficulty;
-			if (a.kind !== undefined) patch.kind = a.kind;
 			// status and done_at say the same thing: setting one sets the other
 			const column = a.status ?? (a.done === undefined ? undefined : a.done ? 'done' : it.status === 'done' ? 'todo' : it.status); // not `status`: that is the helper below
 			if (column !== undefined) {
@@ -157,7 +180,6 @@ export function registerWriteTools(kit: Kit) {
 				patch.done_at = column === 'done' ? (it.done_at ?? new Date().toISOString()) : null;
 			}
 			if (a.priority !== undefined) patch.priority = a.priority;
-			if (a.labels !== undefined) patch.labels = [...new Set(a.labels)];
 			let parentTotal: number | null = null;
 			if (a.estimate_minutes !== undefined) {
 				if (data.items.some((i) => i.parent_id === it.id)) throw new ToolError('This item is split into subtasks, so its estimate is their total. Change a subtask instead.');
@@ -165,8 +187,15 @@ export function registerWriteTools(kit: Kit) {
 				// a subtask's parent always shows the sum of its subtasks
 				if (it.parent_id) parentTotal = data.items.filter((i) => i.parent_id === it.parent_id).reduce((s, i) => s + (i.id === it.id ? a.estimate_minutes! : i.est_minutes), 0);
 			}
-			if (!Object.keys(patch).length) throw new ToolError('Nothing to change: give at least one field besides item_id.');
-			must(await ctx.db.from('items').update(await out('items', patch)).eq('id', it.id));
+			if (!Object.keys(patch).length && a.labels === undefined) throw new ToolError('Nothing to change: give at least one field besides item_id.');
+			if (Object.keys(patch).length) must(await ctx.db.from('items').update(await out('items', patch)).eq('id', it.id));
+			if (a.labels !== undefined) {
+				const ids = await labelIds(data.labels, a.labels);
+				must(await ctx.db.from('item_labels').delete().eq('item_id', it.id));
+				const tagged = [...new Set(a.labels.map((n) => ids.get(norm(n))!))].map((label_id) => ({ item_id: it.id, label_id }));
+				if (tagged.length) must(await ctx.db.from('item_labels').insert(tagged));
+				patch.labels = a.labels;
+			}
 			if (parentTotal !== null) must(await ctx.db.from('items').update({ est_minutes: parentTotal }).eq('id', it.parent_id));
 			const verb = a.done === true ? 'done' : a.done === false && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
 			await commit(`${verb}: ${a.title ?? it.title}`, it.id);

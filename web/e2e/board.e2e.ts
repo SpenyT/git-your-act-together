@@ -113,7 +113,7 @@ test('a new ticket: a click on a column sets its status, "Create another" keeps 
 
 	// After: pick Warm-up on the board, and the new ticket is blocked until it is done
 	await draft.getByLabel('Title').fill('Second');
-	await draft.getByRole('button', { name: /Add/ }).click();
+	await draft.getByRole('button', { name: /^\+ Add/ }).click(); // After's button, not the label menu
 	await page.getByRole('region', { name: 'To do' }).getByText('Warm-up').click();
 	await expect(draft.getByText('Warm-up')).toBeVisible();
 	await draft.getByRole('button', { name: 'Done picking' }).click();

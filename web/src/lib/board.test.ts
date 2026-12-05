@@ -12,7 +12,6 @@ const t = (id: string, o: Partial<BoardTicket> = {}): BoardTicket => ({
 	created_at: '2026-01-01',
 	status: 'todo',
 	parent_id: null,
-	labels: [],
 	notes: null,
 	done_at: null,
 	...o
@@ -64,19 +63,21 @@ test('After offers open tickets the engine allows: never one that would make a l
 });
 
 test('the next draft keeps locked fields and resets the rest; the title never carries', () => {
-	const cur = { ...DEFAULT_DRAFT, title: 'Read ch. 3', project: 'c2', status: 'doing' as const, priority: 1, due: '2026-12-09', after: ['x'], labels: 'exam' };
+	const cur = { ...DEFAULT_DRAFT, title: 'Read ch. 3', project: 'c2', status: 'doing' as const, priority: 1, due: '2026-12-09', after: ['x'], labels: [{ label_id: 'l1', cascade: true }] };
 	expect(nextDraft(cur, ['project', 'status'])).toEqual({ ...DEFAULT_DRAFT, project: 'c2', status: 'doing' });
 	const kept = nextDraft(cur, ['priority', 'due', 'after', 'labels']);
-	expect(kept).toMatchObject({ title: '', priority: 1, due: '2026-12-09', after: ['x'], labels: 'exam', project: DEFAULT_DRAFT.project });
+	expect(kept).toMatchObject({ title: '', priority: 1, due: '2026-12-09', after: ['x'], labels: [{ label_id: 'l1', cascade: true }], project: DEFAULT_DRAFT.project });
 	// the copy is its own: editing the next draft's list must not reach back into the last one
 	expect(kept.after).not.toBe(cur.after);
+	expect(kept.labels).not.toBe(cur.labels);
 });
 
 test('the quick filter matches title, labels and notes, ignoring case', () => {
-	const a = t('a', { title: 'Assignment 4', labels: ['proofs'], notes: 'Dijkstra' });
+	const a = t('a', { title: 'Assignment 4', notes: 'Dijkstra' });
 	expect(matches(a, '')).toBe(true);
 	expect(matches(a, 'ASSIGN')).toBe(true);
-	expect(matches(a, 'proof')).toBe(true);
+	expect(matches(a, 'proof', ['proofs'])).toBe(true);
+	expect(matches(a, 'proof')).toBe(false);
 	expect(matches(a, 'dijk')).toBe(true);
 	expect(matches(a, 'bellman')).toBe(false);
 });

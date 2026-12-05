@@ -26,8 +26,9 @@ interface Load {
 
 /** The engine's totals, each minute counted once (see engine/src/workspace.rs). */
 export interface Facts {
-	items: Record<string, Load & { depth: number; exam: boolean; root_project: string | null }>;
+	items: Record<string, Load & { depth: number; exam: boolean; labels: string[]; root_project: string | null }>;
 	projects: Record<string, Load>;
+	project_labels: Record<string, string[]>;
 }
 
 export interface Data {
@@ -39,6 +40,9 @@ export interface Data {
 	pins: Row[];
 	deps: Row[];
 	skips: Row[];
+	labels: Row[];
+	itemLabels: Row[];
+	projectLabels: Row[];
 	busyByDate: Record<string, number>;
 }
 
@@ -70,28 +74,33 @@ function engine() {
 }
 
 /** All of the user's planning rows (RLS limits every query to them). */
-export async function loadData(db: SupabaseClient, decrypt: (table: 'projects' | 'items', row: Row) => Promise<Row> = (_t, r) => Promise.resolve(r)): Promise<Data> {
+export async function loadData(db: SupabaseClient, decrypt: (table: 'projects' | 'items' | 'labels', row: Row) => Promise<Row> = (_t, r) => Promise.resolve(r)): Promise<Data> {
 	// ponytail: PostgREST caps a response at 1000 rows, as in the app; page `logs` when a user nears it.
 	const q = (t: string) => db.from(t).select('*');
-	const res = await Promise.all(['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'item_deps', 'skips', 'calendars', 'busy_blocks'].map(q));
+	const res = await Promise.all(['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'item_deps', 'skips', 'calendars', 'busy_blocks', 'labels', 'item_labels', 'project_labels'].map(q));
 	const failed = res.find((r) => r.error);
 	if (failed?.error) throw new Error(failed.error.message);
-	const [rawProjects, rawItems, logs, availability, overrides, pins, deps, skips, calendars, blocks] = res.map((r) => (r.data ?? []) as Row[]);
+	const [rawProjects, rawItems, logs, availability, overrides, pins, deps, skips, calendars, blocks, rawLabels, itemLabels, projectLabels] = res.map((r) => (r.data ?? []) as Row[]);
 	// text columns come back as ciphertext for an end-to-end encrypted account; `decrypt` opens them
-	const [projects, items] = await Promise.all([Promise.all(rawProjects.map((r) => decrypt('projects', r))), Promise.all(rawItems.map((r) => decrypt('items', r)))]);
+	const [projects, items, labels] = await Promise.all([
+		Promise.all(rawProjects.map((r) => decrypt('projects', r))),
+		Promise.all(rawItems.map((r) => decrypt('items', r))),
+		Promise.all(rawLabels.map((r) => decrypt('labels', r)))
+	]);
 	// busy minutes per day across enabled calendars, capped at a whole day (as data.svelte.ts)
 	const on = new Set(calendars.filter((c) => c.enabled).map((c) => c.id));
 	const busyByDate: Record<string, number> = {};
 	for (const b of blocks) if (on.has(b.calendar_id)) busyByDate[b.date] = Math.min(1440, (busyByDate[b.date] ?? 0) + b.minutes);
-	return { projects, items, logs, availability, overrides, pins, deps, skips, busyByDate };
+	return { projects, items, logs, availability, overrides, pins, deps, skips, labels, itemLabels, projectLabels, busyByDate };
 }
 
 /** The plan and the totals, from one workspace. */
 export function computePlan(data: Data, today: string, tz: string): { plan: Plan; facts: Facts } {
 	engine();
-	const ws = new Workspace(JSON.stringify(buildSnapshot(data, dayIn(tz))));
+	// the rows are loose records here (any column); the app's types check the shapes these read
+	const ws = new Workspace(JSON.stringify(buildSnapshot(data as unknown as Parameters<typeof buildSnapshot>[0], dayIn(tz))));
 	try {
-		return { plan: JSON.parse(ws.plan(JSON.stringify(buildPlanInput(data, today)))), facts: JSON.parse(ws.rollup()) };
+		return { plan: JSON.parse(ws.plan(JSON.stringify(buildPlanInput(data as unknown as Parameters<typeof buildPlanInput>[0], today)))), facts: JSON.parse(ws.rollup()) };
 	} finally {
 		ws.free();
 	}

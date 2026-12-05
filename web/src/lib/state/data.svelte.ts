@@ -1,5 +1,5 @@
 import type { Json } from '../database.types.js';
-import { sha1, workspace, type Rule } from '../engine/index.js';
+import { sha1, workspace, type Kind, type Rule } from '../engine/index.js';
 import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput, buildSnapshot } from './plan-input.js';
@@ -36,6 +36,7 @@ export interface ItemSnapshot {
 	pins: Row<'pins'>[];
 	skips: Row<'skips'>[];
 	deps: Row<'item_deps'>[];
+	labels: Row<'item_labels'>[];
 	/** Its parent's hours as they were, since they are the sum of its subtasks. */
 	parent?: { id: string; est_minutes: number };
 }
@@ -50,10 +51,24 @@ export interface Placement {
 /** A save step that found nothing to do. */
 const OK = { error: null };
 
-export type ItemInput = Pick<
-	Ticket,
-	'project_id' | 'kind' | 'title' | 'due_at' | 'est_minutes' | 'difficulty'
-> & { notes?: string | null; id?: string; parent_id?: string | null; branch_id?: string | null; status?: Ticket['status']; priority?: number; labels?: string[] };
+/** `kind`: a built-in label to put on it (applying inside); `labels`: more labels to put on it. */
+export type ItemInput = Pick<Ticket, 'project_id' | 'title' | 'due_at' | 'est_minutes' | 'difficulty'> & {
+	notes?: string | null;
+	id?: string;
+	parent_id?: string | null;
+	branch_id?: string | null;
+	status?: Ticket['status'];
+	priority?: number;
+	kind?: Kind | null;
+	labels?: LabelPick[];
+};
+
+/** At most this many labels on one item or project. */
+export const MAX_LABELS = 20;
+/** The database's length limits for a label's text (labels_*_len). */
+export const LABEL_LIMITS = { name: 100, note: 2000 } as const;
+/** A label as it is put on something: which, and whether it applies to everything inside too. */
+export type LabelPick = { label_id: string; cascade: boolean };
 
 /**
  * All of the signed-in user's data, loaded once. Writes update the UI first and
@@ -79,6 +94,10 @@ class AppData {
 	deps = $state<Row<'item_deps'>[]>([]);
 	/** Days an item must not be planned on ("skip for now"). */
 	skips = $state<Row<'skips'>[]>([]);
+	/** Built-in and the user's own labels, and what they are on. */
+	labels = $state<Row<'labels'>[]>([]);
+	itemLabels = $state<Row<'item_labels'>[]>([]);
+	projectLabels = $state<Row<'project_labels'>[]>([]);
 	/** The change log, newest first (the last 200). */
 	commits = $state<Row<'commits'>[]>([]);
 	/** Imported calendars and their busy minutes per day. */
@@ -114,7 +133,29 @@ class AppData {
 	}
 
 	/** The engine's view of every item, project and wait: what decides the plan, the totals and the rules. */
-	ws = $derived(workspace(buildSnapshot({ projects: this.projects, items: this.tickets, logs: this.logs, deps: this.deps })));
+	ws = $derived(
+		workspace(
+			buildSnapshot({ projects: this.projects, items: this.tickets, logs: this.logs, deps: this.deps, labels: this.labels, itemLabels: this.itemLabels, projectLabels: this.projectLabels })
+		)
+	);
+
+	labelById = $derived(new Map(this.labels.map((l) => [l.id, l])));
+	/** The built-in label with this key ("exam" …). */
+	builtin(key: Kind): Row<'labels'> | undefined {
+		return this.labels.find((l) => l.key === key);
+	}
+	/** Every label that applies to an item: its own, then those reaching down from its parents and project. */
+	labelsOf(itemId: string): Row<'labels'>[] {
+		return (this.facts.items[itemId]?.labels ?? []).map((id) => this.labelById.get(id)).filter((l): l is Row<'labels'> => !!l);
+	}
+	/** The labels put on an item or project itself, with their cascade switch. */
+	ownLabels(ownerId: string): LabelPick[] {
+		return [...this.itemLabels.filter((l) => l.item_id === ownerId), ...this.projectLabels.filter((l) => l.project_id === ownerId)].map((l) => ({ label_id: l.label_id, cascade: l.cascade }));
+	}
+	/** The first built-in label that applies to an item: what it is (exam, reading …), if anything. */
+	kindOf(itemId: string): Kind | null {
+		return (this.labelsOf(itemId).find((l) => l.key)?.key as Kind | undefined) ?? null;
+	}
 
 	/** Recomputed in WASM whenever any of the above changes. */
 	plan = $derived.by(() => {
@@ -163,11 +204,14 @@ class AppData {
 			supabase.from('skips').select('*'),
 			supabase.from('commits').select('*').order('at', { ascending: false }).limit(200),
 			supabase.from('layouts').select('*').maybeSingle(),
-			supabase.rpc('personal_workspace')
+			supabase.rpc('personal_workspace'),
+			supabase.from('labels').select('*').order('created_at'),
+			supabase.from('item_labels').select('*'),
+			supabase.from('project_labels').select('*')
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
-		const [qProjects, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits, qLayouts, qWorkspace] = res;
+		const [qProjects, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits, qLayouts, qWorkspace, qLabels, qItemLabels, qProjectLabels] = res;
 		this.workspaceId = (qWorkspace.data as string | null) ?? '';
 
 		// The text columns are decrypted here, so everything past this point (state, planner, pages) sees plain text.
@@ -176,7 +220,8 @@ class AppData {
 			items: qItems.data ?? [],
 			calendars: qCalendars.data ?? [],
 			branches: qBranches.data ?? [],
-			commits: qCommits.data ?? []
+			commits: qCommits.data ?? [],
+			labels: qLabels.data ?? []
 		};
 		const tables = Object.keys(text) as Table[];
 		const key = vault.keys;
@@ -213,6 +258,9 @@ class AppData {
 		this.deps = qDeps.data ?? [];
 		this.skips = qSkips.data ?? [];
 		this.commits = text.commits as Row<'commits'>[];
+		this.labels = text.labels as Row<'labels'>[];
+		this.itemLabels = (qItemLabels.data as Row<'item_labels'>[] | null) ?? [];
+		this.projectLabels = (qProjectLabels.data as Row<'project_labels'>[] | null) ?? [];
 		this.today = localDate();
 		this.loaded = true;
 		// an older tab or device wrote plain text after encryption was turned on: finish the job
@@ -382,7 +430,7 @@ class AppData {
 	/** Start listening for changes to this user's rows. Safe to call repeatedly. */
 	subscribe() {
 		if (this.channel) return;
-		const tables = ['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'branches', 'item_deps', 'skips', 'commits', 'layouts'] as const;
+		const tables = ['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'branches', 'item_deps', 'skips', 'commits', 'layouts', 'labels', 'item_labels', 'project_labels'] as const;
 		let ch = supabase.channel(`sync:${this.userId}`);
 		for (const table of tables) {
 			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
@@ -439,6 +487,81 @@ class AppData {
 		);
 	}
 
+	/** Replace the labels put on an item or a project itself. */
+	setLabels(owner: { item: string } | { project: string }, picks: LabelPick[]) {
+		const isItem = 'item' in owner;
+		const id = isItem ? owner.item : owner.project;
+		const list = picks.filter((p, i) => this.labelById.has(p.label_id) && picks.findIndex((q) => q.label_id === p.label_id) === i).slice(0, MAX_LABELS);
+		const keep = list.map((p) => p.label_id);
+		const name = isItem ? (this.ticketById.get(id)?.title ?? '') : (this.projectById.get(id)?.code ?? '');
+		return this.save(
+			() => {
+				if (isItem) this.itemLabels = [...this.itemLabels.filter((l) => l.item_id !== id), ...list.map((p) => ({ ...p, item_id: id, workspace_id: this.workspaceId }))];
+				else this.projectLabels = [...this.projectLabels.filter((l) => l.project_id !== id), ...list.map((p) => ({ ...p, project_id: id, workspace_id: this.workspaceId }))];
+			},
+			async () => {
+				// what is no longer on it goes, then what is on it is written (new ones added, cascade switches kept)
+				const others = `(${keep.join(',')})`;
+				const ws = this.workspaceId;
+				if (isItem) {
+					const r = await (keep.length ? supabase.from('item_labels').delete().eq('item_id', id).not('label_id', 'in', others) : supabase.from('item_labels').delete().eq('item_id', id));
+					return r.error || !list.length ? r : supabase.from('item_labels').upsert(list.map((p) => ({ ...p, item_id: id, workspace_id: ws })));
+				}
+				const r = await (keep.length ? supabase.from('project_labels').delete().eq('project_id', id).not('label_id', 'in', others) : supabase.from('project_labels').delete().eq('project_id', id));
+				return r.error || !list.length ? r : supabase.from('project_labels').upsert(list.map((p) => ({ ...p, project_id: id, workspace_id: ws })));
+			},
+			{ message: `labels: ${name}`, item: isItem ? id : null }
+		);
+	}
+
+	/** Make a label of the user's own; returns its id right away. */
+	addLabel(input: { name: string; color: string; note?: string | null }): string {
+		const row: Row<'labels'> = {
+			id: crypto.randomUUID(),
+			workspace_id: this.workspaceId,
+			key: null,
+			name: input.name.trim().slice(0, LABEL_LIMITS.name),
+			color: input.color,
+			note: input.note?.trim().slice(0, LABEL_LIMITS.note) || null,
+			created_at: new Date().toISOString()
+		};
+		void this.save(
+			() => (this.labels = [...this.labels, row]),
+			async () => supabase.from('labels').insert(await this.out('labels', row)),
+			{ message: `add label: ${row.name}` }
+		);
+		return row.id;
+	}
+
+	/** Recolour a label or change its note; a label of the user's own can also be renamed. */
+	updateLabel(id: string, patch: Partial<Pick<Row<'labels'>, 'name' | 'color' | 'note'>>) {
+		const was = this.labelById.get(id);
+		const clean = { ...patch };
+		if (was?.key) delete clean.name; // a built-in label's name comes from the app
+		else if (clean.name !== undefined) clean.name = (clean.name ?? '').trim().slice(0, LABEL_LIMITS.name);
+		if (clean.note !== undefined) clean.note = clean.note?.trim().slice(0, LABEL_LIMITS.note) || null;
+		return this.save(
+			() => (this.labels = this.labels.map((l) => (l.id === id ? { ...l, ...clean } : l))),
+			async () => supabase.from('labels').update(await this.out('labels', clean)).eq('id', id),
+			{ message: `edit label: ${was?.name ?? was?.key ?? ''}` }
+		);
+	}
+
+	/** Delete a label of the user's own; it comes off everything it was on. Built-in labels stay. */
+	deleteLabel(id: string) {
+		const was = this.labelById.get(id);
+		if (!was || was.key) return;
+		return this.save(
+			() => {
+				this.labels = this.labels.filter((l) => l.id !== id);
+				this.itemLabels = this.itemLabels.filter((l) => l.label_id !== id);
+				this.projectLabels = this.projectLabels.filter((l) => l.label_id !== id);
+			},
+			() => supabase.from('labels').delete().eq('id', id),
+			{ message: `delete label: ${was.name ?? ''}` }
+		);
+	}
+
 	/** Deleting a project also deletes its items and their logs (as the database does). */
 	deleteProject(id: string) {
 		return this.save(
@@ -446,6 +569,7 @@ class AppData {
 				this.projects = this.projects.filter((c) => c.id !== id);
 				this.branches = this.branches.filter((b) => b.project_id !== id);
 				this.drop(new Set(this.tickets.filter((i) => i.project_id === id).map((i) => i.id)));
+				this.projectLabels = this.projectLabels.filter((l) => l.project_id !== id);
 			},
 			() => supabase.from('projects').delete().eq('id', id),
 			{ message: `delete project: ${this.projectById.get(id)?.code ?? ''}` }
@@ -459,6 +583,7 @@ class AppData {
 		this.pins = this.pins.filter((p) => !gone.has(p.item_id));
 		this.skips = this.skips.filter((s) => !gone.has(s.item_id));
 		this.deps = this.deps.filter((d) => !gone.has(d.item_id) && !gone.has(d.depends_on));
+		this.itemLabels = this.itemLabels.filter((l) => !gone.has(l.item_id));
 		// the log keeps its entries; they just no longer point at an item
 		this.commits = this.commits.map((c) => (c.item_id && gone.has(c.item_id) ? { ...c, item_id: null } : c));
 		if (gone.has(this.study.item_id ?? '')) this.study.item_id = null;
@@ -466,24 +591,42 @@ class AppData {
 
 	addItems(inputs: ItemInput[]) {
 		const rows: Ticket[] = inputs.map((i) => ({
-			...i,
+			id: i.id ?? crypto.randomUUID(),
+			project_id: i.project_id,
+			due_at: i.due_at,
+			est_minutes: i.est_minutes,
+			difficulty: i.difficulty,
 			status: i.status ?? 'todo',
 			priority: i.priority ?? 3,
-			labels: (i.labels ?? []).slice(0, 20),
 			title: i.title.slice(0, 300), // the database's limits
 			notes: i.notes?.slice(0, 10000) ?? null,
 			parent_id: i.parent_id ?? null,
 			branch_id: i.branch_id ?? null,
 			unblocked: false,
-			id: i.id ?? crypto.randomUUID(),
 			user_id: this.userId,
 			workspace_id: this.workspaceId,
 			done_at: null,
 			created_at: new Date().toISOString()
 		}));
+		const kindLabel = (k: Kind | null | undefined): LabelPick[] => {
+			const l = k && this.builtin(k);
+			return l ? [{ label_id: l.id, cascade: true }] : [];
+		};
+		const tagged: Row<'item_labels'>[] = inputs.flatMap((i, n) =>
+			[...kindLabel(i.kind), ...(i.labels ?? [])]
+				.filter((p, k, all) => this.labelById.has(p.label_id) && all.findIndex((q) => q.label_id === p.label_id) === k)
+				.slice(0, MAX_LABELS)
+				.map((p) => ({ ...p, item_id: rows[n].id, workspace_id: this.workspaceId }))
+		);
 		return this.save(
-			() => (this.tickets = [...this.tickets, ...rows]),
-			async () => supabase.from('items').insert(await this.outAll('items', rows)),
+			() => {
+				this.tickets = [...this.tickets, ...rows];
+				this.itemLabels = [...this.itemLabels, ...tagged];
+			},
+			async () => {
+				const r = await supabase.from('items').insert(await this.outAll('items', rows));
+				return r.error || !tagged.length ? r : supabase.from('item_labels').insert(tagged);
+			},
 			rows.length ? { message: `add: ${rows.length === 1 ? rows[0].title : `${rows.length} items`}`, item: rows.length === 1 ? rows[0].id : null } : undefined
 		);
 	}
@@ -500,7 +643,7 @@ class AppData {
 		return this.save(
 			() => {
 				// a new deadline, size or difficulty plans it afresh; a new title or notes leave it where it was
-				if (['due_at', 'est_minutes', 'difficulty', 'kind'].some((k) => k in patch)) this.forget(id);
+				if (['due_at', 'est_minutes', 'difficulty'].some((k) => k in patch)) this.forget(id);
 				this.tickets = this.tickets.map((i) => (i.id === id ? { ...i, ...patch } : i.id === it?.parent_id && total ? { ...i, est_minutes: total } : i));
 			},
 			async () => {
@@ -525,7 +668,6 @@ class AppData {
 			user_id: this.userId,
 			workspace_id: this.workspaceId,
 			project_id: parent.project_id,
-			kind: parent.kind,
 			title: title.trim().slice(0, 300),
 			due_at: parent.due_at,
 			est_minutes: minutes,
@@ -534,7 +676,6 @@ class AppData {
 			done_at: null,
 			status: 'todo',
 			priority: parent.priority,
-			labels: [],
 			parent_id: parentId,
 			branch_id: parent.branch_id,
 			unblocked: false,
@@ -704,6 +845,7 @@ class AppData {
 			pins: this.pins.filter((p) => gone.has(p.item_id)),
 			skips: this.skips.filter((s) => gone.has(s.item_id)),
 			deps: this.deps.filter((d) => gone.has(d.item_id) || gone.has(d.depends_on)),
+			labels: this.itemLabels.filter((l) => gone.has(l.item_id)),
 			parent: parent && { id: parent.id, est_minutes: parent.est_minutes }
 		};
 	}
@@ -715,6 +857,8 @@ class AppData {
 		const here = (id: string) => s.items.some((i) => i.id === id) || this.ticketById.has(id);
 		// a wait on something that has since been deleted can't come back
 		const deps = s.deps.filter((d) => here(d.item_id) && here(d.depends_on));
+		// a label deleted since can't come back on it
+		const labels = s.labels.filter((l) => this.labelById.has(l.label_id));
 		return this.save(
 			() => {
 				this.tickets = [...this.tickets.map((i) => (i.id === s.parent?.id ? { ...i, est_minutes: s.parent.est_minutes } : i)), ...s.items];
@@ -722,6 +866,7 @@ class AppData {
 				this.pins = [...this.pins, ...s.pins];
 				this.skips = [...this.skips, ...s.skips];
 				this.deps = [...this.deps, ...deps];
+				this.itemLabels = [...this.itemLabels, ...labels];
 			},
 			async () => {
 				// only items carry text that is encrypted; the rest are numbers, dates and ids
@@ -731,6 +876,7 @@ class AppData {
 					async () => (s.pins.length ? supabase.from('pins').insert(s.pins) : OK),
 					async () => (s.skips.length ? supabase.from('skips').insert(s.skips) : OK),
 					async () => (deps.length ? supabase.from('item_deps').insert(deps) : OK),
+					async () => (labels.length ? supabase.from('item_labels').insert(labels) : OK),
 					async () => (s.parent ? supabase.from('items').update({ est_minutes: s.parent.est_minutes }).eq('id', s.parent.id) : OK)
 				];
 				for (const step of steps) {

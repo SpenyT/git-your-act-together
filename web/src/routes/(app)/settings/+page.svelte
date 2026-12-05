@@ -11,6 +11,8 @@
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import ProjectDialog from '#lib/components/ProjectDialog.svelte';
+	import LabelChip from '#lib/components/LabelChip.svelte';
+	import { labelName } from '#lib/labels.js';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import ConnectedApps from '#lib/components/ConnectedApps.svelte';
 	import EncryptionCard from '#lib/components/EncryptionCard.svelte';
@@ -78,7 +80,7 @@
 		};
 	});
 	// Scroll spy: the last card whose top has passed the top of the page says which group the sidebar lights.
-	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-projects': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
+	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-projects': 'set-hours', 'set-labels': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
 	function spy() {
 		if (pinned) return;
 		const cards = [...document.querySelectorAll<HTMLElement>('section[id^="set-"]')];
@@ -308,6 +310,30 @@
 		{/if}
 
 		<ProjectDialog bind:open={editing.open} project={editingProject} />
+
+		{#if visible('labels')}
+			<section id="set-labels" class="card" aria-labelledby="labels-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h">
+					<h2 id="labels-h">{m.labels_title()}</h2>
+					<span class="end"
+						><span class="meta">{data.labels.length}</span>
+						<button class="btn btn-ghost icon-btn" aria-label={m.label_new_title()} title={m.label_new_title()} onclick={() => (ui.label = {})}><Icon name="plus" size={16} /></button
+					></span>
+				</div>
+				<p class="help">{m.labels_help()}</p>
+				<ul class="list">
+					{#each data.labels as l (l.id)}
+						<li>
+							<span class="code"><LabelChip label={l} /></span>
+							<button class="v edit" aria-label={m.label_edit_name({ name: labelName(l) })} onclick={() => (ui.label = { id: l.id })}
+								>{l.note ?? ''} <small>{m.set_item_count({ count: data.itemLabels.filter((x) => x.label_id === l.id).length })}</small></button
+							>
+							<span></span>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 
 		{#if visible('vault')}
 			<section id="set-vault" class="card" aria-labelledby="vault-h" use:smoothHeight={{ clip: true }}>

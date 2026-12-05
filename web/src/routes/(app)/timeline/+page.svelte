@@ -359,7 +359,7 @@
 								{#if it.branch && !it.sub}<span class="br">#{it.branch}</span>{/if}
 							</p>
 							<p class="m">
-								<span class="kind">{kindLabel(it.item.kind)}</span>
+								<span class="kind">{kindLabel(data.kindOf(it.item.id))}</span>
 								<span class:late={it.dueIdx < 0}>{it.dueIdx < 0 ? m.tl_overdue() : relativeDay(it.due, today)}</span>
 								{#if it.kids}<span>{m.tl_day_done_in({ count: it.kids })}</span>{/if}
 								{#if it.short}<span class="short num">{m.tl_wont_fit({ time: fmtMinutes(it.short) })}</span>{/if}
@@ -372,7 +372,7 @@
 							data-line={it.item.id}
 							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --row: {ri * 3 + ii}"
 							role="group"
-							aria-label={m.tl_route_label({ title: label(it.item), count: it.st.length, due: (it.item.kind === 'exam' ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
+							aria-label={m.tl_route_label({ title: label(it.item), count: it.st.length, due: (data.isExam(it.item.id) ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
 						>
 							<i class="line"></i>
 							{#if it.short}<i class="over"></i>{/if}
@@ -394,7 +394,7 @@
 									onclick={(e) => click(e, s)}
 								></button>
 							{/each}
-							<i class="term" class:exam={it.item.kind === 'exam'}></i>
+							<i class="term" class:exam={data.isExam(it.item.id)}></i>
 							<span class="tlabel num">{shortWeekday(it.due)} {parseDay(it.due).getDate()}</span>
 						</div>
 					{/each}

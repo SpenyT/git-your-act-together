@@ -75,7 +75,7 @@
 		if (!item) return { text: '', urgent: false };
 		const when = relativeDay(localDate(item.due_at), today);
 		return {
-			text: (item.kind === 'exam' ? m.due_exam : m.due_due)({ when }),
+			text: (data.isExam(item.id) ? m.due_exam : m.due_due)({ when }),
 			urgent: daysBetween(today, lastWorkDay(item, today, data.isExam(item.id))) <= 1
 		};
 	}

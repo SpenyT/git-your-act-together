@@ -8,7 +8,6 @@ const item = (id: string, over: Partial<Item> = {}): Item => ({
 	id,
 	user_id: 'u', workspace_id: 'w',
 	project_id: 'c',
-	kind: 'assignment',
 	title: id,
 	// 6pm local on Oct 14: must map to the same local date in any timezone
 	due_at: new Date(2026, 9, 14, 18, 0).toISOString(),
@@ -21,7 +20,6 @@ const item = (id: string, over: Partial<Item> = {}): Item => ({
 	unblocked: false,
 	status: 'todo',
 	priority: 3,
-	labels: [],
 	created_at: '',
 	...over
 });
@@ -46,21 +44,29 @@ test('the snapshot gives the engine each item with its logged minutes and its pl
 		rows({
 			projects: [{ id: 'c' }],
 			items: [
-				item('a', { kind: 'exam' }),
+				item('a'),
 				item('s', { parent_id: 'a', est_minutes: 30, done_at: '2026-10-01T00:00:00Z' }),
 				item('backlog', { due_at: null, project_id: null })
 			],
 			logs: [log('a', 45), log('a', 15), log('s', 30)],
-			deps: [{ user_id: 'u', workspace_id: 'w', item_id: 'a', depends_on: 'backlog', created_at: '' }]
+			deps: [{ user_id: 'u', workspace_id: 'w', item_id: 'a', depends_on: 'backlog', created_at: '' }],
+			labels: [{ id: 'x', key: 'exam' }],
+			itemLabels: [{ item_id: 'a', label_id: 'x', cascade: true }],
+			projectLabels: [{ project_id: 'c', label_id: 'x', cascade: false }]
 		})
 	);
 	expect(snap.projects).toEqual([{ id: 'c', parent_id: null }]);
 	expect(snap.items).toEqual([
-		{ id: 'a', project_id: 'c', parent_id: null, due: '2026-10-14', est: 120, logged: 60, done: false, exam: true, difficulty: 3, unblocked: false },
-		{ id: 's', project_id: 'c', parent_id: 'a', due: '2026-10-14', est: 30, logged: 30, done: true, exam: false, difficulty: 3, unblocked: false },
-		{ id: 'backlog', project_id: null, parent_id: null, due: null, est: 120, logged: 0, done: false, exam: false, difficulty: 3, unblocked: false }
+		{ id: 'a', project_id: 'c', parent_id: null, due: '2026-10-14', est: 120, logged: 60, done: false, difficulty: 3, unblocked: false },
+		{ id: 's', project_id: 'c', parent_id: 'a', due: '2026-10-14', est: 30, logged: 30, done: true, difficulty: 3, unblocked: false },
+		{ id: 'backlog', project_id: null, parent_id: null, due: null, est: 120, logged: 0, done: false, difficulty: 3, unblocked: false }
 	]);
 	expect(snap.deps).toEqual([['a', 'backlog']]);
+	expect(snap.labels).toEqual([{ id: 'x', key: 'exam' }]);
+	expect(snap.labelled).toEqual([
+		{ owner: 'a', label: 'x', cascade: true },
+		{ owner: 'c', label: 'x', cascade: false }
+	]);
 });
 
 test('availability falls back to the default; overrides are keyed by date', () => {
