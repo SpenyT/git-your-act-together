@@ -26,7 +26,13 @@ function env() {
 // They are setup, not a speed check: frame timing has its own test (perf.e2e.ts).
 const FIRST_PAGE = { timeout: 15_000 };
 
-export const test = base.extend<{ signedIn: Page; unasked: { page: Page; db: SupabaseClient; creds: Creds } }>({
+export const test = base.extend<{ signedIn: Page; account: { page: Page; db: SupabaseClient }; unasked: { page: Page; db: SupabaseClient; creds: Creds } }>({
+	// signedIn, plus the same user's API client, to write data the way the app would
+	account: async ({ page }, use) => {
+		const { db } = await signUp(page, true);
+		await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible(FIRST_PAGE);
+		await use({ page, db });
+	},
 	// Already answered the encryption question (skipped), so the app opens straight to Today.
 	signedIn: async ({ page }, use) => {
 		await signUp(page, true);

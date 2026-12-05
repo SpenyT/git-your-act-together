@@ -49,13 +49,13 @@
 	const project = $derived(data.projectById.get(t.project_id));
 	const today = $derived(localDate());
 	const late = $derived(t.status !== 'done' && !!t.due_at && localDate(t.due_at) < today);
-	const short = $derived(data.plan.overloaded.find((o) => o.item_id === t.id));
+	const short = $derived(data.overloadedById.get(t.id));
 	// what holds it back: its own waits and those of what it sits in (its parent, its project)
 	const waiting = $derived(data.ws.blockers(t.id));
 	const waitTitles = $derived(waiting.map((id) => data.nameOf(id)).join(', '));
 	// the waits still holding it back are the red chip's; the rest (done, so no longer holding) stay here
 	const after = $derived(data.waitsOf(t.id).filter((id) => !waiting.includes(id)).map((id) => ({ id, title: data.nameOf(id) })));
-	const kids = $derived(data.tickets.filter((k) => k.parent_id === t.id));
+	const kids = $derived(data.kidsByParent.get(t.id) ?? []);
 	const labels = $derived(data.labelsOf(t.id));
 	const logged = $derived(data.loggedByItem.get(t.id) ?? 0);
 	const pct = $derived(Math.min(100, Math.round((logged / Math.max(1, t.est_minutes)) * 100)));

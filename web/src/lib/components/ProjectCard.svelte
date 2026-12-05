@@ -11,7 +11,7 @@
 	let { id, children }: { id: string; children: Snippet } = $props();
 
 	const project = $derived(data.projectById.get(id));
-	const all = $derived(data.tickets.filter((t) => t.project_id === id && !t.parent_id));
+	const all = $derived(data.topByProject.get(id) ?? []);
 	const done = $derived(all.filter((t) => t.status === 'done').length);
 </script>
 

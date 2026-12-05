@@ -1361,6 +1361,8 @@
 	"ticket_after_remove": "Stop waiting on {title}",
 	"ticket_after_search": "Search tickets to wait on",
 	"ticket_after_none": "No ticket to wait on",
+	"ticket_after_via": "via {name}",
+	"ticket_after_inherited": "Comes from {name}; change it there",
 	"ticket_another": "Create another",
 	"ticket_another_tip": "Keep the panel open for the next ticket. Ctrl+Shift+Enter creates and starts another.",
 	"ticket_lock_on": "{field} is kept for the next ticket. Click to reset it each time.",

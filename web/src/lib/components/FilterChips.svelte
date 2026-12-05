@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { filters } from '#lib/state/filters.svelte.js';
@@ -19,8 +20,12 @@
 	let list = $state<HTMLElement>();
 
 	// under the button, or above it when there is no room, inside the viewport
-	function place(e: ToggleEvent) {
-		if (e.newState !== 'open' || !trigger || !list) return;
+	// the rows are only built while the list is open
+	let isOpen = $state(false);
+	async function place(e: ToggleEvent) {
+		isOpen = e.newState === 'open';
+		if (!isOpen || !trigger || !list) return;
+		await tick(); // measured with its rows in
 		q = '';
 		const t = trigger.getBoundingClientRect();
 		const h = list.offsetHeight;
@@ -47,7 +52,7 @@
 		<div bind:this={list} id={uid} class="menu" popover="auto" ontoggle={place}>
 			<input type="search" bind:value={q} placeholder={m.filter_find()} aria-label={m.filter_find()} maxlength="60" />
 			<div class="rows" role="listbox" aria-multiselectable="true" aria-label={m.filter_label()}>
-				{#each found as c (c.id)}
+				{#each isOpen ? found : [] as c (c.id)}
 					<button class="row" role="option" aria-selected={active.includes(c.id)} onclick={() => filters.toggle(c.id)}>
 						<i style="background: {projectColor(c.color)}"></i>
 						<b>{c.code}</b>
@@ -55,7 +60,7 @@
 						{#if active.includes(c.id)}<Icon name="check" size={14} />{/if}
 					</button>
 				{:else}
-					<p>{m.filter_none()}</p>
+					{#if isOpen}<p>{m.filter_none()}</p>{/if}
 				{/each}
 			</div>
 		</div>

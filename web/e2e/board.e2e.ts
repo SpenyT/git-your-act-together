@@ -140,6 +140,10 @@ test('waits reach across projects: a project holds back every item in it, and Af
 	// the search under After finds a project as well as tickets
 	await todo.getByText('Essay').click();
 	const panel = page.getByRole('complementary', { name: 'Essay' });
+	// After shows the wait it takes on from its project too, read-only: it is changed on PHIL
+	const via = panel.getByRole('group', { name: 'After' }).getByTitle('Comes from PHIL; change it there');
+	await expect(via).toContainText('Warm-up');
+	await expect(panel.getByRole('button', { name: 'Stop waiting on Warm-up' })).toHaveCount(0);
 	await panel.getByRole('combobox', { name: 'Search tickets to wait on' }).fill('TEST');
 	await panel.getByRole('option', { name: /project\s*TEST 101/ }).click();
 	await expect(panel.getByRole('button', { name: 'Stop waiting on TEST 101' })).toBeVisible();
@@ -175,4 +179,29 @@ test('a new ticket starts with no project, and a project can be set on it afterw
 	await panel.getByRole('button', { name: 'Project', exact: true }).click();
 	await page.getByRole('option').filter({ hasNotText: 'No project' }).first().click();
 	await expect(panel.getByRole('button', { name: 'Project', exact: true })).not.toContainText('No project');
+});
+
+// A long board scrolls inside its columns, never the page, and each column holds its cards: a column
+// once stopped at the height of the screen while its cards ran on below it.
+test('a long board scrolls in its columns, which hold all their cards, stay one height and keep their names in view', async ({ account: { page, db } }) => {
+	const p = { id: crypto.randomUUID(), code: 'LONG', name: 'Long' };
+	expect((await db.from('projects').insert(p)).error).toBeNull();
+	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+	const statuses = ['todo', 'doing', 'review', 'done'] as const;
+	const items = Array.from({ length: 80 }, (_, i) => ({ project_id: i % 2 ? p.id : null, title: `Card ${i + 1}`, due_at: due, est_minutes: 30, difficulty: 2, status: statuses[i % 4] }));
+	expect((await db.from('items').insert(items)).error).toBeNull();
+	await page.goto('/board');
+	await expect(page.locator('.tk').first()).toBeVisible();
+	await page.locator('.cols').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+
+	const box = await page.evaluate(() => {
+		const cols = [...document.querySelectorAll('.col')].map((c) => c.getBoundingClientRect());
+		const lowest = Math.max(...[...document.querySelectorAll('.col .tk')].map((t) => t.getBoundingClientRect().bottom));
+		return { page: document.scrollingElement!.scrollHeight, screen: innerHeight, heights: cols.map((c) => Math.round(c.height)), bottom: Math.max(...cols.map((c) => c.bottom)), lowest };
+	});
+	expect(box.page, 'the page itself does not scroll').toBeLessThanOrEqual(box.screen);
+	expect(new Set(box.heights).size, 'every column one height').toBe(1);
+	expect(box.lowest, 'no card below its column').toBeLessThanOrEqual(box.bottom);
+	// and the column names stay in view, scrolled down as they are
+	await expect(page.getByRole('heading', { name: /^To do/, level: 2 })).toBeInViewport();
 });

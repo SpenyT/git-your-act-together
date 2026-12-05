@@ -1364,6 +1364,8 @@
 
 	"ticket_after_search": "Rechercher un ticket à attendre",
 	"ticket_after_none": "Aucun ticket à attendre",
+	"ticket_after_via": "via {name}",
+	"ticket_after_inherited": "Vient de {name}, à modifier là-bas",
 	"ticket_another": "En créer un autre",
 	"ticket_another_tip": "Garde le panneau ouvert pour le ticket suivant. Ctrl+Maj+Entrée crée et en commence un autre.",
 	"ticket_lock_on": "{field} est conservé pour le ticket suivant. Cliquez pour le réinitialiser à chaque fois.",

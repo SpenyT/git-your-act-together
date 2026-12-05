@@ -85,3 +85,26 @@ export function groupByProject<T extends { project_id: string | null }>(list: T[
 	}
 	return out;
 }
+
+/**
+ * The first `n` cards of a column, a project card cut short if it straddles the line; `keep` (the
+ * selected card) is shown however far down it is. `hidden`: the cards left out.
+ */
+export function take<T>(groups: Group<T>[], n: number, keep?: (t: T) => boolean): { shown: Group<T>[]; hidden: number } {
+	const cards = (g: Group<T>) => ('project' in g ? g.items : [g.item]);
+	if (keep) {
+		let i = 0;
+		for (const g of groups) for (const t of cards(g)) if ((i++, keep(t))) n = Math.max(n, i);
+	}
+	const shown: Group<T>[] = [];
+	let left = n;
+	let hidden = 0;
+	for (const g of groups) {
+		const c = cards(g);
+		if (left >= c.length) shown.push(g);
+		else if (left > 0) shown.push({ project: (g as { project: string }).project, items: c.slice(0, left) });
+		hidden += Math.max(0, c.length - Math.max(left, 0));
+		left -= c.length;
+	}
+	return { shown, hidden };
+}

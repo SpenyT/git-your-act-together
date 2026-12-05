@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { canWaitOn, comparator, DEFAULT_DRAFT, groupByProject, matches, nextDraft, type BoardTicket } from './board.js';
+import { canWaitOn, comparator, DEFAULT_DRAFT, groupByProject, matches, nextDraft, take, type BoardTicket } from './board.js';
 
 const t = (id: string, o: Partial<BoardTicket> = {}): BoardTicket => ({
 	id,
@@ -77,4 +77,15 @@ test('groupByProject: a project that holds only items becomes one card, in order
 		{ project: 'phil', items: [mk('c', 'phil')] },
 		{ item: mk('e', 'math') }
 	]);
+});
+
+test('take: the first n cards, cutting into a project card, and as far as the one to keep', () => {
+	const mk = (id: string, project_id: string | null) => ({ id, project_id });
+	const groups = groupByProject([mk('a', 'labs'), mk('b', null), mk('c', 'labs'), mk('d', 'phil'), mk('e', null)], () => true);
+	// cards in order: a, c (labs), b, d (phil), e
+	expect(take(groups, 1)).toEqual({ shown: [{ project: 'labs', items: [mk('a', 'labs')] }], hidden: 4 });
+	expect(take(groups, 3)).toEqual({ shown: groups.slice(0, 2), hidden: 2 });
+	expect(take(groups, 9)).toEqual({ shown: groups, hidden: 0 });
+	// the selected card is past the cut: shown anyway, with all before it
+	expect(take(groups, 1, (t) => t.id === 'd')).toEqual({ shown: groups.slice(0, 3), hidden: 1 });
 });
