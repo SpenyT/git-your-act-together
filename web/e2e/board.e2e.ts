@@ -183,7 +183,7 @@ test('a new ticket starts with no project, and a project can be set on it afterw
 
 // A long board scrolls inside its columns, never the page, and each column holds its cards: a column
 // once stopped at the height of the screen while its cards ran on below it.
-test('a long board scrolls in its columns, which hold all their cards, stay one height and keep their names in view', async ({ account: { page, db } }) => {
+test('a long board scrolls in its columns, which hold all their cards, stay one height, keep their names in view and never scroll sideways', async ({ account: { page, db } }) => {
 	const p = { id: crypto.randomUUID(), code: 'LONG', name: 'Long' };
 	expect((await db.from('projects').insert(p)).error).toBeNull();
 	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
@@ -204,4 +204,38 @@ test('a long board scrolls in its columns, which hold all their cards, stay one 
 	expect(box.lowest, 'no card below its column').toBeLessThanOrEqual(box.bottom);
 	// and the column names stay in view, scrolled down as they are
 	await expect(page.getByRole('heading', { name: /^To do/, level: 2 })).toBeInViewport();
+
+	// beside an open ticket on a smaller screen the four columns still fit: no sideways scroll
+	await page.setViewportSize({ width: 1300, height: 900 });
+	await page.locator('.tk').first().click();
+	await expect(page.locator('.panel')).toBeVisible();
+	const cols = page.locator('.cols');
+	await expect.poll(() => cols.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});
+
+// A project's header stays under the column names while its cards scroll by, and goes with the last of them.
+test('a project card keeps its name in view while its cards scroll by', async ({ account: { page, db } }) => {
+	const alpha = { id: crypto.randomUUID(), code: 'ALPHA', name: 'Alpha' };
+	const beta = { id: crypto.randomUUID(), code: 'BETA', name: 'Beta' };
+	expect((await db.from('projects').insert([alpha, beta])).error).toBeNull();
+	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+	const items = Array.from({ length: 24 }, (_, i) => ({ project_id: i < 12 ? alpha.id : beta.id, title: `Card ${i + 1}`, due_at: due, est_minutes: 30, difficulty: 2 }));
+	expect((await db.from('items').insert(items)).error).toBeNull();
+	await page.goto('/board');
+	await page.getByRole('button', { name: 'Detailed' }).click();
+	const todo = page.getByRole('region', { name: 'To do' });
+	const head = (code: string) => todo.locator('.pc header').filter({ hasText: code });
+	const under = async (code: string) => {
+		const [h, name] = await Promise.all([head(code).boundingBox(), todo.getByRole('heading', { level: 2 }).boundingBox()]);
+		return Math.round(h!.y - (name!.y + name!.height));
+	};
+
+	await page.locator('.cols').evaluate((e) => e.scrollTo(0, 600));
+	await expect.poll(() => under('ALPHA')).toBeLessThanOrEqual(1);
+	await expect(head('ALPHA')).toBeInViewport();
+	// further down, past Alpha's last card, Beta's name has taken the place
+	await page.locator('.cols').evaluate((e) => e.scrollTo(0, 1500));
+	await expect.poll(() => under('BETA')).toBeLessThanOrEqual(1);
+	// (Alpha's has gone up out of the scroll box: above where the column names end)
+	expect(await under('ALPHA')).toBeLessThan(-30);
 });

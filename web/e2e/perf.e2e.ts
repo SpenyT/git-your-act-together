@@ -123,12 +123,20 @@ test('the board opens a busy account without a long task (50 ms)', async ({ acco
 	expect(Math.max(0, ...long), 'longest task opening the board').toBeLessThan(50);
 });
 
-// On a wide screen the ticket panel slides in beside the board. Easing the board's width with it relaid
-// every card on every frame.
+// On a wide screen the ticket panel slides in beside the board, and the board narrows with it: smooth only
+// while each frame lays out no more than the cards in view.
 test('opening a ticket on a busy board keeps every frame under 50 ms', async ({ account: { page, db } }) => {
 	await busy(page, db);
 	await page.getByRole('link', { name: 'Board' }).first().click();
 	await expect(page.locator('.tk').first()).toBeVisible();
+	// the heavy case: detailed cards, and a few hundred of them loaded by scrolling, then back to the top
+	await page.getByRole('button', { name: 'Detailed' }).click();
+	for (let i = 0; i < 6; i++) {
+		await page.locator('.cols').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+		await page.waitForTimeout(250);
+	}
+	await page.locator('.cols').evaluate((e) => e.scrollTo(0, 0));
+	expect(await page.locator('.tk').count()).toBeGreaterThan(250);
 	await page.waitForTimeout(1000);
 	await page.evaluate(() => {
 		const w = window as unknown as { gaps: number[] };

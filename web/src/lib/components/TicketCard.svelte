@@ -135,6 +135,11 @@
 		transition:
 			background-color 0.15s ease-out,
 			opacity 0.15s ease-out;
+		/* off screen, a card is not laid out: the board can ease its width beside the panel at full frame rate
+		   (the clip margin keeps the hatch, which sits on the left border) */
+		content-visibility: auto;
+		contain-intrinsic-size: auto 72px;
+		overflow-clip-margin: 4px;
 	}
 	.tk:hover {
 		background: var(--hover);
@@ -328,10 +333,13 @@
 		background: var(--accent-fill);
 		transition: width 0.4s var(--ease-out-expo);
 	}
+	/* on a narrow column the pieces wrap whole, never mid-piece */
 	.nums {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 10px;
+		gap: 4px 10px;
+		white-space: nowrap;
 		color: var(--muted);
 		font-size: 12px;
 	}

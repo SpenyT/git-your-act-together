@@ -10,8 +10,10 @@ export type BoardTicket = Pick<
 export const SORTS = ['priority', 'due', 'project', 'difficulty', 'estimate', 'added'] as const;
 export type Sort = (typeof SORTS)[number];
 
-const byDue = (a: BoardTicket, b: BoardTicket) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9');
-const byPriority = (a: BoardTicket, b: BoardTicket) => a.priority - b.priority || byDue(a, b) || a.created_at.localeCompare(b.created_at);
+/** ISO times sort as plain strings: no locale rules needed, and a busy board sorts thousands of pairs. */
+const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const byDue = (a: BoardTicket, b: BoardTicket) => order(a.due_at ?? '9', b.due_at ?? '9');
+const byPriority = (a: BoardTicket, b: BoardTicket) => a.priority - b.priority || byDue(a, b) || order(a.created_at, b.created_at);
 
 /** Each sort by its own key; priority (then date, then age) settles a tie. Hardest, longest and newest come first. */
 export function comparator(sort: Sort, projectCode: (projectId: string | null) => string): (a: BoardTicket, b: BoardTicket) => number {
@@ -21,7 +23,7 @@ export function comparator(sort: Sort, projectCode: (projectId: string | null) =
 		project: (a, b) => projectCode(a.project_id).localeCompare(projectCode(b.project_id)),
 		difficulty: (a, b) => b.difficulty - a.difficulty,
 		estimate: (a, b) => b.est_minutes - a.est_minutes,
-		added: (a, b) => b.created_at.localeCompare(a.created_at)
+		added: (a, b) => order(b.created_at, a.created_at)
 	};
 	return (a, b) => key[sort](a, b) || byPriority(a, b);
 }

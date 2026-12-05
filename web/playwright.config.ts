@@ -24,7 +24,8 @@ export default defineConfig({
 		// Frame-timing asserts (no long task over 50 ms): run last and alone (locally) or on a runner of its own (CI), so parallel workers can't eat their CPU.
 		{
 			name: 'perf',
-			use: { ...devices['Desktop Chrome'] },
+			// no trace here: its DOM snapshot around each step lays the whole page out, a frame drop the tests would measure
+			use: { ...devices['Desktop Chrome'], trace: 'off' },
 			testMatch: 'perf.e2e.ts',
 			// In CI perf is its own job instead: Playwright keeps a project and its dependencies in one shard.
 			dependencies: process.env.CI ? [] : ['desktop', 'phone'],

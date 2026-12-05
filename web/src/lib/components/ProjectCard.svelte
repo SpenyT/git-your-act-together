@@ -28,22 +28,40 @@
 
 <style>
 	.pc {
+		/* off screen, the project and its cards are not laid out (see .tk in TicketCard) */
+		content-visibility: auto;
+		contain-intrinsic-size: auto 240px;
 		border: 1px solid var(--line);
 		border-left: 3px solid var(--c);
 		border-radius: 12px;
 		background: var(--surface);
-		overflow: hidden;
+		/* clip, not hidden: hidden would make the card a scroller of its own and its header could not stick */
+		overflow: clip;
+		overflow-clip-margin: 3px; /* room for the header's own copy of the edge, below */
 	}
+	/* where the board scrolls in its columns (it sets --stick, below its column names) the header stays in
+	   view while its cards pass, and leaves with the last of them */
 	header {
+		position: var(--stick-as, static);
+		top: var(--stick, 0px);
+		z-index: 1;
 		display: flex;
 		align-items: center;
 		gap: 10px;
 		padding: 9px 11px;
-		border-bottom: 1px solid var(--line);
+		/* the card's own top edge and corners, laid over it: stuck, it still looks like the top of the card,
+		   and the corners the rounding leaves show the column, not the cards passing under */
+		margin: -1px -1px 0 -3px;
+		border: 1px solid var(--line);
+		border-left: 3px solid var(--c);
+		border-radius: 12px 12px 0 0;
+		background: var(--surface);
+		box-shadow: 0 -12px 0 var(--surface);
 	}
+	/* the bar takes only the room the name leaves: on a narrow column it goes before the name does */
 	.bar {
-		flex: 1;
-		min-width: 24px;
+		flex: 1 1 0;
+		min-width: 0;
 		height: 3px;
 		border-radius: 2px;
 		background: var(--line);

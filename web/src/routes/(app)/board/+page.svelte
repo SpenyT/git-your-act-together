@@ -647,8 +647,19 @@
 		max-height: 100%;
 		border-radius: 14px;
 	}
+	/* with the sidebar in place the four columns always share the width, panel open or not: no sideways scroll
+	   (a phone keeps full-width columns to swipe through) */
+	@media (min-width: 900px) {
+		.cols,
+		.heads,
+		.cells {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+	}
 	@media (min-width: 1280px) {
-		/* the board makes room at once and only the panel slides: easing the width relaid every card each frame */
+		.board:not(.isbacklog) {
+			transition: padding-right 0.28s var(--ease-out-expo);
+		}
 		.board.open {
 			padding-right: 448px;
 		}
@@ -685,6 +696,15 @@
 		   (stretch still makes all four as tall as the longest, and at least the box) */
 		.col {
 			min-height: auto;
+		}
+		/* a project's header sticks just under the column names (see ProjectCard) */
+		.cols {
+			--stick-as: sticky;
+			--stick: 47px;
+		}
+		.lanes {
+			--stick-as: sticky;
+			--stick: 48px;
 		}
 		/* the column names stay in view while the cards scroll under them */
 		.col h2 {
