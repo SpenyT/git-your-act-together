@@ -3,7 +3,7 @@
 // (see harness.ts). The OAuth and gate path (index.ts) is not covered here.
 // Run: `npm run test:mcp` in web/ (needs local Supabase, `npm run vendor:mcp`, and Deno).
 import { assert, assertEquals, assertMatch, assertNotEquals } from 'jsr:@std/assert@1';
-import { connect } from './harness.ts';
+import { admin, connect } from './harness.ts';
 
 const due = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
 
@@ -147,4 +147,37 @@ Deno.test('encrypted account with the key shared: text is sealed in the database
 	assert(!c.error, c.text);
 	assertEquals(c.data.project.name, 'Renamed');
 	assertEquals((await db.from('projects').select('archived').single()).data?.archived, true);
+});
+
+// Work belongs to a workspace, and people reach it through workspace_members (20261216000000_workspaces.sql).
+Deno.test('workspaces: a new account has its own, a stranger cannot reach it, and a member can', async () => {
+	const a = await connect();
+	const b = await connect();
+	const mine = await a.db.from('workspace_members').select('workspace_id, role');
+	assertEquals(mine.data?.length, 1);
+	assertEquals(mine.data![0].role, 'owner');
+	const ws = mine.data![0].workspace_id;
+	const added = await a.call('add_items', { items: [{ project: 'WS 1', title: 'Shared later', due: due(3), estimate_minutes: 60 }] });
+	const id = added.data.added[0].id;
+	assertEquals((await a.db.from('items').select('workspace_id').eq('id', id).single()).data?.workspace_id, ws);
+
+	// a stranger sees nothing, and can't write into it even knowing its ids
+	assertEquals((await b.db.from('items').select('id')).data?.length, 0);
+	assertEquals((await b.db.from('workspaces').select('id').eq('id', ws)).data?.length, 0);
+	assert((await b.db.from('logs').insert({ item_id: id, workspace_id: ws, date: due(0), minutes: 5 })).error);
+	assert((await b.db.from('projects').insert({ code: 'X', name: 'X', workspace_id: ws })).error);
+	assert((await b.db.from('workspace_members').insert({ workspace_id: ws, user_id: b.userId })).error);
+
+	// sharing is adding a member: then B reads and writes A's work
+	const m = await admin().from('workspace_members').insert({ workspace_id: ws, user_id: b.userId });
+	assert(!m.error, m.error?.message);
+	assertEquals((await b.db.from('items').select('id')).data?.map((r) => r.id), [id]);
+	const u = await b.db.from('items').update({ title: 'Edited by B' }).eq('id', id).select('id');
+	assertEquals(u.data?.length, 1);
+	assert(!(await b.db.from('logs').insert({ item_id: id, workspace_id: ws, date: due(0), minutes: 5 })).error);
+	assertEquals((await a.db.from('logs').select('minutes')).data?.length, 1, "A sees B's time on the shared item");
+
+	// deleting A's account takes A's workspace and its work with it
+	assert(!(await admin().auth.admin.deleteUser(a.userId)).error);
+	assertEquals((await b.db.from('items').select('id')).data?.length, 0);
 });

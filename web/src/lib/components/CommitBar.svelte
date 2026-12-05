@@ -206,6 +206,7 @@
 		const draft: Item = {
 			id: '__draft',
 			user_id: '',
+			workspace_id: '',
 			project_id: p.project_id ?? '__project',
 			kind: p.kind as Kind,
 			title: p.title,
@@ -222,7 +223,7 @@
 			labels: [],
 			created_at: ''
 		};
-		const waits: Row<'item_deps'>[] = p.after.map((a) => ({ user_id: '', item_id: '__draft', depends_on: a, created_at: '' }));
+		const waits: Row<'item_deps'>[] = p.after.map((a) => ({ user_id: '', workspace_id: '', item_id: '__draft', depends_on: a, created_at: '' }));
 		// a workspace of its own, with the draft in it (freed right away: this runs on every keystroke)
 		const ws = workspace(buildSnapshot({ projects: data.projects, items: [...data.tickets, draft], logs: data.logs, deps: [...data.deps, ...waits] }));
 		try {

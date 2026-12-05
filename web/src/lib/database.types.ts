@@ -93,22 +93,28 @@ isOneToOne: false
                   ]
                 },"commits": {
                   Row: {
-                    "at": string,"hash": string,"id": string,"item_id": string | null,"message": string,"parent_hash": string | null,"user_id": string
+                    "at": string,"hash": string,"id": string,"item_id": string | null,"message": string,"parent_hash": string | null,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "at"?: string,"hash": string,"id"?: string,"item_id"?: string | null,"message": string,"parent_hash"?: string | null,"user_id"?: string
+                    "at"?: string,"hash": string,"id"?: string,"item_id"?: string | null,"message": string,"parent_hash"?: string | null,"user_id"?: string,"workspace_id"?: string
                   }
                   Update: {
-                    "at"?: string,"hash"?: string,"id"?: string,"item_id"?: string | null,"message"?: string,"parent_hash"?: string | null,"user_id"?: string
+                    "at"?: string,"hash"?: string,"id"?: string,"item_id"?: string | null,"message"?: string,"parent_hash"?: string | null,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "commits_item_id_user_id_fkey"
-      columns: ["item_id","user_id"]
+      foreignKeyName: "commits_item_id_workspace_id_fkey"
+      columns: ["item_id","workspace_id"]
 isOneToOne: false
       referencedRelation: "items"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "commits_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
     }
                   ]
                 },"day_overrides": {
@@ -141,40 +147,46 @@ isOneToOne: false
                   ]
                 },"item_deps": {
                   Row: {
-                    "created_at": string,"depends_on": string,"item_id": string,"user_id": string
+                    "created_at": string,"depends_on": string,"item_id": string,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"depends_on": string,"item_id": string,"user_id"?: string
+                    "created_at"?: string,"depends_on": string,"item_id": string,"user_id"?: string,"workspace_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"depends_on"?: string,"item_id"?: string,"user_id"?: string
+                    "created_at"?: string,"depends_on"?: string,"item_id"?: string,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "item_deps_depends_on_user_id_fkey"
-      columns: ["depends_on","user_id"]
+      foreignKeyName: "item_deps_depends_on_workspace_id_fkey"
+      columns: ["depends_on","workspace_id"]
 isOneToOne: false
       referencedRelation: "items"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","workspace_id"]
     },{
-      foreignKeyName: "item_deps_item_id_user_id_fkey"
-      columns: ["item_id","user_id"]
+      foreignKeyName: "item_deps_item_id_workspace_id_fkey"
+      columns: ["item_id","workspace_id"]
 isOneToOne: false
       referencedRelation: "items"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "item_deps_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
     }
                   ]
                 },"items": {
                   Row: {
-                    "branch_id": string | null,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string | null,"est_minutes": number,"id": string,"kind": Database["public"]['Enums']["item_kind"],"labels": (string)[],"notes": string | null,"parent_id": string | null,"priority": number,"project_id": string | null,"status": Database["public"]['Enums']["ticket_status"],"title": string,"unblocked": boolean,"user_id": string
+                    "branch_id": string | null,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string | null,"est_minutes": number,"id": string,"kind": Database["public"]['Enums']["item_kind"],"labels": (string)[],"notes": string | null,"parent_id": string | null,"priority": number,"project_id": string | null,"status": Database["public"]['Enums']["ticket_status"],"title": string,"unblocked": boolean,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "branch_id"?: string | null,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes": number,"id"?: string,"kind": Database["public"]['Enums']["item_kind"],"labels"?: (string)[],"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title": string,"unblocked"?: boolean,"user_id"?: string
+                    "branch_id"?: string | null,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes": number,"id"?: string,"kind": Database["public"]['Enums']["item_kind"],"labels"?: (string)[],"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title": string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
                   }
                   Update: {
-                    "branch_id"?: string | null,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["item_kind"],"labels"?: (string)[],"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title"?: string,"unblocked"?: boolean,"user_id"?: string
+                    "branch_id"?: string | null,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["item_kind"],"labels"?: (string)[],"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title"?: string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -184,17 +196,23 @@ isOneToOne: false
       referencedRelation: "branches"
       referencedColumns: ["id","user_id"]
     },{
-      foreignKeyName: "items_parent_id_user_id_fkey"
-      columns: ["parent_id","user_id"]
+      foreignKeyName: "items_parent_id_workspace_id_fkey"
+      columns: ["parent_id","workspace_id"]
 isOneToOne: false
       referencedRelation: "items"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","workspace_id"]
     },{
-      foreignKeyName: "items_project_id_user_id_fkey"
-      columns: ["project_id","user_id"]
+      foreignKeyName: "items_project_id_workspace_id_fkey"
+      columns: ["project_id","workspace_id"]
 isOneToOne: false
       referencedRelation: "projects"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "items_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
     }
                   ]
                 },"layouts": {
@@ -213,22 +231,28 @@ isOneToOne: false
                   ]
                 },"logs": {
                   Row: {
-                    "created_at": string,"date": string,"id": string,"item_id": string,"minutes": number,"user_id": string
+                    "created_at": string,"date": string,"id": string,"item_id": string,"minutes": number,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"date": string,"id"?: string,"item_id": string,"minutes": number,"user_id"?: string
+                    "created_at"?: string,"date": string,"id"?: string,"item_id": string,"minutes": number,"user_id"?: string,"workspace_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"date"?: string,"id"?: string,"item_id"?: string,"minutes"?: number,"user_id"?: string
+                    "created_at"?: string,"date"?: string,"id"?: string,"item_id"?: string,"minutes"?: number,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "logs_item_id_user_id_fkey"
-      columns: ["item_id","user_id"]
+      foreignKeyName: "logs_item_id_workspace_id_fkey"
+      columns: ["item_id","workspace_id"]
 isOneToOne: false
       referencedRelation: "items"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "logs_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
     }
                   ]
                 },"mcp_grants": {
@@ -247,56 +271,74 @@ isOneToOne: false
                   ]
                 },"pins": {
                   Row: {
-                    "created_at": string,"date": string,"item_id": string,"minutes": number,"user_id": string
+                    "created_at": string,"date": string,"item_id": string,"minutes": number,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"date": string,"item_id": string,"minutes": number,"user_id"?: string
+                    "created_at"?: string,"date": string,"item_id": string,"minutes": number,"user_id"?: string,"workspace_id"?: string
                   }
                   Update: {
-                    "created_at"?: string,"date"?: string,"item_id"?: string,"minutes"?: number,"user_id"?: string
+                    "created_at"?: string,"date"?: string,"item_id"?: string,"minutes"?: number,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "pins_item_id_user_id_fkey"
-      columns: ["item_id","user_id"]
+      foreignKeyName: "pins_item_id_workspace_id_fkey"
+      columns: ["item_id","workspace_id"]
 isOneToOne: false
       referencedRelation: "items"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "pins_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
     }
                   ]
                 },"projects": {
                   Row: {
-                    "archived": boolean,"code": string,"color": string,"created_at": string,"id": string,"name": string,"note": string | null,"user_id": string
+                    "archived": boolean,"code": string,"color": string,"created_at": string,"id": string,"name": string,"note": string | null,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived"?: boolean,"code": string,"color"?: string,"created_at"?: string,"id"?: string,"name": string,"note"?: string | null,"user_id"?: string
+                    "archived"?: boolean,"code": string,"color"?: string,"created_at"?: string,"id"?: string,"name": string,"note"?: string | null,"user_id"?: string,"workspace_id"?: string
                   }
                   Update: {
-                    "archived"?: boolean,"code"?: string,"color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"note"?: string | null,"user_id"?: string
-                  }
-                  Relationships: [
-                    
-                  ]
-                },"skips": {
-                  Row: {
-                    "date": string,"item_id": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "date": string,"item_id": string,"user_id"?: string
-                  }
-                  Update: {
-                    "date"?: string,"item_id"?: string,"user_id"?: string
+                    "archived"?: boolean,"code"?: string,"color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"note"?: string | null,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "skips_item_id_user_id_fkey"
-      columns: ["item_id","user_id"]
+      foreignKeyName: "projects_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"skips": {
+                  Row: {
+                    "date": string,"item_id": string,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "date": string,"item_id": string,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Update: {
+                    "date"?: string,"item_id"?: string,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "skips_item_id_workspace_id_fkey"
+      columns: ["item_id","workspace_id"]
 isOneToOne: false
       referencedRelation: "items"
-      referencedColumns: ["id","user_id"]
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "skips_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
     }
                   ]
                 },"study": {
@@ -347,6 +389,40 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"workspace_members": {
+                  Row: {
+                    "created_at": string,"role": string,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"role"?: string,"user_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"role"?: string,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_members_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspaces": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"owner_id": string,"personal": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"owner_id": string,"personal"?: boolean
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string,"personal"?: boolean
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -355,6 +431,12 @@ isOneToOne: false
           Functions: {
             "agent_ok":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"my_workspaces":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
+"personal_workspace":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "ping":
 { Args: Record<PropertyKey, never>; Returns: number

@@ -61,6 +61,8 @@ export type ItemInput = Pick<
  */
 class AppData {
 	userId = '';
+	/** Where new work goes: the user's personal workspace. ponytail: one workspace per user until sharing ships; then a row takes its parent's. */
+	workspaceId = '';
 	projects = $state<Row<'projects'>[]>([]);
 	/** Every ticket: the planner's items, and the backlog tickets that have no due date. */
 	tickets = $state<Ticket[]>([]);
@@ -160,11 +162,13 @@ class AppData {
 			supabase.from('item_deps').select('*'),
 			supabase.from('skips').select('*'),
 			supabase.from('commits').select('*').order('at', { ascending: false }).limit(200),
-			supabase.from('layouts').select('*').maybeSingle()
+			supabase.from('layouts').select('*').maybeSingle(),
+			supabase.rpc('personal_workspace')
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
-		const [qProjects, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits, qLayouts] = res;
+		const [qProjects, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits, qLayouts, qWorkspace] = res;
+		this.workspaceId = (qWorkspace.data as string | null) ?? '';
 
 		// The text columns are decrypted here, so everything past this point (state, planner, pages) sees plain text.
 		const text: Record<Table, Rec[]> = {
@@ -294,6 +298,7 @@ class AppData {
 		return {
 			id: crypto.randomUUID(),
 			user_id: this.userId,
+			workspace_id: this.workspaceId,
 			// with encryption on, an unstored random salt keeps the hash from confirming a guessed message
 			hash: sha1(`${parent ?? ''}\n${message}\n${at}${vault.key ? `\n${crypto.randomUUID()}` : ''}`),
 			parent_hash: parent,
@@ -381,9 +386,9 @@ class AppData {
 		let ch = supabase.channel(`sync:${this.userId}`);
 		for (const table of tables) {
 			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
-				// Deletes skip RLS and may carry only primary keys; ignore ones that name another user.
-				const owner = (e.new as { user_id?: string })?.user_id ?? (e.old as { user_id?: string })?.user_id;
-				if (!owner || owner === this.userId) this.refresh();
+				// Deletes skip RLS and may carry only primary keys; ignore ones that name someone else's rows.
+				const r = { ...(e.old as Rec), ...(e.new as Rec) } as { user_id?: string; workspace_id?: string };
+				if (r.workspace_id ? r.workspace_id === this.workspaceId : !r.user_id || r.user_id === this.userId) this.refresh();
 			});
 		}
 		let first = true;
@@ -409,6 +414,7 @@ class AppData {
 			note: c.note?.trim().slice(0, PROJECT_LIMITS.note) || null,
 			id: c.id ?? crypto.randomUUID(),
 			user_id: this.userId,
+			workspace_id: this.workspaceId,
 			color: c.color ?? PALETTE[(this.projects.length + i) % PALETTE.length],
 			archived: false,
 			created_at: new Date().toISOString()
@@ -471,6 +477,7 @@ class AppData {
 			unblocked: false,
 			id: i.id ?? crypto.randomUUID(),
 			user_id: this.userId,
+			workspace_id: this.workspaceId,
 			done_at: null,
 			created_at: new Date().toISOString()
 		}));
@@ -516,6 +523,7 @@ class AppData {
 		const child: Ticket = {
 			id: crypto.randomUUID(),
 			user_id: this.userId,
+			workspace_id: this.workspaceId,
 			project_id: parent.project_id,
 			kind: parent.kind,
 			title: title.trim().slice(0, 300),
@@ -569,7 +577,7 @@ class AppData {
 	/** `item` waits on `dependsOn`. A merge when they sit on different branches or projects. */
 	addDep(item: string, dependsOn: string) {
 		if (this.canWait(item, dependsOn) || this.deps.some((d) => d.item_id === item && d.depends_on === dependsOn)) return;
-		const row: Row<'item_deps'> = { user_id: this.userId, item_id: item, depends_on: dependsOn, created_at: new Date().toISOString() };
+		const row: Row<'item_deps'> = { user_id: this.userId, workspace_id: this.workspaceId, item_id: item, depends_on: dependsOn, created_at: new Date().toISOString() };
 		const t = (id: string) => this.ticketById.get(id)?.title ?? '';
 		return this.save(
 			() => {
@@ -586,7 +594,7 @@ class AppData {
 		const fresh = pairs.filter(([a, b], i) => !this.canWait(a, b) && !this.deps.some((d) => d.item_id === a && d.depends_on === b) && pairs.findIndex(([x, y]) => x === a && y === b) === i);
 		if (!fresh.length) return;
 		const now = new Date().toISOString();
-		const rows: Row<'item_deps'>[] = fresh.map(([item_id, depends_on]) => ({ user_id: this.userId, item_id, depends_on, created_at: now }));
+		const rows: Row<'item_deps'>[] = fresh.map(([item_id, depends_on]) => ({ user_id: this.userId, workspace_id: this.workspaceId, item_id, depends_on, created_at: now }));
 		return this.save(
 			() => (this.deps = [...this.deps, ...rows]),
 			() => supabase.from('item_deps').insert(rows),
@@ -608,7 +616,7 @@ class AppData {
 	/** Don't plan this item on this date; the planner works around it. */
 	skip(item: string, date: string) {
 		if (this.skips.some((s) => s.item_id === item && s.date === date)) return;
-		const row: Row<'skips'> = { user_id: this.userId, item_id: item, date };
+		const row: Row<'skips'> = { user_id: this.userId, workspace_id: this.workspaceId, item_id: item, date };
 		return this.save(
 			() => (this.skips = [...this.skips, row]),
 			() => supabase.from('skips').insert(row),
@@ -744,6 +752,7 @@ class AppData {
 		const target = this.pins.find((p) => p.item_id === itemId && p.date === to);
 		const row: Row<'pins'> = {
 			user_id: this.userId,
+			workspace_id: this.workspaceId,
 			item_id: itemId,
 			date: to,
 			minutes: Math.min(1440, (target?.minutes ?? 0) + minutes),
@@ -859,6 +868,7 @@ class AppData {
 		const row: Row<'logs'> = {
 			id: crypto.randomUUID(),
 			user_id: this.userId,
+			workspace_id: this.workspaceId,
 			item_id: itemId,
 			date,
 			minutes,
@@ -881,6 +891,7 @@ class AppData {
 		const log: Row<'logs'> | undefined = step.log && {
 			...step.log,
 			user_id: this.userId,
+			workspace_id: this.workspaceId,
 			created_at: new Date().toISOString()
 		};
 		return this.save(

@@ -3,10 +3,10 @@ import type { ImportItem, ImportResult } from './engine/index.js';
 import type { Item, Row } from './supabase.js';
 import { addSub, addWait, importPrompt, issueMessage, knownOf, mineOf, mineRefs, moveSub, newProjects, newRow, PRESETS, rowMinutes, toReviewRows, toSave } from './import.js';
 
-const math: Row<'projects'> = { id: 'm', user_id: 'u', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, note: null, created_at: '' };
+const math: Row<'projects'> = { id: 'm', user_id: 'u', workspace_id: 'w', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, note: null, created_at: '' };
 const existingMidterm: Item = {
 	id: 'i1',
-	user_id: 'u',
+	user_id: 'u', workspace_id: 'w',
 	project_id: 'm',
 	kind: 'exam',
 	title: 'Midterm 1',
