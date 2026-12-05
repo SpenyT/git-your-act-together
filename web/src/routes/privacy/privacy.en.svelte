@@ -127,7 +127,7 @@
 <p>
 	The person in charge of the protection of personal information is the operator of Git your act together, reachable at
 	<a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>. Please report security problems to
-	the same address; our <a href="/.well-known/security.txt">security.txt</a> says how.
+	<a href="mailto:security@gityouracttogether.com">security@gityouracttogether.com</a>; our <a href="/.well-known/security.txt">security.txt</a> says how.
 </p>
 
 <h2>Changes</h2>
