@@ -142,7 +142,7 @@
 <p>
 	La personne responsable de la protection des renseignements personnels est l’exploitant de Git your act together,
 	joignable à <a href="mailto:privacy@gityouracttogether.com">privacy@gityouracttogether.com</a>. Veuillez signaler les
-	problèmes de sécurité à la même adresse&nbsp;; notre fichier <a href="/.well-known/security.txt">security.txt</a>
+	problèmes de sécurité à <a href="mailto:security@gityouracttogether.com">security@gityouracttogether.com</a>&nbsp;; notre fichier <a href="/.well-known/security.txt">security.txt</a>
 	explique comment.
 </p>
 

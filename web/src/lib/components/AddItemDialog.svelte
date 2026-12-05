@@ -75,7 +75,7 @@
 		if (item) {
 			const at = new Date(item.due_at);
 			title = item.title;
-			courseId = item.course_id;
+			courseId = item.course_id ?? '';
 			notes = item.notes ?? '';
 			kind = item.kind;
 			due = localDate(at);
@@ -182,9 +182,9 @@
 				if (data.error) return;
 			}
 			const branch =
-				branchId === NEW_BRANCH ? (branchName.trim() ? data.addBranch(cid, branchName) : null) : branches.some((b) => b.id === branchId) ? branchId : null;
+				branchId === NEW_BRANCH && cid ? (branchName.trim() ? data.addBranch(cid, branchName) : null) : branches.some((b) => b.id === branchId) ? branchId : null;
 			const fields = {
-				course_id: cid,
+				course_id: cid || null,
 				kind,
 				title: title.trim(),
 				due_at: new Date(`${due}T${time || '23:59'}`).toISOString(),
@@ -258,7 +258,7 @@
 				<Select
 					bind:value={courseId}
 					ariaLabel={m.item_course()}
-					options={[...data.courses.map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]}
+					options={[{ value: '', label: m.course_none() }, ...data.courses.map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]}
 				/>
 			</label>
 			{#if creating}
@@ -273,7 +273,7 @@
 			{/if}
 		</div>
 
-		{#if !creating}
+		{#if !creating && courseId}
 			<div class="two">
 				<label class="field" class:wide={branchId !== NEW_BRANCH}>
 					<span class="label">{m.item_branch()}</span>

@@ -7,7 +7,7 @@ import { kindLabel } from './labels.js';
 import { m } from './paraglide/messages.js';
 import { localDate } from './date.js';
 import { fold } from './search.js';
-import type { Row } from './supabase.js';
+import type { Item, Row } from './supabase.js';
 
 const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
 const unique = (xs: string[]) => [...new Set(xs)];
@@ -29,7 +29,7 @@ interface Source {
 	today: string;
 	courses: Row<'courses'>[];
 	branches: Row<'branches'>[];
-	items: Row<'items'>[];
+	items: Item[];
 	deps: Row<'item_deps'>[];
 	/** Newest first. */
 	commits: Row<'commits'>[];
@@ -46,7 +46,8 @@ export function buildContext(d: Source, head: { course: string | null; branch: s
 		head: { course: head.course && courseIds.has(head.course) ? head.course : null, branch: head.branch },
 		courses: d.courses.map((c) => ({ id: c.id, code: c.code })),
 		branches: d.branches.map((b) => ({ id: b.id, course_id: b.course_id, name: b.name })),
-		items: d.items.map((i) => ({
+		// (a ticket with no course has nothing for a commit to name it by)
+		items: d.items.flatMap((i) => i.course_id ? [{
 			id: i.id,
 			title: i.title,
 			course_id: i.course_id,
@@ -56,7 +57,7 @@ export function buildContext(d: Source, head: { course: string | null; branch: s
 			kind: i.kind,
 			hash: hash.get(i.id) ?? '',
 			done: !!i.done_at
-		})),
+		}] : []),
 		deps: d.deps.map((x) => [x.item_id, x.depends_on]),
 		names: commitNames()
 	};

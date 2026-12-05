@@ -26,3 +26,6 @@ export async function callFunction<T>(name: string, body: unknown, fallback: str
 /** A row of a public table, e.g. Row<'items'>. */
 export type Row<T extends keyof Database['public']['Tables']> =
 	Database['public']['Tables'][T]['Row'];
+
+/** A ticket with a due date: the planner, calendar and timeline only ever see these. A ticket without one is board-only. */
+export type Item = Row<'items'> & { due_at: string };

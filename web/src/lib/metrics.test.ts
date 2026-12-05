@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Plan } from './engine/index.js';
-import type { Row } from './supabase.js';
+import type { Item, Row } from './supabase.js';
 import { courseProgress, forecast, weekHours, weekStart, workloadAhead, yearActivity } from './metrics.js';
 
 const TODAY = '2026-12-02'; // a Wednesday
@@ -8,7 +8,7 @@ const at = (day: string, hh = 23, mm = 59) => {
 	const [y, m, d] = day.split('-').map(Number);
 	return new Date(y, m - 1, d, hh, mm).toISOString();
 };
-const item = (id: string, due: string, est: number, over: Partial<Row<'items'>> = {}): Row<'items'> => ({
+const item = (id: string, due: string, est: number, over: Partial<Item> = {}): Item => ({
 	id,
 	user_id: 'u',
 	course_id: 'c1',
@@ -22,6 +22,9 @@ const item = (id: string, due: string, est: number, over: Partial<Row<'items'>> 
 	parent_id: null,
 	branch_id: null,
 	unblocked: false,
+	status: 'todo',
+	priority: 3,
+	labels: [],
 	created_at: '',
 	...over
 });

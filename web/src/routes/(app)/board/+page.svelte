@@ -1,0 +1,617 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { m } from '#lib/paraglide/messages.js';
+	import { data } from '#lib/state/data.svelte.js';
+	import { filters } from '#lib/state/filters.svelte.js';
+	import { act, ui } from '#lib/state/ui.svelte.js';
+	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
+	import { typing } from '#lib/shortcuts.js';
+	import { addDays } from '#lib/date.js';
+	import { blockers, canWaitOn, comparator, DEFAULT_DRAFT, matches, SORTS, type Draft, type Sort } from '#lib/board.js';
+	import type { Row } from '#lib/supabase.js';
+	import FilterChips from '#lib/components/FilterChips.svelte';
+	import CourseTag from '#lib/components/CourseTag.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import Select from '#lib/components/Select.svelte';
+	import TicketCard from '#lib/components/TicketCard.svelte';
+	import TicketPanel, { STATUSES } from '#lib/components/TicketPanel.svelte';
+	import { fly } from 'svelte/transition';
+	import { expoOut } from 'svelte/easing';
+
+	type Ticket = Row<'items'>;
+	type Status = (typeof STATUSES)[number];
+	const label = (s: Status) => ({ todo: m.status_todo, doing: m.status_doing, review: m.status_review, done: m.status_done })[s]();
+	/** More than this in Doing is a hint to finish something first. */
+	const WIP = 3;
+
+	// ---- Which page: My board (dated tickets, in the planner) or the Backlog (not picked up yet) -----
+	const backlog = $derived(page.url.searchParams.get('view') === 'backlog');
+	let query = $state('');
+	let queryInput = $state<HTMLInputElement>();
+	let hover = $state<string | null>(null);
+
+	const SORT_LABEL: Record<Sort, () => string> = {
+		priority: m.board_sort_priority,
+		due: m.board_sort_due,
+		course: m.board_sort_course,
+		difficulty: m.board_sort_difficulty,
+		estimate: m.board_sort_estimate,
+		added: m.board_sort_added
+	};
+	const sortOptions = SORTS.map((s) => ({ value: s, label: SORT_LABEL[s]() }));
+	const cmp = $derived(comparator(board.sort, (id) => data.courseById.get(id)?.code ?? ''));
+
+	/** Subtasks live inside their parent; the board lists the parents. */
+	const shown = $derived(data.tickets.filter((t) => !t.parent_id && filters.visible(t.course_id) && matches(t, query)));
+	const planner = $derived(shown.filter((t) => !!t.due_at).sort(cmp));
+	const waiting = $derived(shown.filter((t) => !t.due_at).sort(cmp));
+	const cols = $derived(STATUSES.map((s) => ({ s, all: planner.filter((t) => t.status === s) })));
+	/** The cards as j and k walk them. ponytail: in lanes the walk is by column, not lane by lane. */
+	const walk = (ci: number) => (backlog ? waiting : (cols[ci]?.all ?? []));
+	const lanes = $derived(data.courses.filter((c) => !c.archived && filters.visible(c.id) && planner.some((t) => t.course_id === c.id)));
+
+	// ---- Selection, the draft and the panel ----------------------------------------------------
+	let sel = $state<string | null>(null);
+	let draft = $state<Draft | null>(null);
+	let seq = $state(0);
+	let focusDue = $state(false);
+	let picking = $state(false);
+	const open = $derived(sel !== null || draft !== null);
+
+	// the panel slides in from the right beside the board and rises as a modal on a narrow screen; not at all for reduced motion
+	function slideIn() {
+		const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const wide = matchMedia('(min-width: 1280px)').matches;
+		return { x: wide ? 420 : 0, y: wide ? 0 : 16, duration: calm || board.pinned ? 0 : 280, easing: expoOut };
+	}
+	// a ticket deleted elsewhere (or by Delete) closes its panel
+	$effect(() => {
+		if (sel && !data.ticketById.has(sel)) sel = null;
+	});
+	$effect(() => {
+		if (!open) picking = false;
+	});
+
+	/** A blank ticket: HEAD's course, and on My board a week out (a ticket needs a date to be on it). */
+	function blank(status: Status = 'todo'): Draft {
+		const course = ui.head.course && data.courseById.has(ui.head.course) ? ui.head.course : '';
+		return { ...DEFAULT_DRAFT, after: [], course, status, due: backlog ? '' : addDays(data.today, 7) };
+	}
+	const select = (id: string | null, due = false) => ((sel = id), (draft = null), (focusDue = due), (picking = false));
+	function startDraft(s: Status = 'todo') {
+		draft = blank(s);
+		sel = null;
+		focusDue = false;
+		picking = false;
+		seq++;
+	}
+	// Kept open, the panel is never empty: it shows the ticket picked, or a blank new one.
+	let wide = $state(false);
+	$effect(() => {
+		const q = matchMedia('(min-width: 1280px)');
+		wide = q.matches;
+		const on = () => (wide = q.matches);
+		q.addEventListener('change', on);
+		return () => q.removeEventListener('change', on);
+	});
+	const close = () => ((sel = null), (draft = board.pinned && wide ? blank() : null), (focusDue = false), (picking = false));
+	$effect(() => {
+		if (board.pinned && wide && sel === null && draft === null) draft = blank();
+	});
+
+	/** Change a ticket, and offer to take it back. */
+	function change(id: string, patch: Record<string, unknown>) {
+		const t = data.ticketById.get(id);
+		if (!t) return;
+		const before: Record<string, unknown> = {};
+		const keys = new Set([...Object.keys(patch), ...('status' in patch ? ['done_at'] : [])]);
+		for (const k of keys) before[k] = t[k as keyof Ticket];
+		const after: Record<string, unknown> = { ...patch };
+		if ('status' in patch) after.done_at = patch.status === 'done' ? (t.done_at ?? new Date().toISOString()) : null;
+		const what = 'status' in patch ? m.ticket_moved({ title: t.title, status: label(patch.status as Status) }) : t.title;
+		void data.updateItem(id, after as Partial<Ticket>);
+		act(what, { undo: () => data.updateItem(id, before as Partial<Ticket>), redo: () => data.updateItem(id, after as Partial<Ticket>) });
+	}
+
+	// ---- Clicking a card: open it, fill the draft's course, or pick it for After ------------------
+	const canPick = (t: Ticket) => canWaitOn(t, sel, data.tickets, data.deps);
+	/** What After holds right now, for the ticket or the draft being edited. */
+	const picked = $derived(sel ? data.deps.filter((d) => d.item_id === sel).map((d) => d.depends_on) : (draft?.after ?? []));
+	function clickCard(t: Ticket) {
+		if (picking) {
+			if (!canPick(t)) return;
+			if (sel) (picked.includes(t.id) ? data.removeDep : data.addDep).call(data, sel, t.id);
+			else if (draft) draft.after = picked.includes(t.id) ? draft.after.filter((x) => x !== t.id) : [...draft.after, t.id];
+		} else if (sel === t.id) close(); // the selected ticket again: unselect it
+		else select(t.id);
+	}
+	/** Clicking a column while a draft is open starts it there. */
+	function clickColumn(e: MouseEvent, s: Status) {
+		if (draft && !(e.target as Element).closest('.tk, .add')) draft.status = s;
+	}
+	/** Tickets outlined: what is picked while picking, else what the hovered ticket waits on. */
+	const ring = $derived(new Set(picking ? picked : hover ? blockers(hover, data.deps, data.ticketById) : []));
+
+	// ---- Dragging (My board: across columns sets the status) ----------------------------------------
+	let drag = $state<string | null>(null);
+	let over = $state<Status | null>(null);
+	function drop(e: DragEvent, s: Status) {
+		e.preventDefault();
+		const id = drag;
+		drag = over = null;
+		const t = id ? data.ticketById.get(id) : undefined;
+		if (!t) return;
+		if (t.status !== s) change(t.id, { status: s });
+		else select(t.id);
+	}
+
+	// ---- Keyboard ------------------------------------------------------------------------------
+	let goUntil = 0;
+	let prioUntil = 0;
+	function onkeydown(e: KeyboardEvent) {
+		if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+		const key = e.key.toLowerCase();
+		const t = e.target as Element;
+		if (typing(t) || t.closest?.('dialog')) {
+			// Escape leaves a field and then closes the panel (the field has saved on blur)
+			if (e.key === 'Escape' && t.closest?.('.panel')) (t as HTMLElement).blur();
+			else if (e.key === 'Escape' && t === queryInput) {
+				query = '';
+				queryInput?.blur();
+			}
+			return;
+		}
+		// "G" then a letter is the app's go-to; leave the letter to it
+		if (Date.now() < goUntil) return void (goUntil = 0); // that key was the app's, and ends the wait
+		if (key === 'g') return void (goUntil = Date.now() + 1500);
+
+		const wasPrio = Date.now() < prioUntil;
+		prioUntil = 0;
+		const cur = sel ? data.ticketById.get(sel) : undefined;
+		const ci = !backlog && cur ? Math.max(0, STATUSES.indexOf(cur.status)) : 0;
+		const list = walk(ci);
+		const at = cur ? list.findIndex((x) => x.id === cur.id) : -1;
+		const go = (c: number, i: number) => {
+			const next = walk(Math.min(3, Math.max(0, c)));
+			const pick = next[Math.min(next.length - 1, Math.max(0, i))];
+			if (pick) select(pick.id);
+		};
+
+		if (e.key === 'Escape') return picking ? (e.preventDefault(), (picking = false)) : open ? (e.preventDefault(), close()) : undefined;
+		if (e.key === 'Enter' && picking) picking = false;
+		else if (key === 'c') startDraft(backlog ? 'todo' : (cur?.status ?? 'todo'));
+		else if (key === '/') queryInput?.focus();
+		else if (key === 'v') saveBoard({ detailed: !board.detailed });
+		else if (key === 'a' && open) picking = !picking;
+		else if (key === 'j' || e.key === 'ArrowDown') go(ci, cur ? at + 1 : 0);
+		else if (key === 'k' || e.key === 'ArrowUp') go(ci, cur ? at - 1 : 0);
+		else if (!backlog && (key === 'h' || e.key === 'ArrowLeft')) go(ci - 1, Math.max(at, 0));
+		else if (!backlog && (key === 'l' || e.key === 'ArrowRight')) go(ci + 1, Math.max(at, 0));
+		else if (cur && wasPrio && /^[1-4]$/.test(key)) change(cur.id, { priority: Number(key) });
+		else if (cur && key === 'p') prioUntil = Date.now() + 1500;
+		else if (cur && /^[1-4]$/.test(key)) change(cur.id, { status: STATUSES[Number(key) - 1] });
+		else if (cur && key === 'd') select(cur.id, true);
+		else if (cur && key === 'u' && !cur.due_at) select(cur.id, true);
+		else return;
+		e.preventDefault();
+	}
+</script>
+
+<svelte:head><title>{m.nav_board()}</title></svelte:head>
+<!-- capture phase: C, J, K and the rest mean something else app-wide, and the board takes them first -->
+<svelte:window onkeydowncapture={onkeydown} />
+
+<div class="app-page board" class:open class:isbacklog={backlog} style="--page-w: none">
+	<header class="page-head">
+		<div>
+			<h1>{m.nav_board()}</h1>
+			<p class="sub num">{backlog ? m.board_sub_backlog({ count: waiting.length }) : m.board_sub({ count: planner.length })}</p>
+		</div>
+		<button class="pin" class:on={board.pinned} aria-pressed={board.pinned} title={m.board_pin()} aria-label={m.board_pin()} onclick={() => (saveBoard({ pinned: !board.pinned }), board.pinned || close())}><Icon name="panel-right" size={16} /></button>
+	</header>
+
+	<FilterChips />
+
+	<div class="bar">
+		<label class="find" title={`${m.board_filter()} (/)`}>
+			<Icon name="search" size={14} />
+			<input bind:this={queryInput} bind:value={query} name="q" type="search" placeholder={m.board_filter()} aria-label={m.board_filter()} maxlength="80" />
+		</label>
+		<div class="sort" title={m.board_sort()}>
+			<Select ariaLabel={m.board_sort()} value={board.sort} options={sortOptions} onchange={(v) => saveBoard({ sort: v })} maxVisible={6} />
+		</div>
+		<div class="seg" role="group" aria-label={m.board_density()}>
+			<button class:on={!board.detailed} aria-pressed={!board.detailed} title={`${m.board_simple_tip()} (V)`} onclick={() => saveBoard({ detailed: false })}>{m.board_simple()}</button>
+			<button class:on={board.detailed} aria-pressed={board.detailed} title={`${m.board_detailed_tip()} (V)`} onclick={() => saveBoard({ detailed: true })}>{m.board_detailed()}</button>
+		</div>
+		{#if !backlog}
+			<button class="toggle" class:on={board.lanes} aria-pressed={board.lanes} title={m.board_lanes_tip()} onclick={() => saveBoard({ lanes: !board.lanes })}>{m.board_lanes()}</button>
+		{/if}
+		<span class="sp"></span>
+		<button class="btn btn-primary" title={`${m.board_new()} (C)`} onclick={() => startDraft()}><Icon name="plus" size={16} />{m.board_new()} <kbd>C</kbd></button>
+	</div>
+
+	{#snippet card(t: Ticket)}
+		<TicketCard
+			{t}
+			detailed={board.detailed}
+			sel={sel === t.id}
+			dim={picking && !canPick(t)}
+			ring={ring.has(t.id)}
+			pickup={backlog}
+			onopen={() => clickCard(t)}
+			onpickup={() => select(t.id, true)}
+			onhover={(on) => (hover = on ? t.id : null)}
+			ondragstart={(e) => {
+				drag = t.id;
+				e.dataTransfer?.setData('text/plain', t.title);
+				if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+			}}
+			ondragend={() => (drag = over = null)}
+		/>
+	{/snippet}
+
+	{#snippet zone(s: Status, list: Ticket[])}
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div
+			class="zone"
+			class:over={over === s && !!drag}
+			onclick={(e) => clickColumn(e, s)}
+			ondragover={(e) => {
+				if (!drag) return;
+				e.preventDefault();
+				over = s;
+			}}
+			ondragleave={(e) => !(e.currentTarget as Element).contains(e.relatedTarget as Node) && (over = null)}
+			ondrop={(e) => drop(e, s)}
+		>
+			{#each list as t (t.id)}{@render card(t)}{/each}
+		</div>
+	{/snippet}
+
+	{#snippet head(s: Status, n: number)}
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+		<h2 onclick={(e) => clickColumn(e, s)}>
+			{label(s)}
+			<span class="n num" class:wip={s === 'doing' && n > WIP} title={s === 'doing' && n > WIP ? m.board_wip({ max: WIP }) : undefined}>{n}</span>
+			<span class="sp"></span>
+			<button class="add" aria-label={m.board_new_in({ status: label(s) })} title={m.board_new_in({ status: label(s) })} onclick={() => startDraft(s)}><Icon name="plus" size={14} /></button>
+		</h2>
+	{/snippet}
+
+	<div class="work" class:open>
+		{#if backlog}
+			<section class="backlog" aria-label={m.board_backlog()}>
+				{#each waiting as t (t.id)}{@render card(t)}{/each}
+				{#if !waiting.length}<p class="empty">{m.board_backlog_empty()}</p>{/if}
+			</section>
+		{:else if board.lanes}
+			<div class="lanes">
+				<div class="heads">
+					{#each cols as col (col.s)}<div class="hd">{@render head(col.s, col.all.length)}</div>{/each}
+				</div>
+				{#each lanes as c (c.id)}
+					<section class="lane" aria-label={c.code}>
+						<h3><CourseTag course={c} name /></h3>
+						<div class="cells">
+							{#each cols as col (col.s)}
+								<div class="cell" aria-label={`${c.code} · ${label(col.s)}`} role="group">{@render zone(col.s, col.all.filter((t) => t.course_id === c.id))}</div>
+							{/each}
+						</div>
+					</section>
+				{/each}
+			</div>
+		{:else}
+			<div class="cols">
+				{#each cols as col (col.s)}
+					<section class="col" aria-label={label(col.s)}>
+						{@render head(col.s, col.all.length)}
+						{@render zone(col.s, col.all)}
+					</section>
+				{/each}
+			</div>
+		{/if}
+
+		{#if open}
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div class="side" transition:fly={slideIn()} onclick={(e) => e.target === e.currentTarget && !picking && close()}>
+				<TicketPanel id={sel} bind:draft {seq} {focusDue} {picking} fresh={() => blank()} onpick={(on) => (picking = on)} onclose={close} onhide={() => (saveBoard({ pinned: false }), close())} oncreated={(id) => select(id)} onchange={change} />
+			</div>
+		{/if}
+	</div>
+
+</div>
+
+<style>
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.sp {
+		flex: 1;
+	}
+	/* keeping the panel open only means something where it sits beside the board */
+	.pin {
+		display: none;
+		align-self: flex-start;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--surface);
+		color: var(--muted);
+	}
+	.pin:hover {
+		background: var(--hover);
+	}
+	.pin.on {
+		background: var(--raised);
+		color: var(--text);
+	}
+	.find {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		width: 190px;
+		height: 32px;
+		padding: 0 10px;
+		border: 1px solid var(--control-line);
+		border-radius: 8px;
+		background: var(--surface);
+		color: var(--faint);
+	}
+	.find:focus-within {
+		border-color: var(--accent-text);
+	}
+	.find input {
+		flex: 1;
+		min-width: 0;
+		border: 0;
+		outline: 0;
+		background: transparent;
+		color: var(--text);
+		font: inherit;
+		font-size: 13px;
+	}
+	.sort {
+		width: 150px;
+	}
+	.sort :global(.sel) {
+		min-height: 32px;
+		height: 32px;
+		padding-top: 0;
+		padding-bottom: 0;
+		font-size: 13px;
+	}
+	.seg {
+		display: inline-flex;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		padding: 3px;
+		background: var(--surface);
+		gap: 2px;
+	}
+	.seg button,
+	.toggle {
+		height: 26px;
+		padding: 0 12px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: var(--muted);
+		font: inherit;
+		font-size: 13px;
+		transition: background-color 0.15s ease-out;
+	}
+	.toggle {
+		height: 32px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--surface);
+	}
+	.seg button:hover,
+	.toggle:hover {
+		background: var(--hover);
+	}
+	.seg button.on,
+	.toggle.on {
+		background: var(--raised);
+		color: var(--text);
+	}
+	kbd {
+		font: 600 11px var(--font-sans);
+		border: 1px solid color-mix(in srgb, var(--on-accent) 35%, transparent);
+		border-radius: 4px;
+		padding: 0 5px;
+		line-height: 16px;
+	}
+
+	.work {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-height: 0;
+	}
+	.cols {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(190px, 1fr);
+		gap: 8px;
+		overflow-x: auto;
+		min-width: 0;
+		align-items: stretch;
+	}
+	.col {
+		display: flex;
+		flex-direction: column;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		min-height: 420px;
+	}
+	h2 {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 0;
+		padding: 12px 12px 8px 14px;
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.n {
+		color: var(--faint);
+		font-weight: 500;
+	}
+	.n.wip {
+		color: var(--warn);
+		font-weight: 600;
+	}
+	.add {
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border: 0;
+		border-radius: 7px;
+		background: transparent;
+		color: var(--faint);
+	}
+	.add:hover {
+		background: var(--hover);
+		color: var(--text);
+	}
+	.zone {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		gap: 8px;
+		padding: 4px 10px 10px;
+		min-height: 64px;
+		border-radius: 10px;
+		margin: 0 4px 4px;
+	}
+	.zone.over {
+		outline: 1.5px dashed var(--accent-text);
+		outline-offset: -2px;
+		background: var(--accent-wash);
+	}
+
+	/* swimlanes: one row per course across the four statuses */
+	.lanes {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		min-width: 0;
+		overflow-x: auto;
+	}
+	.heads,
+	.cells {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(190px, 1fr));
+		gap: 8px;
+	}
+	.hd {
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 12px;
+	}
+	.lane {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 8px 0 4px;
+	}
+	.lane h3 {
+		margin: 0;
+		padding-left: 4px;
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.cell {
+		display: flex;
+		flex-direction: column;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		min-height: 90px;
+	}
+
+	/* no heading above a lane's cards, so the same room above as below */
+	.cell .zone {
+		padding-top: 10px;
+		margin-top: 4px;
+	}
+	.backlog {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+		gap: 8px;
+		align-items: start;
+		align-content: start;
+		padding: 10px;
+		min-height: 420px;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 12px;
+	}
+	.empty {
+		grid-column: 1 / -1;
+		margin: 0;
+		color: var(--muted);
+	}
+
+	/* the panel: a second sidebar on a wide screen, a modal on a narrow one */
+	.side {
+		position: fixed;
+		inset: 0;
+		z-index: 30;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 12px;
+		background: var(--overlay);
+	}
+	.side :global(.panel) {
+		flex: 1;
+		max-width: 520px;
+		max-height: 100%;
+		border-radius: 14px;
+	}
+	@media (min-width: 1280px) {
+		/* (not the backlog: its grid would reflow, and the cards swell, while the padding is mid-way) */
+		.board:not(.isbacklog) {
+			transition: padding-right 0.28s var(--ease-out-expo);
+		}
+		.board.open {
+			padding-right: 448px;
+		}
+		.pin {
+			display: grid;
+		}
+		.side {
+			inset: 0 0 0 auto;
+			width: 420px;
+			padding: 0;
+			background: none;
+			align-items: stretch;
+			justify-content: stretch;
+		}
+		.side :global(.panel) {
+			max-width: none;
+			border-radius: 0;
+			border-width: 0 0 0 1px;
+		}
+		/* the columns fill what is left of the screen below the heading and filters, so only they scroll */
+		.work {
+			height: calc(100dvh - 240px);
+			min-height: 520px;
+		}
+		.cols,
+		.lanes,
+		.backlog {
+			min-height: 0;
+			overflow-y: auto;
+		}
+	}
+</style>

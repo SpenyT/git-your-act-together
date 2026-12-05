@@ -1,5 +1,5 @@
 // Month calendar helpers. Pure functions.
-import type { Row } from './supabase.js';
+import type { Item } from './supabase.js';
 import { addDays, daysBetween } from './date.js';
 import { lastWorkDay, weekStart } from './metrics.js';
 
@@ -18,6 +18,6 @@ export function shiftMonth(day: string, n: number): string {
 }
 
 /** Study time for an item can be pinned from today up to its last work day (the day before an exam). */
-export function canPin(item: Row<'items'>, date: string, today: string): boolean {
+export function canPin(item: Item, date: string, today: string): boolean {
 	return daysBetween(today, date) >= 0 && date <= lastWorkDay(item, today);
 }

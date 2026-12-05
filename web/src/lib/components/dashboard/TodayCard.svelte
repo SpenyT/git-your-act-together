@@ -10,7 +10,7 @@
 	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { lastWorkDay } from '#lib/metrics.js';
 	import { daysBetween, fmtMinutes, localDate, relativeDay, shortWeekday } from '#lib/date.js';
-	import type { Row } from '#lib/supabase.js';
+	import type { Item } from '#lib/supabase.js';
 	import CourseTag from '../CourseTag.svelte';
 	import Num from '../Num.svelte';
 	import Icon from '../Icon.svelte';
@@ -41,14 +41,14 @@
 	const itemOf = (id: string) => data.itemById.get(id);
 	const visible = (itemId: string) => filters.visible(itemOf(itemId)?.course_id);
 	/** "Midterm 2 › Lecture 7" for a subtask. */
-	const label = (item: Row<'items'> | undefined) => {
+	const label = (item: Item | undefined) => {
 		const parent = item?.parent_id ? itemOf(item.parent_id) : undefined;
 		return parent ? `${parent.title} › ${item?.title}` : (item?.title ?? '');
 	};
-	const isOpen = (item: Row<'items'> | undefined): item is Row<'items'> => !!item && !item.done_at;
+	const isOpen = (item: Item | undefined): item is Item => !!item && !item.done_at;
 
 	// Work that isn't planned yet because it waits on something unfinished (until "Start anyway").
-	const waitsFor = (item: Row<'items'>) =>
+	const waitsFor = (item: Item) =>
 		data.deps.filter((d) => d.item_id === item.id || d.item_id === item.parent_id).map((d) => itemOf(d.depends_on)).filter(isOpen);
 	const waiting = $derived(
 		data.items
@@ -71,7 +71,7 @@
 	const done = $derived(logs.filter((l) => visible(l.item_id)));
 	const next = $derived(data.plan.days.find((d) => d.date > today && d.chunks.length));
 
-	function due(item: Row<'items'> | undefined) {
+	function due(item: Item | undefined) {
 		if (!item) return { text: '', urgent: false };
 		const when = relativeDay(localDate(item.due_at), today);
 		return {

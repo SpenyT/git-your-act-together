@@ -463,6 +463,10 @@ pub fn plan(input: &PlanInput) -> Result<Plan, String> {
 mod tests {
     use super::*;
 
+    /// Ceiling for the busy-term test below: about 30 times the 0.7 ms measured locally, so a slow CI runner is fine and only a real regression (say a quadratic loop) trips it.
+    #[cfg(not(debug_assertions))]
+    const BUDGET_MS: u128 = 20;
+
     fn item(id: &str, due: &str, remaining: u32, difficulty: u8, kind: Kind) -> Item {
         Item { id: id.into(), due: due.into(), remaining, difficulty, kind, deps: vec![], unblocked: false }
     }
@@ -737,5 +741,31 @@ mod tests {
         dep.prev = vec![Prev { item_id: "b".into(), date: "2026-11-30".into(), minutes: 60 }]; // before a is done
         let p = plan(&dep).unwrap();
         assert!(first_day(&p, "b").unwrap() > last_day(&p, "a").unwrap());
+    }
+
+    /// A busy term: 500 items due over 90 days, every fifth waiting on the one before. A bound on the
+    /// cost of one plan, since the app replans on every change. Timing is only meaningful in release
+    /// (`cargo test --release budget_`); a debug build just checks that the plan is sane.
+    #[test]
+    fn budget_a_busy_term_plans_within_the_time_limit() {
+        let today = parse_date("2026-11-30").unwrap();
+        let items: Vec<Item> = (0..500)
+            .map(|i| {
+                let due = fmt_date(today + 1 + (i as i64 * 7) % 90);
+                let mut it = item(&format!("i{i}"), &due, 60 + (i as u32 % 5) * 30, 1 + (i % 5) as u8, Kind::Assignment);
+                if i % 5 == 4 {
+                    it.deps = vec![format!("i{}", i - 1)];
+                }
+                it
+            })
+            .collect();
+        let inp = input(items);
+        let start = std::time::Instant::now();
+        let p = plan(&inp).unwrap();
+        let took = start.elapsed();
+        assert!(!p.days.is_empty() && p.days.len() <= MAX_DAYS as usize);
+        #[cfg(not(debug_assertions))]
+        assert!(took.as_millis() < BUDGET_MS, "planning 500 items took {took:?}, over the {BUDGET_MS} ms budget");
+        println!("budget: {took:?}");
     }
 }

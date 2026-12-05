@@ -23,6 +23,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the guard below diffs against the PR's base
+
+      - name: Guard (no skipped tests, ts-ignore, bare eslint-disable or invisible characters added)
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        run: node scripts/guard.mjs diff origin/${{ github.base_ref }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -41,6 +48,9 @@ jobs:
       - name: Engine tests (Rust)
         working-directory: engine
         run: cargo test
+      - name: Engine time budget (release build, a busy term must plan in 20 ms)
+        working-directory: engine
+        run: cargo test --release budget_
       - name: Known vulnerabilities in Rust crates
         working-directory: engine
         run: cargo audit
@@ -153,9 +163,13 @@ jobs:
       - name: Start Supabase and install Chromium
         run: |
           # -x: the services the tests never touch (dashboard, logs, storage) aren't pulled or started.
-          # Once in a while a runner's Docker can't bind a port ("address already in use" on 54324) even though
-          # nothing else is running; stopping what half started and trying again gets past it.
-          (cd .. && (supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy || { supabase stop --no-backup; docker ps -aq | xargs -r docker rm -f; sleep 5; supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy; })) &
+          # Once in a while a runner's Docker can't bind a port ("address already in use" on 54322 or 54324) even though
+          # nothing else is running. The likely cause: Linux hands outgoing connections local ports from 32768-60999, which
+          # includes Supabase's 54321-54329, and the image pulls and the Chromium download open many at once, so one can
+          # hold the port a container is about to bind. Reserving them keeps outgoing connections off (a container can still bind them).
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329 || echo 'could not reserve the Supabase ports'
+          # If it still happens, say who holds the port, so the next failure is evidence and not a guess. Then stop what half started and retry.
+          (cd .. && (supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy || { echo '--- sockets on 543xx:'; ss -tanp | grep -E ':543[0-9][0-9]([^0-9]|$)' || echo none; echo '--- reserved:'; cat /proc/sys/net/ipv4/ip_local_reserved_ports; docker ps -a; supabase stop --no-backup; docker ps -aq | xargs -r docker rm -f; sleep 5; supabase start -x studio,logflare,vector,storage-api,postgres-meta,imgproxy; })) &
           supabase=$!
           npx playwright install --with-deps chromium
           wait $supabase
@@ -169,6 +183,13 @@ jobs:
           } > web/.env.local
       - name: End-to-end tests
         run: npm run test:e2e -- ${{ matrix.args }}
+      # The assistant tools against this same Supabase, once (it is not browser work, so one shard is enough).
+      # To pause them without deleting anything: set the repository variable SKIP_MCP_CONTRACT to true (Settings > Variables), and delete it to turn them back on.
+      - uses: denoland/setup-deno@v2
+        if: matrix.name == '1/5' && vars.SKIP_MCP_CONTRACT != 'true'
+      - name: Assistant tool contract tests
+        if: matrix.name == '1/5' && vars.SKIP_MCP_CONTRACT != 'true'
+        run: npm run test:mcp
 
       - uses: actions/upload-artifact@v7
         if: failure()

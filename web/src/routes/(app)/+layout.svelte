@@ -3,9 +3,12 @@
 	import { goto, onNavigate } from '$app/navigation';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
+	import { slide } from 'svelte/transition';
+	import { expoOut } from 'svelte/easing';
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault } from '#lib/state/vault.svelte.js';
 	import VaultGate from '#lib/components/VaultGate.svelte';
+	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { redoLast, ui, undoLast } from '#lib/state/ui.svelte.js';
 	import { GO_MS, MOD, goTo, typing } from '#lib/shortcuts.js';
 	import Shortcuts from '#lib/components/Shortcuts.svelte';
@@ -25,6 +28,17 @@
 	$effect(() => {
 		if (vault.gated) showGate = true;
 	});
+	// The load hands back the slow start-up as a promise (see +layout.ts): another device may have ended
+	// this session, or the data couldn't be fetched.
+	let failed = $state(false);
+	$effect(() => {
+		pageData.ready.then(
+			(ok: boolean) => {
+				if (!ok) void goto('/login?revoked');
+			},
+			() => (failed = true)
+		);
+	});
 	async function ready() {
 		showGate = false;
 		await data.start(pageData.session.user.id);
@@ -41,6 +55,7 @@
 		{ href: '/study', label: m.nav_timer, icon: 'timer' },
 		{ href: '/calendar', label: m.nav_calendar, icon: 'calendar' },
 		{ href: '/timeline', label: m.nav_timeline, icon: 'timeline' },
+		{ href: '/board', label: m.nav_board, icon: 'board', phone: false },
 		{ href: '/import', label: m.nav_import, icon: 'import', phone: false },
 		{ href: '/settings', label: m.nav_settings, icon: 'settings' }
 	];
@@ -52,10 +67,25 @@
 		{ hash: 'set-export', label: m.set_group_data },
 		{ hash: 'set-account', label: m.set_account }
 	];
+	// Under Board while it is open: My board and the Backlog are separate pages of one tab.
+	const BOARD_SUB = [
+		{ view: '', label: m.board_mine },
+		{ view: 'backlog', label: m.board_backlog }
+	];
+	const boardHref = (view: string) => {
+		const q = new URLSearchParams(page.url.search);
+		if (view) q.set('view', view);
+		else q.delete('view');
+		return '/board' + (q.size ? `?${q}` : '');
+	};
 	const current = (href: string) => page.url.pathname === href;
-	// Keep the course filter when moving between Today and Timeline.
-	const withFilter = (href: string) =>
-		['/', '/calendar', '/timeline'].includes(href) ? href + page.url.search : href;
+	// Keep the course filter when moving between Today and Timeline (the Board's own view stays on the Board).
+	const withFilter = (href: string) => {
+		if (!['/', '/calendar', '/timeline'].includes(href)) return href;
+		const q = new URLSearchParams(page.url.search);
+		q.delete('view');
+		return q.size ? `${href}?${q}` : href;
+	};
 
 	// Cross-fade between pages (not on filter changes, which stay on the same page).
 	onNavigate((nav) => {
@@ -143,6 +173,11 @@
 		if (!going) e.preventDefault();
 		if (ui.focusCommit && page.url.pathname !== '/') goto(withFilter('/'));
 	}
+	// the submenu slides open and shut; none of it for someone who asked for less motion
+	const slideOpts = {
+		duration: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280,
+		easing: expoOut
+	};
 </script>
 
 <svelte:head>
@@ -185,8 +220,15 @@
 					<Icon name={n.icon} />{n.label()}
 					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
+				{#if n.href === '/board' && current('/board')}
+					<div class="sub" transition:slide={slideOpts}>
+						{#each BOARD_SUB as s (s.view)}
+							<a href={boardHref(s.view)} aria-current={(page.url.searchParams.get('view') ?? '') === s.view ? 'location' : undefined}>{s.label()}</a>
+						{/each}
+					</div>
+				{/if}
 				{#if n.href === '/settings' && current('/settings')}
-					<div class="sub">
+					<div class="sub" transition:slide={slideOpts}>
 						{#each SETTINGS_SUB as s (s.hash)}
 							<a href="/settings#{s.hash}" aria-current={ui.settingsAt === s.hash ? 'location' : undefined}>{s.label()}</a>
 						{/each}
@@ -206,7 +248,15 @@
 		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.nav_new()}</button>
 	</header>
 
-	<main>{@render children()}</main>
+	<main aria-busy={!data.loaded}>
+		{#if data.loaded}
+			{@render children()}
+		{:else if failed}
+			<p class="failed">{m.err_body()} <button class="btn btn-primary" onclick={() => location.reload()}>{m.err_reload()}</button></p>
+		{:else}
+			<Skeleton />
+		{/if}
+	</main>
 
 	<nav class="tabs" aria-label={m.nav_main()}>
 		{#each NAV.filter((n) => n.phone !== false) as n (n.href)}
@@ -530,7 +580,6 @@
 			margin: 2px 0 4px 18px;
 			padding-left: 8px;
 			border-left: 1px solid var(--line);
-			animation: sub-in 0.32s var(--ease-out-expo);
 		}
 		.side nav .sub a {
 			height: 30px;
@@ -538,17 +587,6 @@
 		}
 		.side nav .sub a[aria-current='location'] {
 			color: var(--text);
-		}
-		@keyframes sub-in {
-			from {
-				opacity: 0;
-				transform: translateY(-4px);
-			}
-		}
-		@media (prefers-reduced-motion: reduce) {
-			.sub {
-				animation: none;
-			}
 		}
 		.account-row {
 			margin-top: auto;

@@ -1,0 +1,154 @@
+import { test, expect, addFirstItem, dayFromToday } from './fixtures.js';
+import { watchSaves } from './saves.js';
+
+test.use({ viewport: { width: 1600, height: 900 } });
+
+const deadlines = (page: import('@playwright/test').Page) => page.getByRole('region', { name: 'Deadlines' });
+
+test('the board: My board holds the planner, the Backlog what is not picked up, and a ticket moves by key and by drag', async ({ signedIn: page }) => {
+	const saved = watchSaves(page);
+	await addFirstItem(page, 'Warm-up');
+
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	await expect(page.getByRole('heading', { name: 'Board', level: 1 })).toBeVisible();
+	const todo = page.getByRole('region', { name: 'To do' });
+	const doing = page.getByRole('region', { name: 'Doing' });
+	const done = page.getByRole('region', { name: 'Done' });
+	// a planner item is a ticket on My board
+	await expect(todo.getByText('Warm-up')).toBeVisible();
+
+	// C opens a blank ticket in the panel; clear its date and it is not on My board
+	await page.keyboard.press('c');
+	const draft = page.getByRole('complementary', { name: 'New ticket' });
+	await draft.getByLabel('Title').fill('Ask the TA');
+	await draft.getByRole('button', { name: 'Clear' }).click();
+	await draft.getByRole('button', { name: 'Create ticket' }).click();
+	await expect(page.getByRole('complementary', { name: 'Ask the TA' })).toBeVisible();
+	await expect(todo.getByText('Ask the TA')).toHaveCount(0);
+
+	// it waits in the Backlog, and is not in the planner
+	await page.keyboard.press('Escape');
+	await page.getByRole('link', { name: 'Backlog' }).click();
+	const backlog = page.getByRole('region', { name: 'Backlog' });
+	await expect(backlog.getByText('Ask the TA')).toBeVisible();
+	await expect(backlog.getByText('Warm-up')).toHaveCount(0);
+	await page.keyboard.press('g');
+	await page.keyboard.press('h');
+	await expect(deadlines(page).getByText('Ask the TA')).toHaveCount(0);
+
+	// picking it up asks for a date, and then it is on My board
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	await page.getByRole('link', { name: 'Backlog' }).click();
+	await page.getByRole('button', { name: 'Pick up', exact: true }).click();
+	const panel = page.getByRole('complementary', { name: 'Ask the TA' });
+	await panel.getByLabel('Due').fill(dayFromToday(3));
+	await expect(backlog.getByText('Ask the TA')).toHaveCount(0);
+	await page.getByRole('link', { name: 'My board' }).click();
+	await expect(todo.getByText('Ask the TA')).toBeVisible();
+
+	// keys: select it, then 2 sends it to Doing (a click on the ticket that is already open would unselect it, so close it first)
+	await page.keyboard.press('Escape');
+	await todo.getByText('Ask the TA').click();
+	await expect(page.getByRole('complementary', { name: 'Ask the TA' })).toBeVisible();
+	await page.keyboard.press('2');
+	await expect(doing.getByText('Ask the TA')).toBeVisible();
+
+	// dragging across a column sets its status
+	await doing.getByText('Ask the TA').dragTo(done.locator('.zone'));
+	await expect(done.getByText('Ask the TA')).toBeVisible();
+
+	await saved();
+	await page.reload();
+	await expect(page.getByRole('region', { name: 'Done' }).getByText('Ask the TA')).toBeVisible();
+	await page.keyboard.press('g');
+	await page.keyboard.press('h');
+	await expect(deadlines(page).getByText('Ask the TA')).toHaveCount(0);
+
+	// the Done column and done_at are one thing: 4 on a planner item takes it out of the plan
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	await page.getByRole('region', { name: 'To do' }).getByText('Warm-up').click();
+	await expect(page.getByRole('complementary', { name: 'Warm-up' })).toBeVisible(); // selected, so the key has a ticket to act on
+	await page.keyboard.press('4');
+	await expect(page.getByRole('region', { name: 'Done' }).getByText('Warm-up')).toBeVisible();
+	await saved();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('g');
+	await page.keyboard.press('h');
+	await expect(deadlines(page).getByText('Warm-up')).toHaveCount(0);
+});
+
+test('a new ticket: a click on a column sets its status, "Create another" keeps the locked fields, and After blocks it', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	const doing = page.getByRole('region', { name: 'Doing' });
+
+	// the column's + says what it does
+	await expect(page.getByRole('button', { name: 'New ticket in Doing' })).toHaveAttribute('title', 'New ticket in Doing');
+
+	await page.keyboard.press('c');
+	const draft = page.getByRole('complementary', { name: 'New ticket' });
+	// a click on the Doing column starts the ticket there
+	await doing.locator('.zone').click();
+	await expect(draft.getByRole('button', { name: 'Doing', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+	await draft.getByLabel('Create another').check();
+	// the locks appear with it: priority is kept for the next ticket, status and course already are
+	const lock = draft.getByRole('button', { name: /Keep Priority for the next ticket/ });
+	await expect(lock).toHaveAttribute('title', /Keep Priority/);
+	await lock.click();
+	await draft.getByRole('button', { name: 'P1', exact: true }).click();
+	await draft.getByLabel('Title').fill('First');
+	await draft.getByRole('button', { name: 'Create ticket' }).click();
+
+	// the panel stays open on a fresh ticket: the title is empty, the locked fields carry over, the rest start again
+	await expect(draft).toBeVisible();
+	await expect(draft.getByLabel('Title')).toHaveValue('');
+	await expect(draft.getByRole('button', { name: 'Doing', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect(draft.getByRole('button', { name: 'P1', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect(doing.getByText('First')).toBeVisible();
+
+	// After: pick Warm-up on the board, and the new ticket is blocked until it is done
+	await draft.getByLabel('Title').fill('Second');
+	await draft.getByRole('button', { name: /Add/ }).click();
+	await page.getByRole('region', { name: 'To do' }).getByText('Warm-up').click();
+	await expect(draft.getByText('Warm-up')).toBeVisible();
+	await draft.getByRole('button', { name: 'Done picking' }).click();
+	await draft.getByRole('button', { name: 'Create ticket' }).click();
+	await expect(doing.getByText('Second')).toBeVisible();
+	await expect(doing.getByRole('img', { name: 'Waiting on Warm-up' })).toBeVisible();
+});
+
+test('the detailed card view is remembered', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	await page.getByRole('button', { name: 'Detailed' }).click();
+	await expect(page.getByRole('region', { name: 'To do' }).getByRole('img', { name: /logged/ })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Detailed' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a new ticket starts with no course, and a course can be set on it afterwards', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	const todo = page.getByRole('region', { name: 'To do' });
+	await expect(todo.getByText('Warm-up')).toBeVisible();
+
+	await page.keyboard.press('c');
+	const draft = page.getByRole('complementary', { name: 'New ticket' });
+	await expect(draft.getByRole('button', { name: 'Course', exact: true })).toContainText('No course');
+	await draft.getByLabel('Title').fill('Loose end');
+	await draft.getByRole('button', { name: 'Create ticket' }).click();
+	await expect(todo.getByText('Loose end')).toBeVisible();
+
+	// it is now open as a ticket: give it the course
+	const panel = page.getByRole('complementary', { name: 'Loose end' });
+	await panel.getByRole('button', { name: 'Course', exact: true }).click();
+	await page.getByRole('option').filter({ hasNotText: 'No course' }).first().click();
+	await expect(panel.getByRole('button', { name: 'Course', exact: true })).not.toContainText('No course');
+});

@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 // End-to-end tests against a running local Supabase (`npx supabase start`) and the dev server.
 // Files are *.e2e.ts so Vitest (which takes *.test.ts / *.spec.ts) never picks them up.
 // Vite allows one dev server per project, so locally this reuses the one you already run.
-const PORT = 5173;
+const PORT = Number(process.env.E2E_PORT ?? 5173); // E2E_PORT: a second copy of the app can run its tests beside one already running
 
 export default defineConfig({
 	testDir: 'e2e',

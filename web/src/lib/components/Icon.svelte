@@ -12,6 +12,7 @@
 		| 'sun'
 		| 'moon'
 		| 'arrow'
+		| 'external'
 		| 'copy'
 		| 'import'
 		| 'calendar'
@@ -26,7 +27,10 @@
 		| 'search'
 		| 'user'
 	| 'expand'
-	| 'focus';
+	| 'focus'
+	| 'board'
+	| 'lock'
+	| 'panel-right';
 </script>
 
 <script lang="ts">
@@ -82,12 +86,16 @@
 		<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z" />
 	{:else if name === 'arrow'}
 		<path d="M5 12h14M13 6l6 6-6 6" />
+	{:else if name === 'external'}
+		<path d="M10 5H8a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-2M12 12l8-8M14 4h6v6" />
 	{:else if name === 'copy'}
 		<rect x="8.5" y="8.5" width="11" height="11" rx="2.5" /><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
 	{:else if name === 'import'}
 		<path d="M12 4v10M8 10l4 4 4-4" /><path d="M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3" />
 	{:else if name === 'calendar'}
 		<rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01" />
+	{:else if name === 'panel-right'}
+		<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M14.5 4.5v15" />
 	{:else if name === 'pin'}
 		<path d="M9 4h6M10 4v5.5L7 13h10l-3-3.5V4M12 13v7" />
 	{:else if name === 'left'}
@@ -100,6 +108,10 @@
 		<path d="M8 5.5v13l10.5-6.5z" />
 	{:else if name === 'pause'}
 		<path d="M9 5.5v13M15 5.5v13" />
+	{:else if name === 'board'}
+		<rect x="3.5" y="4.5" width="4.5" height="15" rx="1.5" /><rect x="9.75" y="4.5" width="4.5" height="9.5" rx="1.5" /><rect x="16" y="4.5" width="4.5" height="12" rx="1.5" />
+	{:else if name === 'lock'}
+		<rect x="5" y="10.5" width="14" height="9.5" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5" />
 	{:else if name === 'dice'}
 		<rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" />
 	{/if}

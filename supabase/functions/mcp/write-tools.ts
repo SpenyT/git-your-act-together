@@ -97,7 +97,7 @@ export function registerWriteTools(kit: Kit) {
 				return c;
 			};
 			// the database writes a time as +00:00 and dueAt() as Z: compare them as instants
-			const have = new Set(data.items.map((i) => `${i.course_id}|${i.title.trim().toLowerCase()}|${new Date(i.due_at).toISOString()}`));
+			const have = new Set(data.items.map((i) => `${i.course_id}|${i.title.trim().toLowerCase()}|${i.due_at ? new Date(i.due_at).toISOString() : ''}`));
 			const skipped: string[] = [];
 			const rows: Row[] = [];
 			for (const i of items) {
@@ -135,7 +135,10 @@ export function registerWriteTools(kit: Kit) {
 			estimate_minutes: z.number().int().min(1).max(60000).optional().describe('Not for an item split into subtasks: its estimate is their total.'),
 			difficulty: z.number().int().min(1).max(5).optional(),
 			kind: z.enum(KINDS).optional(),
-			done: z.boolean().optional()
+			done: z.boolean().optional(),
+			status: z.enum(['todo', 'doing', 'review', 'done']).optional().describe('The board column. done and status=done are the same thing.'),
+			priority: z.number().int().min(1).max(4).optional().describe('1 is the most urgent.'),
+			labels: z.array(z.string().trim().min(1).max(30)).max(20).optional().describe('Replaces the ticket labels.')
 		},
 		async (a) => {
 			const { data } = await load();
@@ -147,7 +150,14 @@ export function registerWriteTools(kit: Kit) {
 			if (a.due !== undefined) patch.due_at = dueAt(a.due);
 			if (a.difficulty !== undefined) patch.difficulty = a.difficulty;
 			if (a.kind !== undefined) patch.kind = a.kind;
-			if (a.done !== undefined) patch.done_at = a.done ? new Date().toISOString() : null;
+			// status and done_at say the same thing: setting one sets the other
+			const column = a.status ?? (a.done === undefined ? undefined : a.done ? 'done' : it.status === 'done' ? 'todo' : it.status); // not `status`: that is the helper below
+			if (column !== undefined) {
+				patch.status = column;
+				patch.done_at = column === 'done' ? (it.done_at ?? new Date().toISOString()) : null;
+			}
+			if (a.priority !== undefined) patch.priority = a.priority;
+			if (a.labels !== undefined) patch.labels = [...new Set(a.labels)];
 			let parentTotal: number | null = null;
 			if (a.estimate_minutes !== undefined) {
 				if (data.items.some((i) => i.parent_id === it.id)) throw new ToolError('This item is split into subtasks, so its estimate is their total. Change a subtask instead.');
