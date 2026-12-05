@@ -26,6 +26,15 @@
         ],
         "createdAt": "2026-12-05T02:44:44.092Z",
         "reason": "user confirmed: After tags carry the course-colour left edge like the board's ticket cards"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "web/src/lib/components/ProjectCard.svelte"
+        ],
+        "createdAt": "2026-12-05T18:59:36.024Z",
+        "reason": "user confirmed: the Board brief pins a 3px project-colour left edge on cards, and the user picked G4 with the project stripe"
       }
     ]
   }
