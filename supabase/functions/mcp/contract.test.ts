@@ -280,11 +280,54 @@ Deno.test('update_item and add_items: parent_id nests, and a broken rule is said
 	assertEquals((await db.from('items').select('est_minutes').eq('id', top).single()).data?.est_minutes, 15);
 	const deep = await call('add_items', { items: [{ parent_id: low, title: 'Too far', due: due(6), estimate_minutes: 5 }] });
 	assert(deep.error);
-	assertEquals(deep.text, 'Items nest at most three levels deep.');
+	assertEquals(deep.text, 'Items and projects nest at most three levels deep.');
 	const out = await call('update_item', { item_id: low, parent_id: null });
 	assert(!out.error, out.text);
 	assertEquals((await db.from('items').select('parent_id').eq('id', low).single()).data?.parent_id, null);
 	const done = await call('update_item', { item_id: top, done: true });
 	assert(!done.error, done.text);
 	assertEquals((await db.from('items').select('status').eq('id', mid).single()).data?.status, 'done', 'closing it closed what is inside');
+});
+
+Deno.test('db rules: projects nest three levels deep, never in a loop, and a code is unique among siblings', async () => {
+	const { db } = await connect();
+	const [a, b, c, d] = [1, 2, 3, 4].map(() => crypto.randomUUID());
+	const make = (id: string, code: string, parent_id: string | null) => db.from('projects').insert({ id, code, name: code, color: '#6e8bff', parent_id });
+	assert(!(await make(a, 'TOP', null)).error);
+	assert(!(await make(b, 'labs', a)).error);
+	assert(!(await make(c, 'week1', b)).error);
+	assertEquals((await make(d, 'day1', c)).error?.message, 'too_deep');
+	assertEquals((await db.from('projects').update({ parent_id: c }).eq('id', a)).error?.message, 'tree_cycle');
+	assert(!(await make(d, 'labs', null)).error, 'the same code at the top is another project');
+	assertEquals((await db.from('projects').update({ parent_id: c }).eq('id', d)).error?.message, 'too_deep', 'moving under a third level');
+	assert((await make(crypto.randomUUID(), 'labs', a)).error, 'two sub-projects with one code in the same place');
+	// deleting a project takes what is inside it
+	assert(!(await db.from('projects').delete().eq('id', a)).error);
+	assertEquals((await db.from('projects').select('id')).data?.map((x) => x.id), [d]);
+});
+
+Deno.test('add_items and update_project: a path makes sub-projects, and a project can move, take a note and labels', async () => {
+	const { db, call } = await connect();
+	const r = await call('add_items', { items: [{ project: 'MATH 221/labs/week 1', title: 'Lab 1', due: due(4), estimate_minutes: 60 }, { project: 'MATH 221/labs', title: 'Lab report', due: due(6), estimate_minutes: 30 }] });
+	assert(!r.error, r.text);
+	assertEquals(r.data.created_projects, ['MATH 221', 'labs', 'week 1']);
+	const projects = (await db.from('projects').select('id, code, parent_id')).data!;
+	const by = (code: string) => projects.find((x) => x.code === code)!;
+	assertEquals([by('labs').parent_id, by('week 1').parent_id], [by('MATH 221').id, by('labs').id]);
+	const items = (await db.from('items').select('title, project_id')).data!;
+	assertEquals(items.find((i) => i.title === 'Lab 1')?.project_id, by('week 1').id);
+	assertEquals(items.find((i) => i.title === 'Lab report')?.project_id, by('labs').id);
+	const deep = await call('add_items', { items: [{ project: 'MATH 221/labs/week 1/day 1', title: 'x', due: due(4), estimate_minutes: 5 }] });
+	assert(deep.error);
+
+	const moved = await call('update_project', { project_id: by('week 1').id, parent: null, note: 'Weekly labs', labels: ['reading'] });
+	assert(!moved.error, moved.text);
+	assertEquals([moved.data.project.parent_id, moved.data.project.note], [null, 'Weekly labs']);
+	const tagged = await db.from('project_labels').select('labels(key)').eq('project_id', by('week 1').id);
+	assertEquals(tagged.data?.map((l) => (l.labels as unknown as { key: string }).key), ['reading']);
+	const listed = await call('list_items');
+	assertEquals(listed.data.projects.find((x: { code: string }) => x.code === 'labs').parent_id, by('MATH 221').id);
+	const loop = await call('update_project', { project_id: by('MATH 221').id, parent: 'MATH 221/labs' });
+	assert(loop.error);
+	assertEquals(loop.text, 'That would put something inside itself or inside something it contains.');
 });

@@ -135,10 +135,9 @@ export interface ImportResult {
 /** What the commit line knows about the student's data (see engine/src/commit.rs). */
 export interface CommitContextInput {
 	today: string;
-	head: { project: string | null; branch: string | null };
-	projects: { id: string; code: string }[];
-	branches: { id: string; project_id: string; name: string }[];
-	items: { id: string; title: string; project_id: string; parent_id: string | null; branch_id: string | null; due: string; kind: string; hash: string; done: boolean }[];
+	head: { project: string | null };
+	projects: { id: string; code: string; parent_id: string | null }[];
+	items: { id: string; title: string; project_id: string; parent_id: string | null; due: string; kind: string; hash: string; done: boolean }[];
 	deps: [string, string][];
 	/** Lowercase, accent-free words in the app's language and English. */
 	names: { weekdays: string[][]; months: string[][]; relative: Record<string, number>; kinds: Record<string, string[]> };
@@ -155,11 +154,11 @@ export interface CommitDiag {
 
 /** One row of the menu under the commit line. */
 export interface CommitSuggestion {
-	kind: 'command' | 'option' | 'item' | 'project' | 'branch' | 'kind' | 'date' | 'duration' | 'difficulty';
+	kind: 'command' | 'option' | 'item' | 'project' | 'kind' | 'date' | 'duration' | 'difficulty';
 	/** Replaces start..end of the line; it carries its own trailing space or open quote. */
 	insert: string;
 	label: string;
-	/** The item / project / branch it stands for. */
+	/** The item or project it stands for. */
 	id: string | null;
 	/** An option's key, a resolved date, a kind's key … */
 	value: string | null;
@@ -175,7 +174,7 @@ export interface CommitCompletion {
 }
 
 export interface CommitParse {
-	action: 'empty' | 'commit' | 'checkout' | 'branch' | 'merge';
+	action: 'empty' | 'commit' | 'checkout' | 'merge';
 	title: string;
 	/** Effective values: what was typed, else the default that will be used. */
 	minutes: number;
@@ -183,19 +182,18 @@ export interface CommitParse {
 	project_id: string | null;
 	/** A project that will be created (its code) when the line names one you don't have. */
 	new_project: string | null;
+	/** The project the new one goes inside (`@MATH221/labs`, labs new); null: a top-level project. */
+	new_project_in: string | null;
 	kind: string;
 	difficulty: number;
 	parent_id: string | null;
-	branch_id: string | null;
-	/** A branch that will be created. */
-	new_branch: string | null;
 	/** Items it waits on (commit) or the source of a merge. */
 	after: string[];
 	/** merge: the item that will wait. */
 	item_id: string | null;
-	/** Which of minutes / due / project / kind / difficulty / parent / branch were typed. */
+	/** Which of minutes / due / project / kind / difficulty / parent were typed. */
 	explicit: string[];
-	/** Where each part was typed (UTF-16 offsets): title, project, minutes, due, kind, difficulty, parent, after, branch. */
+	/** Where each part was typed (UTF-16 offsets): title, project, minutes, due, kind, difficulty, parent, after. */
 	spans: Record<string, [number, number]>;
 	diagnostics: CommitDiag[];
 }
@@ -223,6 +221,10 @@ export function workspace(snapshot: Snapshot) {
 		notWaitable: (item: string): Set<string> => new Set(ws.not_waitable(item)),
 		/** The item and everything inside it. */
 		subtree: (id: string): string[] => ws.subtree(id),
+		/** Why project `child` (null: a new one) can't go inside `parent`; null if it can. */
+		canNestProject: (child: string | null, parent: string) => (ws.can_nest_project(child ?? undefined, parent) ?? null) as Rule | null,
+		/** The project and every project inside it. */
+		projectSubtree: (id: string): string[] => ws.project_subtree(id),
 		free: () => ws.free()
 	};
 }

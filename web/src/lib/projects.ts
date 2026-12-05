@@ -1,0 +1,35 @@
+import type { Row } from './supabase.js';
+
+type Project = Row<'projects'>;
+
+/**
+ * Projects in tree order, each after its parent, with how deep it sits (0 at the top). Siblings
+ * keep the order they come in. A project whose parent is missing counts as top-level.
+ */
+export function projectTree(projects: Project[]): { project: Project; depth: number }[] {
+	const ids = new Set(projects.map((p) => p.id));
+	const kids = new Map<string | null, Project[]>();
+	for (const p of projects) {
+		const up = p.parent_id && ids.has(p.parent_id) ? p.parent_id : null;
+		kids.set(up, [...(kids.get(up) ?? []), p]);
+	}
+	const out: { project: Project; depth: number }[] = [];
+	const seen = new Set<string>();
+	const walk = (up: string | null, depth: number) => {
+		for (const p of kids.get(up) ?? []) {
+			if (seen.has(p.id)) continue; // a loop in bad data
+			seen.add(p.id);
+			out.push({ project: p, depth });
+			walk(p.id, depth + 1);
+		}
+	};
+	walk(null, 0);
+	return out;
+}
+
+/** Select options for picking a project, nested; `show` keeps a project listed (archived ones are left out otherwise). */
+export function projectOptions(projects: Project[], show?: string | null) {
+	return projectTree(projects)
+		.filter(({ project }) => !project.archived || project.id === show)
+		.map(({ project, depth }) => ({ value: project.id, label: project.name, project, depth }));
+}

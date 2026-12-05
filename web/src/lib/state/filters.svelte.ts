@@ -1,6 +1,7 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import type { Plan } from '../engine/index.js';
+import { data } from './data.svelte.js';
 
 /** The plan with only the visible projects' work in it (day capacity unchanged), for filtered views. */
 export function scopePlan(plan: Plan, projectOf: (itemId: string) => string | null | undefined): Plan {
@@ -20,9 +21,12 @@ export const filters = {
 	get ids(): string[] {
 		return page.url.searchParams.get('c')?.split(',').filter(Boolean) ?? [];
 	},
+	/** Shown when no filter is set, or when the project or one it sits in is picked. */
 	visible(projectId: string | null | undefined): boolean {
 		const ids = this.ids;
-		return !ids.length || (!!projectId && ids.includes(projectId));
+		if (!ids.length) return true;
+		for (let p = projectId, n = 0; p && n < 4; p = data.projectById.get(p)?.parent_id, n++) if (ids.includes(p)) return true;
+		return false;
 	},
 	toggle(projectId: string) {
 		const ids = this.ids;

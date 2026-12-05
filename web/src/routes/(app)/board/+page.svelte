@@ -48,7 +48,8 @@
 	const cols = $derived(STATUSES.map((s) => ({ s, all: planner.filter((t) => t.status === s) })));
 	/** The cards as j and k walk them. ponytail: in lanes the walk is by column, not lane by lane. */
 	const walk = (ci: number) => (backlog ? waiting : (cols[ci]?.all ?? []));
-	const lanes = $derived(data.projects.filter((c) => !c.archived && filters.visible(c.id) && planner.some((t) => t.project_id === c.id)));
+	// a lane per top-level project, with what is in its sub-projects too
+	const lanes = $derived(data.projects.filter((c) => !c.parent_id && !c.archived && filters.visible(c.id) && planner.some((t) => data.rootOf(t.project_id) === c.id)));
 
 	// ---- Selection, the draft and the panel ----------------------------------------------------
 	let sel = $state<string | null>(null);
@@ -291,7 +292,7 @@
 						<h3><ProjectTag project={c} name /></h3>
 						<div class="cells">
 							{#each cols as col (col.s)}
-								<div class="cell" aria-label={`${c.code} · ${label(col.s)}`} role="group">{@render zone(col.s, col.all.filter((t) => t.project_id === c.id))}</div>
+								<div class="cell" aria-label={`${c.code} · ${label(col.s)}`} role="group">{@render zone(col.s, col.all.filter((t) => data.rootOf(t.project_id) === c.id))}</div>
 							{/each}
 						</div>
 					</section>

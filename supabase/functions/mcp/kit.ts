@@ -37,8 +37,8 @@ export const labeller = ({ projects, items }: Data) => {
 
 /** The ground rules the database keeps (supabase/migrations/20261218000000_rules.sql), by the code it refuses with. */
 const RULES: Record<string, string> = {
-	tree_cycle: 'That would put an item inside one of its own sub-items.',
-	too_deep: 'Items nest at most three levels deep.',
+	tree_cycle: 'That would put something inside itself or inside something it contains.',
+	too_deep: 'Items and projects nest at most three levels deep.',
 	own_tree: 'An item cannot wait on its own parent or one of its own sub-items.',
 	dep_cycle: 'That wait would close a loop: the other item already waits on this one.'
 };

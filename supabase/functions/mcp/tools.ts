@@ -64,7 +64,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 			const labelOf = (id: string) => names.get(id) ?? '';
 			return {
 				time_zone: ctx.tz,
-				projects: data.projects.map((c) => ({ id: c.id, code: c.code, name: c.name, color: c.color, archived: c.archived })),
+				projects: data.projects.map((c) => ({ id: c.id, parent_id: c.parent_id, code: c.code, name: c.name, color: c.color, note: c.note, archived: c.archived })),
 				items: data.items
 					.filter((i) => include_done || !i.done_at)
 					.sort((a, b) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9'))

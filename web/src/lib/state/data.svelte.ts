@@ -55,7 +55,6 @@ export type ItemInput = Pick<Ticket, 'project_id' | 'title' | 'due_at' | 'est_mi
 	notes?: string | null;
 	id?: string;
 	parent_id?: string | null;
-	branch_id?: string | null;
 	status?: Ticket['status'];
 	priority?: number;
 	kind?: Kind | null;
@@ -87,8 +86,6 @@ class AppData {
 	overrides = $state<Row<'day_overrides'>[]>([]);
 	/** Study time placed on a day by hand; the planner works around it. */
 	pins = $state<Row<'pins'>[]>([]);
-	/** Lanes of work inside a project; items sit on one (or none = the project's main). */
-	branches = $state<Row<'branches'>[]>([]);
 	/** item_id waits on depends_on. */
 	deps = $state<Row<'item_deps'>[]>([]);
 	/** Days an item must not be planned on ("skip for now"). */
@@ -198,7 +195,6 @@ class AppData {
 			supabase.from('calendars').select('*').order('created_at'),
 			supabase.from('busy_blocks').select('*'),
 			supabase.from('study').select('*').maybeSingle(),
-			supabase.from('branches').select('*').order('created_at'),
 			supabase.from('item_deps').select('*'),
 			supabase.from('skips').select('*'),
 			supabase.from('commits').select('*').order('at', { ascending: false }).limit(200),
@@ -210,7 +206,7 @@ class AppData {
 		]);
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
-		const [qProjects, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qBranches, qDeps, qSkips, qCommits, qLayouts, qWorkspace, qLabels, qItemLabels, qProjectLabels] = res;
+		const [qProjects, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qDeps, qSkips, qCommits, qLayouts, qWorkspace, qLabels, qItemLabels, qProjectLabels] = res;
 		this.workspaceId = (qWorkspace.data as string | null) ?? '';
 
 		// The text columns are decrypted here, so everything past this point (state, planner, pages) sees plain text.
@@ -218,7 +214,6 @@ class AppData {
 			projects: qProjects.data ?? [],
 			items: qItems.data ?? [],
 			calendars: qCalendars.data ?? [],
-			branches: qBranches.data ?? [],
 			commits: qCommits.data ?? [],
 			labels: qLabels.data ?? []
 		};
@@ -253,7 +248,6 @@ class AppData {
 		this.busyBlocks = qBusyBlocks.data ?? [];
 		this.study = (qStudy.data as Study | null) ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() };
 		this.layouts = { desktop: qLayouts.data?.desktop ?? null, phone: qLayouts.data?.phone ?? null };
-		this.branches = text.branches as Row<'branches'>[];
 		this.deps = qDeps.data ?? [];
 		this.skips = qSkips.data ?? [];
 		this.commits = text.commits as Row<'commits'>[];
@@ -438,7 +432,7 @@ class AppData {
 	/** Start listening for changes to this user's rows. Safe to call repeatedly. */
 	subscribe() {
 		if (this.channel) return;
-		const tables = ['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'branches', 'item_deps', 'skips', 'commits', 'layouts', 'labels', 'item_labels', 'project_labels'] as const;
+		const tables = ['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'calendars', 'busy_blocks', 'study', 'item_deps', 'skips', 'commits', 'layouts', 'labels', 'item_labels', 'project_labels'] as const;
 		let ch = supabase.channel(`sync:${this.userId}`);
 		for (const table of tables) {
 			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
@@ -462,9 +456,11 @@ class AppData {
 	}
 
 	/** Pass `id` to reference the project right away (e.g. its first item). */
-	addProjects(inputs: { id?: string; code: string; name: string; color?: string; note?: string | null }[]) {
+	/** New projects; one with `parent_id` sits inside that project. */
+	addProjects(inputs: { id?: string; code: string; name: string; color?: string; note?: string | null; parent_id?: string | null }[]) {
 		const rows = inputs.map((c, i) => ({
 			...c,
+			parent_id: c.parent_id ?? null,
 			code: c.code.slice(0, PROJECT_LIMITS.code), // the database's limits (imports can be longer than the form allows)
 			name: c.name.slice(0, PROJECT_LIMITS.name),
 			note: c.note?.trim().slice(0, PROJECT_LIMITS.note) || null,
@@ -481,8 +477,8 @@ class AppData {
 		);
 	}
 
-	/** Change a project's code, name, colour, note or archived state. */
-	updateProject(id: string, patch: Partial<Pick<Row<'projects'>, 'code' | 'name' | 'color' | 'note' | 'archived'>>) {
+	/** Change a project's code, name, colour, note, parent or archived state. */
+	updateProject(id: string, patch: Partial<Pick<Row<'projects'>, 'code' | 'name' | 'color' | 'note' | 'archived' | 'parent_id'>>) {
 		const clean = { ...patch };
 		if (clean.code !== undefined) clean.code = clean.code.trim().slice(0, PROJECT_LIMITS.code);
 		if (clean.name !== undefined) clean.name = clean.name.slice(0, PROJECT_LIMITS.name);
@@ -570,14 +566,14 @@ class AppData {
 		);
 	}
 
-	/** Deleting a project also deletes its items and their logs (as the database does). */
+	/** Deleting a project also deletes the projects inside it, their items and their logs (as the database does). */
 	deleteProject(id: string) {
+		const gone = new Set(this.ws.projectSubtree(id));
 		return this.save(
 			() => {
-				this.projects = this.projects.filter((c) => c.id !== id);
-				this.branches = this.branches.filter((b) => b.project_id !== id);
-				this.drop(new Set(this.tickets.filter((i) => i.project_id === id).map((i) => i.id)));
-				this.projectLabels = this.projectLabels.filter((l) => l.project_id !== id);
+				this.projects = this.projects.filter((c) => !gone.has(c.id));
+				this.drop(new Set(this.tickets.filter((i) => gone.has(i.project_id ?? '')).map((i) => i.id)));
+				this.projectLabels = this.projectLabels.filter((l) => !gone.has(l.project_id));
 			},
 			() => supabase.from('projects').delete().eq('id', id),
 			{ message: `delete project: ${this.projectById.get(id)?.code ?? ''}` }
@@ -609,7 +605,6 @@ class AppData {
 			title: i.title.slice(0, 300), // the database's limits
 			notes: i.notes?.slice(0, 10000) ?? null,
 			parent_id: i.parent_id ?? null,
-			branch_id: i.branch_id ?? null,
 			unblocked: false,
 			user_id: this.userId,
 			workspace_id: this.workspaceId,
@@ -735,7 +730,6 @@ class AppData {
 			status: 'todo',
 			priority: parent.priority,
 			parent_id: parentId,
-			branch_id: parent.branch_id,
 			unblocked: false,
 			created_at: new Date().toISOString()
 		};
@@ -752,24 +746,33 @@ class AppData {
 		return this.ws.canWait(item, on);
 	}
 
-	// ---- Branches, dependencies, skips ----------------------------------------------------------
-
-	/** A lane of work inside a project. Returns the id so an item can sit on it right away. */
-	addBranch(projectId: string, name: string): string {
-		const clean = name.trim().slice(0, 40);
-		const existing = this.branches.find((b) => b.project_id === projectId && b.name.toLowerCase() === clean.toLowerCase());
+	/** The project named `code` inside `parentId`, made if there isn't one. Returns its id. */
+	subProject(parentId: string, code: string): string {
+		const clean = code.trim().slice(0, PROJECT_LIMITS.code);
+		const existing = this.projects.find((p) => p.parent_id === parentId && p.code.toLowerCase() === clean.toLowerCase());
 		if (existing) return existing.id;
-		const row: Row<'branches'> = { id: crypto.randomUUID(), user_id: this.userId, project_id: projectId, name: clean, created_at: new Date().toISOString() };
-		const code = this.projectById.get(projectId)?.code ?? '';
-		void this.save(
-			() => (this.branches = [...this.branches, row]),
-			async () => supabase.from('branches').insert(await this.out('branches', row)),
-			{ message: `branch: ${code}/${clean}` }
-		);
-		return row.id;
+		const id = crypto.randomUUID();
+		void this.addProjects([{ id, code: clean, name: clean, parent_id: parentId, color: this.projectById.get(parentId)?.color }]);
+		return id;
 	}
 
-	/** `item` waits on `dependsOn`. A merge when they sit on different branches or projects. */
+	/** The top-level project a project sits in (itself at the top). */
+	rootOf(id: string | null | undefined): string | null {
+		let p = this.projectById.get(id);
+		for (let n = 0; p?.parent_id && n < 4; n++) p = this.projectById.get(p.parent_id) ?? p;
+		return p?.id ?? null;
+	}
+
+	/** A project's path: its code after its parents' ("MATH 221/labs"). */
+	pathOf(id: string | null | undefined): string {
+		const parts: string[] = [];
+		for (let p = this.projectById.get(id); p && parts.length < 4; p = this.projectById.get(p.parent_id)) parts.unshift(p.code);
+		return parts.join('/');
+	}
+
+	// ---- Dependencies, skips ----------------------------------------------------------------
+
+	/** `item` waits on `dependsOn`: a merge. */
 	addDep(item: string, dependsOn: string) {
 		if (this.canWait(item, dependsOn) || this.deps.some((d) => d.item_id === item && d.depends_on === dependsOn)) return;
 		const row: Row<'item_deps'> = { user_id: this.userId, workspace_id: this.workspaceId, item_id: item, depends_on: dependsOn, created_at: new Date().toISOString() };

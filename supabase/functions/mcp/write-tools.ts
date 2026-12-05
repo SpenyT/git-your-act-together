@@ -49,6 +49,23 @@ const norm = (name: string) => {
 const when = z.string().regex(LOCAL_TIME, 'Use YYYY-MM-DD or YYYY-MM-DDTHH:MM, in the user\'s own time zone.');
 const day = z.string().regex(DAY, 'Use YYYY-MM-DD.');
 const itemId = z.string().uuid().describe('An item id from list_items.');
+/** A project by id or by path ("MATH 221/labs"; a bare code finds a top-level project first, then the one sub-project with it). */
+function findProject(projects: Row[], ref: string): Row | undefined {
+	if (UUID.test(ref)) return projects.find((c) => c.id === ref.toLowerCase());
+	const same = (c: Row, code: string) => c.code.trim().toLowerCase() === code.trim().toLowerCase();
+	const parts = ref.split('/');
+	if (parts.length === 1) {
+		const any = projects.filter((c) => same(c, ref));
+		return any.find((c) => !c.parent_id) ?? (any.length === 1 ? any[0] : undefined);
+	}
+	let up: Row | undefined;
+	for (const code of parts) {
+		up = projects.find((c) => (c.parent_id ?? null) === (up?.id ?? null) && same(c, code));
+		if (!up) return undefined;
+	}
+	return up;
+}
+const projectRef = z.string().trim().min(1).max(130);
 
 /** 90 → "1h 30", 120 → "2h", 45 → "45m": how the app words a duration in the log. */
 const duration = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${m}m`);
@@ -87,7 +104,7 @@ export function registerWriteTools(kit: Kit) {
 			items: z
 				.array(
 					z.object({
-						project: z.string().trim().min(1).max(40).optional().describe('Project code such as "SOEN 384", or a project id from list_items. A new code creates the project. Not needed with parent_id.'),
+						project: projectRef.optional().describe('Project code such as "SOEN 384", a path to a sub-project such as "SOEN 384/labs" (at most three levels), or a project id from list_items. What is new is created. Not needed with parent_id.'),
 						parent_id: z.string().uuid().optional().describe("Put it inside this item (from list_items), in its project. Items nest at most three levels deep; the parent's estimate becomes the total of what is inside it."),
 						project_name: z.string().trim().max(200).optional().describe('Full name, used only when the project is new.'),
 						title: z.string().trim().min(1).max(300),
@@ -103,17 +120,30 @@ export function registerWriteTools(kit: Kit) {
 		},
 		async ({ items }) => {
 			const { data } = await load();
-			const byCode = new Map<string, Row>(data.projects.map((c) => [c.code.trim().toLowerCase(), c]));
+			const all: Row[] = [...data.projects];
 			const byId = new Map<string, Row>(data.projects.map((c) => [c.id, c]));
 			const created: Row[] = [];
+			/** The project a ref names, made (with whatever it sits in) if it is new. */
 			const project = (ref: string, name?: string): Row => {
-				const known = UUID.test(ref) ? byId.get(ref.toLowerCase()) : byCode.get(ref.toLowerCase());
+				const known = findProject(all, ref);
 				if (known) return known;
 				if (UUID.test(ref)) throw new ToolError(`There is no project with id ${ref}.`);
-				const c = { id: crypto.randomUUID(), code: ref.slice(0, 40), name: name || ref, color: PALETTE[(data.projects.length + created.length) % PALETTE.length] };
-				created.push(c);
-				byCode.set(c.code.toLowerCase(), c);
-				return c;
+				const parts = ref.split('/').map((p) => p.trim());
+				if (parts.length > 3 || parts.some((p) => !p)) throw new ToolError(`"${ref}" is not a project path: give up to three codes joined by "/".`);
+				let up: Row | undefined;
+				for (const [n, code] of parts.entries()) {
+					const here: Row | undefined = findProject(all, parts.slice(0, n + 1).join('/'));
+					if (here) {
+						up = here;
+						continue;
+					}
+					// a sub-project takes the colour of the one it sits in
+					const c: Row = { id: crypto.randomUUID(), code: code.slice(0, 40), name: (n === parts.length - 1 && name) || code, color: up?.color ?? PALETTE[(data.projects.length + created.length) % PALETTE.length], parent_id: up?.id ?? null };
+					created.push(c);
+					all.push(c);
+					up = c;
+				}
+				return up!;
 			};
 			// the database writes a time as +00:00 and dueAt() as Z: compare them as instants
 			const have = new Set(data.items.map((i) => `${i.project_id}|${i.title.trim().toLowerCase()}|${i.due_at ? new Date(i.due_at).toISOString() : ''}`));
@@ -192,7 +222,6 @@ export function registerWriteTools(kit: Kit) {
 				if (a.project_id && !data.projects.some((c) => c.id === a.project_id!.toLowerCase())) throw new ToolError(`There is no project with id ${a.project_id}.`);
 				if (it.parent_id && a.parent_id === undefined) throw new ToolError('This item is inside another, so it stays in its project. Give parent_id null to take it out first.');
 				patch.project_id = a.project_id?.toLowerCase() ?? null;
-				patch.branch_id = null;
 			}
 			if (a.parent_id !== undefined) {
 				if (a.parent_id && !data.items.some((i) => i.id === a.parent_id!.toLowerCase())) throw new ToolError(`There is no item with id ${a.parent_id}.`);
@@ -289,22 +318,38 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'update_project',
-		"Rename a project or change its code or colour. Only the fields you give change. `archived` only hides the project from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
+		"Change a project: its code, name, colour, note, labels or the project it sits in. Only the fields you give change. `archived` only hides the project from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
 		{
 			project_id: z.string().uuid().describe('A project id from list_items.'),
 			code: z.string().trim().min(1).max(40).optional(),
 			name: z.string().trim().min(1).max(200).optional(),
 			color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour such as #6E8BFF.').optional(),
-			archived: z.boolean().optional()
+			note: z.string().max(2000).nullable().optional().describe('What the project is about; null clears it.'),
+			archived: z.boolean().optional(),
+			parent: projectRef.nullable().optional().describe('Put it inside this project (an id or a path such as "MATH 221"); null makes it top-level. Projects nest at most three levels deep.'),
+			labels: labelList.optional().describe('Replaces the labels put on this project itself. They apply to its items too.')
 		},
-		async ({ project_id, ...patch }) => {
-			const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-			if (!Object.keys(set).length) throw new ToolError('Nothing to change: give at least one field besides project_id.');
-			await kit.guard();
-			const r = await ctx.db.from('projects').update(await out('projects', set)).eq('id', project_id).select('id, code, name, color, archived');
+		async ({ project_id, parent, labels, ...patch }) => {
+			const set: Row = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+			if (!Object.keys(set).length && parent === undefined && labels === undefined) throw new ToolError('Nothing to change: give at least one field besides project_id.');
+			const { data } = await load();
+			const id = project_id.toLowerCase();
+			if (!data.projects.some((c) => c.id === id)) throw new ToolError('There is no such project. Use list_items for the ids.');
+			if (parent !== undefined) {
+				const up = parent === null ? null : findProject(data.projects, parent);
+				if (up === undefined) throw new ToolError(`There is no project "${parent}". Use list_items for the projects.`);
+				set.parent_id = up?.id ?? null;
+			}
+			if (Object.keys(set).length) must(await ctx.db.from('projects').update(await out('projects', set)).eq('id', id));
+			if (labels !== undefined) {
+				const ids = await labelIds(data.labels, labels);
+				must(await ctx.db.from('project_labels').delete().eq('project_id', id));
+				const tagged = [...new Set(labels.map((n) => ids.get(norm(n))!))].map((label_id) => ({ project_id: id, label_id }));
+				if (tagged.length) must(await ctx.db.from('project_labels').insert(tagged));
+			}
+			const r = await ctx.db.from('projects').select('id, code, name, color, note, archived, parent_id').eq('id', id).single();
 			must(r);
-			if (!r.data?.length) throw new ToolError('There is no such project. Use list_items for the ids.');
-			return { project: await kit.readable('projects', r.data[0]) }; // what was stored, opened if it is sealed
+			return { project: await kit.readable('projects', r.data!), ...(labels !== undefined && { labels }) }; // what was stored, opened if it is sealed
 		},
 		rewrite
 	);

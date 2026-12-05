@@ -37,26 +37,6 @@ export type Database = {
                   Relationships: [
                     
                   ]
-                },"branches": {
-                  Row: {
-                    "created_at": string,"id": string,"name": string,"project_id": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "created_at"?: string,"id"?: string,"name": string,"project_id": string,"user_id"?: string
-                  }
-                  Update: {
-                    "created_at"?: string,"id"?: string,"name"?: string,"project_id"?: string,"user_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "branches_project_id_user_id_fkey"
-      columns: ["project_id","user_id"]
-isOneToOne: false
-      referencedRelation: "projects"
-      referencedColumns: ["id","user_id"]
-    }
-                  ]
                 },"busy_blocks": {
                   Row: {
                     "calendar_id": string,"date": string,"minutes": number,"user_id": string
@@ -211,23 +191,17 @@ isOneToOne: false
                   ]
                 },"items": {
                   Row: {
-                    "branch_id": string | null,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string | null,"est_minutes": number,"id": string,"notes": string | null,"parent_id": string | null,"priority": number,"project_id": string | null,"status": Database["public"]['Enums']["ticket_status"],"title": string,"unblocked": boolean,"user_id": string,"workspace_id": string
+                    "created_at": string,"difficulty": number,"done_at": string | null,"due_at": string | null,"est_minutes": number,"id": string,"notes": string | null,"parent_id": string | null,"priority": number,"project_id": string | null,"status": Database["public"]['Enums']["ticket_status"],"title": string,"unblocked": boolean,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "branch_id"?: string | null,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes": number,"id"?: string,"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title": string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
+                    "created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes": number,"id"?: string,"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title": string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
                   }
                   Update: {
-                    "branch_id"?: string | null,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes"?: number,"id"?: string,"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title"?: string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
+                    "created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes"?: number,"id"?: string,"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title"?: string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "items_branch_id_user_id_fkey"
-      columns: ["branch_id","user_id"]
-isOneToOne: false
-      referencedRelation: "branches"
-      referencedColumns: ["id","user_id"]
-    },{
       foreignKeyName: "items_parent_id_workspace_id_fkey"
       columns: ["parent_id","workspace_id"]
 isOneToOne: false
@@ -381,17 +355,23 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "archived": boolean,"code": string,"color": string,"created_at": string,"id": string,"name": string,"note": string | null,"user_id": string,"workspace_id": string
+                    "archived": boolean,"code": string,"color": string,"created_at": string,"id": string,"name": string,"note": string | null,"parent_id": string | null,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived"?: boolean,"code": string,"color"?: string,"created_at"?: string,"id"?: string,"name": string,"note"?: string | null,"user_id"?: string,"workspace_id"?: string
+                    "archived"?: boolean,"code": string,"color"?: string,"created_at"?: string,"id"?: string,"name": string,"note"?: string | null,"parent_id"?: string | null,"user_id"?: string,"workspace_id"?: string
                   }
                   Update: {
-                    "archived"?: boolean,"code"?: string,"color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"note"?: string | null,"user_id"?: string,"workspace_id"?: string
+                    "archived"?: boolean,"code"?: string,"color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"note"?: string | null,"parent_id"?: string | null,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "projects_parent_id_workspace_id_fkey"
+      columns: ["parent_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","workspace_id"]
+    },{
       foreignKeyName: "projects_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false

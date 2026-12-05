@@ -13,6 +13,7 @@
 	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
+	import { projectOptions } from '#lib/projects.js';
 	import LabelPicker from './LabelPicker.svelte';
 
 	type Status = (typeof STATUSES)[number];
@@ -230,10 +231,10 @@
 		<div class="fields" class:locks={locking}>
 			{#if id && t}
 				<span class="l">{m.ticket_project()}</span>
-				<Select ariaLabel={m.ticket_project()} disabled={!!t.parent_id} value={t.project_id ?? ''} options={[{ value: '', label: m.project_none() }, ...data.projects.filter((c) => !c.archived || c.id === t.project_id).map((c) => ({ value: c.id, label: c.name, project: c }))]} onchange={(v) => v !== (t.project_id ?? '') && set({ project_id: v || null, branch_id: null })} />
+				<Select ariaLabel={m.ticket_project()} disabled={!!t.parent_id} value={t.project_id ?? ''} options={[{ value: '', label: m.project_none() }, ...projectOptions(data.projects, t.project_id)]} onchange={(v) => v !== (t.project_id ?? '') && set({ project_id: v || null })} />
 			{:else}
 				<span class="l">{m.ticket_project()}</span>
-				<Select ariaLabel={m.ticket_project()} bind:value={d.project} options={[{ value: '', label: m.project_none() }, ...data.projects.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, project: c })), { value: NEW, label: m.item_new_project() }]} />
+				<Select ariaLabel={m.ticket_project()} bind:value={d.project} options={[{ value: '', label: m.project_none() }, ...projectOptions(data.projects), { value: NEW, label: m.item_new_project() }]} />
 				{@render lock('project', m.ticket_project())}
 				{#if creatingProject}
 					<label class="l" for="tp-newcode">{m.item_project_code()}</label>

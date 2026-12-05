@@ -37,6 +37,17 @@ impl Workspace {
         self.0.tree().can_nest(child.as_deref(), parent).err().map(|r| r.code().into())
     }
 
+    /// Why project `child` (none: a new one) can't go inside project `parent`; none if it can.
+    pub fn can_nest_project(&self, child: Option<String>, parent: &str) -> Option<String> {
+        self.0.project_tree().can_nest(child.as_deref(), parent).err().map(|r| r.code().into())
+    }
+
+    /// The project and every project inside it.
+    pub fn project_subtree(&self, id: &str) -> Vec<String> {
+        let t = self.0.project_tree();
+        t.idx(id).map(|i| t.subtree(i).into_iter().map(|x| t.id(x).to_string()).collect()).unwrap_or_default()
+    }
+
     /// Why `item` can't wait on `on`, as a rule code; none if it can.
     pub fn can_wait(&self, item: &str, on: &str) -> Option<String> {
         self.0.tree().can_wait(item, on).err().map(|r| r.code().into())

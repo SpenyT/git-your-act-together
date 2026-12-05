@@ -106,8 +106,6 @@
 				return item ? `${data.projectById.get(item.project_id)?.code ?? ''} · ${relativeDay(item.due_at.slice(0, 10), data.today)}` : '';
 			case 'project':
 				return data.projectById.get(s.id ?? '')?.name ?? '';
-			case 'branch':
-				return data.projectById.get(data.branches.find((b) => b.id === s.id)?.project_id ?? '')?.code ?? '';
 			case 'kind':
 				return s.value ? kindLabel(s.value) : '';
 			case 'date':
@@ -215,7 +213,6 @@
 			notes: null,
 			done_at: null,
 			parent_id: p.parent_id,
-			branch_id: p.branch_id,
 			unblocked: false,
 			status: 'todo',
 			priority: 3,
@@ -243,10 +240,7 @@
 	const runs = $derived(segments(text, p?.diagnostics ?? []));
 
 	const headLabel = $derived.by(() => {
-		const project = data.projectById.get(ui.head.project ?? '');
-		if (!project) return '';
-		const branch = data.branches.find((b) => b.id === ui.head.branch);
-		return branch ? `${project.code}/${branch.name}` : project.code;
+		return data.pathOf(ui.head.project);
 	});
 
 	const title = (id: string) => data.itemById.get(id)?.title ?? '';
@@ -293,12 +287,11 @@
 			// a project the line names but you don't have yet is made first (saves are kept in order)
 			let projectId = p.project_id;
 			if (p.new_project) {
-				projectId = crypto.randomUUID();
-				void data.addProjects([{ id: projectId, code: p.new_project, name: p.new_project }]);
+				projectId = p.new_project_in ? data.subProject(p.new_project_in, p.new_project) : crypto.randomUUID();
+				if (!p.new_project_in) void data.addProjects([{ id: projectId, code: p.new_project, name: p.new_project }]);
 			}
 			if (!projectId) return; // the line already says why (it needs a project code)
 			const id = crypto.randomUUID();
-			const branch = p.new_branch ? data.addBranch(projectId, p.new_branch) : p.branch_id;
 			const input = {
 				id,
 				project_id: projectId,
@@ -308,8 +301,7 @@
 				due_at: new Date(`${p.due}T23:59`).toISOString(),
 				est_minutes: p.minutes,
 				difficulty: p.difficulty,
-				parent_id: p.parent_id,
-				branch_id: branch
+				parent_id: p.parent_id
 			};
 			const after = [...p.after];
 			const make = () => {
@@ -319,14 +311,8 @@
 			make();
 			act(m.commit_toast({ sha: sha(id), title: p.title }), { undo: () => data.deleteItem(id), redo: make });
 		} else if (p.action === 'checkout' && p.project_id) {
-			const branch = p.new_branch ? data.addBranch(p.project_id, p.new_branch) : (p.branch_id ?? null);
-			setHead(p.project_id, branch);
-			const code = data.projectById.get(p.project_id)?.code ?? '';
-			const name = p.new_branch ?? data.branches.find((b) => b.id === branch)?.name;
-			notify(m.commit_toast_checkout({ name: name ? `${code}/${name}` : code }));
-		} else if (p.action === 'branch' && p.project_id && p.new_branch) {
-			data.addBranch(p.project_id, p.new_branch);
-			notify(m.commit_toast_branch({ name: p.new_branch }));
+			setHead(p.project_id);
+			notify(m.commit_toast_checkout({ name: data.pathOf(p.project_id) }));
 		} else if (p.action === 'merge' && p.item_id && p.after[0]) {
 			void data.addDep(p.item_id, p.after[0]);
 			notify(m.commit_toast_merge({ sha: sha(p.item_id), from: title(p.after[0]), to: title(p.item_id) }));
@@ -426,14 +412,13 @@
 			<p class="staged">
 				<button type="button" class="chip t" title={m.commit_chip_edit()} onclick={() => change('title')}>+ {p.title}</button>
 				{#if project}<button type="button" class="chip" class:dflt={!typed('project')} title={m.commit_chip_edit()} onclick={() => change('project')}><ProjectTag {project} /></button>{/if}
-				{#if p.new_project}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('project')}>+ {p.new_project}</button>{/if}
+				{#if p.new_project}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('project')}>+ {p.new_project_in ? `${data.pathOf(p.new_project_in)}/${p.new_project}` : p.new_project}</button>{/if}
 				<button type="button" class="chip" class:dflt={!typed('minutes')} title={m.commit_chip_edit()} onclick={() => change('minutes')}>{fmtMinutes(p.minutes)}</button>
 				<button type="button" class="chip" class:dflt={!typed('due')} title={m.commit_chip_edit()} onclick={() => change('due')}>{relativeDay(p.due, data.today)}</button>
 				<button type="button" class="chip" class:dflt={!typed('kind')} title={m.commit_chip_edit()} onclick={() => change('kind')}>{kindLabel(p.kind)}</button>
 				{#if typed('difficulty')}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('difficulty')}>{m.item_difficulty({ level: p.difficulty })}</button>{/if}
 				{#if p.parent_id}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('parent')}>{m.commit_staged_in({ title: title(p.parent_id) })}</button>{/if}
 				{#each p.after as a (a)}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('after')}>{m.commit_staged_after({ title: title(a) })}</button>{/each}
-				{#if p.new_branch ?? p.branch_id}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('branch')}>#{p.new_branch ?? data.branches.find((b) => b.id === p.branch_id)?.name}</button>{/if}
 			</p>
 		{/if}
 

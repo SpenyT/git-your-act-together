@@ -175,14 +175,9 @@
 				if (data.error) return;
 			}
 			const picked = chosen;
-			// branches are made on the way (a branch that exists is reused), items follow, then the waits
-			const lanes = new Map<string, string>();
-			const branchId = (code: string, name: string) => {
-				const key = `${norm(code)}|${norm(name)}`;
-				if (!lanes.has(key)) lanes.set(key, data.addBranch(ids.get(norm(code))!, name));
-				return lanes.get(key)!;
-			};
-			const { items, waits } = toSave(rows, (code) => ids.get(norm(code))!, branchId, new Map([...refs].map(([ref, i]) => [ref, i.id])));
+			// sub-projects are made on the way (one that exists is reused), items follow, then the waits
+			const projectId = (code: string, sub: string | null) => (sub ? data.subProject(ids.get(norm(code))!, sub) : ids.get(norm(code))!);
+			const { items, waits } = toSave(rows, projectId, new Map([...refs].map(([ref, i]) => [ref, i.id])));
 			await data.addItems(items);
 			if (data.error) return;
 			await data.addDeps(waits);

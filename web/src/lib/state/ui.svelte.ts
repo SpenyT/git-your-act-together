@@ -16,7 +16,7 @@ import { record, redo, undo } from './history.js';
  *   or a warning (tone "error") for something that was refused.
  * - now: the clock, ticking each second while the study timer runs.
  * - prefill: what the commit bar already understood, for the sheet when it opens empty.
- * - head: the project (and branch) new commits default to, like git's HEAD. Kept per device.
+ * - head: the project (a sub-project, maybe) new commits default to, like git's HEAD. Kept per device.
  * - label: the label form, open on a label (id) or on a new one; `oncreated` gets the new label's id.
  */
 export const ui = $state<{
@@ -31,22 +31,22 @@ export const ui = $state<{
 	intro: boolean;
 	notice: { text: string; undo?: () => void; redo?: () => void; tone?: 'error' } | null;
 	now: number;
-	head: { project: string | null; branch: string | null };
+	head: { project: string | null };
 	label: { id?: string; oncreated?: (id: string) => void } | null;
 }>({ adding: false, editing: null, keys: false, search: false, focusCommit: false, layoutEdit: false, settingsAt: '', intro: true, notice: null, now: Date.now(), head: readHead(), label: null });
 
-function readHead(): { project: string | null; branch: string | null } {
+function readHead(): { project: string | null } {
 	try {
 		const h = JSON.parse(localStorage.getItem('head') ?? '');
 		const project = h.project ?? h.course; // saved while projects were called courses
-		return { project: typeof project === 'string' ? project : null, branch: typeof h.branch === 'string' ? h.branch : null };
+		return { project: typeof project === 'string' ? project : null };
 	} catch {
-		return { project: null, branch: null }; // no storage, or nothing saved yet
+		return { project: null }; // no storage, or nothing saved yet
 	}
 }
-/** Point HEAD at a project (and branch). */
-export function setHead(project: string | null, branch: string | null = null) {
-	ui.head = { project, branch };
+/** Point HEAD at a project. */
+export function setHead(project: string | null) {
+	ui.head = { project };
 	try {
 		localStorage.setItem('head', JSON.stringify(ui.head));
 	} catch {

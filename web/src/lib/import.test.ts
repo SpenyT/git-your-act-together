@@ -3,7 +3,7 @@ import type { ImportItem, ImportResult } from './engine/index.js';
 import type { Item, Row } from './supabase.js';
 import { addSub, addWait, importPrompt, issueMessage, knownOf, mineOf, mineRefs, moveSub, newProjects, newRow, PRESETS, rowMinutes, toReviewRows, toSave } from './import.js';
 
-const math: Row<'projects'> = { id: 'm', user_id: 'u', workspace_id: 'w', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, note: null, created_at: '' };
+const math: Row<'projects'> = { id: 'm', user_id: 'u', workspace_id: 'w', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, note: null, parent_id: null, created_at: '' };
 const existingMidterm: Item = {
 	id: 'i1',
 	user_id: 'u', workspace_id: 'w',
@@ -15,7 +15,6 @@ const existingMidterm: Item = {
 	notes: null,
 	done_at: null,
 	parent_id: null,
-	branch_id: null,
 	unblocked: false, status: 'todo', priority: 3,
 	created_at: ''
 };
@@ -145,7 +144,7 @@ test('subtasks come through as editable pieces, and a row’s hours are theirs a
 
 test('saving writes parents before their subtasks, waits between rows, and drops waits on unticked rows', () => {
 	const rows = toReviewRows(v2, [], []);
-	const out = toSave(rows, (code) => `project-${code}`, (code, name) => `branch-${code}-${name}`);
+	const out = toSave(rows, (code, sub) => (sub ? `project-${code}/${sub}` : `project-${code}`));
 	expect(out.items.map((i) => [i.title, i.parent_id ? 'sub' : 'item'])).toEqual([
 		['Midterm 1', 'item'],
 		['Lecture 1', 'sub'],
@@ -155,9 +154,9 @@ test('saving writes parents before their subtasks, waits between rows, and drops
 	]);
 	const [mid, l1, ps, lab, report] = out.items;
 	expect([l1.parent_id, ps.parent_id]).toEqual([mid.id, mid.id]);
-	expect(mid).toMatchObject({ est_minutes: 270, project_id: 'project-MATH 221', branch_id: 'branch-MATH 221-exams', kind: 'exam' });
-	expect(l1).toMatchObject({ kind: 'exam', branch_id: 'branch-MATH 221-exams', est_minutes: 90, difficulty: 4 });
-	expect(lab.branch_id).toBeNull();
+	expect(mid).toMatchObject({ est_minutes: 270, project_id: 'project-MATH 221/exams', kind: 'exam' });
+	expect(l1).toMatchObject({ kind: 'exam', project_id: 'project-MATH 221/exams', est_minutes: 90, difficulty: 4 });
+	expect(lab.project_id).toBe('project-MATH 221');
 	expect(new Set(out.items.map((i) => i.id)).size).toBe(5);
 	expect(out.waits).toEqual([
 		[ps.id, l1.id], // the practice set waits for the lecture
@@ -167,7 +166,7 @@ test('saving writes parents before their subtasks, waits between rows, and drops
 
 	// leave the lab out: the midterm no longer waits for it, the report still waits for the midterm
 	rows[1].include = false;
-	const without = toSave(rows, (c) => c, () => null);
+	const without = toSave(rows, (c) => c);
 	const [mid2, l12, ps2, report2] = without.items; // Midterm, its two subtasks, Report
 	expect(without.items.map((i) => i.title)).toEqual(['Midterm 1', 'Lecture 1', 'Practice set', 'Report']);
 	expect(without.waits).toEqual([[ps2.id, l12.id], [report2.id, mid2.id]]);
@@ -226,7 +225,7 @@ test('an entry that adds to an existing item shows it read-only, and saving writ
 	const rows = toReviewRows(adds, [math], [existingMidterm], refs, kindOf);
 	expect(rows[0]).toMatchObject({ code: 'MATH 221', existingItemId: 'i1', title: 'Midterm 1', kind: 'exam', date: '2026-10-14', time: '18:00', include: true });
 	expect(rows[0].subtasks.map((s) => s.title)).toEqual(['Lecture 9', 'Problems']);
-	const { items, waits } = toSave(rows, () => 'm', () => null, new Map([['xi1', 'i1']]));
+	const { items, waits } = toSave(rows, () => 'm', new Map([['xi1', 'i1']]));
 	expect(items.map((i) => i.title)).toEqual(['Lecture 9', 'Problems', 'Report']); // the existing item itself is not saved again
 	expect(items.slice(0, 2).every((i) => i.parent_id === 'i1' && i.kind === 'exam')).toBe(true);
 	const [l9, problems, report] = items;
@@ -269,7 +268,7 @@ test('subtasks can be added and moved, and the first keeps the row’s hours', (
 test('a new row is an empty item in the project, and is saved with the rest', () => {
 	const row = newRow({ code: 'MATH 221', name: 'Linear Algebra', id: 'm' }, '2026-12-08');
 	row.title = 'Quiz 3';
-	const { items } = toSave([row], () => 'm', () => null);
+	const { items } = toSave([row], () => 'm');
 	expect(items[0]).toMatchObject({ title: 'Quiz 3', project_id: 'm', est_minutes: 120, difficulty: 3 });
 });
 

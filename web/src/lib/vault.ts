@@ -18,7 +18,6 @@ export const MIN_PASSPHRASE = 12;
 export const FIELDS = {
 	projects: ['code', 'name', 'note'],
 	items: ['title', 'notes'],
-	branches: ['name'],
 	calendars: ['name'],
 	commits: ['message'],
 	labels: ['name', 'note']

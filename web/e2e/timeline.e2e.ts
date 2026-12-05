@@ -4,7 +4,7 @@ const line = (page: import('@playwright/test').Page) => page.getByRole('combobox
 
 test('the timeline draws waits as curves, opens a day from a node, and moves work to a later day', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
-	await line(page).fill('"Midterm 2" exam 6h #exams');
+	await line(page).fill('"Midterm 2" exam 6h @test101/exams');
 	await line(page).press('Enter');
 	await line(page).fill('"Lecture 7" 1h in "Midterm 2" after "Warm-up"');
 	await line(page).press('Enter');
@@ -13,8 +13,8 @@ test('the timeline draws waits as curves, opens a day from a node, and moves wor
 	await page.getByRole('link', { name: 'Timeline' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Timeline', level: 1 })).toBeVisible();
 
-	// rows: the exam as a summary with its subtask indented below, tagged with its branch
-	await expect(page.locator('.label', { hasText: 'Midterm 2' }).getByText('#exams')).toBeVisible();
+	// rows: the exam as a summary with its subtask indented below, tagged with its sub-project
+	await expect(page.locator('.label', { hasText: 'Midterm 2' }).getByText('exams', { exact: true })).toBeVisible();
 	await expect(page.locator('.label.sub', { hasText: 'Lecture 7' })).toBeVisible();
 	// the wait is drawn as a curve between the two routes
 	await expect(page.locator('.edges path')).toHaveCount(1);
