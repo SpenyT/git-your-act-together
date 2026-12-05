@@ -17,7 +17,7 @@ const t = (id: string, o: Partial<BoardTicket> = {}): BoardTicket => ({
 	done_at: null,
 	...o
 });
-const code = (id: string) => ({ c1: 'COMP 346', c2: 'ENGL 233' })[id] ?? '';
+const code = (id: string | null) => ({ c1: 'COMP 346', c2: 'ENGL 233' })[id ?? ''] ?? '';
 const ids = (list: BoardTicket[]) => list.map((x) => x.id);
 
 test('each sort orders by its own key, and priority breaks the ties', () => {
@@ -31,6 +31,11 @@ test('each sort orders by its own key, and priority breaks the ties', () => {
 	expect(sorted('difficulty')).toEqual(['b', 'c', 'a']); // hardest first; b (P1) before c (P3)
 	expect(sorted('estimate')).toEqual(['b', 'c', 'a']);
 	expect(sorted('added')).toEqual(['b', 'c', 'a']); // newest first
+});
+
+test('a ticket with no course sorts by course ahead of the named ones', () => {
+	const none = t('none', { course_id: null });
+	expect(ids([t('a'), none].sort(comparator('course', code)))).toEqual(['none', 'a']);
 });
 
 test('a ticket is blocked by the unfinished tickets it waits on, not the finished ones', () => {

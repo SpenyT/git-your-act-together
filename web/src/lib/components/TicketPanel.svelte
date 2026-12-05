@@ -7,8 +7,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
-	import { nextDraft, type Draft, type Lockable } from '#lib/board.js';
+	import { canWaitOn, nextDraft, type Draft, type Lockable } from '#lib/board.js';
 	import { localDate, fmtMinutes } from '#lib/date.js';
+	import { courseColor } from '#lib/color.js';
 	import CourseTag from './CourseTag.svelte';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
@@ -28,6 +29,7 @@
 		picking = false,
 		fresh,
 		onclose,
+		onhide,
 		oncreated,
 		onchange,
 		onpick
@@ -42,6 +44,8 @@
 		/** A blank draft with the board's defaults, for the next ticket after one is created. */
 		fresh: () => Draft;
 		onclose: () => void;
+		/** The X: put the panel away (the board also unpins it). */
+		onhide: () => void;
 		oncreated: (id: string) => void;
 		/** A change to an existing ticket, so the board can make it undoable. */
 		onchange: (id: string, patch: Record<string, unknown>) => void;
@@ -82,9 +86,50 @@
 	/** What it waits on: saved for a ticket, picked so far for a draft. */
 	const after = $derived(id ? data.deps.filter((x) => x.item_id === id).map((x) => x.depends_on) : (d?.after ?? []));
 	const titleOf = (tid: string) => data.ticketById.get(tid)?.title ?? '';
+	/** The colour of a ticket's course, for the edge of its chip (as on the board's cards). */
+	const edge = (tid: string) => {
+		const c = data.courseById.get(data.ticketById.get(tid)?.course_id ?? '');
+		return `--c: ${c ? courseColor(c.color) : 'var(--line-strong)'}`;
+	};
 	function stopWaiting(tid: string) {
 		if (id) void data.removeDep(id, tid);
 		else d.after = d.after.filter((x) => x !== tid);
+	}
+
+	function startWaiting(tid: string) {
+		if (id) void data.addDep(id, tid);
+		else d.after = [...d.after, tid];
+	}
+	// type to find a ticket to wait on (the other way is clicking it on the board)
+	let find = $state('');
+	let findOpen = $state(false);
+	let hi = $state(0);
+	const found = $derived.by(() => {
+		const q = find.trim().toLowerCase();
+		return data.tickets
+			.filter((c) => !after.includes(c.id) && canWaitOn(c, id, data.tickets, data.deps))
+			.filter((c) => !q || `${data.courseById.get(c.course_id)?.code ?? ''} ${c.title}`.toLowerCase().includes(q))
+			.slice(0, 8);
+	});
+	function findKey(e: KeyboardEvent) {
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			findOpen = true;
+			hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + Math.max(found.length, 1)) % Math.max(found.length, 1);
+		} else if (e.key === 'Enter' && findOpen && found[hi]) {
+			e.preventDefault();
+			e.stopPropagation(); // not the panel's Enter, which creates the ticket
+			pickFound(found[hi].id);
+		} else if (e.key === 'Escape' && (find || findOpen)) {
+			e.stopPropagation();
+			find = '';
+			findOpen = false;
+		}
+	}
+	function pickFound(tid: string) {
+		startWaiting(tid);
+		find = '';
+		hi = 0;
 	}
 
 	const NEW = '__new';
@@ -93,7 +138,7 @@
 
 	async function create(another = board.another) {
 		const text = d.title.trim();
-		if (!text || !d.course || (creatingCourse && !newCode.trim())) return;
+		if (!text || (creatingCourse && !newCode.trim())) return;
 		if (creatingCourse) {
 			const code = newCode.trim();
 			const existing = data.courses.find((c) => c.code.toLowerCase() === code.toLowerCase());
@@ -106,7 +151,7 @@
 		}
 		const newId = crypto.randomUUID();
 		void data.addItems([
-			{ id: newId, course_id: d.course, kind: 'other', title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: parseLabels(d.labels) }
+			{ id: newId, course_id: d.course || null, kind: 'other', title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: parseLabels(d.labels) }
 		]);
 		for (const w of d.after) void data.addDep(newId, w);
 		if (another) {
@@ -156,7 +201,7 @@
 		<div class="top">
 			<CourseTag {course} />
 			<span class="sp"></span>
-			<button class="btn btn-ghost icon-btn" aria-label={m.ticket_close()} title={`${m.ticket_close()} (Esc)`} onclick={onclose}><Icon name="x" size={16} /></button>
+			<button class="btn btn-ghost icon-btn" aria-label={m.ticket_close()} title={`${m.ticket_close()} (Esc)`} onclick={onhide}><Icon name="x" size={16} /></button>
 		</div>
 
 		<input
@@ -183,9 +228,12 @@
 		{/if}
 
 		<div class="fields" class:locks={locking}>
-			{#if !id}
+			{#if id && t}
 				<span class="l">{m.ticket_course()}</span>
-				<Select ariaLabel={m.ticket_course()} bind:value={d.course} options={[...data.courses.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]} />
+				<Select ariaLabel={m.ticket_course()} value={t.course_id ?? ''} options={[{ value: '', label: m.course_none() }, ...data.courses.filter((c) => !c.archived || c.id === t.course_id).map((c) => ({ value: c.id, label: c.name, course: c }))]} onchange={(v) => v !== (t.course_id ?? '') && set({ course_id: v || null, branch_id: null })} />
+			{:else}
+				<span class="l">{m.ticket_course()}</span>
+				<Select ariaLabel={m.ticket_course()} bind:value={d.course} options={[{ value: '', label: m.course_none() }, ...data.courses.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]} />
 				{@render lock('course', m.ticket_course())}
 				{#if creatingCourse}
 					<label class="l" for="tp-newcode">{m.item_course_code()}</label>
@@ -227,9 +275,40 @@
 
 			<span class="l" id="tp-after">{m.ticket_after()}</span>
 			<div class="afters" role="group" aria-labelledby="tp-after">
+				<div class="afind">
+					<input
+						class="input"
+						name="after-search"
+						type="search"
+						role="combobox"
+						aria-expanded={findOpen}
+						aria-controls="tp-found"
+						aria-label={m.ticket_after_search()}
+						placeholder={m.ticket_after_search()}
+						autocomplete="off"
+						bind:value={find}
+						oninput={() => ((findOpen = true), (hi = 0))}
+						onfocus={() => (findOpen = true)}
+						onblur={() => (findOpen = false)}
+						onkeydown={findKey}
+					/>
+					{#if findOpen}
+						<ul id="tp-found" class="found" role="listbox" aria-label={m.ticket_after_search()}>
+							{#each found as c, i (c.id)}
+								<li role="option" aria-selected={i === hi} class:on={i === hi} style={edge(c.id)} onpointerdown={(e) => (e.preventDefault(), pickFound(c.id))} onpointermove={() => (hi = i)}>
+									<span class="fc">{data.courseById.get(c.course_id)?.code}</span>{c.title}
+								</li>
+							{:else}
+								<li class="none" role="presentation">{m.ticket_after_none()}</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+				{#if after.length}<div class="tags">
 				{#each after as a (a)}
-					<span class="chip">{titleOf(a)}<button type="button" aria-label={m.ticket_after_remove({ title: titleOf(a) })} title={m.ticket_after_remove({ title: titleOf(a) })} onclick={() => stopWaiting(a)}><Icon name="x" size={11} /></button></span>
+					<span class="chip tag" style={edge(a)}>{titleOf(a)}<button type="button" aria-label={m.ticket_after_remove({ title: titleOf(a) })} title={m.ticket_after_remove({ title: titleOf(a) })} onclick={() => stopWaiting(a)}><Icon name="x" size={11} /></button></span>
 				{/each}
+				</div>{/if}
 				<button type="button" class="chip add" class:on={picking} aria-pressed={picking} title={picking ? m.ticket_after_done() : m.ticket_after_add_tip()} onclick={() => onpick(!picking)}>
 					{picking ? m.ticket_after_done() : `+ ${m.ticket_after_add()}`}
 				</button>
@@ -403,6 +482,55 @@
 		flex-wrap: wrap;
 		gap: 6px;
 	}
+	.tags {
+		display: flex;
+		flex: 1 1 100%;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.afind {
+		flex: 1 1 100%;
+		position: relative;
+	}
+	.afind .input {
+		min-height: 32px;
+		height: 32px;
+		padding-top: 0;
+		padding-bottom: 0;
+		font-size: 13px;
+	}
+	.found {
+		position: absolute;
+		z-index: 10;
+		top: calc(100% + 4px);
+		left: 0;
+		right: 0;
+		margin: 0;
+		padding: 4px;
+		list-style: none;
+		background: var(--raised);
+		border: 1px solid var(--line-strong);
+		border-radius: 10px;
+		box-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.45);
+	}
+	.found li {
+		padding: 6px 8px;
+		border-radius: 6px;
+		font-size: 13px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.found li.on {
+		background: var(--hover);
+	}
+	.found .none {
+		color: var(--muted);
+	}
+	.fc {
+		margin-right: 8px;
+		color: var(--muted);
+	}
 	.chip {
 		display: inline-flex;
 		align-items: center;
@@ -419,6 +547,10 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+	}
+	.chip.tag,
+	.found li[role='option'] {
+		border-left: 3px solid var(--c);
 	}
 	.chip button {
 		display: grid;

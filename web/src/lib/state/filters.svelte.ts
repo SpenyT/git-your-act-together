@@ -3,7 +3,7 @@ import { page } from '$app/state';
 import type { Plan } from '../engine/index.js';
 
 /** The plan with only the visible courses' work in it (day capacity unchanged), for filtered views. */
-export function scopePlan(plan: Plan, courseOf: (itemId: string) => string | undefined): Plan {
+export function scopePlan(plan: Plan, courseOf: (itemId: string) => string | null | undefined): Plan {
 	if (!filters.ids.length) return plan;
 	return {
 		...plan,
@@ -20,7 +20,7 @@ export const filters = {
 	get ids(): string[] {
 		return page.url.searchParams.get('c')?.split(',').filter(Boolean) ?? [];
 	},
-	visible(courseId: string | undefined): boolean {
+	visible(courseId: string | null | undefined): boolean {
 		const ids = this.ids;
 		return !ids.length || (!!courseId && ids.includes(courseId));
 	},

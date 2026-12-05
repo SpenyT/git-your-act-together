@@ -62,7 +62,7 @@
 	function slideIn() {
 		const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const wide = matchMedia('(min-width: 1280px)').matches;
-		return { x: wide ? 420 : 0, y: wide ? 0 : 16, duration: calm ? 0 : 280, easing: expoOut };
+		return { x: wide ? 420 : 0, y: wide ? 0 : 16, duration: calm || board.pinned ? 0 : 280, easing: expoOut };
 	}
 	// a ticket deleted elsewhere (or by Delete) closes its panel
 	$effect(() => {
@@ -74,7 +74,7 @@
 
 	/** A blank ticket: HEAD's course, and on My board a week out (a ticket needs a date to be on it). */
 	function blank(status: Status = 'todo'): Draft {
-		const course = ui.head.course && data.courseById.has(ui.head.course) ? ui.head.course : (data.courses.find((c) => !c.archived)?.id ?? '');
+		const course = ui.head.course && data.courseById.has(ui.head.course) ? ui.head.course : '';
 		return { ...DEFAULT_DRAFT, after: [], course, status, due: backlog ? '' : addDays(data.today, 7) };
 	}
 	const select = (id: string | null, due = false) => ((sel = id), (draft = null), (focusDue = due), (picking = false));
@@ -85,7 +85,19 @@
 		picking = false;
 		seq++;
 	}
-	const close = () => ((sel = null), (draft = null), (focusDue = false), (picking = false));
+	// Kept open, the panel is never empty: it shows the ticket picked, or a blank new one.
+	let wide = $state(false);
+	$effect(() => {
+		const q = matchMedia('(min-width: 1280px)');
+		wide = q.matches;
+		const on = () => (wide = q.matches);
+		q.addEventListener('change', on);
+		return () => q.removeEventListener('change', on);
+	});
+	const close = () => ((sel = null), (draft = board.pinned && wide ? blank() : null), (focusDue = false), (picking = false));
+	$effect(() => {
+		if (board.pinned && wide && sel === null && draft === null) draft = blank();
+	});
 
 	/** Change a ticket, and offer to take it back. */
 	function change(id: string, patch: Record<string, unknown>) {
@@ -110,7 +122,7 @@
 			if (!canPick(t)) return;
 			if (sel) (picked.includes(t.id) ? data.removeDep : data.addDep).call(data, sel, t.id);
 			else if (draft) draft.after = picked.includes(t.id) ? draft.after.filter((x) => x !== t.id) : [...draft.after, t.id];
-		} else if (draft) draft.course = t.course_id; // a new ticket goes in the same course as the one clicked
+		} else if (sel === t.id) close(); // the selected ticket again: unselect it
 		else select(t.id);
 	}
 	/** Clicking a column while a draft is open starts it there. */
@@ -195,6 +207,7 @@
 			<h1>{m.nav_board()}</h1>
 			<p class="sub num">{backlog ? m.board_sub_backlog({ count: waiting.length }) : m.board_sub({ count: planner.length })}</p>
 		</div>
+		<button class="pin" class:on={board.pinned} aria-pressed={board.pinned} title={m.board_pin()} aria-label={m.board_pin()} onclick={() => (saveBoard({ pinned: !board.pinned }), board.pinned || close())}><Icon name="panel-right" size={16} /></button>
 	</header>
 
 	<FilterChips />
@@ -302,7 +315,7 @@
 		{#if open}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div class="side" transition:fly={slideIn()} onclick={(e) => e.target === e.currentTarget && !picking && close()}>
-				<TicketPanel id={sel} bind:draft {seq} {focusDue} {picking} fresh={() => blank()} onpick={(on) => (picking = on)} onclose={close} oncreated={(id) => select(id)} onchange={change} />
+				<TicketPanel id={sel} bind:draft {seq} {focusDue} {picking} fresh={() => blank()} onpick={(on) => (picking = on)} onclose={close} onhide={() => (saveBoard({ pinned: false }), close())} oncreated={(id) => select(id)} onchange={change} />
 			</div>
 		{/if}
 	</div>
@@ -318,6 +331,25 @@
 	}
 	.sp {
 		flex: 1;
+	}
+	/* keeping the panel open only means something where it sits beside the board */
+	.pin {
+		display: none;
+		align-self: flex-start;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--surface);
+		color: var(--muted);
+	}
+	.pin:hover {
+		background: var(--hover);
+	}
+	.pin.on {
+		background: var(--raised);
+		color: var(--text);
 	}
 	.find {
 		display: flex;
@@ -553,6 +585,9 @@
 		}
 		.board.open {
 			padding-right: 448px;
+		}
+		.pin {
+			display: grid;
 		}
 		.side {
 			inset: 0 0 0 auto;

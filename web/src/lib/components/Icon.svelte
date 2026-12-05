@@ -29,7 +29,8 @@
 	| 'expand'
 	| 'focus'
 	| 'board'
-	| 'lock';
+	| 'lock'
+	| 'panel-right';
 </script>
 
 <script lang="ts">
@@ -93,6 +94,8 @@
 		<path d="M12 4v10M8 10l4 4 4-4" /><path d="M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3" />
 	{:else if name === 'calendar'}
 		<rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01" />
+	{:else if name === 'panel-right'}
+		<rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M14.5 4.5v15" />
 	{:else if name === 'pin'}
 		<path d="M9 4h6M10 4v5.5L7 13h10l-3-3.5V4M12 13v7" />
 	{:else if name === 'left'}
