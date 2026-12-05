@@ -21,6 +21,8 @@
 	const fadeMs = () => (prefersReducedMotion.current || matchMedia('(max-width: 899px)').matches ? 0 : 260);
 
 	const MIN_DAYS = 21;
+	/** How far a waiting route's hollow bar starts before its first node (its lock sits there): `--lead` in the CSS. */
+	const LEAD = 22;
 	// folding a project (or items coming and going) slides their rows open and shut instead of snapping
 	const glide = () => ({ duration: prefersReducedMotion.current ? 0 : 280, easing: expoOut });
 	const today = $derived(data.today);
@@ -70,21 +72,60 @@
 
 	const isOpen = (i: Item) => !i.done_at && (data.loggedByItem.get(i.id) ?? 0) < i.est_minutes;
 
-	// ---- The lock: hover or click it to light the rows it waits on and the rows waiting on it ----
+	// ---- Lookups built in one pass when the data changes: a row never scans every item ----
+	/** The open subtasks of each item. */
+	const openKids = $derived.by(() => {
+		const out = new Map<string, Item[]>();
+		for (const k of data.items) if (k.parent_id && isOpen(k)) (out.get(k.parent_id) ?? out.set(k.parent_id, []).get(k.parent_id)!).push(k);
+		return out;
+	});
+	/** The top-level items of each top-level project (its sub-projects' too) that still have work in them. */
+	const topsByRoot = $derived.by(() => {
+		const out = new Map<string, Item[]>();
+		for (const i of data.items) {
+			const root = data.rootOf(i.project_id);
+			if (root && !i.parent_id && (isOpen(i) || openKids.has(i.id))) (out.get(root) ?? out.set(root, []).get(root)!).push(i);
+		}
+		return out;
+	});
+	/** What holds each item up and is not done yet: one engine call per item, not one per row and redraw. */
+	const blockersOf = $derived(new Map(data.items.map((i) => [i.id, data.ws.blockers(i.id)])));
+	const blockers = (id: string) => blockersOf.get(id) ?? [];
+
+	// ---- The lock: hover or click it to see what it waits on, and light those rows and the rows waiting on it ----
 	let lockHover = $state<string | null>(null);
 	let lockPinned = $state<string | null>(null);
 	const lockOf = $derived(lockPinned ?? lockHover);
 	/** The item, what holds it up, and what it holds up (the projects among them light their own rows). */
 	const lit = $derived.by(() => {
 		if (!lockOf) return null;
-		const out = new Set([lockOf, ...data.ws.blockers(lockOf)]);
-		for (const i of data.items) if (data.ws.blockers(i.id).includes(lockOf)) out.add(i.id);
+		const out = new Set([lockOf, ...blockers(lockOf)]);
+		for (const [id, on] of blockersOf) if (on.includes(lockOf)) out.add(id);
 		return out;
 	});
+	// what it waits on shows in a popover: above the chart, so a row's own bounds never clip it
+	let reqPop = $state<HTMLElement>();
+	let reqAt = $state({ x: 0, y: 0 });
+	function lockAt(e: Event, id: string) {
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		reqAt = { x: Math.max(8, Math.min(r.left - 4, innerWidth - 300)), y: Math.min(r.bottom + 6, innerHeight - 180) };
+		lockHover = id;
+	}
+	$effect(() => {
+		if (!reqPop) return;
+		if (lockOf) reqPop.showPopover();
+		else if (reqPop.matches(':popover-open')) reqPop.hidePopover();
+	});
+	/** Everything an item waits on, its own and what it takes on from where it sits, each met (done) or not. */
+	function requirements(id: string): { on: string; met: boolean }[] {
+		const open = blockers(id);
+		const all = [...new Set([...data.waitsOf(id), ...data.inheritedWaits(id).map((w) => w.on)])];
+		return all.map((on) => ({ on, met: !open.includes(on) })).sort((a, b) => +a.met - +b.met);
+	}
 	const isLit = (i: Item) => !!lit && (lit.has(i.id) || lit.has(i.project_id ?? '') || lit.has(data.rootOf(i.project_id) ?? ''));
 
 	function line(item: Item, sub: boolean): Line {
-		const kids = data.items.filter((k) => k.parent_id === item.id && isOpen(k));
+		const kids = openKids.get(item.id) ?? [];
 		let st = stations.get(item.id) ?? [];
 		if (kids.length) {
 			// a parent shows its subtasks' work added up, day by day
@@ -109,7 +150,7 @@
 			short: kids.length ? kids.reduce((s, k) => s + (short.get(k.id) ?? 0), 0) : (short.get(item.id) ?? 0),
 			kids: kids.length,
 			sub,
-			blocked: data.ws.blockers(item.id).length > 0,
+			blocked: blockers(item.id).length > 0,
 			todayMin,
 			press: dueIdx < 0 ? 2 : todayMin > 0 ? 1 : 0
 		};
@@ -145,17 +186,8 @@
 			.map((project) => {
 				// a row per top-level project, with what is in its sub-projects too
 				// most pressing first, then the soonest deadline; a parent's subtasks follow it the same way
-				const tops = data.items
-					.filter((i) => data.rootOf(i.project_id) === project.id && !i.parent_id && (isOpen(i) || data.items.some((k) => k.parent_id === i.id && isOpen(k))))
-					.map((top) => line(top, false))
-					.sort(urgent);
-				const lines = tops.flatMap((top) => [
-					top,
-					...data.items
-						.filter((k) => k.parent_id === top.item.id && isOpen(k))
-						.map((k) => line(k, true))
-						.sort(urgent)
-				]);
+				const tops = (topsByRoot.get(project.id) ?? []).map((top) => line(top, false)).sort(urgent);
+				const lines = tops.flatMap((top) => [top, ...(openKids.get(top.item.id) ?? []).map((k) => line(k, true)).sort(urgent)]);
 				const folded = collapsed.has(project.id);
 				const shown = folded ? lines.slice(0, 1) : lines; // the first line is the dominating one
 				return {
@@ -173,6 +205,38 @@
 			.filter((r) => r.items.length)
 			.sort((a, b) => b.press - a.press || a.nextDue - b.nextDue || a.project.code.localeCompare(b.project.code))
 	);
+
+	// ---- Rows arrive in batches, more as the chart scrolls near its end: building every route at once froze a busy chart ----
+	const FIRST = 24; // a tall screenful
+	const STEP = 30;
+	// the first frame builds only the top rows; the rest of the first batch follows a frame later
+	let settled = $state(false);
+	$effect(() => {
+		const r = requestAnimationFrame(() => setTimeout(() => (settled = true)));
+		return () => cancelAnimationFrame(r);
+	});
+	let more = $state<number | null>(null);
+	const limit = $derived(more ?? (settled ? FIRST : 8));
+	/** The rows to build: the first `limit` lines, a project cut short if it straddles the line. */
+	const cut = $derived.by(() => {
+		const out: typeof rows = [];
+		let left = limit;
+		for (const r of rows) {
+			if (left <= 0) break;
+			out.push(left >= r.shown.length ? r : { ...r, shown: r.shown.slice(0, left) });
+			left -= r.shown.length;
+		}
+		return out;
+	});
+	const cutShort = $derived(cut.length < rows.length || cut.at(-1)?.shown.length !== rows.at(-1)?.shown.length);
+	let sentinel = $state<HTMLElement>();
+	$effect(() => {
+		void limit; // observe again after each batch: a mark still in view asks for the next one
+		if (!sentinel) return;
+		const seen = new IntersectionObserver((e) => e[0].isIntersecting && (more = limit + STEP), { rootMargin: '800px 0px' });
+		seen.observe(sentinel);
+		return () => seen.disconnect();
+	});
 
 	const span = $derived(Math.max(MIN_DAYS, ...rows.flatMap((r) => r.shown.map((i) => i.end + 4))));
 	const dates = $derived(Array.from({ length: span }, (_, i) => addDays(today, i)));
@@ -210,7 +274,7 @@
 				const from = a.l.st.length ? Math.max(...a.l.st.map((s) => s.i)) : a.l.end;
 				const to = b.l.st.length ? Math.min(...b.l.st.map((s) => s.i)) : b.l.start;
 				const x1 = pa.left + day * (from + 0.5);
-				const x2 = pb.left + day * (to + 0.5);
+				const x2 = pb.left + day * (to + 0.5) - (b.l.blocked ? LEAD : 0); // a waiting bar starts before its first node
 				const dx = Math.max(24, Math.abs(x2 - x1) / 2);
 				out.push({ key: d.id, color: b.color, d: `M${x1} ${pa.y} C${x1 + dx} ${pa.y}, ${x2 - dx} ${pb.y}, ${x2} ${pb.y}` });
 			}
@@ -269,7 +333,7 @@
 	}
 	/** What a node stands for on day `i`: its item's session, or for a parent each subtask's. */
 	function sessionsOn(it: Line, i: number, to: string): Move[] {
-		const ids = it.kids ? data.items.filter((k) => k.parent_id === it.item.id && isOpen(k)).map((k) => k.id) : [it.item.id];
+		const ids = it.kids ? (openKids.get(it.item.id) ?? []).map((k) => k.id) : [it.item.id];
 		return ids.flatMap((id) => {
 			const s = stations.get(id)?.find((x) => x.i === i);
 			return s ? [{ id, from: addDays(today, i), to, minutes: s.minutes, pinned: s.pinned }] : [];
@@ -352,7 +416,7 @@
 					{/each}
 				</div>
 
-				{#each rows as r, ri (r.project.id)}
+				{#each cut as r, ri (r.project.id)}
 					<div class="project-label">
 						<button
 							type="button"
@@ -371,23 +435,11 @@
 					{#each r.shown as it, ii (it.item.id)}
 						<div class="label" class:sub={it.sub} class:lit={isLit(it.item)} transition:slide|local={glide()}>
 							<p class="t">
-								{#if it.blocked}
-									{@const why = m.card_blocked({ titles: data.ws.blockers(it.item.id).map((id) => data.nameOf(id)).join(', ') })}
-									<button
-										type="button"
-										class="lock"
-										class:on={lockPinned === it.item.id}
-										aria-pressed={lockPinned === it.item.id}
-										title={why}
-										aria-label={why}
-										onmouseenter={() => (lockHover = it.item.id)}
-										onmouseleave={() => (lockHover = null)}
-										onfocus={() => (lockHover = it.item.id)}
-										onblur={() => (lockHover = null)}
-										onclick={() => (lockPinned = lockPinned === it.item.id ? null : it.item.id)}><Icon name="lock" size={12} /></button
-									>
-								{/if}
 								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
+								{#if it.blocked}
+									{@const on = blockers(it.item.id)}
+									<small class="after">{m.card_after_short({ title: data.nameOf(on[0]) })}{on.length > 1 ? ` +${on.length - 1}` : ''}</small>
+								{/if}
 							</p>
 							<p class="m">
 								<span class="kind">{kindLabel(data.kindOf(it.item.id))}</span>
@@ -408,7 +460,23 @@
 							aria-label={m.tl_route_label({ title: label(it.item), count: it.st.length, due: (data.isExam(it.item.id) ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
 						>
 							<i class="line"></i>
-							{#if it.blocked}<span class="wlock" aria-hidden="true"><Icon name="lock" size={11} /></span>{/if}
+							{#if it.blocked}
+								<button
+									type="button"
+									class="wlock"
+									class:on={lockPinned === it.item.id}
+									aria-expanded={lockOf === it.item.id}
+									aria-label={m.card_blocked({ titles: blockers(it.item.id).map((id) => data.nameOf(id)).join(', ') })}
+									onmouseenter={(e) => lockAt(e, it.item.id)}
+									onmouseleave={() => (lockHover = null)}
+									onfocus={(e) => lockAt(e, it.item.id)}
+									onblur={() => (lockHover = null)}
+									onclick={(e) => {
+										lockAt(e, it.item.id);
+										lockPinned = lockPinned === it.item.id ? null : it.item.id;
+									}}><Icon name="lock" size={11} /></button
+								>
+							{/if}
 							{#if it.short}<i class="over"></i>{/if}
 							{#each it.st as s (s.i)}
 								{@const dragging = drag?.it.item.id === it.item.id && drag.from === s.i && drag.moved}
@@ -434,6 +502,8 @@
 					{/each}
 				{/each}
 
+				{#if cutShort}<div class="more-rows" bind:this={sentinel} aria-hidden="true"></div>{/if}
+
 				{#each dates as d, i (d)}
 					{#if offDays.has(d)}<i class="offcol" style="--i: {i}" aria-hidden="true"></i>{/if}
 				{/each}
@@ -441,6 +511,20 @@
 		</div>
 	{/if}
 
+	<div bind:this={reqPop} popover="manual" class="reqs" role="tooltip" style:left="{reqAt.x}px" style:top="{reqAt.y}px">
+		{#if lockOf}
+			<b>{m.tl_reqs()}</b>
+			<ul>
+				{#each requirements(lockOf) as q (q.on)}
+					<li class:met={q.met}>
+						<Icon name={q.met ? 'check' : 'lock'} size={12} />
+						<span>{data.nameOf(q.on)}</span>
+						<em>{q.met ? m.tl_req_done() : m.tl_req_open()}</em>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
 	<div bind:this={pop} popover class="daypop" style:left="{popAt.x}px" style:top="{popAt.y}px" aria-label={popPlan ? `${shortWeekday(popPlan.date)} ${dayMonth(popPlan.date)}` : ''}>
 		{#if popPlan}
 			<div class="dh">
@@ -701,11 +785,11 @@
 	/* routes draw in on the session's first screen only */
 	.intro .line {
 		animation: draw 0.9s var(--ease-out-expo) both;
-		animation-delay: calc(var(--row) * 50ms);
+		animation-delay: calc(min(var(--row), 20) * 50ms); /* a long chart: the stagger stops at the first screenful */
 	}
 	.intro .st {
 		animation: pop 0.5s var(--ease-out-expo) both;
-		animation-delay: calc(var(--row) * 50ms + 0.3s);
+		animation-delay: calc(min(var(--row), 20) * 50ms + 0.3s);
 	}
 	@keyframes draw {
 		from {
@@ -771,6 +855,11 @@
 		box-shadow: inset 0 0 0 1px var(--danger);
 	}
 	/* days off: hatched columns */
+	/* under the rows: when it comes near, more rows come in */
+	.more-rows {
+		grid-column: 1 / -1;
+		height: 1px;
+	}
 	.offcol {
 		position: absolute;
 		top: 0;
@@ -858,56 +947,115 @@
 			transition: none;
 		}
 	}
-	/* waiting: the route is hollow, and a red lock before the title lights what it is tied to */
+	/* waiting (T4): the route is a hollow bar with a red lock at its start; it fills in when what it waits on is done */
+	.tl .track.waiting {
+		--lead: 22px; /* the bar starts this far before its first node, room for the lock */
+	}
 	.tl .track.waiting .line {
-		height: 12px;
-		margin-top: -6px;
+		left: calc(var(--day) * (var(--s) + 0.5) - var(--lead));
+		width: calc(var(--day) * (var(--e) - var(--s)) + var(--lead));
+		height: 16px;
+		margin-top: -8px;
 		border: 2px solid var(--c);
-		border-radius: 6px;
-		background: transparent;
+		border-radius: 4px;
+		background: var(--surface);
 		box-sizing: border-box;
 	}
 	.tl .track.waiting.sub .line {
-		height: 9px;
-		margin-top: -4.5px;
+		height: 14px;
+		margin-top: -7px;
 	}
-	/* the red lock sits at the start of the hollow route: not workable yet */
 	.wlock {
 		position: absolute;
 		top: 50%;
-		left: calc(var(--day) * (var(--s) + 0.5) - 22px);
+		left: calc(var(--day) * (var(--s) + 0.5) - var(--lead) + 3px); /* inside the bar's lead, before its first node */
 		display: grid;
 		place-items: center;
-		width: 18px;
-		height: 18px;
-		transform: translateY(-50%);
-		border-radius: 50%;
-		background: var(--danger-wash);
-		color: var(--danger);
-		z-index: 2;
-		pointer-events: none;
-	}
-	.lock {
-		display: inline-grid;
-		place-items: center;
-		width: 20px;
-		height: 20px;
-		margin: -2px 4px -2px -2px;
+		width: 14px;
+		height: 14px;
+		margin: 0;
 		padding: 0;
-		border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
-		border-radius: 6px;
-		background: var(--danger-wash);
+		transform: translateY(-50%);
+		border: 0;
+		border-radius: 3px;
+		background: none;
 		color: var(--danger);
-		vertical-align: middle;
+		font: inherit;
+		z-index: 3;
 		cursor: pointer;
 	}
-	.lock.on {
-		background: var(--danger);
-		color: var(--bg);
+	/* a bigger target than the glyph */
+	.wlock::before {
+		content: '';
+		position: absolute;
+		inset: -6px;
 	}
-	.lock:focus-visible {
+	.wlock:hover,
+	.wlock.on {
+		background: var(--danger-wash);
+	}
+	.wlock:focus-visible {
 		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;
+	}
+	/* what it waits on, met or not */
+	.reqs {
+		position: fixed;
+		inset: auto;
+		margin: 0;
+		min-width: 180px;
+		max-width: 280px;
+		padding: 8px 10px;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--surface);
+		box-shadow: var(--shadow-pop);
+		font-size: 12.5px;
+	}
+	.reqs b {
+		display: block;
+		margin-bottom: 4px;
+		color: var(--muted);
+		font-size: 11.5px;
+		font-weight: 600;
+	}
+	.reqs ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.reqs li {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 2px 0;
+		color: var(--danger);
+	}
+	.reqs li span {
+		color: var(--text);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.reqs li em {
+		margin-left: auto;
+		padding-left: 8px;
+		color: var(--faint);
+		font-style: normal;
+		white-space: nowrap;
+	}
+	.reqs li.met {
+		color: var(--faint);
+	}
+	.reqs li.met span {
+		color: var(--muted);
+		text-decoration: line-through;
+	}
+	.after {
+		margin-left: 6px;
+		color: var(--faint);
+		font-size: 11.5px;
+		white-space: nowrap;
 	}
 	/* a lock is lit: what is tied to it stays, the rest steps back */
 	.tl:has(.lit) .label:not(.lit),
@@ -917,6 +1065,9 @@
 	.tl .label,
 	.tl .track {
 		transition: opacity 0.15s ease-out;
+		/* rows out of view are not laid out or painted: a busy chart opens without a freeze */
+		content-visibility: auto;
+		contain-intrinsic-size: auto 50px;
 	}
 	.label.sub {
 		padding-left: 32px;

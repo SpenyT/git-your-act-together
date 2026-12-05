@@ -123,6 +123,27 @@ test('the board opens a busy account without a long task (50 ms)', async ({ acco
 	expect(Math.max(0, ...long), 'longest task opening the board').toBeLessThan(50);
 });
 
+// Opening the timeline scanned every item once per row (its subtasks, its project), asked the engine for
+// each row's waits, and built every route at once: a freeze on a busy account.
+test('the timeline opens a busy account without a long task (50 ms)', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	// watching from the page's first script: an observer added later missed the freeze
+	await page.addInitScript(() => {
+		const w = window as unknown as { long: { at: number; ms: number }[] };
+		w.long = [];
+		new PerformanceObserver((l) => l.getEntries().forEach((e) => w.long.push({ at: e.startTime, ms: e.duration }))).observe({ type: 'longtask', buffered: true });
+	});
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	await page.waitForTimeout(3000);
+	const from = await page.evaluate(() => performance.now());
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await expect(page.locator('.track').first()).toBeVisible();
+	await page.waitForTimeout(1000);
+	const long = await page.evaluate((t) => (window as unknown as { long: { at: number; ms: number }[] }).long.filter((e) => e.at >= t).map((e) => e.ms), from);
+	expect(Math.max(0, ...long), 'longest task opening the timeline').toBeLessThan(50);
+});
+
 // On a wide screen the ticket panel slides in beside the board, and the board narrows with it: smooth only
 // while each frame lays out no more than the cards in view.
 test('opening a ticket on a busy board keeps every frame under 50 ms', async ({ account: { page, db } }) => {
