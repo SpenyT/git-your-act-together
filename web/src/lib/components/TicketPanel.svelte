@@ -85,6 +85,8 @@
 
 	/** What it waits on: saved for a ticket, picked so far for a draft. */
 	const after = $derived(id ? data.waitsOf(id) : (d?.after ?? []));
+	/** What it waits on through what it sits in (its parent, its project): shown, but changed there. */
+	const inherited = $derived(id ? data.inheritedWaits(id).filter((w) => !after.includes(w.on)) : []);
 	const titleOf = (tid: string) => data.nameOf(tid);
 	/** The colour of a ticket's project (or of the project itself), for the edge of its chip (as on the board's cards). */
 	const edge = (tid: string) => {
@@ -305,9 +307,12 @@
 						</ul>
 					{/if}
 				</div>
-				{#if after.length}<div class="tags">
+				{#if after.length || inherited.length}<div class="tags">
 				{#each after as a (a)}
 					<span class="chip tag" style={edge(a)}>{titleOf(a)}<button type="button" aria-label={m.ticket_after_remove({ title: titleOf(a) })} title={m.ticket_after_remove({ title: titleOf(a) })} onclick={() => stopWaiting(a)}><Icon name="x" size={11} /></button></span>
+				{/each}
+				{#each inherited as w (w.from + w.on)}
+					<span class="chip tag via" style={edge(w.on)} title={m.ticket_after_inherited({ name: titleOf(w.from) })}>{titleOf(w.on)}<span class="from">{m.ticket_after_via({ name: titleOf(w.from) })}</span></span>
 				{/each}
 				</div>{/if}
 				<button type="button" class="chip add" class:on={picking} aria-pressed={picking} title={picking ? m.ticket_after_done() : m.ticket_after_add_tip()} onclick={() => onpick(!picking)}>
@@ -552,6 +557,16 @@
 	.chip.tag,
 	.found li[role='option'] {
 		border-left: 3px solid var(--c);
+	}
+	/* taken on from its parent or project: no remove, it is changed there */
+	.chip.via {
+		border-style: dashed;
+		border-left-style: solid;
+	}
+	.chip.via .from {
+		color: var(--faint);
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.chip button {
 		display: grid;

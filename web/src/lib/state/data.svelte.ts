@@ -3,7 +3,7 @@ import { sha1, workspace, type Kind, type Rule } from '../engine/index.js';
 import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput, buildSnapshot } from './plan-input.js';
-import { depRow, target, waiter, waitsOf, type Dep } from '../deps.js';
+import { depRow, target, waiter, type Dep } from '../deps.js';
 import { projectTree } from '../projects.js';
 import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
 import { ruleMessage } from '../rules.js';
@@ -51,6 +51,16 @@ export interface Placement {
 
 /** A save step that found nothing to do. */
 const OK = { error: null };
+
+/** Rows by key, in their order; a null key is left out. */
+function group<T>(rows: T[], key: (r: T) => string | null | undefined): Map<string, T[]> {
+	const out = new Map<string, T[]>();
+	for (const r of rows) {
+		const k = key(r);
+		if (k) (out.get(k) ?? out.set(k, []).get(k)!).push(r);
+	}
+	return out;
+}
 
 /** `kind`: a built-in label to put on it (applying inside); `labels`: more labels to put on it. */
 export type ItemInput = Pick<Ticket, 'project_id' | 'title' | 'due_at' | 'est_minutes' | 'difficulty'> & {
@@ -173,6 +183,14 @@ class AppData {
 	projectById = $derived(new ProjectMap(this.projects.map((c) => [c.id, c])));
 	itemById = $derived(new Map(this.items.map((i) => [i.id, i])));
 	ticketById = $derived(new Map(this.tickets.map((i) => [i.id, i])));
+	/** Lookups the board reads once per card: built in one pass so a card never scans every ticket. */
+	kidsByParent = $derived(group(this.tickets, (t) => t.parent_id));
+	/** The top-level tickets of each project (not its sub-projects'). */
+	topByProject = $derived(group(this.tickets, (t) => (t.parent_id ? null : t.project_id)));
+	waitsByWaiter = $derived(group(this.deps, waiter));
+	overloadedById = $derived(new Map(this.plan.overloaded.map((o) => [o.item_id, o])));
+	/** Projects that hold another project. */
+	parentProjects = $derived(new Set(this.projects.map((p) => p.parent_id).filter((x): x is string => !!x)));
 	/** Total minutes logged per item, for progress. */
 	loggedByItem = $derived(
 		this.logs.reduce((m, l) => m.set(l.item_id, (m.get(l.item_id) ?? 0) + l.minutes), new Map<string, number>())
@@ -751,7 +769,25 @@ class AppData {
 
 	/** What `id` (an item or a project) waits on. */
 	waitsOf(id: string): string[] {
-		return waitsOf(this.deps, id);
+		return (this.waitsByWaiter.get(id) ?? []).map(target);
+	}
+
+	/** The waits an item takes on from what it sits in (its parent items, then its project and those above), with where each comes from. */
+	inheritedWaits(id: string): { on: string; from: string }[] {
+		const out: { on: string; from: string }[] = [];
+		let t = this.ticketById.get(id);
+		let project = t?.project_id;
+		for (let n = 0; t?.parent_id && n < 4; n++) {
+			const up = this.ticketById.get(t.parent_id);
+			if (!up) break;
+			for (const on of this.waitsOf(up.id)) out.push({ on, from: up.id });
+			project = up.project_id ?? project;
+			t = up;
+		}
+		for (let p = this.projectById.get(project), n = 0; p && n < 4; p = this.projectById.get(p.parent_id), n++) {
+			for (const on of this.waitsOf(p.id)) out.push({ on, from: p.id });
+		}
+		return out;
 	}
 
 	/**

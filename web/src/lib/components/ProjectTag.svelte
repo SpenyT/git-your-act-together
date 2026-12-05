@@ -26,8 +26,11 @@
 		font-weight: 500;
 		white-space: nowrap;
 	}
+	/* the code shortens last, with an ellipsis, once the name has given way */
 	.code {
-		flex: none;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	i {
 		flex: none;
@@ -36,6 +39,7 @@
 		border-radius: 2.5px;
 	}
 	.name {
+		flex-shrink: 100;
 		min-width: 0;
 		margin-left: 4px;
 		color: var(--faint);

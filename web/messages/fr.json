@@ -502,6 +502,9 @@
 	"item_add": "Ajouter au plan",
 	"filter_label": "Afficher les projets",
 	"filter_all": "Tous",
+	"filter_pick": "Projets",
+	"filter_find": "Chercher un projet",
+	"filter_none": "Aucun projet ne correspond.",
 	"cal_title": "Calendrier · Git your act together",
 	"cal_sub": "Glissez une séance de travail vers un autre jour pour l’y épingler. Tout le reste se replanifie autour.",
 	"cal_import_title": "Ajoutez vos cours, horaires de travail ou événements pour que le plan en tienne compte",
@@ -1361,6 +1364,8 @@
 
 	"ticket_after_search": "Rechercher un ticket à attendre",
 	"ticket_after_none": "Aucun ticket à attendre",
+	"ticket_after_via": "via {name}",
+	"ticket_after_inherited": "Vient de {name}, à modifier là-bas",
 	"ticket_another": "En créer un autre",
 	"ticket_another_tip": "Garde le panneau ouvert pour le ticket suivant. Ctrl+Maj+Entrée crée et en commence un autre.",
 	"ticket_lock_on": "{field} est conservé pour le ticket suivant. Cliquez pour le réinitialiser à chaque fois.",

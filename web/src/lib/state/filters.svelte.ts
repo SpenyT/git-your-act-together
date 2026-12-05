@@ -16,10 +16,15 @@ export function scopePlan(plan: Plan, projectOf: (itemId: string) => string | nu
 	};
 }
 
+let parsed: { c: string; ids: string[] } = { c: '', ids: [] };
+
 /** Project filter kept in the URL (?c=id,id), so a filtered view survives reloads and can be bookmarked. */
 export const filters = {
 	get ids(): string[] {
-		return page.url.searchParams.get('c')?.split(',').filter(Boolean) ?? [];
+		// asked once per ticket by every filtered view: parsed again only when the URL's filter changes
+		const c = page.url.searchParams.get('c') ?? '';
+		if (c !== parsed.c) parsed = { c, ids: c.split(',').filter(Boolean) };
+		return parsed.ids;
 	},
 	/** Shown when no filter is set, or when the project or one it sits in is picked. */
 	visible(projectId: string | null | undefined): boolean {
