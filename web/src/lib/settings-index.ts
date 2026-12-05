@@ -1,6 +1,7 @@
 import { m } from './paraglide/messages.js';
 import { data } from './state/data.svelte.js';
 import { fold } from './search.js';
+import { labelName } from './labels.js';
 
 /**
  * The cards on the Settings page, as the searches see them: an id (the card's `set-<id>` anchor), its
@@ -15,6 +16,7 @@ export function settingsSections(): { id: string; title: string; hay: string }[]
 		section('off', m.set_days_off(), [m.set_days_off_help(), m.set_kw_off()]),
 		section('cal', m.cal_your_calendars(), [m.set_kw_cal(), ...data.calendars.map((c) => c.name)]),
 		section('projects', m.projects_title(), [m.set_projects_help(), m.set_kw_projects(), ...data.projects.flatMap((c) => [c.code, c.name])]),
+		section('labels', m.labels_title(), [m.labels_help(), m.set_kw_labels(), ...data.labels.map(labelName)]),
 		section('vault', m.set_vault_title(), [
 			m.set_kw_vault(),
 			m.set_vault_on_help(),

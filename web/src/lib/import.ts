@@ -63,12 +63,13 @@ const localDateTime = (iso: string): string => {
 export const knownOf = (refs: Map<string, Item>): KnownItem[] => [...refs].map(([ref, i]) => ({ ref, due: localDateTime(i.due_at), difficulty: i.difficulty }));
 
 /** The projects and the next open items, as the prompt lists them. */
-export function mineOf(projects: Row<'projects'>[], refs: Map<string, Item>): Mine {
+/** `kindOf`: what an item is (its first built-in label), as the prompt shows it. */
+export function mineOf(projects: Row<'projects'>[], refs: Map<string, Item>, kindOf: (id: string) => string | null = () => null): Mine {
 	const code = new Map(projects.map((c) => [c.id, c.code]));
 	const items = [...refs]
 		.sort(([, a], [, b]) => a.due_at.localeCompare(b.due_at))
 		.slice(0, MAX_MINE_ITEMS)
-		.map(([ref, i]) => ({ ref, code: code.get(i.project_id ?? '') ?? '', kind: i.kind, title: i.title.replace(/\s+/g, ' ').trim(), due: localDate(i.due_at) }));
+		.map(([ref, i]) => ({ ref, code: code.get(i.project_id ?? '') ?? '', kind: kindOf(i.id) ?? '', title: i.title.replace(/\s+/g, ' ').trim(), due: localDate(i.due_at) }));
 	return { projects: projects.filter((c) => !c.archived).map((c) => ({ code: c.code, name: c.name })), items };
 }
 
@@ -112,11 +113,11 @@ function example(p: Parts, o: Required<Omit<PromptOptions, 'mine'>>): string {
 		sub('Lecture 2: Matrices', 1.5, w && { ref: 'l2', after: ['l1'] }),
 		sub('Problem set 1 (lectures 1-2)', 3, { due: '2026-10-10', ...(w && { after: ['l1', 'l2'] }) })
 	];
-	const kind = o.scenario === 'problems' ? 'assignment' : o.scenario === 'project' ? 'project' : 'exam';
+	const kind = o.scenario === 'problems' ? 'assignment' : o.scenario === 'project' ? 'deliverable' : 'exam';
 	const main = {
 		...(p.waits && { ref: 'main' }),
 		kind,
-		title: o.target || (kind === 'exam' ? 'Midterm 1' : kind === 'project' ? 'Term project' : 'Problem set 3'),
+		title: o.target || (kind === 'exam' ? 'Midterm 1' : kind === 'deliverable' ? 'Term project' : 'Problem set 3'),
 		due: o.date ? `${o.date}T18:00` : '2026-10-14T18:00',
 		...(p.difficulty && { difficulty: 4 }),
 		...(p.notes && { notes: 'Chapters 1-4, 25%' }),
@@ -138,7 +139,7 @@ export function importPrompt(today: string, opts: Partial<PromptOptions> = {}): 
 	const p = o.parts;
 	const mine = p.mine && opts.mine?.projects.length ? opts.mine : undefined;
 	const rules = [
-		'kind: exam, assignment, reading, project or other. Quizzes and tests are exam; labs and presentations are assignment.',
+		'kind: exam, assignment, reading, deliverable or other. Quizzes and tests are exam; labs and presentations are assignment.',
 		`due: local date and time as YYYY-MM-DDTHH:MM, or YYYY-MM-DD when no time is given. Today is ${today}, so use the right year.`,
 		p.difficulty && 'difficulty: a whole number from 1 (light) to 5 (hardest), judged from weight, scope and topic.',
 		`est_hours: realistic total hours a typical student needs to prepare for or complete it (for exams, total study time). A number.${p.subtasks ? ' Leave it out when the item has subtasks: their hours are added up.' : ''}`,
@@ -231,7 +232,8 @@ export function toReviewRows(
 	projects: Row<'projects'>[],
 	items: Item[],
 	/** The refs the prompt gave the student's own items. */
-	mine: Map<string, Item> = new Map()
+	mine: Map<string, Item> = new Map(),
+	kindOf: (id: string) => Kind | null = () => null
 ): ReviewRow[] {
 	const byCode = new Map(projects.map((c) => [norm(c.code), c]));
 	const existing = new Set(items.map((i) => `${i.project_id}|${norm(i.title)}|${localDate(i.due_at)}`));
@@ -239,7 +241,7 @@ export function toReviewRows(
 		const project = byCode.get(norm(c.code));
 		return c.items.map((it, ii) => {
 			const target = it.existing ? mine.get(it.existing) : undefined;
-			if (target) return existingRow(`${ci}-${ii}`, it, target, projects);
+			if (target) return existingRow(`${ci}-${ii}`, it, target, projects, kindOf(target.id));
 			const [date, time] = it.due.split('T');
 			const duplicate = !!project && existing.has(`${project.id}|${norm(it.title)}|${date}`);
 			return {
@@ -274,7 +276,7 @@ const reviewSubs = (key: string, it: ImportItem): ReviewSub[] =>
 	});
 
 /** A reply entry that adds subtasks to one of the student's own items. */
-function existingRow(key: string, it: ImportItem, target: Item, projects: Row<'projects'>[]): ReviewRow {
+function existingRow(key: string, it: ImportItem, target: Item, projects: Row<'projects'>[], kind: Kind | null): ReviewRow {
 	const project = projects.find((c) => c.id === target.project_id);
 	const [date, time] = localDateTime(target.due_at).split('T');
 	return {
@@ -284,7 +286,7 @@ function existingRow(key: string, it: ImportItem, target: Item, projects: Row<'p
 		existingProjectId: target.project_id,
 		duplicate: false,
 		include: true,
-		kind: target.kind,
+		kind: kind ?? 'other',
 		title: target.title,
 		date,
 		time,

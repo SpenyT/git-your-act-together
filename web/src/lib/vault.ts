@@ -20,7 +20,8 @@ export const FIELDS = {
 	items: ['title', 'notes'],
 	branches: ['name'],
 	calendars: ['name'],
-	commits: ['message']
+	commits: ['message'],
+	labels: ['name', 'note']
 } as const;
 export type Table = keyof typeof FIELDS;
 

@@ -1,0 +1,112 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import Icon from '#lib/components/Icon.svelte';
+
+	// A small modal form: a title, fields, Cancel and Save. `extra` goes at the start of the footer (a Delete button).
+	let {
+		open = $bindable(false),
+		title,
+		ok = true,
+		onopen,
+		onsave,
+		children,
+		extra
+	}: { open?: boolean; title: string; ok?: boolean; onopen?: () => void; onsave: () => void; children: Snippet; extra?: Snippet } = $props();
+
+	let dialog: HTMLDialogElement;
+	const id = $props.id();
+
+	$effect(() => {
+		if (open && !dialog.open) {
+			onopen?.();
+			dialog.showModal();
+		} else if (!open && dialog.open) dialog.close();
+	});
+
+	function submit(e: SubmitEvent) {
+		e.preventDefault();
+		if (!ok) return;
+		onsave();
+		open = false;
+	}
+</script>
+
+<dialog bind:this={dialog} class="sheet" aria-labelledby={id} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
+	<form onsubmit={submit}>
+		<header>
+			<h2 {id}>{title}</h2>
+			<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={() => (open = false)}><Icon name="x" size={16} /></button>
+		</header>
+		<div class="body">{@render children()}</div>
+		<footer>
+			{@render extra?.()}
+			<span class="sp"></span>
+			<button type="button" class="btn btn-ghost" onclick={() => (open = false)}>{m.common_cancel()}</button>
+			<button class="btn btn-primary" disabled={!ok}>{m.common_save()}</button>
+		</footer>
+	</form>
+</dialog>
+
+<style>
+	.sheet {
+		width: min(460px, 100%);
+		max-width: 100%;
+		margin: auto;
+		padding: 0;
+		border: 1px solid var(--line-strong);
+		border-radius: 14px;
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--shadow-pop);
+	}
+	.sheet::backdrop {
+		background: var(--overlay);
+	}
+	header,
+	footer {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		padding: 12px 12px 10px 18px;
+	}
+	header {
+		border-bottom: 1px solid var(--line);
+	}
+	footer {
+		justify-content: flex-end;
+		gap: 8px;
+		border-top: 1px solid var(--line);
+	}
+	h2 {
+		margin: 0;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.body {
+		padding: 14px 18px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.body :global(.field) {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+	}
+	.body :global(textarea) {
+		resize: vertical;
+		font: inherit;
+	}
+	.body :global(.err) {
+		color: var(--danger);
+		font-size: 12.5px;
+	}
+	.sp {
+		flex: 1;
+	}
+</style>

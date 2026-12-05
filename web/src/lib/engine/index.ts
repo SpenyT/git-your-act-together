@@ -1,7 +1,9 @@
 // Typed wrapper over the Rust/WASM engine (built by `npm run build:wasm` into ./pkg).
 import init, { validate_import, sha1 as wasmSha1, derive_key, CommitContext, Workspace } from './pkg/engine.js';
 
-export type Kind = 'exam' | 'assignment' | 'reading' | 'project' | 'other';
+/** The built-in labels every workspace has (labels.key). Only exam changes the plan. */
+export const BUILTIN = ['exam', 'assignment', 'reading', 'deliverable', 'other'] as const;
+export type Kind = (typeof BUILTIN)[number];
 
 /** The shape of the work, as the engine reads it (engine/src/workspace.rs). */
 export interface Snapshot {
@@ -16,13 +18,15 @@ export interface Snapshot {
 		/** Minutes logged on the item itself. */
 		logged: number;
 		done: boolean;
-		/** An exam itself; what's inside it is exam study too. */
-		exam: boolean;
 		difficulty: number;
 		unblocked: boolean;
 	}[];
 	/** [item, waits on] */
 	deps: [string, string][];
+	/** `key`: a built-in label ("exam" …); null for the user's own. */
+	labels: { id: string; key: string | null }[];
+	/** Which label is on which item or project; `cascade`: it applies to everything inside too. */
+	labelled: { owner: string; label: string; cascade: boolean }[];
 }
 
 /** Why a change to the shape is refused (a message key: `rule_<code>`). */
@@ -38,8 +42,10 @@ export interface Load {
 }
 
 export interface Rollup {
-	items: Record<string, Load & { depth: number; exam: boolean; root_project: string | null }>;
+	/** `labels`: every label that applies (its own, then those reaching down from parents and projects). */
+	items: Record<string, Load & { depth: number; exam: boolean; labels: string[]; root_project: string | null }>;
 	projects: Record<string, Load>;
+	project_labels: Record<string, string[]>;
 }
 
 /** The planner's days. The workspace fills in the items. */

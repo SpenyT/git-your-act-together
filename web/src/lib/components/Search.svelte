@@ -9,7 +9,7 @@
 	import { settingsSections } from '#lib/settings-index.js';
 	import { fold, rank, titlesOf, type Entry, type Group } from '#lib/search.js';
 	import { daysBetween, dayMonth, localDate } from '#lib/date.js';
-	import { kindLabel } from '#lib/labels.js';
+	import { labelName } from '#lib/labels.js';
 	import Icon from './Icon.svelte';
 
 	let dialog: HTMLDialogElement;
@@ -40,7 +40,7 @@
 				id: i.id,
 				title,
 				hint: [project?.code, dayMonth(due)].filter(Boolean).join(' · '),
-				hay: fold(`${title} ${project?.code ?? ''} ${project?.name ?? ''} ${kindLabel(i.kind)}`),
+				hay: fold(`${title} ${project?.code ?? ''} ${project?.name ?? ''} ${data.labelsOf(i.id).map(labelName).join(' ')}`),
 				// open work first, the soonest (or most overdue) deadline first
 				weight: i.done_at ? -1000 : 1000 - Math.min(999, Math.abs(daysBetween(data.today, due)))
 			});

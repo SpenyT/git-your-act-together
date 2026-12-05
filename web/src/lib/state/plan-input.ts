@@ -15,6 +15,9 @@ interface Rows {
 	/** item_id waits on depends_on. */
 	deps?: Row<'item_deps'>[];
 	skips?: Row<'skips'>[];
+	labels?: Pick<Row<'labels'>, 'id' | 'key'>[];
+	itemLabels?: Pick<Row<'item_labels'>, 'item_id' | 'label_id' | 'cascade'>[];
+	projectLabels?: Pick<Row<'project_labels'>, 'project_id' | 'label_id' | 'cascade'>[];
 	/** Busy minutes per day from the student's enabled calendars. */
 	busyByDate?: Record<string, number>;
 }
@@ -38,7 +41,7 @@ export function capacityOn(rows: Pick<Rows, 'availability' | 'overrides' | 'busy
  * `dayOf` maps a due timestamp to its calendar day: the browser's own zone by default, the user's
  * saved zone on the server (the `mcp` function).
  */
-export function buildSnapshot(rows: Pick<Rows, 'projects' | 'items' | 'logs' | 'deps'>, dayOf: (iso: string) => string = localDate): Snapshot {
+export function buildSnapshot(rows: Pick<Rows, 'projects' | 'items' | 'logs' | 'deps' | 'labels' | 'itemLabels' | 'projectLabels'>, dayOf: (iso: string) => string = localDate): Snapshot {
 	const logged = new Map<string, number>();
 	for (const l of rows.logs) logged.set(l.item_id, (logged.get(l.item_id) ?? 0) + l.minutes);
 	return {
@@ -51,11 +54,15 @@ export function buildSnapshot(rows: Pick<Rows, 'projects' | 'items' | 'logs' | '
 			est: i.est_minutes,
 			logged: logged.get(i.id) ?? 0,
 			done: !!i.done_at,
-			exam: i.kind === 'exam',
 			difficulty: i.difficulty,
 			unblocked: i.unblocked
 		})),
-		deps: (rows.deps ?? []).map((d) => [d.item_id, d.depends_on])
+		deps: (rows.deps ?? []).map((d) => [d.item_id, d.depends_on]),
+		labels: (rows.labels ?? []).map((l) => ({ id: l.id, key: l.key })),
+		labelled: [
+			...(rows.itemLabels ?? []).map((l) => ({ owner: l.item_id, label: l.label_id, cascade: l.cascade })),
+			...(rows.projectLabels ?? []).map((l) => ({ owner: l.project_id, label: l.label_id, cascade: l.cascade }))
+		]
 	};
 }
 

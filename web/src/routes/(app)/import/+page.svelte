@@ -4,7 +4,7 @@
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault } from '#lib/state/vault.svelte.js';
-	import { validateImport, type Kind } from '#lib/engine/index.js';
+	import { BUILTIN, validateImport } from '#lib/engine/index.js';
 	import { addSub, addWait, importPrompt, issueMessage, knownOf, mineOf, mineRefs, moveSub, newProjects, newRow, PRESETS, rowMinutes, toReviewRows, toSave, type Parts, type ReviewRow, type ReviewSub, type Scenario } from '#lib/import.js';
 	import { projectColor } from '#lib/color.js';
 	import { addDays, fmtMinutes } from '#lib/date.js';
@@ -14,8 +14,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
 
-	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
-	const kindOptions = $derived(KINDS.map((k) => ({ value: k, label: kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1) })));
+	const kindOptions = $derived(BUILTIN.map((k) => ({ value: k, label: kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1) })));
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()].map((l, i) => `${i + 1} · ${l}`);
 	const levelOptions = LEVELS.map((label, i) => ({ value: i + 1, label }));
 	const norm = (s: string) => s.trim().toLowerCase();
@@ -55,7 +54,7 @@
 	// 1. The prompt
 	// the student's open items by the short refs the prompt gives them; a reply can add subtasks to them or wait for them
 	const refs = $derived(mineRefs(data.items));
-	const prompt = $derived(importPrompt(data.today, { scenario, parts, project: project.trim(), target: target.trim(), date, mine: mineOf(data.projects, refs) }));
+	const prompt = $derived(importPrompt(data.today, { scenario, parts, project: project.trim(), target: target.trim(), date, mine: mineOf(data.projects, refs, (id) => data.kindOf(id)) }));
 	let promptEl: HTMLPreElement;
 	let copied = $state(false);
 	async function copy() {
@@ -78,7 +77,7 @@
 	let rows = $state<ReviewRow[]>([]);
 	$effect(() => {
 		const r = result;
-		rows = r ? untrack(() => toReviewRows(r, data.projects, data.items, refs)) : [];
+		rows = r ? untrack(() => toReviewRows(r, data.projects, data.items, refs, (id) => data.kindOf(id))) : [];
 	});
 	const chosen = $derived(rows.filter((r) => r.include));
 	const totalMin = $derived(chosen.reduce((s, r) => s + rowMinutes(r), 0));

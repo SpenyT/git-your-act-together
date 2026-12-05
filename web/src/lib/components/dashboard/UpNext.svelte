@@ -31,7 +31,7 @@
 				<p class="t"><button class="edit-link" onclick={() => (ui.editing = item.id)}>{parent ? `${parent.title} › ${item.title}` : item.title}</button></p>
 				<p class="m">
 					<ProjectTag project={data.projectById.get(item.project_id)} />
-					<span>{(item.kind === 'exam' ? m.due_exam : m.due_due)({ when: relativeDay(localDate(item.due_at), data.today) })}</span>
+					<span>{(data.isExam(item.id) ? m.due_exam : m.due_due)({ when: relativeDay(localDate(item.due_at), data.today) })}</span>
 				</p>
 			</div>
 			<div class="acts">

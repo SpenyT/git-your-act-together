@@ -15,6 +15,7 @@
 	import type { Component } from 'svelte';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
+	import LabelDialog from '#lib/components/LabelDialog.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import { clock, elapsed, expire, phaseMs, remaining } from '#lib/timer.js';
 	import { ring } from '#lib/sound.js';
@@ -293,6 +294,7 @@
 	{/if}
 
 	<AddItemDialog />
+	<LabelDialog />
 	<Shortcuts />
 	{#if Search}<Search />{/if}
 

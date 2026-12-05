@@ -1,9 +1,10 @@
 import type { Row } from '#lib/supabase.js';
+import type { LabelPick } from '#lib/state/data.svelte.js';
 
 /** What the board needs of a ticket (an `items` row, narrowed so tests can build one by hand). */
 export type BoardTicket = Pick<
 	Row<'items'>,
-	'id' | 'title' | 'project_id' | 'priority' | 'difficulty' | 'est_minutes' | 'due_at' | 'created_at' | 'status' | 'parent_id' | 'labels' | 'notes' | 'done_at'
+	'id' | 'title' | 'project_id' | 'priority' | 'difficulty' | 'est_minutes' | 'due_at' | 'created_at' | 'status' | 'parent_id' | 'notes' | 'done_at'
 >;
 type Dep = { item_id: string; depends_on: string };
 
@@ -26,10 +27,10 @@ export function comparator(sort: Sort, projectCode: (projectId: string | null) =
 	return (a, b) => key[sort](a, b) || byPriority(a, b);
 }
 
-/** The quick filter: title, labels and notes, ignoring case. */
-export function matches(t: BoardTicket, query: string): boolean {
+/** The quick filter: title, notes and the names of its labels, ignoring case. */
+export function matches(t: BoardTicket, query: string, labels: string[] = []): boolean {
 	const q = query.trim().toLowerCase();
-	return !q || [t.title, t.notes ?? '', ...t.labels].some((s) => s.toLowerCase().includes(q));
+	return !q || [t.title, t.notes ?? '', ...labels].some((s) => s.toLowerCase().includes(q));
 }
 
 const open = (t: BoardTicket | undefined): t is BoardTicket => !!t && t.status !== 'done' && !t.done_at;
@@ -51,16 +52,16 @@ export function canWaitOn(c: BoardTicket, refused: ReadonlySet<string> | null): 
 // ---- the new-ticket draft and its locks --------------------------------------------------------
 
 export type Status = 'todo' | 'doing' | 'review' | 'done';
-export type Draft = { title: string; project: string; status: Status; priority: number; due: string; est: number; labels: string; notes: string; after: string[] };
+export type Draft = { title: string; project: string; status: Status; priority: number; due: string; est: number; labels: LabelPick[]; notes: string; after: string[] };
 /** The fields that can be kept for the next ticket. The title never is. */
 export const LOCKABLE = ['project', 'status', 'priority', 'due', 'est', 'labels', 'notes', 'after'] as const;
 export type Lockable = (typeof LOCKABLE)[number];
 export const DEFAULT_LOCKS: Lockable[] = ['project', 'status'];
-export const DEFAULT_DRAFT: Draft = { title: '', project: '', status: 'todo', priority: 3, due: '', est: 60, labels: '', notes: '', after: [] };
+export const DEFAULT_DRAFT: Draft = { title: '', project: '', status: 'todo', priority: 3, due: '', est: 60, labels: [], notes: '', after: [] };
 
 /** The draft after one is created: locked fields carry over, the rest start again. */
 export function nextDraft(current: Draft, locks: readonly Lockable[], base: Draft = DEFAULT_DRAFT): Draft {
-	const next: Draft = { ...base, after: [] };
-	for (const k of locks) (next as Record<Lockable, unknown>)[k] = k === 'after' ? [...current.after] : current[k];
+	const next: Draft = { ...base, after: [], labels: [] };
+	for (const k of locks) (next as Record<Lockable, unknown>)[k] = Array.isArray(current[k]) ? [...current[k]] : current[k];
 	return next;
 }

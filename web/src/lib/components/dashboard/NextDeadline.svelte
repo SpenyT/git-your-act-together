@@ -64,7 +64,7 @@
 			<p class="t"><button class="edit-link" onclick={() => (ui.editing = f.item.id)}>{f.item.title}</button></p>
 			<p class="m">
 				<ProjectTag project={data.projectById.get(f.item.project_id)} />
-				<span>{(f.item.kind === 'exam' ? m.due_exam : m.due_due)({ when: relativeDay(localDate(f.item.due_at), data.today) })}</span>
+				<span>{(data.isExam(f.item.id) ? m.due_exam : m.due_due)({ when: relativeDay(localDate(f.item.due_at), data.today) })}</span>
 				{#if f.short}<span class="short">{m.track_short_by({ time: fmtMinutes(f.short) })}</span>{/if}
 			</p>
 			{#if overdue.length && !isLate}

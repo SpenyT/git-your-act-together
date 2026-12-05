@@ -17,6 +17,7 @@ import { record, redo, undo } from './history.js';
  * - now: the clock, ticking each second while the study timer runs.
  * - prefill: what the commit bar already understood, for the sheet when it opens empty.
  * - head: the project (and branch) new commits default to, like git's HEAD. Kept per device.
+ * - label: the label form, open on a label (id) or on a new one; `oncreated` gets the new label's id.
  */
 export const ui = $state<{
 	adding: boolean;
@@ -31,12 +32,13 @@ export const ui = $state<{
 	notice: { text: string; undo?: () => void; redo?: () => void; tone?: 'error' } | null;
 	now: number;
 	head: { project: string | null; branch: string | null };
-}>({ adding: false, editing: null, keys: false, search: false, focusCommit: false, layoutEdit: false, settingsAt: '', intro: true, notice: null, now: Date.now(), head: readHead() });
+	label: { id?: string; oncreated?: (id: string) => void } | null;
+}>({ adding: false, editing: null, keys: false, search: false, focusCommit: false, layoutEdit: false, settingsAt: '', intro: true, notice: null, now: Date.now(), head: readHead(), label: null });
 
 function readHead(): { project: string | null; branch: string | null } {
 	try {
 		const h = JSON.parse(localStorage.getItem('head') ?? '');
-		const project = h.project ?? h.course; // saved before projects were called courses
+		const project = h.project ?? h.course; // saved while projects were called courses
 		return { project: typeof project === 'string' ? project : null, branch: typeof h.branch === 'string' ? h.branch : null };
 	} catch {
 		return { project: null, branch: null }; // no storage, or nothing saved yet

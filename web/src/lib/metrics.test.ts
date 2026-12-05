@@ -12,7 +12,6 @@ const item = (id: string, due: string, est: number, over: Partial<Item> = {}): I
 	id,
 	user_id: 'u', workspace_id: 'w',
 	project_id: 'c1',
-	kind: 'assignment',
 	title: id,
 	due_at: at(due),
 	est_minutes: est,
@@ -24,7 +23,6 @@ const item = (id: string, due: string, est: number, over: Partial<Item> = {}): I
 	unblocked: false,
 	status: 'todo',
 	priority: 3,
-	labels: [],
 	created_at: '',
 	...over
 });

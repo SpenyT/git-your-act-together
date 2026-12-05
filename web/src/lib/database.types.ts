@@ -177,16 +177,48 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"items": {
+                },"item_labels": {
                   Row: {
-                    "branch_id": string | null,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string | null,"est_minutes": number,"id": string,"kind": Database["public"]['Enums']["item_kind"],"labels": (string)[],"notes": string | null,"parent_id": string | null,"priority": number,"project_id": string | null,"status": Database["public"]['Enums']["ticket_status"],"title": string,"unblocked": boolean,"user_id": string,"workspace_id": string
+                    "cascade": boolean,"item_id": string,"label_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "branch_id"?: string | null,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes": number,"id"?: string,"kind": Database["public"]['Enums']["item_kind"],"labels"?: (string)[],"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title": string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
+                    "cascade"?: boolean,"item_id": string,"label_id": string,"workspace_id"?: string
                   }
                   Update: {
-                    "branch_id"?: string | null,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["item_kind"],"labels"?: (string)[],"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title"?: string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
+                    "cascade"?: boolean,"item_id"?: string,"label_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "item_labels_item_id_workspace_id_fkey"
+      columns: ["item_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "items"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "item_labels_label_id_workspace_id_fkey"
+      columns: ["label_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "labels"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "item_labels_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"items": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string,"difficulty": number,"done_at": string | null,"due_at": string | null,"est_minutes": number,"id": string,"notes": string | null,"parent_id": string | null,"priority": number,"project_id": string | null,"status": Database["public"]['Enums']["ticket_status"],"title": string,"unblocked": boolean,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"created_at"?: string,"difficulty": number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes": number,"id"?: string,"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title": string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"created_at"?: string,"difficulty"?: number,"done_at"?: string | null,"due_at"?: string | null,"est_minutes"?: number,"id"?: string,"notes"?: string | null,"parent_id"?: string | null,"priority"?: number,"project_id"?: string | null,"status"?: Database["public"]['Enums']["ticket_status"],"title"?: string,"unblocked"?: boolean,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -209,6 +241,26 @@ isOneToOne: false
       referencedColumns: ["id","workspace_id"]
     },{
       foreignKeyName: "items_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"labels": {
+                  Row: {
+                    "color": string,"created_at": string,"id": string,"key": string | null,"name": string | null,"note": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "color"?: string,"created_at"?: string,"id"?: string,"key"?: string | null,"name"?: string | null,"note"?: string | null,"workspace_id"?: string
+                  }
+                  Update: {
+                    "color"?: string,"created_at"?: string,"id"?: string,"key"?: string | null,"name"?: string | null,"note"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "labels_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
@@ -289,6 +341,38 @@ isOneToOne: false
       referencedColumns: ["id","workspace_id"]
     },{
       foreignKeyName: "pins_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"project_labels": {
+                  Row: {
+                    "cascade": boolean,"label_id": string,"project_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cascade"?: boolean,"label_id": string,"project_id": string,"workspace_id"?: string
+                  }
+                  Update: {
+                    "cascade"?: boolean,"label_id"?: string,"project_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_labels_label_id_workspace_id_fkey"
+      columns: ["label_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "labels"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "project_labels_project_id_workspace_id_fkey"
+      columns: ["project_id","workspace_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id","workspace_id"]
+    },{
+      foreignKeyName: "project_labels_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
@@ -446,7 +530,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "item_kind": "exam"|"assignment"|"reading"|"project"|"other","ticket_status": "todo"|"doing"|"review"|"done"
+            "ticket_status": "todo"|"doing"|"review"|"done"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -566,7 +650,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "item_kind": ["exam", "assignment", "reading", "project", "other"],"ticket_status": ["todo", "doing", "review", "done"]
+            "ticket_status": ["todo", "doing", "review", "done"]
           }
         }
 } as const

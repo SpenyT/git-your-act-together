@@ -8,7 +8,6 @@ const existingMidterm: Item = {
 	id: 'i1',
 	user_id: 'u', workspace_id: 'w',
 	project_id: 'm',
-	kind: 'exam',
 	title: 'Midterm 1',
 	due_at: new Date(2026, 9, 14, 18, 0).toISOString(),
 	est_minutes: 600,
@@ -17,9 +16,11 @@ const existingMidterm: Item = {
 	done_at: null,
 	parent_id: null,
 	branch_id: null,
-	unblocked: false, status: 'todo', priority: 3, labels: [],
+	unblocked: false, status: 'todo', priority: 3,
 	created_at: ''
 };
+/** What the student's own items are (their first built-in label). */
+const kindOf = (id: string) => (id === existingMidterm.id ? ('exam' as const) : null);
 const item = (over: Partial<ImportItem>): ImportItem => ({
 	kind: 'assignment',
 	title: 'x',
@@ -89,7 +90,7 @@ test('each scenario asks for its own thing, and parts that are off leave the rul
 
 	const project = importPrompt('2026-11-29', { scenario: 'project', parts: PRESETS.project });
 	expect(project).toContain('each one waits (after) for the one before it');
-	expect(project).toContain('"kind": "project"');
+	expect(project).toContain('"kind": "deliverable"');
 
 	// the parts are independent of the scenario
 	const bare = importPrompt('2026-11-29', { parts: { subtasks: false, waits: false, branches: false, difficulty: false, notes: false, mine: false } });
@@ -174,7 +175,7 @@ test('saving writes parents before their subtasks, waits between rows, and drops
 
 test("the engine's issues become sentences with the values filled in", () => {
 	const issue = { code: 'bad_kind', args: { project: 'MATH 221', n: '1', title: 'Midterm 1', got: 'quiz' } };
-	expect(issueMessage(issue)).toBe('MATH 221, item 1 (Midterm 1): kind must be exam, assignment, reading, project or other, not “quiz”.');
+	expect(issueMessage(issue)).toBe('MATH 221, item 1 (Midterm 1): kind must be exam, assignment, reading, deliverable or other, not “quiz”.');
 	expect(issueMessage({ code: 'no_projects', args: {} })).toBe('No projects found.');
 	// a code the page doesn't know still shows something, rather than nothing
 	expect(issueMessage({ code: 'something_new', args: {} })).toBe('something_new');
@@ -185,7 +186,7 @@ test('the prompt lists the student’s projects and open items, and says how to 
 	const sub = { ...existingMidterm, id: 'i3', title: 'A subtask', parent_id: 'i1' };
 	const refs = mineRefs([existingMidterm, done, sub]);
 	expect([...refs.keys()]).toEqual(['xi1']); // open top-level items only
-	const mine = mineOf([math], refs);
+	const mine = mineOf([math], refs, kindOf);
 	const p = importPrompt('2026-11-29', { mine });
 	expect(p).toContain('My projects (reuse these codes exactly):\n- MATH 221 · Linear Algebra');
 	expect(p).toContain('- xi1 · MATH 221 · exam · 2026-10-14 · Midterm 1');
@@ -222,7 +223,7 @@ test('an entry that adds to an existing item shows it read-only, and saving writ
 			}
 		]
 	};
-	const rows = toReviewRows(adds, [math], [existingMidterm], refs);
+	const rows = toReviewRows(adds, [math], [existingMidterm], refs, kindOf);
 	expect(rows[0]).toMatchObject({ code: 'MATH 221', existingItemId: 'i1', title: 'Midterm 1', kind: 'exam', date: '2026-10-14', time: '18:00', include: true });
 	expect(rows[0].subtasks.map((s) => s.title)).toEqual(['Lecture 9', 'Problems']);
 	const { items, waits } = toSave(rows, () => 'm', () => null, new Map([['xi1', 'i1']]));

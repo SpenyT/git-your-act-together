@@ -208,7 +208,6 @@
 			user_id: '',
 			workspace_id: '',
 			project_id: p.project_id ?? '__project',
-			kind: p.kind as Kind,
 			title: p.title,
 			due_at: new Date(`${p.due}T23:59`).toISOString(),
 			est_minutes: p.minutes,
@@ -220,12 +219,13 @@
 			unblocked: false,
 			status: 'todo',
 			priority: 3,
-			labels: [],
 			created_at: ''
 		};
+		const exam = p.kind === 'exam' && data.builtin('exam');
+		const tagged = exam ? [...data.itemLabels, { item_id: '__draft', label_id: exam.id, workspace_id: '', cascade: true }] : data.itemLabels;
 		const waits: Row<'item_deps'>[] = p.after.map((a) => ({ user_id: '', workspace_id: '', item_id: '__draft', depends_on: a, created_at: '' }));
 		// a workspace of its own, with the draft in it (freed right away: this runs on every keystroke)
-		const ws = workspace(buildSnapshot({ projects: data.projects, items: [...data.tickets, draft], logs: data.logs, deps: [...data.deps, ...waits] }));
+		const ws = workspace(buildSnapshot({ projects: data.projects, items: [...data.tickets, draft], logs: data.logs, deps: [...data.deps, ...waits], labels: data.labels, itemLabels: tagged, projectLabels: data.projectLabels }));
 		try {
 			return ws.plan({ ...buildPlanInput(data, data.today), prev: [] }).overloaded.find((o) => o.item_id === '__draft') ?? null;
 		} finally {
@@ -302,7 +302,8 @@
 			const input = {
 				id,
 				project_id: projectId,
-				kind: p.kind as Kind,
+				// a sub-item takes what its parent is from its parent, unless the line says otherwise
+				kind: typed('kind') || !p.parent_id ? (p.kind as Kind) : null,
 				title: p.title,
 				due_at: new Date(`${p.due}T23:59`).toISOString(),
 				est_minutes: p.minutes,

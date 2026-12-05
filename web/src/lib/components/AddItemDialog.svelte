@@ -1,16 +1,14 @@
 <script lang="ts">
-	import { kindLabel } from '#lib/labels.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
-	import { data } from '#lib/state/data.svelte.js';
+	import { data, type LabelPick } from '#lib/state/data.svelte.js';
 	import { act, notify, ui } from '#lib/state/ui.svelte.js';
 	import { record } from '#lib/state/history.js';
 	import { addDays, fmtMinutes, localDate, MAX_DUE_DAYS } from '#lib/date.js';
-	import type { Kind } from '#lib/engine/index.js';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
+	import LabelPicker from './LabelPicker.svelte';
 
-	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()];
 	const NEW = '__new';
 	const NEW_BRANCH = '__new_branch';
@@ -20,7 +18,8 @@
 	let projectId = $state('');
 	let code = $state('');
 	let name = $state('');
-	let kind = $state<Kind>('assignment');
+	let labels = $state<LabelPick[]>([]);
+	const exam = $derived(labels.some((p) => data.labelById.get(p.label_id)?.key === 'exam'));
 	let due = $state('');
 	let time = $state('23:59');
 	let hours = $state(2);
@@ -70,7 +69,7 @@
 			title = item.title;
 			projectId = item.project_id ?? '';
 			notes = item.notes ?? '';
-			kind = item.kind;
+			labels = data.ownLabels(item.id);
 			due = localDate(at);
 			time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 			hours = Math.round((item.est_minutes / 60) * 2) / 2 || 0.5;
@@ -82,7 +81,9 @@
 		title = p?.title ?? '';
 		notes = '';
 		projectId = p?.projectId ?? data.projects[0]?.id ?? NEW;
-		kind = p?.kind ?? 'assignment';
+		// what the commit line also assumes when nothing else is said: an assignment
+		const k = data.builtin(p?.kind ?? 'assignment');
+		labels = k ? [{ label_id: k.id, cascade: true }] : [];
 		due = p?.due ?? addDays(data.today, 7);
 		time = '23:59';
 		hours = p?.minutes ? Math.round((p.minutes / 60) * 2) / 2 || 0.5 : 2;
@@ -178,7 +179,6 @@
 				branchId === NEW_BRANCH && cid ? (branchName.trim() ? data.addBranch(cid, branchName) : null) : branches.some((b) => b.id === branchId) ? branchId : null;
 			const fields = {
 				project_id: cid || null,
-				kind,
 				title: title.trim(),
 				due_at: new Date(`${due}T${time || '23:59'}`).toISOString(),
 				// with subtasks the hours are theirs: the parent's total is kept in step by the store
@@ -191,13 +191,15 @@
 				const { id } = item;
 				const was = Object.fromEntries(Object.keys(fields).map((k) => [k, item![k as keyof typeof fields]]));
 				void data.updateItem(id, fields);
+				if (JSON.stringify(labels) !== JSON.stringify(data.ownLabels(id))) void data.setLabels({ item: id }, labels);
 				// quiet: no toast for what the sheet itself just showed, but Ctrl+Z takes it back
 				record({ label: m.item_edited_label({ title: fields.title }), undo: () => data.updateItem(id, was), redo: () => data.updateItem(id, fields) });
 			} else {
 				const id = crypto.randomUUID();
 				const after = [...waits];
+				const picks = [...labels];
 				const make = () => {
-					void data.addItems([{ ...fields, id }]);
+					void data.addItems([{ ...fields, id, labels: picks }]);
 					for (const w of after) void data.addDep(id, w);
 				};
 				make();
@@ -285,18 +287,14 @@
 			</div>
 		{/if}
 
-		<fieldset class="field">
-			<legend class="label">{m.item_kind()}</legend>
-			<div class="seg">
-				{#each KINDS as k (k)}
-					<label><input type="radio" name="kind" value={k} bind:group={kind} /><span>{kindLabel(k)}</span></label>
-				{/each}
-			</div>
-		</fieldset>
+		<div class="field">
+			<span class="label">{m.ticket_labels()}</span>
+			<LabelPicker bind:value={labels} />
+		</div>
 
 		<div class="two">
 			<label class="field">
-				<span class="label">{kind === 'exam' ? m.item_exam_date() : m.item_due_date()}</span>
+				<span class="label">{exam ? m.item_exam_date() : m.item_due_date()}</span>
 				<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} max={addDays(data.today, MAX_DUE_DAYS)} />
 			</label>
 			<label class="field">
@@ -554,50 +552,11 @@
 		resize: vertical;
 	}
 
-	/* segmented kind picker */
-	.seg {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		padding: 3px;
-		border: 1px solid var(--line);
-		border-radius: 9px;
-		background: var(--bg);
-	}
-	.seg label {
-		flex: 1 1 auto;
-	}
-	.seg input,
 	.levels input {
 		position: absolute;
 		opacity: 0;
 		pointer-events: none;
 	}
-	.seg span {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		height: 30px;
-		padding: 0 10px;
-		border-radius: 6px;
-		color: var(--muted);
-		font-size: 13px;
-		font-weight: 500;
-		text-transform: capitalize;
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out;
-	}
-	.seg span:hover {
-		color: var(--text);
-	}
-	.seg input:checked + span {
-		background: var(--raised);
-		color: var(--text);
-		box-shadow: inset 0 0 0 1px var(--line-strong);
-	}
-	.seg input:focus-visible + span,
 	.levels input:focus-visible + i {
 		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;

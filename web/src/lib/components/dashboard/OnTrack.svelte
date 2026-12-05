@@ -62,7 +62,7 @@
 					</span>
 					<div class="main">
 						<p class="t"><button class="edit-link" onclick={() => (ui.editing = f.item.id)}>{f.item.title}</button></p>
-						<p class="m"><ProjectTag {project} /><span class="kind">{kindLabel(f.item.kind)}</span></p>
+						<p class="m"><ProjectTag {project} /><span class="kind">{kindLabel(data.kindOf(f.item.id))}</span></p>
 						<p class="p num">{m.track_progress({ pct: f.pct, time: fmtMinutes(f.remaining) })}</p>
 					</div>
 					<span class="status num">
@@ -93,7 +93,7 @@
 						</div>
 						<!-- every runway starts today (stated in the legend); only its end is labelled -->
 						<div class="axis num" style="width: {(n / span) * 100}%" aria-hidden="true">
-							{(f.item.kind === 'exam' ? m.track_axis_exam : m.track_axis_due)({ day: `${shortWeekday(due)} ${parseDay(due).getDate()}` })}
+							{(data.isExam(f.item.id) ? m.track_axis_exam : m.track_axis_due)({ day: `${shortWeekday(due)} ${parseDay(due).getDate()}` })}
 						</div>
 					</div>
 				</li>

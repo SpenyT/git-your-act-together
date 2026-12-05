@@ -6,6 +6,7 @@
 	import { dayMonth, fmtMinutes, localDate } from '#lib/date.js';
 	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
+	import LabelChip from './LabelChip.svelte';
 
 	/**
 	 * One ticket on the board. Simple: project, title, due date and priority. Detailed: the notes, labels,
@@ -50,6 +51,7 @@
 	const waitTitles = $derived(waiting.map((id) => data.ticketById.get(id)?.title ?? '').join(', '));
 	const after = $derived(data.deps.filter((d) => d.item_id === t.id).map((d) => data.ticketById.get(d.depends_on)).filter((x) => !!x));
 	const kids = $derived(data.tickets.filter((k) => k.parent_id === t.id));
+	const labels = $derived(data.labelsOf(t.id));
 	const logged = $derived(data.loggedByItem.get(t.id) ?? 0);
 	const pct = $derived(Math.min(100, Math.round((logged / Math.max(1, t.est_minutes)) * 100)));
 	const timeText = $derived(m.card_logged({ done: fmtMinutes(logged), est: fmtMinutes(t.est_minutes) }));
@@ -88,7 +90,7 @@
 
 	{#if detailed}
 		{#if t.notes}<p class="notes">{t.notes}</p>{/if}
-		{#if t.labels.length}<span class="labels">{#each t.labels as l (l)}<span class="lb">{l}</span>{/each}</span>{/if}
+		{#if labels.length}<span class="labels">{#each labels as l (l.id)}<LabelChip label={l} />{/each}</span>{/if}
 		{#if short}<span class="short" role="status">{m.card_short({ time: fmtMinutes(short.minutes), date: t.due_at ? dayMonth(localDate(t.due_at)) : '' })}</span>{/if}
 		<div class="foot">
 			<span class="bar" title={timeText} role="img" aria-label={timeText}><b style="width: {pct}%"></b></span>
@@ -248,14 +250,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 5px;
-	}
-	.lb {
-		padding: 0 7px;
-		border: 1px solid var(--line);
-		border-radius: 999px;
-		color: var(--muted);
-		font-size: 11px;
-		line-height: 16px;
 	}
 	.chip {
 		max-width: 100%;
