@@ -6,8 +6,8 @@
 // Deliberately absent: deleting anything, end-to-end encryption, the passphrase, connecting
 // calendars (their address is a secret), and the account itself. Those stay in the app.
 import { z } from 'npm:zod@3';
-import { type Kit, must, ToolError } from './kit.ts';
-import type { Row } from './plan.ts';
+import { type Kit, must, refused, ToolError } from './kit.ts';
+import { type Row, waitRefusal } from './plan.ts';
 import { daysBetween, LOCAL_TIME, MAX_DUE_DAYS, zonedToUtc } from './time.ts';
 import { CARD_IDS, type CardId, COLUMNS, type Device, resolveLayout, shape, type Slot } from './vendor/cards.ts';
 
@@ -66,6 +66,26 @@ function findProject(projects: Row[], ref: string): Row | undefined {
 	return up;
 }
 const projectRef = z.string().trim().min(1).max(130);
+const waitList = z.array(projectRef).max(20);
+const WAITS = 'Item ids, project ids or project paths such as "MATH 221/labs" (from list_items). Waiting on a project means waiting on all its unfinished work.';
+type Node = { id: string; project: boolean };
+/** What each waits_on entry names: an item (by id) or a project (by id or path). */
+function waitTargets(items: Row[], projects: Row[], refs: string[]): Node[] {
+	const out = new Map<string, Node>();
+	for (const ref of refs) {
+		const id = ref.toLowerCase();
+		if (UUID.test(ref) && items.some((i) => i.id === id)) out.set(id, { id, project: false });
+		else {
+			const p = findProject(projects, ref);
+			if (!p) throw new ToolError(`There is no item or project "${ref}". Use list_items for the ids.`);
+			out.set(p.id, { id: p.id, project: true });
+		}
+	}
+	return [...out.values()];
+}
+/** The deps rows for `waiter` waiting on each of `on`. */
+const depRows = (waiter: Node, on: Node[]) =>
+	on.map((t) => ({ item_id: waiter.project ? null : waiter.id, project_id: waiter.project ? waiter.id : null, on_item: t.project ? null : t.id, on_project: t.project ? t.id : null }));
 
 /** 90 → "1h 30", 120 → "2h", 45 → "45m": how the app words a duration in the log. */
 const duration = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${m}m`);
@@ -112,7 +132,8 @@ export function registerWriteTools(kit: Kit) {
 						due: when.describe('Deadline in the user\'s own time zone; a bare date means 23:59 that day.'),
 						estimate_minutes: z.number().int().min(1).max(60000).describe('Total working time needed, in minutes.'),
 						difficulty: z.number().int().min(1).max(5).default(3).describe('1 easy to 5 hard; harder work starts earlier.'),
-						notes: z.string().max(10000).optional()
+						notes: z.string().max(10000).optional(),
+						waits_on: waitList.optional().describe(`What it waits on: it is planned after that work. ${WAITS}`)
 					})
 				)
 				.min(1)
@@ -150,6 +171,7 @@ export function registerWriteTools(kit: Kit) {
 			const skipped: string[] = [];
 			const rows: Row[] = [];
 			const wanted = new Map<string, string[]>();
+			const waits = new Map<string, string[]>();
 			for (const i of items) {
 				const pid = i.parent_id?.toLowerCase();
 				const parent = pid ? data.items.find((x) => x.id === pid) : undefined;
@@ -162,12 +184,18 @@ export function registerWriteTools(kit: Kit) {
 				else {
 					rows.push(row);
 					wanted.set(row.id, i.labels ?? []);
+					if (i.waits_on?.length) waits.set(row.id, i.waits_on);
 				}
 				have.add(key);
 			}
+			// every wait is checked against the work as it will be, before anything is written
+			const deps = [...waits].flatMap(([id, refs]) => depRows({ id, project: false }, waitTargets(data.items, all, refs)));
+			const bad = deps.length && waitRefusal({ ...data, projects: all, items: [...data.items, ...rows] }, ctx.tz, deps.map((d) => [d.item_id!, (d.on_item ?? d.on_project)!]));
+			if (bad) throw refused(bad);
 			if (created.length) must(await ctx.db.from('projects').insert(await Promise.all(created.map((c) => out('projects', c)))));
 			if (rows.length) {
 				must(await ctx.db.from('items').insert(await Promise.all(rows.map((r) => out('items', r)))));
+				if (deps.length) must(await ctx.db.from('deps').insert(deps));
 				const ids = await labelIds(data.labels, [...wanted.values()].flat());
 				const tagged = [...wanted].flatMap(([item_id, names]) => [...new Set(names.map((n) => ids.get(norm(n))!))].map((label_id) => ({ item_id, label_id })));
 				if (tagged.length) must(await ctx.db.from('item_labels').insert(tagged));
@@ -186,7 +214,7 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'update_item',
-		'Change an item: its title, notes, deadline, estimate, difficulty, labels, project or parent, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it. Marking an item done marks what is inside it done too.',
+		'Change an item: its title, notes, deadline, estimate, difficulty, labels, project, parent or what it waits on, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it. Marking an item done marks what is inside it done too.',
 		{
 			item_id: itemId,
 			title: z.string().trim().min(1).max(300).optional(),
@@ -199,7 +227,8 @@ export function registerWriteTools(kit: Kit) {
 			priority: z.number().int().min(1).max(4).optional().describe('1 is the most urgent.'),
 			labels: labelList.optional().describe('Replaces the labels put on this item itself.'),
 			project_id: z.string().uuid().nullable().optional().describe("Move it, and what is inside it, to this project (an id from list_items); null for no project. Not for an item inside another: it stays in its parent's project."),
-			parent_id: z.string().uuid().nullable().optional().describe("Put it inside this item (it joins that item's project); null takes it out. Items nest at most three levels deep.")
+			parent_id: z.string().uuid().nullable().optional().describe("Put it inside this item (it joins that item's project); null takes it out. Items nest at most three levels deep."),
+			waits_on: waitList.optional().describe(`Replaces what it waits on; [] waits on nothing. ${WAITS}`)
 		},
 		async (a) => {
 			const { data } = await load();
@@ -227,8 +256,16 @@ export function registerWriteTools(kit: Kit) {
 				if (a.parent_id && !data.items.some((i) => i.id === a.parent_id!.toLowerCase())) throw new ToolError(`There is no item with id ${a.parent_id}.`);
 				patch.parent_id = a.parent_id?.toLowerCase() ?? null;
 			}
-			if (!Object.keys(patch).length && a.labels === undefined) throw new ToolError('Nothing to change: give at least one field besides item_id.');
+			if (!Object.keys(patch).length && a.labels === undefined && a.waits_on === undefined) throw new ToolError('Nothing to change: give at least one field besides item_id.');
+			const deps = a.waits_on && depRows({ id: it.id, project: false }, waitTargets(data.items, data.projects, a.waits_on));
+			const bad = deps?.length && waitRefusal({ ...data, deps: data.deps.filter((d) => d.item_id !== it.id) }, ctx.tz, deps.map((d) => [it.id, (d.on_item ?? d.on_project)!]));
+			if (bad) throw refused(bad);
 			if (Object.keys(patch).length) must(await ctx.db.from('items').update(await out('items', patch)).eq('id', it.id));
+			if (deps) {
+				must(await ctx.db.from('deps').delete().eq('item_id', it.id));
+				if (deps.length) must(await ctx.db.from('deps').insert(deps));
+				patch.waits_on = a.waits_on;
+			}
 			if (a.labels !== undefined) {
 				const ids = await labelIds(data.labels, a.labels);
 				must(await ctx.db.from('item_labels').delete().eq('item_id', it.id));
@@ -318,7 +355,7 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'update_project',
-		"Change a project: its code, name, colour, note, labels or the project it sits in. Only the fields you give change. `archived` only hides the project from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
+		"Change a project: its code, name, colour, note, labels, the project it sits in, or what it waits on (every item in it then waits too). Only the fields you give change. `archived` only hides the project from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
 		{
 			project_id: z.string().uuid().describe('A project id from list_items.'),
 			code: z.string().trim().min(1).max(40).optional(),
@@ -327,11 +364,12 @@ export function registerWriteTools(kit: Kit) {
 			note: z.string().max(2000).nullable().optional().describe('What the project is about; null clears it.'),
 			archived: z.boolean().optional(),
 			parent: projectRef.nullable().optional().describe('Put it inside this project (an id or a path such as "MATH 221"); null makes it top-level. Projects nest at most three levels deep.'),
-			labels: labelList.optional().describe('Replaces the labels put on this project itself. They apply to its items too.')
+			labels: labelList.optional().describe('Replaces the labels put on this project itself. They apply to its items too.'),
+			waits_on: waitList.optional().describe(`Replaces what the project waits on; [] waits on nothing. ${WAITS}`)
 		},
-		async ({ project_id, parent, labels, ...patch }) => {
+		async ({ project_id, parent, labels, waits_on, ...patch }) => {
 			const set: Row = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-			if (!Object.keys(set).length && parent === undefined && labels === undefined) throw new ToolError('Nothing to change: give at least one field besides project_id.');
+			if (!Object.keys(set).length && parent === undefined && labels === undefined && waits_on === undefined) throw new ToolError('Nothing to change: give at least one field besides project_id.');
 			const { data } = await load();
 			const id = project_id.toLowerCase();
 			if (!data.projects.some((c) => c.id === id)) throw new ToolError('There is no such project. Use list_items for the ids.');
@@ -340,7 +378,14 @@ export function registerWriteTools(kit: Kit) {
 				if (up === undefined) throw new ToolError(`There is no project "${parent}". Use list_items for the projects.`);
 				set.parent_id = up?.id ?? null;
 			}
+			const deps = waits_on && depRows({ id, project: true }, waitTargets(data.items, data.projects, waits_on));
+			const bad = deps?.length && waitRefusal({ ...data, deps: data.deps.filter((d) => d.project_id !== id) }, ctx.tz, deps.map((d) => [id, (d.on_item ?? d.on_project)!]));
+			if (bad) throw refused(bad);
 			if (Object.keys(set).length) must(await ctx.db.from('projects').update(await out('projects', set)).eq('id', id));
+			if (deps) {
+				must(await ctx.db.from('deps').delete().eq('project_id', id));
+				if (deps.length) must(await ctx.db.from('deps').insert(deps));
+			}
 			if (labels !== undefined) {
 				const ids = await labelIds(data.labels, labels);
 				must(await ctx.db.from('project_labels').delete().eq('project_id', id));
@@ -349,7 +394,7 @@ export function registerWriteTools(kit: Kit) {
 			}
 			const r = await ctx.db.from('projects').select('id, code, name, color, note, archived, parent_id').eq('id', id).single();
 			must(r);
-			return { project: await kit.readable('projects', r.data!), ...(labels !== undefined && { labels }) }; // what was stored, opened if it is sealed
+			return { project: await kit.readable('projects', r.data!), ...(labels !== undefined && { labels }), ...(waits_on !== undefined && { waits_on: deps!.map((d) => d.on_item ?? d.on_project) }) }; // what was stored, opened if it is sealed
 		},
 		rewrite
 	);

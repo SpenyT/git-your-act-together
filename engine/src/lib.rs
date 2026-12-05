@@ -48,14 +48,19 @@ impl Workspace {
         t.idx(id).map(|i| t.subtree(i).into_iter().map(|x| t.id(x).to_string()).collect()).unwrap_or_default()
     }
 
-    /// Why `item` can't wait on `on`, as a rule code; none if it can.
-    pub fn can_wait(&self, item: &str, on: &str) -> Option<String> {
-        self.0.tree().can_wait(item, on).err().map(|r| r.code().into())
+    /// Why `waiter` can't wait on `on` (each an item or a project), as a rule code; none if it can.
+    pub fn can_wait(&self, waiter: &str, on: &str) -> Option<String> {
+        self.0.graph().can_wait(waiter, on).err().map(|r| r.code().into())
     }
 
-    /// Every item `item` can't wait on (for pickers).
-    pub fn not_waitable(&self, item: &str) -> Vec<String> {
-        self.0.tree().not_waitable(item).into_iter().map(String::from).collect()
+    /// Every item and project `waiter` can't wait on (for pickers).
+    pub fn not_waitable(&self, waiter: &str) -> Vec<String> {
+        self.0.graph().not_waitable(waiter).into_iter().map(String::from).collect()
+    }
+
+    /// The unfinished items and projects holding `id` back, its own waits and inherited ones.
+    pub fn blockers(&self, id: &str) -> Vec<String> {
+        self.0.blockers(id).into_iter().map(String::from).collect()
     }
 
     /// The item and everything inside it.

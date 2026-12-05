@@ -6,7 +6,6 @@ export type BoardTicket = Pick<
 	Row<'items'>,
 	'id' | 'title' | 'project_id' | 'priority' | 'difficulty' | 'est_minutes' | 'due_at' | 'created_at' | 'status' | 'parent_id' | 'notes' | 'done_at'
 >;
-type Dep = { item_id: string; depends_on: string };
 
 export const SORTS = ['priority', 'due', 'project', 'difficulty', 'estimate', 'added'] as const;
 export type Sort = (typeof SORTS)[number];
@@ -34,11 +33,6 @@ export function matches(t: BoardTicket, query: string, labels: string[] = []): b
 }
 
 const open = (t: BoardTicket | undefined): t is BoardTicket => !!t && t.status !== 'done' && !t.done_at;
-
-/** The unfinished tickets this one waits on. */
-export function blockers(id: string, deps: Dep[], byId: Map<string, BoardTicket>): string[] {
-	return deps.filter((d) => d.item_id === id && open(byId.get(d.depends_on))).map((d) => d.depends_on);
-}
 
 /**
  * May the ticket being edited wait on `c`? Open tickets only, and none the engine refuses for it

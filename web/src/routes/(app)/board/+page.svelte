@@ -7,7 +7,7 @@
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
 	import { typing } from '#lib/shortcuts.js';
 	import { addDays } from '#lib/date.js';
-	import { blockers, canWaitOn, comparator, DEFAULT_DRAFT, matches, SORTS, type Draft, type Sort } from '#lib/board.js';
+	import { canWaitOn, comparator, DEFAULT_DRAFT, matches, SORTS, type Draft, type Sort } from '#lib/board.js';
 	import type { Row } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
@@ -113,7 +113,7 @@
 	const refused = $derived(sel ? data.ws.notWaitable(sel) : null);
 	const canPick = (t: Ticket) => canWaitOn(t, refused);
 	/** What After holds right now, for the ticket or the draft being edited. */
-	const picked = $derived(sel ? data.deps.filter((d) => d.item_id === sel).map((d) => d.depends_on) : (draft?.after ?? []));
+	const picked = $derived(sel ? data.waitsOf(sel) : (draft?.after ?? []));
 	function clickCard(t: Ticket) {
 		if (picking) {
 			if (!canPick(t)) return;
@@ -127,7 +127,7 @@
 		if (draft && !(e.target as Element).closest('.tk, .add')) draft.status = s;
 	}
 	/** Tickets outlined: what is picked while picking, else what the hovered ticket waits on. */
-	const ring = $derived(new Set(picking ? picked : hover ? blockers(hover, data.deps, data.ticketById) : []));
+	const ring = $derived(new Set(picking ? picked : hover ? data.ws.blockers(hover) : []));
 
 	// ---- Dragging (My board: across columns sets the status) ----------------------------------------
 	let drag = $state<string | null>(null);

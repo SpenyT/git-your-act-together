@@ -122,6 +122,30 @@ test('a new ticket: a click on a column sets its status, "Create another" keeps 
 	await expect(doing.getByRole('img', { name: 'Waiting on Warm-up' })).toBeVisible();
 });
 
+test('waits reach across projects: a project holds back every item in it, and After offers projects', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	const line = page.getByRole('combobox', { name: /Commit a deadline/ });
+	for (const text of ['"Essay" 2h @PHIL', '"Draft" 1h @PHIL', 'git merge "Warm-up" @PHIL']) {
+		await line.fill(text);
+		await line.press('Enter');
+	}
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('merge: Warm-up into PHIL');
+	// PHIL waits on Warm-up, so both of its items do: Today holds them back
+	await expect(page.getByRole('list', { name: 'Waiting on others' }).getByText('after Warm-up')).toHaveCount(2);
+
+	await page.getByRole('link', { name: 'Board' }).first().click();
+	const todo = page.getByRole('region', { name: 'To do' });
+	await expect(todo.getByRole('img', { name: 'Waiting on Warm-up' })).toHaveCount(2);
+
+	// the search under After finds a project as well as tickets
+	await todo.getByText('Essay').click();
+	const panel = page.getByRole('complementary', { name: 'Essay' });
+	await panel.getByRole('combobox', { name: 'Search tickets to wait on' }).fill('TEST');
+	await panel.getByRole('option', { name: /project\s*TEST 101/ }).click();
+	await expect(panel.getByRole('button', { name: 'Stop waiting on TEST 101' })).toBeVisible();
+	await expect(todo.getByRole('img', { name: 'Waiting on TEST 101, Warm-up' })).toBeVisible();
+});
+
 test('the detailed card view is remembered', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	await page.keyboard.press('g');

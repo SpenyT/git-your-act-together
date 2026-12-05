@@ -55,16 +55,18 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 
 	tool(
 		'list_items',
-		"The user's projects and their items (exams, assignments, readings, projects), with deadline, estimate, minutes logged and remaining, and what each waits on.",
+		"The user's projects and their items (exams, assignments, readings, projects), with deadline, estimate, minutes logged and remaining, and what each item and project waits on (item or project ids; waiting on a project means on all its unfinished work, and a project's waits hold back every item in it).",
 		{ include_done: z.boolean().default(false).describe('Also list finished items.') },
 		async ({ include_done }) => {
 			const { data, facts } = await load();
 			// a built-in label by its key (exam, reading …), the user's own by its name
 			const names = new Map<string, string>(data.labels.map((l) => [l.id, l.key ?? l.name]));
 			const labelOf = (id: string) => names.get(id) ?? '';
+			// item and project ids: what this item or project waits on
+			const waitsOf = (id: string) => data.deps.filter((d) => (d.item_id ?? d.project_id) === id).map((d) => d.on_item ?? d.on_project);
 			return {
 				time_zone: ctx.tz,
-				projects: data.projects.map((c) => ({ id: c.id, parent_id: c.parent_id, code: c.code, name: c.name, color: c.color, note: c.note, archived: c.archived })),
+				projects: data.projects.map((c) => ({ id: c.id, parent_id: c.parent_id, code: c.code, name: c.name, color: c.color, note: c.note, archived: c.archived, waits_on: waitsOf(c.id) })),
 				items: data.items
 					.filter((i) => include_done || !i.done_at)
 					.sort((a, b) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9'))
@@ -85,7 +87,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 						remaining_minutes: facts.items[i.id]?.remaining ?? 0,
 						difficulty: i.difficulty,
 						done: !!i.done_at,
-						waits_on: data.deps.filter((d) => d.item_id === i.id).map((d) => d.depends_on)
+						waits_on: waitsOf(i.id)
 					}))
 			};
 		}

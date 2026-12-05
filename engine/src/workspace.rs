@@ -1,4 +1,5 @@
-//! The shape of the work: items inside items, projects inside projects, items waiting on items.
+//! The shape of the work: items inside items, projects inside projects, items and projects
+//! waiting on items and projects.
 //! This is the one place the rules about that shape live (how deep a tree goes, what may wait on
 //! what, what a parent adds up to, which items the planner sees). The web app and the assistant
 //! server both ask it, so they can't drift apart.
@@ -50,7 +51,7 @@ pub struct Snapshot {
     pub projects: Vec<ProjectIn>,
     #[serde(default)]
     pub items: Vec<ItemIn>,
-    /// (item, waits on)
+    /// (waits, on): each an item or a project id.
     #[serde(default)]
     pub deps: Vec<(String, String)>,
     #[serde(default)]
@@ -94,7 +95,7 @@ pub enum Rule {
     TreeCycle,
     /// The tree would get more than MAX_DEPTH levels.
     TooDeep,
-    /// An item can't wait on its own parent or sub-item: one already contains the other.
+    /// Nothing waits on what it sits in or what sits in it (its parent, its project, a sub-item).
     OwnTree,
     /// The wait would close a loop.
     DepCycle,
@@ -117,9 +118,9 @@ impl Rule {
 
 // ---- The tree --------------------------------------------------------------------------------
 
-/// Nodes with parents, and (for items) waits between them. A wait on a node with children means
-/// waiting on all of its leaves, and a node's waits hold for everything inside it, so loops are
-/// looked for between leaves.
+/// Nodes with parents, and waits between them. A wait on a node with children means waiting on all
+/// of its leaves, and a node's waits hold for everything inside it, so loops are looked for between
+/// leaves. A hollow node (a project) is never a leaf: an empty project holds no work.
 pub struct Tree {
     ids: Vec<String>,
     index: HashMap<String, usize>,
@@ -129,14 +130,20 @@ pub struct Tree {
     waits: Vec<Vec<usize>>,
     /// What each leaf waits on, in leaves: its own waits and those of everything above it.
     leaf_waits: Vec<Vec<usize>>,
+    hollow: Vec<bool>,
 }
 
 impl Tree {
     pub fn new<'a>(nodes: impl IntoIterator<Item = (&'a str, Option<&'a str>)>, deps: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        Self::build(nodes.into_iter().map(|(id, p)| (id, p, false)), deps)
+    }
+
+    /// Nodes as (id, parent, hollow).
+    pub(crate) fn build<'a>(nodes: impl IntoIterator<Item = (&'a str, Option<&'a str>, bool)>, deps: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
         let nodes: Vec<_> = nodes.into_iter().collect();
-        let index: HashMap<String, usize> = nodes.iter().enumerate().map(|(i, (id, _))| (id.to_string(), i)).collect();
+        let index: HashMap<String, usize> = nodes.iter().enumerate().map(|(i, (id, ..))| (id.to_string(), i)).collect();
         let n = nodes.len();
-        let mut parent: Vec<Option<usize>> = nodes.iter().map(|(_, p)| p.and_then(|p| index.get(p).copied())).collect();
+        let mut parent: Vec<Option<usize>> = nodes.iter().map(|(_, p, _)| p.and_then(|p| index.get(p).copied())).collect();
         cut_parent_loops(&mut parent);
         let mut kids = vec![vec![]; n];
         for (i, p) in parent.iter().enumerate() {
@@ -156,8 +163,9 @@ impl Tree {
             w.sort_unstable();
             w.dedup();
         }
-        let mut tree = Tree { ids: nodes.iter().map(|(id, _)| id.to_string()).collect(), index, parent, kids, waits, leaf_waits: vec![] };
-        tree.leaf_waits = (0..n).map(|i| if tree.kids[i].is_empty() { tree.expanded_waits(i) } else { vec![] }).collect();
+        let hollow = nodes.iter().map(|&(.., h)| h).collect();
+        let mut tree = Tree { ids: nodes.iter().map(|(id, ..)| id.to_string()).collect(), index, parent, kids, waits, leaf_waits: vec![], hollow };
+        tree.leaf_waits = (0..n).map(|i| if tree.is_leaf(i) { tree.expanded_waits(i) } else { vec![] }).collect();
         tree
     }
 
@@ -218,8 +226,12 @@ impl Tree {
         out
     }
 
+    fn is_leaf(&self, i: usize) -> bool {
+        self.kids[i].is_empty() && !self.hollow[i]
+    }
+
     pub fn leaves(&self, i: usize) -> Vec<usize> {
-        self.subtree(i).into_iter().filter(|&x| self.kids[x].is_empty()).collect()
+        self.subtree(i).into_iter().filter(|&x| self.is_leaf(x)).collect()
     }
 
     fn contains(&self, outer: usize, inner: usize) -> bool {
@@ -241,7 +253,7 @@ impl Tree {
         Ok(())
     }
 
-    /// Can `item` wait on `on`?
+    /// Can `item` (an item or a project) wait on `on`?
     pub fn can_wait(&self, item: &str, on: &str) -> Result<(), Rule> {
         let (a, b) = (self.idx(item).ok_or(Rule::Unknown)?, self.idx(on).ok_or(Rule::Unknown)?);
         if a == b {
@@ -370,6 +382,9 @@ pub struct Workspace {
     deps: Vec<(String, String)>,
     tree: Tree,
     project_tree: Tree,
+    /// Items (first, at their indexes in `tree`) and projects in one tree, with the waits: a
+    /// top-level item sits in its project.
+    graph: Tree,
     /// Effective labels per item and per project (indexes as in the trees).
     item_labels: Vec<Vec<String>>,
     project_labels: Vec<Vec<String>>,
@@ -378,15 +393,44 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(s: Snapshot) -> Self {
-        let tree = Tree::new(
-            s.items.iter().map(|i| (i.id.as_str(), i.parent_id.as_deref())),
+        let tree = Tree::new(s.items.iter().map(|i| (i.id.as_str(), i.parent_id.as_deref())), std::iter::empty());
+        let project_tree = Tree::new(s.projects.iter().map(|p| (p.id.as_str(), p.parent_id.as_deref())), std::iter::empty());
+        let graph = Tree::build(
+            s.items
+                .iter()
+                .enumerate()
+                .map(|(i, it)| (it.id.as_str(), tree.parent(i).map(|p| tree.id(p)).or(it.project_id.as_deref()), false))
+                .chain(s.projects.iter().map(|p| (p.id.as_str(), p.parent_id.as_deref(), true))),
             s.deps.iter().map(|(a, b)| (a.as_str(), b.as_str())),
         );
-        let project_tree = Tree::new(s.projects.iter().map(|p| (p.id.as_str(), p.parent_id.as_deref())), std::iter::empty());
         let (item_labels, project_labels) = effective_labels(&s, &tree, &project_tree);
         let exam_ids: HashSet<&str> = s.labels.iter().filter(|l| l.key.as_deref() == Some(EXAM)).map(|l| l.id.as_str()).collect();
         let exam = item_labels.iter().map(|ls| ls.iter().any(|l| exam_ids.contains(l.as_str()))).collect();
-        Workspace { items: s.items, projects: s.projects, deps: s.deps, tree, project_tree, item_labels, project_labels, exam }
+        Workspace { items: s.items, projects: s.projects, deps: s.deps, tree, project_tree, graph, item_labels, project_labels, exam }
+    }
+
+    /// Items and projects together, for waits.
+    pub fn graph(&self) -> &Tree {
+        &self.graph
+    }
+
+    /// Unfinished work inside graph node `x` (an open item, or a project with one).
+    fn open(&self, x: usize) -> bool {
+        self.graph.subtree(x).into_iter().any(|m| self.items.get(m).is_some_and(|it| !it.done))
+    }
+
+    /// What holds `id` back: the unfinished items and projects it waits on, and those that anything
+    /// it sits in waits on (its parent items, its project and that project's parents), nearest first.
+    pub fn blockers(&self, id: &str) -> Vec<&str> {
+        let g = &self.graph;
+        let Some(i) = g.idx(id) else { return vec![] };
+        let mut out: Vec<usize> = vec![];
+        for y in g.up(i).flat_map(|x| &g.waits[x]) {
+            if !out.contains(y) && self.open(*y) {
+                out.push(*y);
+            }
+        }
+        out.into_iter().map(|y| g.id(y)).collect()
     }
 
     pub fn tree(&self) -> &Tree {
@@ -419,12 +463,13 @@ impl Workspace {
     /// filled in, and pins and skips kept to what is planned.
     pub fn plan_input(&self, mut input: PlanInput) -> (PlanInput, Vec<Wait>) {
         let planned = self.planned();
-        let t = &self.tree;
+        let (t, g) = (&self.tree, &self.graph);
+        let planned_at = |m: usize| planned.get(m).copied().unwrap_or(false); // projects come after the items
         input.items = (0..self.items.len())
             .filter(|&i| planned[i])
             .map(|i| {
                 let it = &self.items[i];
-                let mut deps: Vec<&str> = t.up(i).flat_map(|x| &t.waits[x]).flat_map(|&y| t.subtree(y)).filter(|&m| planned[m] && m != i).map(|m| t.id(m)).collect();
+                let mut deps: Vec<&str> = g.up(i).flat_map(|x| &g.waits[x]).flat_map(|&y| g.subtree(y)).filter(|&m| planned_at(m) && m != i).map(|m| g.id(m)).collect();
                 deps.sort_unstable();
                 deps.dedup();
                 schedule::Item {
@@ -445,18 +490,18 @@ impl Workspace {
     }
 
     /// Waits on open work that has no due date: the planner can't order around it, so the page warns.
+    /// `item_id` is whatever waits, an item or a project.
     fn unplanned_waits(&self, planned: &[bool]) -> Vec<Wait> {
-        let t = &self.tree;
-        let open = |i: usize| !self.items[i].done;
+        let g = &self.graph;
         self.deps
             .iter()
-            .filter_map(|(a, b)| Some((t.idx(a)?, t.idx(b)?)))
-            .filter(|&(a, b)| a != b && open(a) && open(b))
+            .filter_map(|(a, b)| Some((g.idx(a)?, g.idx(b)?)))
+            .filter(|&(a, b)| a != b && self.open(a) && self.open(b))
             .filter(|&(_, b)| {
-                let inside = t.subtree(b);
-                !inside.iter().any(|&m| planned[m]) && inside.iter().any(|&m| open(m) && self.items[m].due.is_none())
+                let inside: Vec<usize> = g.subtree(b).into_iter().filter(|&m| m < self.items.len()).collect();
+                !inside.iter().any(|&m| planned[m]) && inside.iter().any(|&m| !self.items[m].done && self.items[m].due.is_none())
             })
-            .map(|(a, b)| Wait { item_id: t.id(a).into(), waits_on: t.id(b).into() })
+            .map(|(a, b)| Wait { item_id: g.id(a).into(), waits_on: g.id(b).into() })
             .collect()
     }
 
@@ -745,7 +790,7 @@ mod tests {
     #[test]
     fn waits_refuse_self_own_tree_and_loops() {
         let w = ws(vec![item("p"), under("c1", "p"), under("c2", "p"), item("q"), item("x"), item("y")], &[("c1", "q"), ("x", "y")]);
-        let t = w.tree();
+        let t = w.graph();
         assert_eq!(t.can_wait("x", "x"), Err(Rule::SelfRef));
         assert_eq!(t.can_wait("c1", "p"), Err(Rule::OwnTree));
         assert_eq!(t.can_wait("p", "c2"), Err(Rule::OwnTree));
@@ -764,7 +809,7 @@ mod tests {
             vec![item("p"), under("c1", "p"), under("c2", "p"), item("q"), under("q1", "q"), item("x"), item("y"), item("z")],
             &[("c1", "q"), ("x", "y"), ("q1", "z"), ("y", "c2")],
         );
-        let t = w.tree();
+        let t = w.graph();
         for a in 0..t.len() {
             let blocked: HashSet<&str> = t.not_waitable(t.id(a)).into_iter().collect();
             for b in 0..t.len() {
@@ -772,6 +817,99 @@ mod tests {
                 assert_eq!(blocked.contains(b), t.can_wait(a, b).is_err(), "{a} → {b}");
             }
         }
+    }
+
+    /// Projects `top` > `labs`, `top` > `exams`, and `other`; items: `l1` `l2` in labs, `e1` in exams,
+    /// `t1` in top, `o1` in other, and an empty project `empty` inside `other`.
+    fn projects(deps: &[(&str, &str)], done: &[&str]) -> Workspace {
+        let pr = |id: &str, parent: Option<&str>| ProjectIn { id: id.into(), parent_id: parent.map(Into::into) };
+        let at = |id: &str, project: &str| ItemIn { project_id: Some(project.into()), done: done.contains(&id), ..item(id) };
+        Workspace::new(Snapshot {
+            projects: vec![pr("top", None), pr("labs", Some("top")), pr("exams", Some("top")), pr("other", None), pr("empty", Some("other"))],
+            items: vec![at("l1", "labs"), at("l2", "labs"), at("e1", "exams"), at("t1", "top"), at("o1", "other")],
+            deps: deps.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+            ..Snapshot::default()
+        })
+    }
+
+    #[test]
+    fn a_project_that_waits_holds_back_every_item_inside_it() {
+        let by = planned(&projects(&[("top", "o1")], &[]));
+        for id in ["l1", "l2", "e1", "t1"] {
+            assert_eq!(by[id].deps, ["o1"], "{id}");
+        }
+        assert!(by["o1"].deps.is_empty());
+    }
+
+    #[test]
+    fn waiting_on_a_project_waits_on_its_open_work_and_an_empty_one_never_blocks() {
+        let w = projects(&[("o1", "labs"), ("o1", "empty")], &["l1"]);
+        let (inp, waits) = w.plan_input(input());
+        let o1 = inp.items.iter().find(|i| i.id == "o1").unwrap();
+        assert_eq!(o1.deps, ["l2"]);
+        assert!(waits.is_empty());
+        assert_eq!(w.blockers("o1"), ["labs"], "the empty project holds nothing back");
+        // once all of it is done, nothing is left to wait for
+        assert!(projects(&[("o1", "labs")], &["l1", "l2"]).blockers("o1").is_empty());
+    }
+
+    #[test]
+    fn an_item_can_wait_on_work_in_two_separate_sub_projects() {
+        let w = projects(&[("o1", "l1"), ("o1", "e1")], &[]);
+        assert_eq!(planned(&w)["o1"].deps, ["e1", "l1"]);
+        assert_eq!(w.graph().can_wait("t1", "labs"), Ok(()), "a sibling's sub-project");
+    }
+
+    #[test]
+    fn blockers_are_its_own_waits_and_those_of_everything_it_sits_in() {
+        let w = projects(&[("labs", "o1"), ("top", "other"), ("l1", "e1")], &[]);
+        assert_eq!(w.blockers("l1"), ["e1", "o1", "other"]);
+        assert_eq!(w.blockers("t1"), ["other"]);
+        assert_eq!(w.blockers("labs"), ["o1", "other"]);
+        assert!(w.blockers("nowhere").is_empty());
+        // finished work holds nothing back (moved from board.test.ts)
+        assert!(projects(&[("t1", "e1"), ("t1", "exams")], &["e1"]).blockers("t1").is_empty());
+    }
+
+    #[test]
+    fn project_waits_refuse_containment_and_loops_through_a_project() {
+        let w = projects(&[("o1", "labs")], &[]);
+        let g = w.graph();
+        assert_eq!(g.can_wait("l1", "labs"), Err(Rule::OwnTree), "an item on its own project");
+        assert_eq!(g.can_wait("l1", "top"), Err(Rule::OwnTree), "or the project above it");
+        assert_eq!(g.can_wait("top", "labs"), Err(Rule::OwnTree), "a project on its sub-project");
+        assert_eq!(g.can_wait("top", "e1"), Err(Rule::OwnTree), "a project on an item inside it");
+        assert_eq!(g.can_wait("top", "top"), Err(Rule::SelfRef));
+        // o1 waits on labs, so nothing in labs may wait on o1 (or on the project holding it)
+        assert_eq!(g.can_wait("l2", "o1"), Err(Rule::DepCycle));
+        assert_eq!(g.can_wait("labs", "other"), Err(Rule::DepCycle));
+        assert_eq!(g.can_wait("top", "o1"), Err(Rule::DepCycle));
+        assert_eq!(g.can_wait("e1", "o1"), Ok(()), "exams isn't waited on");
+        // an empty project holds no work, so waiting on it closes no loop
+        assert_eq!(g.can_wait("empty", "o1"), Ok(()));
+        assert_eq!(g.can_wait("e1", "empty"), Ok(()));
+    }
+
+    #[test]
+    fn not_waitable_agrees_with_can_wait_across_items_and_projects() {
+        let w = projects(&[("o1", "labs"), ("exams", "t1"), ("empty", "e1")], &[]);
+        let g = w.graph();
+        for a in 0..g.len() {
+            let blocked: HashSet<&str> = g.not_waitable(g.id(a)).into_iter().collect();
+            for b in 0..g.len() {
+                let (a, b) = (g.id(a), g.id(b));
+                assert_eq!(blocked.contains(b), g.can_wait(a, b).is_err(), "{a} → {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn nesting_depth_counts_items_and_projects_apart() {
+        // labs is two project levels deep; an item in it can still have two levels of sub-items
+        let w = projects(&[], &[]);
+        assert_eq!(w.tree().can_nest(None, "l1"), Ok(()));
+        assert_eq!(w.project_tree().can_nest(None, "labs"), Ok(()));
+        assert_eq!(w.project_tree().can_nest(Some("other"), "labs"), Err(Rule::TooDeep), "other has a sub-project");
     }
 
     // -- Rollups --
@@ -857,8 +995,8 @@ mod tests {
         assert_eq!(r.items["a"].labels, ["c1"]);
     }
 
-    /// A nested term: 100 projects of items, each with sub-items, waiting across trees (fan-in and
-    /// fan-out). Building the workspace, planning, rolling up and filling a picker all fit the same
+    /// A nested term: 100 trees of items in 10 sub-projects, each with sub-items, waiting across
+    /// trees (fan-in and fan-out) and sub-projects waiting on the one before. Building the workspace, planning, rolling up and filling a picker all fit the same
     /// 20 ms budget as the planner alone (`cargo test --release budget_`).
     #[test]
     fn budget_a_nested_term_fits_the_time_limit() {
@@ -867,7 +1005,7 @@ mod tests {
         for r in 0..100 {
             let root = format!("r{r}");
             let due = Some(crate::fmt_date(crate::parse_date("2026-10-02").unwrap() + (r * 7) % 90));
-            items.push(ItemIn { due: due.clone(), ..item(&root) });
+            items.push(ItemIn { due: due.clone(), project_id: Some(format!("p{}", r / 10)), ..item(&root) });
             for k in 0..5 {
                 let id = format!("r{r}k{k}");
                 items.push(ItemIn { est: 30 + 30 * k as u32, due: due.clone(), ..under(&id, &root) });
@@ -880,12 +1018,19 @@ mod tests {
                 deps.push((root, format!("r{}", r - 2)));
             }
         }
-        let snapshot = Snapshot { projects: vec![ProjectIn { id: "c".into(), parent_id: None }], items, deps, ..Snapshot::default() };
+        let mut projects = vec![ProjectIn { id: "c".into(), parent_id: None }];
+        for k in 0..10 {
+            projects.push(ProjectIn { id: format!("p{k}"), parent_id: Some("c".into()) });
+            if k > 0 {
+                deps.push((format!("p{k}"), format!("r{}k4", 10 * k - 1)));
+            }
+        }
+        let snapshot = Snapshot { projects, items, deps, ..Snapshot::default() };
         let start = std::time::Instant::now();
         let w = Workspace::new(snapshot);
         let p = w.plan(input()).unwrap();
         let r = w.rollup();
-        let blocked = w.tree().not_waitable("r50");
+        let blocked = w.graph().not_waitable("r50");
         let took = start.elapsed();
         assert!(p.plan.cyclic.is_empty() && r.items.len() == 600 && !blocked.is_empty());
         #[cfg(not(debug_assertions))]

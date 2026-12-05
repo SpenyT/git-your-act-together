@@ -2,7 +2,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { projectColor } from '#lib/color.js';
-	import { blockers, type BoardTicket } from '#lib/board.js';
+	import type { BoardTicket } from '#lib/board.js';
 	import { dayMonth, fmtMinutes, localDate } from '#lib/date.js';
 	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
@@ -47,9 +47,10 @@
 	const today = $derived(localDate());
 	const late = $derived(t.status !== 'done' && !!t.due_at && localDate(t.due_at) < today);
 	const short = $derived(data.plan.overloaded.find((o) => o.item_id === t.id));
-	const waiting = $derived(blockers(t.id, data.deps, data.ticketById));
-	const waitTitles = $derived(waiting.map((id) => data.ticketById.get(id)?.title ?? '').join(', '));
-	const after = $derived(data.deps.filter((d) => d.item_id === t.id).map((d) => data.ticketById.get(d.depends_on)).filter((x) => !!x));
+	// what holds it back: its own waits and those of what it sits in (its parent, its project)
+	const waiting = $derived(data.ws.blockers(t.id));
+	const waitTitles = $derived(waiting.map((id) => data.nameOf(id)).join(', '));
+	const after = $derived(data.waitsOf(t.id).map((id) => ({ id, title: data.nameOf(id) })));
 	const kids = $derived(data.tickets.filter((k) => k.parent_id === t.id));
 	const labels = $derived(data.labelsOf(t.id));
 	const logged = $derived(data.loggedByItem.get(t.id) ?? 0);

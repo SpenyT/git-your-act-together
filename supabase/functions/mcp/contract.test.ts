@@ -263,7 +263,7 @@ Deno.test('db rules: status and done_at agree, closing closes what is inside, an
 Deno.test('db rules: a wait is never on an item\'s own parent or sub-item, and never closes a loop', async () => {
 	const { db } = await connect();
 	const { ids } = await tree(db);
-	const wait = (item_id: string, depends_on: string) => db.from('item_deps').insert({ item_id, depends_on });
+	const wait = (item_id: string, on_item: string) => db.from('deps').insert({ item_id, on_item });
 	assertEquals((await wait(ids[2], ids[0])).error?.message, 'own_tree');
 	assertEquals((await wait(ids[0], ids[1])).error?.message, 'own_tree');
 	assert(!(await wait(ids[3], ids[2])).error);
@@ -330,4 +330,66 @@ Deno.test('add_items and update_project: a path makes sub-projects, and a projec
 	const loop = await call('update_project', { project_id: by('MATH 221').id, parent: 'MATH 221/labs' });
 	assert(loop.error);
 	assertEquals(loop.text, 'That would put something inside itself or inside something it contains.');
+});
+
+Deno.test('db rules: projects wait and are waited on, never on what holds them, and never in a loop through a project', async () => {
+	const { db } = await connect();
+	const [top, labs, exams, other, empty, l1, e1, o1] = [1, 2, 3, 4, 5, 6, 7, 8].map(() => crypto.randomUUID());
+	const projects: [string, string, string | null][] = [[top, 'TOP', null], [labs, 'labs', top], [exams, 'exams', top], [other, 'OTHER', null], [empty, 'empty', other]];
+	for (const [id, code, parent_id] of projects) assert(!(await db.from('projects').insert({ id, code, name: code, color: '#6e8bff', parent_id })).error);
+	for (const [id, project_id] of [[l1, labs], [e1, exams], [o1, other]]) {
+		const r = await db.from('items').insert({ id, title: id, project_id, due_at: `${due(5)}T23:59:00Z`, est_minutes: 60, difficulty: 3 });
+		assert(!r.error, r.error?.message);
+	}
+	type End = { item_id?: string; project_id?: string; on_item?: string; on_project?: string };
+	const wait = (from: End, on: End) => db.from('deps').insert({ ...from, ...on });
+	assertEquals((await wait({ project_id: top }, { on_project: top })).error?.message, 'self_ref');
+	assertEquals((await wait({ item_id: l1 }, { on_project: labs })).error?.message, 'own_tree', 'an item on its own project');
+	assertEquals((await wait({ item_id: l1 }, { on_project: top })).error?.message, 'own_tree', 'or the one above it');
+	assertEquals((await wait({ project_id: top }, { on_project: labs })).error?.message, 'own_tree', 'a project on its sub-project');
+	assertEquals((await wait({ project_id: top }, { on_item: e1 })).error?.message, 'own_tree', 'a project on an item in it');
+	assert(!(await wait({ item_id: o1 }, { on_project: labs })).error, 'an item on a project elsewhere');
+	assert(!(await wait({ item_id: o1 }, { on_item: e1 })).error, 'and on work in a second sub-project: a merge');
+	assert((await wait({ item_id: o1 }, { on_item: e1 })).error, 'once');
+	assertEquals((await wait({ item_id: l1 }, { on_item: o1 })).error?.message, 'dep_cycle', 'o1 waits on all of labs');
+	assertEquals((await wait({ project_id: labs }, { on_item: o1 })).error?.message, 'dep_cycle', 'so labs cannot wait on o1');
+	assertEquals((await wait({ project_id: top }, { on_project: other })).error?.message, 'dep_cycle', 'nor top on the project o1 is in');
+	assert(!(await wait({ project_id: empty }, { on_project: labs })).error, 'an empty project holds no work, so it closes no loop');
+	// deleting a project takes the waits on it and by it
+	assert(!(await db.from('projects').delete().eq('id', labs)).error);
+	assertEquals((await db.from('deps').select('on_item, on_project')).data, [{ on_item: e1, on_project: null }]);
+});
+
+Deno.test('waits_on: items and projects wait on items and projects, list_items shows it, and a refused wait changes nothing', async () => {
+	const { db, call } = await connect();
+	const chem = await call('add_items', { items: [{ project: 'CHEM/labs', title: 'Lab 1', due: due(4), estimate_minutes: 60 }, { project: 'CHEM/exams', title: 'Final', due: due(9), estimate_minutes: 120 }] });
+	assert(!chem.error, chem.text);
+	const [lab, fin] = chem.data.added.map((x: { id: string }) => x.id);
+	const essay = await call('add_items', { items: [{ project: 'PHIL', title: 'Essay', due: due(8), estimate_minutes: 90, waits_on: ['CHEM/labs', fin] }] });
+	assert(!essay.error, essay.text);
+	const essayId = essay.data.added[0].id;
+	const projects = (await db.from('projects').select('id, code')).data!;
+	const id = (code: string) => projects.find((x) => x.code === code)!.id;
+	const rows = await db.from('deps').select('item_id, on_item, on_project').eq('item_id', essayId);
+	assertEquals(rows.data?.map((d) => d.on_item ?? d.on_project).sort(), [fin, id('labs')].sort(), 'a merge across two sub-projects');
+
+	const phil = await call('update_project', { project_id: id('PHIL'), waits_on: [lab] });
+	assert(!phil.error, phil.text);
+	assertEquals(phil.data.waits_on, [lab]);
+	const listed = await call('list_items');
+	assertEquals(listed.data.projects.find((x: { code: string }) => x.code === 'PHIL').waits_on, [lab]);
+	assertEquals(listed.data.items.find((x: { id: string }) => x.id === essayId).waits_on.sort(), [fin, id('labs')].sort());
+
+	// CHEM waiting on PHIL would close a loop (the essay waits on CHEM's labs): refused, nothing written
+	const loop = await call('update_project', { project_id: id('CHEM'), waits_on: ['PHIL'] });
+	assert(loop.error);
+	assertEquals(loop.text, 'That wait would close a loop: what it would wait on already waits on it, directly or through a project.');
+	assertEquals((await db.from('deps').select('id').eq('project_id', id('CHEM'))).data?.length, 0);
+	const own = await call('update_item', { item_id: lab, waits_on: ['CHEM'] });
+	assertEquals(own.text, 'Nothing can wait on what it is inside (its parent item, its project) or on what is inside it.');
+	assert((await call('update_item', { item_id: essayId, waits_on: ['NOPE/x'] })).error);
+	assertEquals((await db.from('deps').select('id').eq('item_id', essayId)).data?.length, 2, 'a bad request changed nothing');
+	const cleared = await call('update_item', { item_id: essayId, waits_on: [] });
+	assert(!cleared.error, cleared.text);
+	assertEquals((await db.from('deps').select('id').eq('item_id', essayId)).data?.length, 0);
 });

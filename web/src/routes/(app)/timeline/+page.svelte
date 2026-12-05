@@ -189,16 +189,18 @@
 			}
 			const lines = new Map(rows.flatMap((r) => r.shown.map((l) => [l.item.id, { l, color: r.color }] as const)));
 			const out: typeof edges = [];
+			// ponytail: curves join item to item; a wait on or by a project shows on the cards, not here (a graph view later)
 			for (const d of data.deps) {
-				const [a, b] = [lines.get(d.depends_on), lines.get(d.item_id)];
-				const [pa, pb] = [at.get(d.depends_on), at.get(d.item_id)];
+				if (!d.item_id || !d.on_item) continue;
+				const [a, b] = [lines.get(d.on_item), lines.get(d.item_id)];
+				const [pa, pb] = [at.get(d.on_item), at.get(d.item_id)];
 				if (!a || !b || !pa || !pb) continue;
 				const from = a.l.st.length ? Math.max(...a.l.st.map((s) => s.i)) : a.l.end;
 				const to = b.l.st.length ? Math.min(...b.l.st.map((s) => s.i)) : b.l.start;
 				const x1 = pa.left + day * (from + 0.5);
 				const x2 = pb.left + day * (to + 0.5);
 				const dx = Math.max(24, Math.abs(x2 - x1) / 2);
-				out.push({ key: d.item_id + d.depends_on, color: b.color, d: `M${x1} ${pa.y} C${x1 + dx} ${pa.y}, ${x2 - dx} ${pb.y}, ${x2} ${pb.y}` });
+				out.push({ key: d.id, color: b.color, d: `M${x1} ${pa.y} C${x1 + dx} ${pa.y}, ${x2 - dx} ${pb.y}, ${x2} ${pb.y}` });
 			}
 			edges = out;
 		};

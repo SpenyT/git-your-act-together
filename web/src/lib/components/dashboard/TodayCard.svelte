@@ -48,8 +48,8 @@
 	const isOpen = (item: Item | undefined): item is Item => !!item && !item.done_at;
 
 	// Work that isn't planned yet because it waits on something unfinished (until "Start anyway").
-	const waitsFor = (item: Item) =>
-		data.deps.filter((d) => d.item_id === item.id || d.item_id === item.parent_id).map((d) => itemOf(d.depends_on)).filter(isOpen);
+	// what holds it back, its own waits and those of what it sits in (its parent items, its project)
+	const waitsFor = (item: Item) => data.ws.blockers(item.id).map((id) => ({ id, title: data.nameOf(id) }));
 	const waiting = $derived(
 		data.items
 			.filter((i) => isOpen(i) && !i.unblocked && visible(i.id) && !data.items.some((k) => k.parent_id === i.id) && !chunks.some((c) => c.item_id === i.id) && waitsFor(i).length)

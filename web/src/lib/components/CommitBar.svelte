@@ -15,9 +15,10 @@
 	import { buildPlanInput, buildSnapshot } from '#lib/state/plan-input.js';
 	import { commitContext, workspace, type CommitCompletion, type CommitDiag, type CommitParse, type CommitSuggestion, type Kind } from '#lib/engine/index.js';
 	import { buildContext, lintMessage, segments } from '#lib/commit.js';
+	import { depRow } from '#lib/deps.js';
 	import { dayMonth, fmtMinutes, relativeDay, shortWeekday } from '#lib/date.js';
 	import { kindLabel } from '#lib/labels.js';
-	import type { Item, Row } from '#lib/supabase.js';
+	import type { Item } from '#lib/supabase.js';
 	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
 
@@ -220,7 +221,7 @@
 		};
 		const exam = p.kind === 'exam' && data.builtin('exam');
 		const tagged = exam ? [...data.itemLabels, { item_id: '__draft', label_id: exam.id, workspace_id: '', cascade: true }] : data.itemLabels;
-		const waits: Row<'item_deps'>[] = p.after.map((a) => ({ user_id: '', workspace_id: '', item_id: '__draft', depends_on: a, created_at: '' }));
+		const waits = p.after.map((a) => depRow('__draft', a, (id) => data.projectById.has(id), { user_id: '', workspace_id: '' }));
 		// a workspace of its own, with the draft in it (freed right away: this runs on every keystroke)
 		const ws = workspace(buildSnapshot({ projects: data.projects, items: [...data.tickets, draft], logs: data.logs, deps: [...data.deps, ...waits], labels: data.labels, itemLabels: tagged, projectLabels: data.projectLabels }));
 		try {
@@ -243,7 +244,7 @@
 		return data.pathOf(ui.head.project);
 	});
 
-	const title = (id: string) => data.itemById.get(id)?.title ?? '';
+	const title = (id: string) => data.nameOf(id); // an item's title or a project's path
 	const project = $derived(p?.project_id ? data.projectById.get(p.project_id) : undefined);
 	const typed = (field: string) => p?.explicit.includes(field);
 

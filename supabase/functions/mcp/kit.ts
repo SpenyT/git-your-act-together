@@ -35,17 +35,21 @@ export const labeller = ({ projects, items }: Data) => {
 	};
 };
 
-/** The ground rules the database keeps (supabase/migrations/20261218000000_rules.sql), by the code it refuses with. */
+/** The ground rules the engine and the database keep (supabase/migrations/20261218000000_rules.sql, 20261220000000_deps.sql), by the code they refuse with. */
 const RULES: Record<string, string> = {
 	tree_cycle: 'That would put something inside itself or inside something it contains.',
 	too_deep: 'Items and projects nest at most three levels deep.',
-	own_tree: 'An item cannot wait on its own parent or one of its own sub-items.',
-	dep_cycle: 'That wait would close a loop: the other item already waits on this one.'
+	self_ref: 'Nothing can wait on itself.',
+	own_tree: 'Nothing can wait on what it is inside (its parent item, its project) or on what is inside it.',
+	dep_cycle: 'That wait would close a loop: what it would wait on already waits on it, directly or through a project.'
 };
+
+/** A refusal, by its rule code, as a tool error in plain words. */
+export const refused = (code: string) => new ToolError(RULES[code] ?? `Could not save: ${code}`);
 
 /** Turns a failed write into a tool error that says what the database objected to. */
 export function must(r: { error: { message: string } | null }) {
-	if (r.error) throw new ToolError(RULES[r.error.message] ?? `Could not save: ${r.error.message}`);
+	if (r.error) throw refused(r.error.message);
 }
 
 export type Kit = ReturnType<typeof makeKit>;
