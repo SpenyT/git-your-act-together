@@ -253,7 +253,11 @@
 		{#if data.loaded}
 			{@render children()}
 		{:else if failed}
-			<p class="failed">{m.err_body()} <button class="btn btn-primary" onclick={() => location.reload()}>{m.err_reload()}</button></p>
+			<div class="failed" role="alert">
+				<h1>{m.err_title()}</h1>
+				<p>{m.err_body()}</p>
+				<button class="btn btn-primary" onclick={() => location.reload()}>{m.err_reload()}</button>
+			</div>
 		{:else}
 			<Skeleton />
 		{/if}
@@ -607,5 +611,25 @@
 			bottom: 24px;
 			max-width: 420px;
 		}
+	}
+	/* the data could not load: one calm block, centred in the page, with the way out under it */
+	.failed {
+		display: grid;
+		justify-items: start;
+		gap: 10px;
+		max-width: 400px;
+		margin: 18vh auto 0;
+		padding: 0 16px;
+	}
+	.failed h1 {
+		margin: 0;
+		font-size: 24px;
+		font-weight: 650;
+		letter-spacing: -0.02em;
+	}
+	.failed p {
+		margin: 0 0 8px;
+		color: var(--muted);
+		line-height: 1.5;
 	}
 </style>
