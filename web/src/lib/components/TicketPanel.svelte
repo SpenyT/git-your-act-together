@@ -146,6 +146,8 @@
 		</div>
 
 		<input
+			id="tp-title"
+			name="title"
 			class="input name"
 			aria-label={m.ticket_title()}
 			placeholder={m.ticket_title_ph()}
@@ -258,7 +260,7 @@
 		{#if !id}
 			<div class="create">
 				<label class="another" title={m.ticket_another_tip()}>
-					<input type="checkbox" checked={board.another} onchange={(e) => saveBoard({ another: e.currentTarget.checked })} />
+					<input type="checkbox" name="another" checked={board.another} onchange={(e) => saveBoard({ another: e.currentTarget.checked })} />
 					{m.ticket_another()}
 				</label>
 				<span class="sp"></span>

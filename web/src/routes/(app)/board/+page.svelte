@@ -194,7 +194,7 @@
 		<span class="sp"></span>
 		<label class="find" title={`${m.board_filter()} (/)`}>
 			<Icon name="search" size={14} />
-			<input bind:this={queryInput} bind:value={query} type="search" placeholder={m.board_filter()} aria-label={m.board_filter()} maxlength="80" />
+			<input bind:this={queryInput} bind:value={query} name="q" type="search" placeholder={m.board_filter()} aria-label={m.board_filter()} maxlength="80" />
 		</label>
 		<div class="sort" title={m.board_sort()}>
 			<Select ariaLabel={m.board_sort()} value={board.sort} options={sortOptions} onchange={(v) => saveBoard({ sort: v })} maxVisible={6} />
