@@ -7,12 +7,13 @@
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
 	import { typing } from '#lib/shortcuts.js';
 	import { addDays } from '#lib/date.js';
-	import { canWaitOn, comparator, DEFAULT_DRAFT, matches, SORTS, type Draft, type Sort } from '#lib/board.js';
+	import { canWaitOn, comparator, DEFAULT_DRAFT, groupByProject, matches, SORTS, type Draft, type Sort } from '#lib/board.js';
 	import type { Row } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import ProjectCard from '#lib/components/ProjectCard.svelte';
 	import TicketCard from '#lib/components/TicketCard.svelte';
 	import TicketPanel, { STATUSES } from '#lib/components/TicketPanel.svelte';
 	import { fly } from 'svelte/transition';
@@ -46,6 +47,8 @@
 	const planner = $derived(shown.filter((t) => !!t.due_at).sort(cmp));
 	const waiting = $derived(shown.filter((t) => !t.due_at).sort(cmp));
 	const cols = $derived(STATUSES.map((s) => ({ s, all: planner.filter((t) => t.status === s) })));
+	/** A project that holds no other project is shown as one card holding its items. */
+	const isLeaf = (id: string) => !data.projects.some((p) => p.parent_id === id);
 	/** The cards as j and k walk them. ponytail: in lanes the walk is by column, not lane by lane. */
 	const walk = (ci: number) => (backlog ? waiting : (cols[ci]?.all ?? []));
 	// a lane per top-level project, with what is in its sub-projects too
@@ -124,7 +127,7 @@
 	}
 	/** Clicking a column while a draft is open starts it there. */
 	function clickColumn(e: MouseEvent, s: Status) {
-		if (draft && !(e.target as Element).closest('.tk, .add')) draft.status = s;
+		if (draft && !(e.target as Element).closest('.tk, .add, .pc')) draft.status = s;
 	}
 	/** Tickets outlined: what is picked while picking, else what the hovered ticket waits on. */
 	const ring = $derived(new Set(picking ? picked : hover ? data.ws.blockers(hover) : []));
@@ -228,9 +231,10 @@
 		<button class="btn btn-primary" title={`${m.board_new()} (C)`} onclick={() => startDraft()}><Icon name="plus" size={16} />{m.board_new()} <kbd>C</kbd></button>
 	</div>
 
-	{#snippet card(t: Ticket)}
+	{#snippet card(t: Ticket, bare = false)}
 		<TicketCard
 			{t}
+			{bare}
 			detailed={board.detailed}
 			sel={sel === t.id}
 			dim={picking && !canPick(t)}
@@ -262,7 +266,11 @@
 			ondragleave={(e) => !(e.currentTarget as Element).contains(e.relatedTarget as Node) && (over = null)}
 			ondrop={(e) => drop(e, s)}
 		>
-			{#each list as t (t.id)}{@render card(t)}{/each}
+			{#each groupByProject(list, isLeaf) as g ('project' in g ? 'p:' + g.project : g.item.id)}
+				{#if 'project' in g}
+					<ProjectCard id={g.project}>{#each g.items as t (t.id)}{@render card(t, true)}{/each}</ProjectCard>
+				{:else}{@render card(g.item)}{/if}
+			{/each}
 		</div>
 	{/snippet}
 

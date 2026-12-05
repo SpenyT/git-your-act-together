@@ -1385,7 +1385,7 @@
 	"label_edit_name": "Edit {name}",
 	"label_name": "Name",
 	"label_note_ph": "What this label means, when to use it",
-	"label_cascade": "Applies inside",
+	"label_cascade": "Apply to children",
 	"label_cascade_tip": "Also on everything inside it: sub-items, or a project’s items and sub-projects",
 	"label_remove": "Remove {name}",
 	"label_delete_confirm": "Delete the label “{name}”? It comes off everything it is on.",

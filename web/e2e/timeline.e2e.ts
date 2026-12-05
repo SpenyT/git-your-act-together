@@ -13,8 +13,9 @@ test('the timeline draws waits as curves, opens a day from a node, and moves wor
 	await page.getByRole('link', { name: 'Timeline' }).first().click();
 	await expect(page.getByRole('heading', { name: 'Timeline', level: 1 })).toBeVisible();
 
-	// rows: the exam as a summary with its subtask indented below, tagged with its sub-project
-	await expect(page.locator('.label', { hasText: 'Midterm 2' }).getByText('exams', { exact: true })).toBeVisible();
+	// rows: the exam as a summary with its subtask indented below; a sub-project is not repeated as a tag on the row
+	await expect(page.locator('.label', { hasText: 'Midterm 2' })).toBeVisible();
+	await expect(page.locator('.label', { hasText: 'Midterm 2' }).getByText('exams', { exact: true })).toHaveCount(0);
 	await expect(page.locator('.label.sub', { hasText: 'Lecture 7' })).toBeVisible();
 	// the wait is drawn as a curve between the two routes
 	await expect(page.locator('.edges path')).toHaveCount(1);

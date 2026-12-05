@@ -34,15 +34,15 @@
 		{#if l}
 			<span class="pick">
 				<LabelChip label={l} />
-				<button
-					type="button"
-					class="mini casc"
-					class:on={p.cascade}
-					aria-pressed={p.cascade}
-					aria-label={`${m.label_cascade()}: ${labelName(l)}`}
-					title={m.label_cascade_tip()}
-					onclick={() => set(value.map((q) => (q.label_id === p.label_id ? { ...q, cascade: !q.cascade } : q)))}>↧</button
-				>
+				<label class="casc" title={m.label_cascade_tip()}>
+					<input
+						type="checkbox"
+						checked={p.cascade}
+						aria-label={`${m.label_cascade()}: ${labelName(l)}`}
+						onchange={() => set(value.map((q) => (q.label_id === p.label_id ? { ...q, cascade: !q.cascade } : q)))}
+					/>
+					{m.label_cascade()}
+				</label>
 				<button type="button" class="mini" aria-label={m.label_remove({ name: labelName(l) })} onclick={() => set(value.filter((q) => q.label_id !== p.label_id))}
 					><Icon name="x" size={12} /></button
 				>
@@ -91,8 +91,19 @@
 		background: var(--line);
 		color: var(--text);
 	}
-	.casc.on {
-		color: var(--text);
+	.casc {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		margin: 0 4px;
+		color: var(--muted);
+		font-size: 12.5px;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.casc input {
+		margin: 0;
+		accent-color: var(--accent-fill);
 	}
 	.add {
 		min-width: 150px;
