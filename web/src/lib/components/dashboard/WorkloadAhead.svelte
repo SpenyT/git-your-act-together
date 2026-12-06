@@ -55,14 +55,26 @@
 </section>
 
 <style>
+	.card {
+		display: flex;
+		flex-direction: column;
+	}
 	.weeks {
+		flex: 1 1 0;
+		min-height: 0;
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
 		gap: 12px;
 	}
+	.wk {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
 	.plot {
 		position: relative;
-		height: 142px;
+		flex: 1;
+		min-height: 36px;
 		border-bottom: 1px solid var(--line-strong);
 	}
 	.cap {

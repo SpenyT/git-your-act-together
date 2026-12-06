@@ -68,7 +68,13 @@
 </section>
 
 <style>
+	.card {
+		display: flex;
+		flex-direction: column;
+	}
 	.chart {
+		flex: 1 1 0;
+		min-height: 0;
 		position: relative;
 		display: grid;
 		grid-template-columns: repeat(7, 1fr);
@@ -105,7 +111,8 @@
 	}
 	.plot {
 		position: relative;
-		height: 122px;
+		flex: 1;
+		min-height: 36px;
 		border-bottom: 1px solid var(--line-strong);
 	}
 	.plot .cap {
@@ -167,6 +174,7 @@
 	}
 
 	.legend {
+		flex: none;
 		display: flex;
 		gap: 16px;
 		margin: 14px 0 0;

@@ -8,6 +8,7 @@
 	import { fmtMinutes } from '#lib/date.js';
 	import ProjectTag from '../ProjectTag.svelte';
 	import Num from '../Num.svelte';
+	import Fold from './Fold.svelte';
 
 	const rows = $derived(
 		projectProgress(data.projects, data.facts.projects).filter((r) => r.estimated && filters.visible(r.project.id))
@@ -24,6 +25,7 @@
 		<span class="meta"><Num value={overall} />{m.projects_overall()}</span>
 	</div>
 	{#if rows.length}
+		<Fold>
 		<ul class:intro={ui.intro}>
 			{#each rows as r, i (r.project.id)}
 				<li style="--i: {i}">
@@ -38,12 +40,17 @@
 				</li>
 			{/each}
 		</ul>
+		</Fold>
 	{:else}
 		<p class="none">{m.projects_none()}</p>
 	{/if}
 </section>
 
 <style>
+	.card {
+		display: flex;
+		flex-direction: column;
+	}
 	ul {
 		list-style: none;
 		margin: 0;
