@@ -210,11 +210,21 @@
 	.r4 .pop4 div.on::after { content:'✓'; float:right; color:var(--accent); }
 	.r4 .moved { box-shadow:inset 3px 0 0 var(--accent); }
 	.r4 .note4 { color:var(--faint); font-size:12px; margin:8px 0 0; }
+
+	/* ---- round 5 ---- */
+	.r4 .dt.bad { border-color:var(--danger); box-shadow:0 0 0 3px var(--danger-wash); }
+	.r4 .dt.ghost { background:none; border-style:dashed; }
+	.r4 .bar.faded { opacity:.35; }
+	.r4 .tick { width:2px; height:18px; margin:-9px 0 0 -1px; border-radius:1px; background:var(--danger); }
+	.r4 .veil { height:22px; margin-top:-11px; border-radius:6px; background:repeating-linear-gradient(135deg,rgb(11 12 14/.55) 0 3px,rgb(139 145 154/.35) 3px 5px); border:1px solid var(--line-strong); }
+	.r4 .gap { height:0; margin-top:-1px; border-top:2px dotted var(--danger); }
+	.r4 .bar4.v { align-items:center; }
+	.r4 .bar4.v > * { height:32px; box-sizing:border-box; display:inline-flex; align-items:center; }
 </style>
 </head>
 <body>
 <header class="top">
-	<h1>Timeline: waits, drag-out, squeeze, elastic</h1><span class="hint" style="margin:0">Round 4 is at the bottom.</span>
+	<h1>Timeline: waits, drag-out, squeeze, elastic</h1><span class="hint" style="margin:0">Rounds 4 and 5 are at the bottom.</span>
 	<div class="tabs" role="group" aria-label="Show">
 		<button data-view="all" aria-pressed="true">Variants</button>
 		<button data-view="saved" aria-pressed="false">Saved <span id="count"></span></button>
@@ -812,6 +822,19 @@ V.push(
 	{ id:'d2', round:4, group:'Round 4 · D · Sorting, and the order holding still', title:'D2 · One menu, “As you left it”', note:'One button holds both choices (open below). The chip reads “As you left it” with Re-sort.', html: r4(sortRows, { top: sortTop(`<span class="held">As you left it <b>Re-sort</b></span><span class="pop4"><h4>SHOW</h4><div class="on">By project</div><div>All tasks</div><h4>SORT BY</h4><div class="on">Most urgent</div><div>Deadline</div><div>Start date</div><div>Name A–Z</div></span>`, 'menu') }) },
 	{ id:'d3', round:4, group:'Round 4 · D · Sorting, and the order holding still', title:'D3 · Just a “Re-sort” button', note:'No state name at all: a Re-sort button with an arrow appears next to the sort when the order no longer matches it.', html: r4(sortRows, { top: sortTop(`<span class="held plain">${RS} <b>Re-sort</b></span>`) }) },
 	{ id:'d4', round:4, group:'Round 4 · D · Sorting, and the order holding still', title:'D4 · “Not re-sorted” on the sort itself', note:'The sort menu reads “Most urgent · not re-sorted” in muted text; clicking it (or the arrow) re-sorts. Nothing extra appears in the bar.', html: r4(sortRows, { top: `<div class="bar4"><span class="seg"><span class="on">By project</span><span>All tasks</span></span><span class="menu"><small>Sort:</small> Most urgent <small>· not re-sorted</small> ${RS}</span></div>` }) }
+);
+
+// ---- round 5: B rerolled; A1 with the lock on the chart; D4 aligned ----
+const B2lab = '<b>Review notes 688</b><div class="m"><span class="lk">' + LK + ' after Review notes 472</span></div><div class="m">Sun Jan 10 <span class="bad">4h 15 won’t fit</span></div>';
+const B5 = (trk, note) => r4([{ lab: B2lab, trk }], { note });
+const endTick = `<i class="tick" style="${at(3.5)}"></i>`;
+V.push(
+	{ id:'b4', round:5, group:'Round 5 · B · Work inside what it waits on (rerolled)', sub:'Same case: the requirement ends Thursday, but the planner put sessions on Tuesday and Wednesday.', title:'B4 · The early sessions get a red ring', note:'The bar and hatch stay simple (hatch only before the bar). The nodes that sit inside the wait get a red ring, like a conflict, and a red tick marks where the requirement ends. You see exactly which sessions are early.', html: B5(`<i class="hg" style="${span(0, 1.5)}"></i>` + `<i class="bar" style="${span(1.5, 6.5)}"></i>` + endTick + [1.5, 2.5].map((x) => `<i class="dt bad" style="${at(x)}"></i>`).join('') + [4.5, 6.5].map((x) => `<i class="dt" style="${at(x)}"></i>`).join('')) },
+	{ id:'b5', round:5, group:'Round 5 · B · Work inside what it waits on (rerolled)', title:'B5 · No bar until it may start', note:'The grey hatch runs to where the requirement ends; the early sessions sit on it as red-ringed nodes with no bar between them. The bar only starts where the work is allowed, so the route reads “not yet” until Thursday.', html: B5(`<i class="hg" style="${span(0, 3.5)}"></i>` + [1.5, 2.5].map((x) => `<i class="dt bad" style="${at(x)}"></i>`).join('') + route(4.5, 6.5, [4.5, 6.5])) },
+	{ id:'b6', round:5, group:'Round 5 · B · Work inside what it waits on (rerolled)', title:'B6 · The early part of the bar fades', note:'One bar, no stripes on it: the part inside the wait is drawn at a third of its strength, solid from where the requirement ends (red tick). Calm, and still one route.', html: B5(`<i class="hg" style="${span(0, 1.5)}"></i><i class="bar faded" style="${span(1.5, 3.5)}"></i><i class="bar" style="${span(3.5, 6.5)}"></i>` + endTick + [1.5, 2.5].map((x) => `<i class="dt ghost" style="${at(x)}"></i>`).join('') + [4.5, 6.5].map((x) => `<i class="dt" style="${at(x)}"></i>`).join('')) },
+	{ id:'b7', round:5, group:'Round 5 · B · Work inside what it waits on (rerolled)', title:'B7 · A grey veil over the overlap', note:'The route is drawn normally, and a translucent grey veil lies over the days the requirement still covers, as if those days were not open yet. The route shows through it.', html: B5(route(1.5, 6.5, [1.5, 2.5, 4.5, 6.5]) + `<i class="veil" style="${span(0, 3.5)}"></i>`) },
+	{ id:'a5', round:5, group:'Round 5 · Your picks, checked', sub:'How I read A and D before I build them.', title:'A1 + lock on the chart, with two waits', note:'The label keeps A1 (lock and “after …” on their own line) and lists every wait in full, wrapping if needed. The chart also gets a lock where the grey hatch starts, so a route waiting on two things shows it on the bar too.', html: r4([plain, { lab: '<b>Review notes 688</b><div class="m"><span class="lk">' + LK + ' after Review notes 472, Lab report 410</span></div><div class="m">Sun Jan 10 <span class="bad">4h 15 won’t fit</span></div>', trk: `<i class="lkon" style="${at(0.25)}">${LK}</i><i class="hg" style="${span(0.5, 3.5)}"></i><i class="hc" style="${span(3.5, 4.5)}"></i>` + route(4.5, 6.5, [4.5, 6.5]) }]) },
+	{ id:'d5', round:5, group:'Round 5 · Your picks, checked', title:'D4, aligned', note:'D4 with the two controls the same height and centred on one line (the segmented control and the sort menu were 2px apart before).', html: r4(sortRows, { top: `<div class="bar4 v"><span class="seg"><span class="on">By project</span><span>All tasks</span></span><span class="menu"><small>Sort:</small> Most urgent <small>· not re-sorted</small> ${RS}</span></div>` }) }
 );
 // ---- gallery: Saved persists in localStorage; Save never removes from Variants ------------------
 const KEY = 'timeline-nodes-saved';
