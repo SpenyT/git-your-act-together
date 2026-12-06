@@ -7,7 +7,7 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { act, ui, warn } from '#lib/state/ui.svelte.js';
 	import { canPin } from '#lib/calendar.js';
-	import { waitEnd } from '#lib/timeline.js';
+	import { elastic, firstAllowed, squeeze, waitEnd } from '#lib/timeline.js';
 	import { tick } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
@@ -359,13 +359,32 @@
 		drag.dx = e.clientX - drag.x0;
 		if (Math.abs(drag.dx) > 5) drag.moved = true;
 	}
+	/** How far a dragged node shows: it follows the pointer, but before the first day its requirements allow it pulls like an elastic (it never gets 0.9 of a day past it). */
+	const STRETCH = 0.9;
+	function pull(it: Line, from: number, dx: number) {
+		if (!it.blocked) return dx;
+		const day = dayWidth();
+		const limit = (firstAllowed(it.waitUntil) - from) * day;
+		return dx >= limit ? dx : limit - elastic(limit - dx, STRETCH * day, 0.7);
+	}
+	/** The first and last node pulled inward fold the sessions they pass onto their new day; days before what it waits on are off limits. */
+	function dragTo(it: Line, from: number, by: number): boolean {
+		const to = it.blocked ? Math.max(from + by, firstAllowed(it.waitUntil)) : from + by;
+		if (to === from) return false;
+		const moving = squeeze(it.st.map((s) => s.i), from, to);
+		return move(moving.flatMap((i) => sessionsOn(it, i, addDays(today, to))), label(it.item));
+	}
+	/** A node whose drop was refused springs back to where it was instead of snapping. */
+	let spring = $state<string | null>(null);
 	function up() {
 		const d = drag;
 		drag = null;
 		if (!d?.moved) return; // a plain click opens the day (onclick)
 		afterDrag = true;
 		const by = Math.round(d.dx / dayWidth());
-		if (by) shift(d.it, d.from, by);
+		if (by && dragTo(d.it, d.from, by)) return;
+		spring = d.it.item.id + ':' + d.from;
+		setTimeout(() => (spring = null), 500);
 	}
 	/** Left and right arrows on a focused node move it a day, and keep the keyboard on it. */
 	async function key(e: KeyboardEvent, it: Line, s: Station) {
@@ -486,8 +505,9 @@
 									class:pin={s.pinned}
 									class:req={!!lockOf && it.item.id !== lockOf && s.i === it.last && blockers(lockOf).some((b) => b === it.item.id || b === it.item.project_id || b === data.rootOf(it.item.project_id))}
 									class:dragging
+									class:spring={spring === it.item.id + ':' + s.i}
 									data-i={s.i}
-									style="--i: {s.i}; --m: {Math.min(s.minutes, 120)}; --dx: {dragging && drag ? drag.dx : 0}px"
+									style="--i: {s.i}; --m: {Math.min(s.minutes, 120)}; --dx: {dragging && drag ? pull(it, s.i, drag.dx) : 0}px"
 									aria-label={m.tl_node_drag({ title: label(it.item), date: dayMonth(dates[s.i] ?? today), time: fmtMinutes(s.minutes) })}
 									onpointerdown={(e) => down(e, it, s)}
 									onpointermove={dragMove}
@@ -1091,6 +1111,16 @@
 	button.st:focus-visible {
 		outline: 2px solid var(--accent-text);
 		outline-offset: 3px;
+	}
+	button.st.spring {
+		transition:
+			left 0.5s var(--ease-out-expo),
+			transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		button.st.spring {
+			transition: none;
+		}
 	}
 	button.st.dragging {
 		z-index: 5;

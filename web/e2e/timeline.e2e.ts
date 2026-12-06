@@ -216,3 +216,61 @@ test('dragging a parent moves its subtasks together', async ({ signedIn: page })
 	// the parent's work on that day is now a day earlier, and so is every subtask's that was on it
 	await expect.poll(async () => (await nodes(page, 'Midterm 2:')).includes(at - 1)).toBe(true);
 });
+
+/** Drag a node `days` days (a negative number is earlier), in steps, and let go. */
+async function dragNode(page: Page, title: string, i: number, days: number) {
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	await node(page, title, i).scrollIntoViewIfNeeded();
+	const box = (await node(page, title, i).boundingBox())!;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + (days * day) / 2, y, { steps: 6 });
+	await page.mouse.move(x + days * day, y, { steps: 6 });
+	return { x, y, day, release: () => page.mouse.up() };
+}
+
+test('pulling the first node inward folds the sessions it passes onto its new day', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 24');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const start = await nodes(page, 'Report');
+	expect(start.length).toBeGreaterThan(2);
+	const pins = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	const d = await dragNode(page, 'Report', start[0], start[2] - start[0]);
+	await d.release();
+	expect((await pins).ok()).toBe(true);
+	// the first node and the one it passed now sit on the third node's day: the route starts there
+	await expect.poll(async () => (await nodes(page, 'Report'))[0]).toBe(start[2]);
+	expect((await nodes(page, 'Report')).length).toBe(start.length - 2);
+});
+
+test('a waiting route cannot be dragged before what it waits on ends: it stretches like an elastic and springs back', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab 5" 1h dec 18');
+	await line(page).press('Enter');
+	await line(page).fill('"Lab 6" 1h dec 22 after "Lab 5"');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lab 6');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const lab5 = await nodes(page, 'Lab 5');
+	const lab6 = await nodes(page, 'Lab 6');
+	const first = Math.max(...lab5) + 1; // the first day Lab 6 may use
+	expect(lab6[0]).toBeGreaterThanOrEqual(first);
+	const before = (await node(page, 'Lab 6', lab6[0]).boundingBox())!;
+	const d = await dragNode(page, 'Lab 6', lab6[0], -(lab6[0] + 3)); // far before what it waits on
+	const mid = (await node(page, 'Lab 6', lab6[0]).boundingBox())!;
+	// it followed the pointer less and less: it never got further than 0.9 of a day past the first allowed day
+	const limitX = before.x - (lab6[0] - first) * d.day;
+	expect(mid.x).toBeGreaterThanOrEqual(limitX - 0.9 * d.day - 1);
+	expect(mid.x).toBeLessThan(limitX + 1); // and it did go past the limit, stretching
+	await d.release();
+	// nothing invalid is saved: it dropped on the first allowed day or stayed
+	await expect.poll(async () => Math.min(...(await nodes(page, 'Lab 6')))).toBeGreaterThanOrEqual(first);
+});
