@@ -185,8 +185,6 @@
 		background: var(--surface);
 		color: var(--text);
 		box-shadow: var(--shadow-pop);
-		scrollbar-width: thin;
-		scrollbar-color: var(--line-strong) transparent;
 		transition: opacity 0.12s ease, translate 0.12s ease, display 0.12s allow-discrete, overlay 0.12s allow-discrete;
 	}
 	.menu:not(:popover-open) {
