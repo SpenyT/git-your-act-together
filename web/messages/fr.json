@@ -1424,5 +1424,12 @@
 	"ticket_keys_new": "Nouveau ticket",
 	"ticket_moved": "{title} déplacé vers {status}",
 	"tip_difficulty_of": "{n} sur 5",
-	"tip_waits_heading": "En attente de"
+	"tip_waits_heading": "En attente de",
+	"tl_replan_title": "{title} finit maintenant plus tard : replanifier le travail épinglé dans ces jours ?",
+	"tl_replan_how": "Comment replanifier",
+	"tl_replan_overlap": "Seulement les jours couverts",
+	"tl_replan_all": "Tous ses jours épinglés, ensemble",
+	"tl_replan_undo": "Annuler le déplacement",
+	"tl_replan_no": "Non",
+	"tl_replan_yes": "Replanifier"
 }

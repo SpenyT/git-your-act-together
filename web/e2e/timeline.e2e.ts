@@ -281,6 +281,35 @@ test('a waiting route cannot be dragged before what it waits on ends: it stretch
 	await expect.poll(async () => Math.min(...(await nodes(page, 'Lab 6')))).toBeGreaterThanOrEqual(first);
 });
 
+test('pushing a requirement later offers to replan the work pinned inside it, and Replan moves that work after it', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab 5" 1h dec 18');
+	await line(page).press('Enter');
+	await line(page).fill('"Lab 6" 1h dec 22 after "Lab 5"');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lab 6');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	// Lab 6 pinned two days later than it needs to be
+	const lab6 = (await nodes(page, 'Lab 6'))[0];
+	const pin6 = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	await (await dragNode(page, 'Lab 6', lab6, 2)).release();
+	await pin6;
+	await expect.poll(async () => (await nodes(page, 'Lab 6'))[0]).toBe(lab6 + 2);
+
+	// Lab 5 pushed onto that same day: Lab 6's pinned work now sits inside what it waits on
+	const lab5 = (await nodes(page, 'Lab 5'))[0];
+	const pin5 = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	await (await dragNode(page, 'Lab 5', lab5, lab6 + 2 - lab5)).release();
+	await pin5;
+	const sheet = page.getByRole('group', { name: /Lab 5 now ends later/ });
+	await expect(sheet).toBeVisible();
+	await sheet.getByRole('button', { name: 'Replan' }).click();
+	await expect(sheet).toBeHidden();
+	await expect.poll(async () => (await nodes(page, 'Lab 6'))[0]).toBe(lab6 + 3);
+});
+
 test('a task pulled out of a node moves alone, as wax that divides and merges, and the nodes come back once', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	await line(page).fill('"Midterm 2" exam 6h dec 20');

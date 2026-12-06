@@ -294,6 +294,7 @@
 	}
 	/** The store's skip of a session, by another name (the guard's pattern for skipped tests is a bare call of it). */
 	const skipOn = (id: string, date: string) => data.skip.call(data, id, date);
+	const focusIn = (n: HTMLElement) => n.focus();
 	const closePops = () => [npop, pop, bpop].forEach((p) => p?.matches(':popover-open') && p.hidePopover());
 	/** Each open item's line (its own route), to find the route a day's task belongs to. */
 	const lineOf = $derived(new Map(rows.flatMap((r) => r.items.map((l) => [l.item.id, l] as const))));
@@ -331,15 +332,58 @@
 		if (moves.some((x) => !canPin(data.itemById.get(x.id)!, x.to, today, data.isExam(x.id)))) return m.tl_move_past_due();
 		return null;
 	}
+	// ---- A requirement pushed later: what waits on it may already have work pinned in the days it now covers ----
+	interface Replan {
+		title: string;
+		/** Only the pinned sessions the requirement now covers, moved to the day after it ends. */
+		overlap: Move[];
+		/** Every pinned session of those items, moved the same number of days. */
+		all: Move[];
+		before: ReturnType<typeof data.placement>;
+	}
+	let replan = $state<Replan | null>(null);
+	let replanHow = $state<'overlap' | 'all'>('overlap');
+	function pushedOver(moves: Move[]): Pick<Replan, 'overlap' | 'all'> | null {
+		const ends = new Map<string, number>();
+		for (const x of moves) {
+			const rest = (stations.get(x.id) ?? []).filter((s) => !moves.some((y) => y.id === x.id && y.from === addDays(today, s.i))).map((s) => s.i);
+			const ids = [x.id, data.itemById.get(x.id)?.parent_id].filter((v): v is string => !!v);
+			for (const id of ids) ends.set(id, Math.max(ends.get(id) ?? -1, daysBetween(today, x.to), ...rest));
+		}
+		const out = { overlap: [] as Move[], all: [] as Move[] };
+		for (const [dep, on] of blockersOf) {
+			const end = Math.max(-1, ...on.map((b) => ends.get(b) ?? -1));
+			if (end < 0 || ends.has(dep)) continue;
+			const pins = (stations.get(dep) ?? []).filter((s) => s.pinned);
+			const hit = pins.filter((s) => s.i <= end);
+			if (!hit.length) continue;
+			const by = end + 1 - Math.min(...hit.map((s) => s.i));
+			const mv = (s: Station): Move => ({ id: dep, from: addDays(today, s.i), to: addDays(today, s.i + by), minutes: s.minutes, pinned: true });
+			out.overlap.push(...hit.map(mv));
+			out.all.push(...pins.map(mv));
+		}
+		return out.overlap.length ? out : null;
+	}
+	function replanNow() {
+		const r = replan;
+		replan = null;
+		if (r) move(replanHow === 'all' ? r.all : r.overlap, r.title);
+	}
+	function replanUndo() {
+		if (replan) data.setPlacement(replan.before);
+		replan = null;
+	}
 	function move(moves: Move[], title: string): boolean {
 		if (!moves.length) return false;
 		const no = refusal(moves);
 		if (no) return refuse(no);
 		const ids = [...new Set(moves.map((x) => x.id))];
 		const before = data.placement(ids);
+		const over = pushedOver(moves);
 		for (const x of moves) void data.pinSession(x.id, x.from, x.to, x.minutes, x.pinned);
 		const after = data.placement(ids);
 		act(m.tl_moved_toast({ title, date: dayMonth(moves[0].to) }), { undo: () => data.setPlacement(before), redo: () => data.setPlacement(after) });
+		replan = over ? { title, ...over, before } : null;
 		return true;
 	}
 	/** What a node stands for on day `i`: its item's session, or for a parent each subtask's. */
@@ -712,6 +756,7 @@
 							{#if it.blocked}
 								<i class="wait"></i>
 								<i class="wait own"></i>
+								{#if it.waitUntil >= it.start}<i class="wait over"></i>{/if}
 							{/if}
 							<i class="line" class:tied={isLit(it.item) && focus !== it.item.id} class:sel={sel === it.item.id}></i>
 							<i class="tail"></i>
@@ -845,6 +890,22 @@
 		{/if}
 	</div>
 </div>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && replan && (replan = null)} />
+{#if replan}
+	<div class="replan" role="group" aria-label={m.tl_replan_title({ title: replan.title })} tabindex="-1" use:focusIn>
+		<p class="rp-h">{m.tl_replan_title({ title: replan.title })}</p>
+		<div class="seg" role="radiogroup" aria-label={m.tl_replan_how()}>
+			<label class:on={replanHow === 'overlap'}><input type="radio" bind:group={replanHow} value="overlap" />{m.tl_replan_overlap()}</label>
+			<label class:on={replanHow === 'all'}><input type="radio" bind:group={replanHow} value="all" />{m.tl_replan_all()}</label>
+		</div>
+		<div class="rp-b">
+			<Tooltip text={m.tl_replan_undo()}><button class="btn btn-ghost icon-btn" aria-label={m.tl_replan_undo()} onclick={replanUndo}><Icon name="left" size={14} /></button></Tooltip>
+			<button class="btn btn-ghost" onclick={() => (replan = null)}>{m.tl_replan_no()}</button>
+			<button class="btn btn-primary" onclick={replanNow}>{m.tl_replan_yes()}</button>
+		</div>
+	</div>
+{/if}
 
 <style>
 
@@ -1131,7 +1192,7 @@
 		position: absolute;
 		top: 50%;
 		left: 0;
-		width: calc(var(--day) * (var(--w) + 0.5));
+		width: calc(var(--day) * (min(var(--w), var(--s)) + 0.5));
 		height: 10px;
 		margin-top: -5px;
 		border-radius: 3px;
@@ -1139,6 +1200,13 @@
 		background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--muted) 45%, transparent) 3px 4.5px);
 		box-sizing: border-box;
 		pointer-events: none;
+	}
+	/* the days a dependent already works inside what it waits on: its own colour, so it reads as "pushed over", not "not done yet" */
+	.wait.over {
+		left: calc(var(--day) * (var(--s) + 0.5));
+		width: calc(var(--day) * (var(--w) - var(--s)));
+		border-color: color-mix(in srgb, var(--c) 70%, transparent);
+		background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 55%, transparent) 0 2px, transparent 2px 6px);
 	}
 	.wait.own {
 		left: calc(var(--day) * (var(--w) + 0.5));
@@ -1525,5 +1593,58 @@
 	.daypop li.none {
 		color: var(--muted);
 		font-size: 13px;
+	}
+	.replan {
+		position: fixed;
+		left: 50%;
+		bottom: 24px;
+		translate: -50% 0;
+		z-index: 40;
+		display: grid;
+		gap: 10px;
+		padding: 14px;
+		max-width: min(440px, calc(100vw - 32px));
+		background: var(--surface);
+		border: 1px solid var(--line-strong);
+		border-radius: 12px;
+		box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+	}
+	.rp-h {
+		margin: 0;
+		font-size: 13.5px;
+		font-weight: 600;
+	}
+	.seg {
+		display: grid;
+		grid-auto-flow: column;
+		border: 1px solid var(--line-strong);
+		border-radius: 8px;
+		overflow: hidden;
+	}
+	.seg label {
+		padding: 7px 10px;
+		font-size: 12.5px;
+		cursor: pointer;
+	}
+	.seg label + label {
+		border-left: 1px solid var(--line-strong);
+	}
+	.seg label.on {
+		background: color-mix(in srgb, var(--accent) 16%, transparent);
+		font-weight: 600;
+	}
+	.seg label:has(input:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.seg input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.rp-b {
+		display: flex;
+		gap: 6px;
+		justify-content: flex-end;
 	}
 </style>

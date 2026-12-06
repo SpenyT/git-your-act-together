@@ -1421,5 +1421,12 @@
 	"ticket_keys_new": "New ticket",
 	"ticket_moved": "Moved {title} to {status}",
 	"tip_difficulty_of": "{n} of 5",
-	"tip_waits_heading": "Waiting on"
+	"tip_waits_heading": "Waiting on",
+	"tl_replan_title": "{title} now ends later: replan the work pinned inside it?",
+	"tl_replan_how": "How to replan",
+	"tl_replan_overlap": "Only the days it covers",
+	"tl_replan_all": "All its pinned days, together",
+	"tl_replan_undo": "Undo the move",
+	"tl_replan_no": "No",
+	"tl_replan_yes": "Replan"
 }
