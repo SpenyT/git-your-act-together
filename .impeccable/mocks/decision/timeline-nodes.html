@@ -80,6 +80,47 @@
 	.wall { position:absolute; top:4px; bottom:4px; width:2px; background:var(--danger); pointer-events:none; opacity:0; transition:opacity .15s; }
 	.wall.on { opacity:.9; }
 	.trk.blockedzone .gh { border-color:#ff6b6b99; }
+	.tl.g2 .gh.grey { border-color:#4a505b; background:repeating-linear-gradient(135deg,transparent 0 3px,rgb(160 166 176/.42) 3px 4.5px); }
+	.gap { top:-1px; height:0; border-top:2px dashed var(--c); pointer-events:none; transition:left .35s var(--ease), width .35s var(--ease); }
+	.barw.sel { box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 38%,transparent); }
+	.due { top:-4px; width:8px; height:8px; margin-left:-4px; border-radius:50%; background:var(--c); cursor:ew-resize; z-index:2; transition:left .35s var(--ease), transform .3s var(--spring); }
+	.due::before { content:''; position:absolute; inset:-12px; }
+	.due.in { top:9px; }  /* within the work: a small filled dot hanging under the line */
+	.due.out { top:-15px; width:14px; height:30px; margin-left:-7px; border-radius:0; background:none; color:var(--c); display:grid; place-items:center; }
+	.due.out svg { display:block; overflow:visible; }
+	.due.dragging { transition:none; }
+	.goo { position:absolute; top:0; left:0; width:0; height:0; z-index:2; pointer-events:none; }
+	.fdot.inlane { position:absolute; top:0; left:0; z-index:4; box-shadow:none; transition:none; }
+	.fdot.inlane.settle { transition:left .3s var(--ease); }
+	.tl.scroll { max-height:238px; overflow:auto; overscroll-behavior:contain; }
+	.tl.sticky .hd { position:sticky; top:0; z-index:15; background:var(--surface); box-shadow:0 1px 0 var(--line-strong); }
+	.tl .hd .days button { font:inherit; font-size:11px; color:inherit; background:none; border:0; width:var(--W); height:26px; padding:0; border-radius:6px; cursor:pointer; }
+	.tl .hd .days button:hover, .tl .hd .days button[aria-expanded=true] { background:var(--raised); color:var(--text); }
+	.rw.dim { opacity:.35; } .rw { transition:opacity .2s; }
+	.rw.lit { background:var(--accent-wash); border-radius:8px; }
+	.lab .rel { font-style:normal; font-size:10.5px; color:var(--accent); } .lab .rel:empty { display:none; }
+	.pop h6 { margin:8px 4px 2px; font-size:11px; font-weight:600; color:var(--faint); text-transform:none; letter-spacing:0; }
+	.pop .dep { display:flex; gap:8px; padding:3px 6px; color:var(--muted); } .pop .dep b { color:var(--text); font-weight:500; } .pop .dep .m { margin-left:auto; }
+	.sheet { left:50% !important; right:auto !important; bottom:12px; z-index:30; transform:translateX(-50%); width:min(600px, calc(100% - 28px)); max-width:none; padding:12px 14px; display:block; background:var(--raised); animation:sheetIn .35s var(--ease); }
+	@keyframes sheetIn { from { opacity:0; transform:translate(-50%,10px); } }
+	@media (prefers-reduced-motion:reduce) { .sheet { animation:none; } }
+	.sheet .sh-top { display:flex; gap:10px; align-items:flex-start; }
+	.sheet .sh-ic { flex:none; width:28px; height:28px; border-radius:8px; display:grid; place-items:center; background:rgb(245 181 74/.12); color:var(--warn); }
+	.sheet .sh-top > div { flex:1; } .sheet .sh-top b { font-size:13.5px; } .sheet .sh-top p { margin:1px 0 0; color:var(--muted); font-size:12.5px; }
+	.ico { flex:none; width:30px; height:30px; display:grid; place-items:center; padding:0; border:1px solid var(--line-strong); border-radius:8px; background:none; color:var(--muted); cursor:pointer; }
+	.ico:hover { color:var(--text); background:var(--hover); }
+	.seg { display:flex; gap:2px; margin-top:10px; padding:3px; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+	.seg label { flex:1; text-align:center; padding:5px 8px; border-radius:7px; color:var(--muted); cursor:pointer; font-size:12.5px; }
+	.seg label:has(input:checked) { background:var(--hover); color:var(--text); box-shadow:inset 0 0 0 1px var(--line-strong); }
+	.seg input, .opt2 input.hid { position:absolute; opacity:0; pointer-events:none; }
+	.sh-desc { margin:7px 2px 0; color:var(--faint); font-size:12px; min-height:16px; }
+	.sheet .act { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; }
+	.opt2 { display:flex; flex-direction:column; gap:4px; margin-top:10px; }
+	.opt2 label { display:flex; align-items:center; gap:10px; padding:7px 10px; border:1px solid var(--line); border-radius:9px; cursor:pointer; background:var(--surface); }
+	.opt2 label:has(input:checked) { border-color:var(--accent); background:var(--accent-wash); }
+	.opt2 label .r { width:14px; height:14px; border-radius:50%; border:2px solid var(--line-strong); flex:none; } .opt2 label:has(input:checked) .r { border-color:var(--accent); background:radial-gradient(var(--accent) 0 38%, transparent 42%); }
+	.opt2 label span.t { flex:1; } .opt2 label small { display:block; color:var(--faint); font-size:11.5px; }
+	.opt2 label .eff { color:var(--muted); font-size:11.5px; white-space:nowrap; }
 
 	/* popovers */
 	.pop { position:absolute; z-index:20; min-width:230px; max-width:300px; padding:8px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface); box-shadow:0 18px 48px rgb(0 0 0/.55), 0 2px 6px rgb(0 0 0/.4); font-size:12.5px; transition:opacity .15s; }
@@ -119,7 +160,7 @@
 </head>
 <body>
 <header class="top">
-	<h1>Timeline: waits, drag-out, squeeze, elastic</h1>
+	<h1>Timeline: waits, drag-out, squeeze, elastic</h1><span class="hint" style="margin:0">Round 2 is at the bottom.</span>
 	<div class="tabs" role="group" aria-label="Show">
 		<button data-view="all" aria-pressed="true">Variants</button>
 		<button data-view="saved" aria-pressed="false">Saved <span id="count"></span></button>
@@ -146,8 +187,19 @@ const SCEN = () => [
 	{ id: 'lab6', code: 'MATH221/labs', color: C2.math, title: 'Lab 6', due: 14, after: ['lab5'], s: [
 		{ d: 11, t: [{ n: 'Problems 1–4', m: 60 }] }, { d: 12, t: [{ n: 'Write-up', m: 40 }] } ] },
 	{ id: 'logo', code: 'SIDE', color: C2.side, title: 'Draft logo', due: 9, after: [], s: [
-		{ d: 2, t: [{ n: 'Sketches', m: 40 }] }, { d: 3, t: [{ n: 'Pick a palette', m: 20 }] }, { d: 8, t: [{ n: 'Export', m: 25 }] } ] }
+		{ d: 2, t: [{ n: 'Sketches', m: 40 }] }, { d: 3, t: [{ n: 'Pick a palette', m: 20 }] }, { d: 8, t: [{ n: 'Export', m: 25 }] } ] },
+	{ id: 'quiz', code: 'BIO', color: '#f5b54a', title: 'Quiz prep', due: 3, after: [], s: [
+		{ d: 1, t: [{ n: 'Flashcards', m: 30 }] }, { d: 2, t: [{ n: 'Chapter 4', m: 45 }] }, { d: 4, t: [{ n: 'Practice test', m: 50 }] } ] },
+	{ id: 'read', code: 'HIST', color: '#b18cff', title: 'Reading', due: 9, after: [], s: [
+		{ d: 2, t: [{ n: 'Chapter 1', m: 30 }] }, { d: 5, t: [{ n: 'Chapter 2', m: 30 }] }, { d: 6, t: [{ n: 'Chapter 3', m: 30 }] } ] }
 ];
+const SVG_UNDO = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5h6.5a3.5 3.5 0 0 1 0 7H6"/><path d="M5.5 3.5L2.7 6.5l2.8 3"/></svg>`;
+const SVG_WARN = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6 10.6H2z"/><path d="M8 6.6v3M8 11.4v.1"/></svg>`;
+const DUE_OUT = {
+	pinch: `<svg width="14" height="30" viewBox="0 0 14 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.5L7 9l4.5-5.5"/><path d="M2.5 26.5L7 21l4.5 5.5"/></svg>`,
+	flag: `<svg width="14" height="30" viewBox="0 0 14 30" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 11v16" fill="none"/><path d="M2 3h10L7 10z" stroke-linejoin="round"/></svg>`,
+	diamond: `<svg width="14" height="30" viewBox="0 0 14 30" fill="var(--surface)" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 8.5l5 6.5-5 6.5L2 15z"/></svg>`
+};
 const ELASTIC = (over, max, k) => max * (1 - 1 / (1 + over / (k * max)));
 
 function mount(host, cfg) {
@@ -163,36 +215,66 @@ function mount(host, cfg) {
 	const total = (s) => s.t.reduce((a, t) => a + t.m, 0);
 	host.innerHTML = '';
 	host.classList.add('tl'); host.style.setProperty('--W', W + 'px'); host.style.setProperty('--N', N);
+	if (cfg.dayHead) host.classList.add('sticky', 'scroll');
+	if (cfg.wait === "greygap") host.classList.add("g2");
+	const G2 = cfg.wait === 'greygap';
 	const hd = document.createElement('div'); hd.className = 'hd';
-	hd.innerHTML = `<span></span><div class="days">${Array.from({ length: N }, (_, i) => `<span class="${(DATE0 + i - 7) % 7 > 4 ? 'we' : ''} ${i ? '' : 'now'}">${i ? DATE0 + i : 'Today'}</span>`).join('')}</div>`;
+	const tagD = cfg.dayHead ? 'button' : 'span';
+	hd.innerHTML = `<span></span><div class="days">${Array.from({ length: N }, (_, i) => `<${tagD} ${cfg.dayHead ? `data-day="${i}" aria-expanded="false" aria-label="Tasks on day ${i ? DATE0 + i : 'today'}"` : ''} class="dh ${(DATE0 + i - 7) % 7 > 4 ? 'we' : ''} ${i ? '' : 'now'}">${i ? DATE0 + i : 'Today'}</${tagD}>`).join('')}</div>`;
 	host.append(hd);
+	if (cfg.dayHead) hd.querySelectorAll('button.dh').forEach((b) => (b.onclick = () => { const open = b.getAttribute('aria-expanded') === 'true'; closePop(); if (open) return; b.setAttribute('aria-expanded', 'true'); const r = b.getBoundingClientRect(); openDay(+b.dataset.day, { clientX: r.left, clientY: r.bottom }); }));
 	const els = {}; // row id -> {trk, bar, gh, tail, ring, dots: Map, lock, chip}
 	for (const r of rows) {
 		const rw = document.createElement('div'); rw.className = 'rw';
 		const lab = document.createElement('div'); lab.className = 'lab';
-		lab.innerHTML = `<span class="t">${r.after.length ? `<button class="lockb" aria-label="Waiting on ${names(r)}">${LOCK(12)}</button>` : ''}<span>${r.title}</span></span><small>${tag(r.code, r.color)}${r.after.length ? ` · after ${names(r)}` : ''}</small>`;
+		lab.innerHTML = `<span class="t">${r.after.length ? `<button class="lockb" aria-label="Waiting on ${names(r)}">${LOCK(12)}</button>` : ''}<span>${r.title}</span></span><small>${tag(r.code, r.color)}${r.after.length ? ` · after ${names(r)}` : ''}</small><em class="rel"></em>`;
 		const trk = document.createElement('div'); trk.className = 'trk'; trk.style.setProperty('--c', r.color); trk.dataset.row = r.id;
 		trk.style.width = W * N + 'px';
 		for (let i = 0; i < N; i++) if ((DATE0 + i - 7) % 7 > 4) trk.insertAdjacentHTML('beforeend', `<i class="we" style="left:${i * W}px"></i>`);
 		trk.insertAdjacentHTML('beforeend', '<i class="today"></i><i class="hl"></i><i class="wall"></i>');
 		const lane = document.createElement('div'); lane.className = 'lane'; trk.append(lane);
 		const mk = (c) => { const e = document.createElement('i'); e.className = c; lane.append(e); return e; };
-		const e = els[r.id] = { rw, trk, lane, lab, gh: r.after.length ? mk('gh ' + (cfg.wait === 'grey' ? 'grey' : 'col' + (cfg.wait === 'dense' ? ' dense' : ''))) : null, tail: mk('tail'), bar: mk('barw ' + (cfg.work || '') + (cfg.barDrag ? ' grab' : '')), ring: mk('ring' + (cfg.squeeze === 'det' ? ' det' : '')), dots: new Map() };
+		const e = els[r.id] = { rw, trk, lane, lab, rel: lab.querySelector('.rel'), gh: r.after.length ? mk('gh ' + (cfg.wait === 'grey' || G2 ? 'grey' : 'col' + (cfg.wait === 'dense' ? ' dense' : ''))) : null, gh2: G2 && r.after.length ? mk('gh col') : null, gap: G2 && r.after.length ? mk('gap') : null, tail: mk('tail'), bar: mk('barw ' + (cfg.work || '') + (cfg.barDrag && !cfg.noGrip ? ' grab' : '')), ring: cfg.due ? null : mk('ring' + (cfg.squeeze === 'det' ? ' det' : '')), due: cfg.due ? mk('due') : null, dots: new Map() };
 		if (e.gh) e.gh.style.setProperty('--c', r.color);
+		r.baseWait = minDay(r);
 		lane.style.setProperty('--c', r.color);
 		if (r.after.length) {
 			const lb = lab.querySelector('.lockb'); let pinned = false;
-			lb.onmouseenter = () => openReqs(r, lb); lb.onmouseleave = () => !pinned && closePop();
-			lb.onclick = () => { pinned = !pinned; lb.classList.toggle('on', pinned); pinned ? openReqs(r, lb) : closePop(); };
+			// hover-intent: leaving the lock starts a short timer; entering the popover (or the lock again) cancels it, so the pointer can travel onto the list
+			const arm = () => { clearTimeout(reqT); if (!pinned) reqT = setTimeout(closePop, cfg.lockBridge ? 220 : 0); };
+			lb.onmouseenter = () => { clearTimeout(reqT); openReqs(r, lb, arm); }; lb.onmouseleave = arm;
+			lb.onclick = () => { pinned = !pinned; lb.classList.toggle('on', pinned); if (pinned) { clearTimeout(reqT); openReqs(r, lb, arm); } else closePop(); };
 		}
 		rw.append(lab, trk); host.append(rw);
 		trk.addEventListener('pointerdown', (ev) => onDown(ev, r));
 	}
-	const popHost = host; let pop = null;
-	function closePop() { pop?.remove(); pop = null; }
+	const popHost = cfg.dayHead ? host.closest('.stage') : host; let pop = null, reqT = 0;
+	function clearSel() { for (const q of rows) { const x = els[q.id]; x.rw.classList.remove('dim', 'lit'); x.bar.classList.remove('sel'); x.rel.textContent = ''; } }
+	function closePop() { clearTimeout(reqT); pop?.remove(); pop = null; clearSel(); host.querySelectorAll('.hl').forEach((h) => h.classList.remove('on')); host.querySelectorAll('.dh[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); host.querySelectorAll('.lockb.on').forEach((b) => b.classList.remove('on')); }
+	// focus leaving the popover (a press anywhere else, or Escape) closes it
+	document.addEventListener('pointerdown', (ev) => { if (pop && !pop.contains(ev.target) && !ev.target.closest('.dot, .barw, .lockb, .dh')) closePop(); }, true);
+	document.addEventListener('keydown', (ev) => ev.key === 'Escape' && closePop());
+	const snapshot = () => JSON.stringify(rows.map((q) => ({ id: q.id, due: q.due, baseWait: q.baseWait, s: q.s })));
+	function put(snap) { for (const o of JSON.parse(snap)) { const q = byId[o.id]; q.due = o.due; q.baseWait = o.baseWait; q.s = o.s; } }
+	function restore(snap) { put(snap); layout(); }
+	function goo(e, r, pts) {
+		// the neck between neighbouring bubbles: a bridge as thick as the dots when they touch, thinning as they part, gone past the reach (the pinch-off)
+		let g = e.lane.querySelector('.goo'); if (!g) { g = document.createElement('div'); g.className = 'goo'; e.lane.prepend(g); }
+		const reach = (cfg.goo === 'g8' ? 2.7 : 1.6) * W, amp = cfg.goo === 'g8' ? 8 : 6.5, xs = pts.map((p) => p.x).sort((a, b) => a - b);
+		let d = '';
+		for (let i = 0; i < xs.length - 1; i++) {
+			const a = xs[i], b = xs[i + 1], dist = b - a; if (dist < 2 || dist > reach) continue;
+			const h = amp * Math.pow(1 - Math.max(0, dist - 16) / (reach - 16), .8), m = (a + b) / 2, w = Math.min(h, 7.5);
+			d += `M${a} ${-w}C${a + dist * .3} ${-w} ${m - dist * .12} ${-h * .3} ${m} ${-h * .3}S${b - dist * .3} ${-w} ${b} ${-w}L${b} ${w}C${b - dist * .3} ${w} ${m + dist * .12} ${h * .3} ${m} ${h * .3}S${a + dist * .3} ${w} ${a} ${w}Z`;
+		}
+		g.innerHTML = `<svg width="1" height="1" style="overflow:visible;position:absolute;left:0;top:0"><path d="${d}" fill="${r.color}"/></svg>`;
+	}
+	function gooOff(e) { e.lane.querySelector('.goo')?.remove(); }
 	function place(p, x, y) { popHost.append(p); const b = popHost.getBoundingClientRect(); p.style.left = Math.max(4, Math.min(x - b.left, b.width - p.offsetWidth - 4)) + 'px'; p.style.top = y - b.top + 'px'; }
-	function openReqs(r, anchor) {
+	function openReqs(r, anchor, arm) {
 		closePop(); pop = document.createElement('div'); pop.className = 'pop';
+		if (cfg.lockBridge) { pop.onmouseenter = () => clearTimeout(reqT); pop.onmouseleave = arm; }
+		for (const a of r.after) if (byId[a]) els[a].rw.classList.add('lit');
 		const open = r.after.map((a) => byId[a]).filter((b) => b && lastWork(b) >= minDay(r) - 1 && waitEnd(r) === lastWork(b));
 		pop.innerHTML = `<h5>Waits on</h5><ul class="reqs">${r.after.map((a) => `<li class="${byId[a] && lastWork(byId[a]) < 0 ? 'met' : ''}">${LOCK(12)}<span class="nm">${byId[a]?.title}</span><span class="m">not done yet</span></li>`).join('')}</ul>`;
 		const b = anchor.getBoundingClientRect(); place(pop, b.left, b.bottom + 6);
@@ -204,11 +286,23 @@ function mount(host, cfg) {
 			const e = els[r.id];
 			const sd = r.s.map((s) => s.d), first = sd.length ? Math.min(...sd) : r.due, lw = sd.length ? Math.max(...sd) : r.due;
 			const cx = (d) => (d + 0.5) * W;
-			if (e.gh) { e.gh.style.width = (cfg.wait === 'grey' ? Math.min(first, minDay(r)) : minDay(r)) * W + 'px'; if (cfg.wait !== 'grey') e.gh.style.left = '0px'; }
+			if (G2 && e.gh) {
+				// grey while the blocker is not done; a coloured hatch for days a later-pushed blocker adds; then a dashed run in the item's colour until its work starts
+				const base = Math.min(r.baseWait, minDay(r));
+				e.gh.style.width = base * W + 'px';
+				e.gh2.style.left = base * W + 'px'; e.gh2.style.width = Math.max(0, minDay(r) - base) * W + 'px';
+				e.gap.style.left = minDay(r) * W + 'px'; e.gap.style.width = Math.max(0, cx(first) - minDay(r) * W) + 'px';
+			} else if (e.gh) { e.gh.style.width = (cfg.wait === 'grey' ? Math.min(first, minDay(r)) : minDay(r)) * W + 'px'; if (cfg.wait !== 'grey') e.gh.style.left = '0px'; }
 			e.bar.style.left = cx(first) + 'px'; e.bar.style.width = Math.max(0, (lw - first) * W) + 'px';
-			const tailOn = cfg.squeeze && r.due > lw;
+			const tailOn = (cfg.squeeze || cfg.due) && r.due > lw;
 			e.tail.style.left = cx(lw) + 'px'; e.tail.style.width = tailOn ? (r.due - lw) * W + 'px' : '0px';
-			e.ring.style.left = cx(r.due) + 'px';
+			if (e.ring) e.ring.style.left = cx(r.due) + 'px';
+			if (e.due) {
+				// the expected date: a small filled dot while it falls within the work, a pinch / flag / diamond when the work ends before it
+				const inside = r.due >= first && r.due <= lw;
+				e.due.className = 'due ' + (inside ? 'in' : 'out'); e.due.innerHTML = inside ? '' : DUE_OUT[cfg.due] || DUE_OUT.pinch;
+				e.due.style.left = cx(r.due) + 'px'; e.due.setAttribute('aria-label', `${r.title} expected ${DAYNAMES[r.due % 7]} Dec ${DATE0 + r.due}`);
+			}
 			const seen = new Set();
 			for (const s of r.s) {
 				seen.add(s.id);
@@ -259,12 +353,12 @@ function mount(host, cfg) {
 	let drag = null;
 	function onDown(ev, r) {
 		if (ev.button) return;
-		const e = els[r.id], t = ev.target.closest('.dot, .barw');
+		const e = els[r.id], t = ev.target.closest('.dot, .barw, .due');
 		if (ev.target.closest('.pop')) return;
 		const x0 = ev.clientX, y0 = ev.clientY;
-		const kind = t?.classList.contains('dot') ? 'dot' : t?.classList.contains('barw') ? 'bar' : 'day';
-		if (kind === 'bar' && !cfg.barDrag && !cfg.barPop) return;
-		const sid = t?.dataset.sid; drag = { r, kind, sid, x0, y0, moved: false, dx: 0, day0: kind === 'dot' ? r.s.find((s) => s.id === sid).d : dayAt(e.trk, x0), lim: minDay(r), el: t };
+		const kind = t?.classList.contains('dot') ? 'dot' : t?.classList.contains('barw') ? 'bar' : t?.classList.contains('due') ? 'due' : 'day';
+		if (kind === 'bar' && !cfg.barDrag && !cfg.barPop && !cfg.barSelect) return;
+		const sid = t?.dataset.sid; drag = { r, kind, sid, x0, y0, moved: false, dx: 0, day0: kind === 'dot' ? r.s.find((s) => s.id === sid).d : dayAt(e.trk, x0), lim: minDay(r), el: t, snap: snapshot() };
 		e.trk.setPointerCapture(ev.pointerId);
 		const move = (m) => {
 			drag.dx = m.clientX - x0;
@@ -272,6 +366,15 @@ function mount(host, cfg) {
 			if (!drag.moved) return;
 			if (kind === 'day') return;
 			closePop();
+			if (kind === 'due') {
+				// the expected date can't end before the last task: past that it pulls like an elastic
+				const lim = lastWork(r), wanted = r.due + drag.dx / W; let px = drag.dx;
+				if (wanted < lim) { const E = cfg.elastic || { max: .8, k: .65 }; px = (lim - r.due) * W - ELASTIC((lim - wanted) * W, E.max * W, E.k); }
+				drag.target = Math.max(lim, Math.min(N - 1, Math.round(wanted)));
+				drag.el.classList.add('dragging'); drag.el.style.transform = `translateX(${px}px)`;
+				e.trk.querySelectorAll('.hl').forEach((h) => { h.style.left = drag.target * W + 'px'; h.classList.add('on'); });
+				return;
+			}
 			const s = kind === 'dot' ? r.s.find((q) => q.id === sid) : null;
 			const base = kind === 'dot' ? s.d : Math.min(...r.s.map((q) => q.d));
 			const wanted = base + drag.dx / W;
@@ -282,7 +385,8 @@ function mount(host, cfg) {
 			if (kind === 'dot') {
 				drag.el.classList.add('dragging'); drag.el.style.transform = `translateX(${px}px)`;
 				e.trk.querySelectorAll('.hl').forEach((h) => { h.style.left = drag.target * W + 'px'; h.classList.add('on'); });
-				// squeeze: an end dot pulled inward draws the sessions it passes over along with it
+				if (cfg.peel === 'blob') goo(e, r, r.s.map((q) => ({ x: (q.d + .5) * W + (q === s ? px : 0) })));
+					// squeeze: an end dot pulled inward draws the sessions it passes over along with it
 				const lo = Math.min(...r.s.map((q) => q.d)), hi = Math.max(...r.s.map((q) => q.d));
 				for (const q of r.s) {
 					const el = e.dots.get(q.id); if (q === s) continue;
@@ -291,7 +395,7 @@ function mount(host, cfg) {
 				}
 			} else {
 				e.bar.classList.add('dragging'); const sh = px;
-				e.bar.style.transform = `translateX(${sh}px)`; e.ring.style.transform = `translateX(${sh}px)`;
+				e.bar.style.transform = `translateX(${sh}px)`; if (e.ring) e.ring.style.transform = `translateX(${sh}px)`;
 				e.dots.forEach((d) => { d.classList.add('dragging'); d.style.transform = `translateX(${sh}px)`; });
 				e.trk.querySelectorAll('.hl').forEach((h) => h.classList.remove('on'));
 			}
@@ -304,9 +408,11 @@ function mount(host, cfg) {
 			e.trk.querySelectorAll('.hl').forEach((h) => h.classList.remove('on'));
 			if (!d.moved) { click(d, ev); return; }
 			if (d.kind === 'day') return;
+			if (d.kind === 'due') { d.el.classList.remove('dragging'); d.el.style.transform = ''; r.due = d.target; layout(); return; }
+			gooOff(e);
 			// release: the data moves, the elements spring and glide to it
 			e.dots.forEach((x) => { x.classList.remove('dragging', 'pull'); x.classList.add('sprung'); });
-			e.bar.classList.remove('dragging'); e.bar.style.transform = ''; e.ring.style.transform = '';
+			e.bar.classList.remove('dragging'); e.bar.style.transform = ''; if (e.ring) e.ring.style.transform = '';
 			if (d.kind === 'dot') {
 				const s = r.s.find((q) => q.id === d.sid);
 				const lo = Math.min(...r.s.map((q) => q.d)), hi = Math.max(...r.s.map((q) => q.d));
@@ -316,9 +422,9 @@ function mount(host, cfg) {
 				if (!toMerge.length) { const o = r.s.find((q) => q !== s && q.d === s.d); if (o) { o.t.push(...s.t); r.s.splice(r.s.indexOf(s), 1); } }
 			} else {
 				const by = d.target - Math.min(...r.s.map((q) => q.d));
-				r.s.forEach((q) => (q.d += by)); if (r.due < Math.max(...r.s.map((q) => q.d))) r.due = Math.max(...r.s.map((q) => q.d));
+				r.s.forEach((q) => (q.d += by)); if (!cfg.due && r.due < Math.max(...r.s.map((q) => q.d))) r.due = Math.max(...r.s.map((q) => q.d));
 			}
-			layout(); afterMove(r);
+			layout(); afterMove(r, d.snap);
 			setTimeout(() => e.dots.forEach((x) => x.classList.remove('sprung')), 500);
 		};
 		e.trk.addEventListener('pointermove', move); e.trk.addEventListener('pointerup', up); e.trk.addEventListener('pointercancel', up);
@@ -326,6 +432,7 @@ function mount(host, cfg) {
 	function click(d, ev) {
 		const r = d.r, e = els[r.id]; closePop();
 		if (d.kind === 'dot' && cfg.popover) openNode(r, d.sid, e.dots.get(d.sid));
+		else if (d.kind === 'bar' && cfg.barSelect) selectBar(r);
 		else if (d.kind === 'bar' && cfg.barPop) openBar(r, e.bar, ev);
 		else if (d.kind === 'day' && cfg.dayPop) openDay(d.day0, ev);
 	}
@@ -347,7 +454,22 @@ function mount(host, cfg) {
 		pop.innerHTML = `<h5><span>${r.title} · all tasks</span><span class="num">${fmt(r.s.reduce((a, s) => a + total(s), 0))}</span></h5>` + days.map((d) => { const s = r.s.find((q) => q.d === d); return `<div class="grp"><div class="cd" style="--c:${r.color}">Dec ${DATE0 + d}<span class="num" style="margin-left:auto">${fmt(total(s))}</span></div><ul>${s.t.map((t, i) => row(0, r, s.id, i, t)).join('')}</ul></div>`; }).join('');
 		const b = anchor.getBoundingClientRect(); place(pop, b.left, b.bottom + 12); bind(pop);
 	}
-	function openDay(day, ev) {
+	function selectBar(r) {
+			// select the bar: its tasks by day then project, and the items it waits on or blocks lit up
+			closePop();
+			const upR = r.after.map((a) => byId[a]).filter(Boolean), down = rows.filter((q) => q.after.includes(r.id)), related = upR.length || down.length;
+			for (const q of rows) { const x = els[q.id], rel = q === r || upR.includes(q) || down.includes(q); x.rw.classList.toggle('dim', !!related && !rel); if (q !== r && rel) { x.rw.classList.add('lit'); x.rel.textContent = upR.includes(q) ? `${r.title} waits on this` : `waits on ${r.title}`; } }
+			els[r.id].bar.classList.add('sel');
+			const days = [...new Set(r.s.map((s) => s.d))].sort((a, b) => a - b);
+			pop = document.createElement('div'); pop.className = 'pop';
+			const dep = (q, verb) => `<div class="dep"><b>${q.title}</b><span class="m">${verb} Dec ${DATE0 + (verb === 'ends' ? lastWork(q) : Math.min(...q.s.map((z) => z.d)))}</span></div>`;
+			pop.innerHTML = `<h5><span>${r.title} · all tasks</span><span class="num">${fmt(r.s.reduce((a, s) => a + total(s), 0))}</span></h5>`
+				+ (upR.length ? `<h6>Waits on</h6>${upR.map((q) => dep(q, 'ends')).join('')}` : '') + (down.length ? `<h6>Blocks</h6>${down.map((q) => dep(q, 'starts')).join('')}` : '')
+				+ days.map((d) => { const s = r.s.find((q) => q.d === d); return `<div class="grp"><div class="cd" style="--c:${r.color};display:flex">${DAYNAMES[d % 7]} Dec ${DATE0 + d}<span class="num" style="margin-left:auto">${fmt(total(s))}</span></div><div style="padding:2px 4px">${tag(r.code, r.color)}</div><ul>${s.t.map((t, i) => row(0, r, s.id, i, t)).join('')}</ul></div>`; }).join('');
+			const b = els[r.id].bar.getBoundingClientRect(); place(pop, b.left, b.bottom + 12); bind(pop);
+		}
+		function openDay(day, ev) {
+			host.querySelectorAll('.hl').forEach((h) => { h.style.left = day * W + 'px'; h.classList.add('on'); });
 		const list = rows.flatMap((r) => r.s.filter((s) => s.d === day).map((s) => ({ r, s })));
 		const projects = [...new Set(list.map((x) => x.r.code))];
 		pop = document.createElement('div'); pop.className = 'pop';
@@ -356,54 +478,95 @@ function mount(host, cfg) {
 		place(pop, ev.clientX - 20, ev.clientY + 14); bind(pop);
 	}
 	function peel(ev, li, p) {
-		const r = byId[li.dataset.r], sid = li.dataset.sid, ti = +li.dataset.ti, e = els[r.id];
-		const s = r.s.find((q) => q.id === sid), single = s.t.length === 1;
-		const sx = ev.clientX, sy = ev.clientY; let started = false, f, tl, target = s.d;
-		const srcEl = e.dots.get(sid);
-		const mv = (m) => {
-			if (!started && Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return;
-			if (!started) {
-				started = true; li.classList.add('src'); p.classList.add('fade');
-				f = document.createElement('i'); f.className = 'fdot'; f.style.setProperty('--c', r.color); document.body.append(f);
-				if (cfg.peel === 'split' && !single) { srcEl.classList.add('shrunk'); tl = document.createElement('i'); tl.className = 'tetherl'; tl.style.setProperty('--c', r.color); document.body.append(tl); }
-				if (single) srcEl.classList.add('dragging');
-			}
-			const rect = e.trk.getBoundingClientRect(), tx = Math.max(rect.left, Math.min(rect.right - 1, m.clientX));
-			const wantedDay = (m.clientX - rect.left) / W - .5, v = visual(r, 0, wantedDay);
-			target = Math.max(minDay(r), Math.min(N - 1, Math.round(wantedDay)));
-			const cy = rect.top + rect.height / 2;
-			const fx = v.tension > 0 ? rect.left + (minDay(r) + .5) * W + v.off : m.clientX;
-			f.style.left = fx + 'px'; f.style.top = (m.clientY * .25 + cy * .75) + 'px';
-			if (single) srcEl.style.transform = `translateX(${fx - (rect.left + (s.d + .5) * W)}px)`;
-			e.trk.querySelectorAll('.hl').forEach((h) => { h.style.left = target * W + 'px'; h.classList.add('on'); });
-			if (tl) { const a = srcEl.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2, dx = fx - ax, dy = parseFloat(f.style.top) - ay; tl.style.left = ax + 'px'; tl.style.top = ay + 'px'; tl.style.width = Math.hypot(dx, dy) + 'px'; tl.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`; }
-			setHeld(r, v.tension, 0, (minDay(r) + .5) * W + v.off - 20);
-		};
-		const up = () => {
-			removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
-			if (!started) return;
-			f.remove(); tl?.remove(); setHeld(r, 0); e.trk.querySelectorAll('.hl').forEach((h) => h.classList.remove('on'));
-			srcEl.classList.remove('shrunk', 'dragging'); srcEl.classList.add('sprung'); srcEl.style.transform = '';
-			closePop();
-			if (target !== s.d) { single ? merge(r, sid, target) : merge(r, sid, target, ti); }
-			layout(); afterMove(r); setTimeout(() => e.dots.forEach((x) => x.classList.remove('sprung')), 500);
-		};
-		addEventListener('pointermove', mv); addEventListener('pointerup', up);
-	}
+			// the task is pulled out of its dot along the line only (never up or down); in blob mode the two dots are joined by a stretching neck that pinches off
+			const r = byId[li.dataset.r], sid = li.dataset.sid, ti = +li.dataset.ti, e = els[r.id];
+			const s = r.s.find((q) => q.id === sid), single = s.t.length === 1, blob = cfg.peel === 'blob';
+			const share = s.t[ti].m / total(s), snap = snapshot();
+			const sx = ev.clientX, sy = ev.clientY; let started = false, f, tl, target = s.d, fxl = (s.d + .5) * W;
+			const srcEl = e.dots.get(sid);
+			const mv = (m) => {
+				if (!started && Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return;
+				if (!started) {
+					started = true; li.classList.add('src'); p.classList.add('fade');
+					f = document.createElement('i'); f.className = 'fdot' + (blob ? ' inlane' : ''); f.style.setProperty('--c', r.color);
+					if (blob) { e.lane.append(f); f.style.left = fxl + 'px'; } else document.body.append(f);
+					if (cfg.peel === 'split' && !single) { srcEl.classList.add('shrunk'); tl = document.createElement('i'); tl.className = 'tetherl'; tl.style.setProperty('--c', r.color); document.body.append(tl); }
+					if (single) srcEl.classList.add('dragging');
+					if (blob && !single) srcEl.classList.add('dragging');
+				}
+				const rect = e.trk.getBoundingClientRect(), wantedDay = (m.clientX - rect.left) / W - .5, v = visual(r, 0, wantedDay);
+				target = Math.max(minDay(r), Math.min(N - 1, Math.round(wantedDay)));
+				const xl = Math.max(W / 2, Math.min(N * W - W / 2, m.clientX - rect.left));
+				fxl = v.tension > 0 ? (minDay(r) + .5) * W + v.off : xl;
+				if (blob) {
+					f.style.left = fxl + 'px';
+					const home = (s.d + .5) * W;
+					if (single) srcEl.style.transform = `translateX(${fxl - home}px)`;
+					else { srcEl.style.transform = `scale(${1 - .4 * share})`; f.style.transform = `scale(${.7 + .6 * share})`; }
+					goo(e, r, [...r.s.map((q) => ({ x: (q.d + .5) * W + (q === s && single ? fxl - home : 0) })), ...(single ? [] : [{ x: fxl }])]);
+				} else {
+					const cy = rect.top + rect.height / 2, fx = rect.left + fxl;
+					f.style.left = fx + 'px'; f.style.top = (cy) + 'px';
+					if (single) srcEl.style.transform = `translateX(${fxl - (s.d + .5) * W}px)`;
+					if (tl) { const a = srcEl.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2, dx = fx - ax, dy = cy - ay; tl.style.left = ax + 'px'; tl.style.top = ay + 'px'; tl.style.width = Math.hypot(dx, dy) + 'px'; tl.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`; }
+				}
+				e.trk.querySelectorAll('.hl').forEach((h) => { h.style.left = target * W + 'px'; h.classList.add('on'); });
+				setHeld(r, v.tension, 0, fxl - 20);
+			};
+			const up = () => {
+				removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+				if (!started) return;
+				setHeld(r, 0); e.trk.querySelectorAll('.hl').forEach((h) => h.classList.remove('on'));
+				closePop();
+				const finish = () => {
+					f.remove(); tl?.remove(); gooOff(e);
+					srcEl.classList.remove('shrunk', 'dragging'); srcEl.classList.add('sprung'); srcEl.style.transform = '';
+					if (target !== s.d) { single ? merge(r, sid, target) : merge(r, sid, target, ti); }
+					layout(); afterMove(r, snap); setTimeout(() => e.dots.forEach((x) => x.classList.remove('sprung')), 500);
+				};
+				if (blob) {
+					// the new dot glides onto its day and the necks pull the two bubbles into one
+					f.classList.add('settle'); f.style.left = (target + .5) * W + 'px';
+					const xs = r.s.filter((q) => !(single && q === s)).map((q) => ({ x: (q.d + .5) * W }));
+					goo(e, r, [...xs, { x: (target + .5) * W }]);
+					setTimeout(finish, 320);
+				} else finish();
+			};
+			addEventListener('pointermove', mv); addEventListener('pointerup', up);
+		}
 
-	// ---- a requirement moved later: the dependents' hatch grows, then "Replan around it?" ----
+		// ---- a requirement moved later: the dependents' hatch grows, then "Replan around it?" ----
 	function preview(r, kind, s, base, wanted) {
 		const newEnd = kind === 'dot' ? Math.max(wanted + (lastWork(r) - s.d) * (s.d === lastWork(r) ? 0 : 0), s.d === lastWork(r) ? wanted : lastWork(r)) : lastWork(r) + (wanted - base);
-		for (const q of rows) if (q.after.includes(r.id)) { const e = els[q.id]; const w = Math.max(minDay(q), Math.round(newEnd) + 1); e.gh.style.transition = 'none'; e.gh.style.width = w * W + 'px'; e.dots.forEach((d, id) => d.classList.toggle('conflict', q.s.find((z) => z.id === id).d < w)); }
+		for (const q of rows) if (q.after.includes(r.id)) {
+				const e = els[q.id]; const w = Math.max(minDay(q), Math.round(newEnd) + 1);
+				if (G2) {
+					// the grey stays where the blocker was; the days it is pushed over fill with the item's own colour, and the dashed run shrinks
+					const first = Math.min(...q.s.map((z) => z.d)); e.gh2.style.transition = e.gap.style.transition = 'none';
+					e.gh2.style.left = q.baseWait * W + 'px'; e.gh2.style.width = Math.max(0, w - q.baseWait) * W + 'px';
+					e.gap.style.left = w * W + 'px'; e.gap.style.width = Math.max(0, (first + .5) * W - w * W) + 'px';
+				} else { e.gh.style.transition = 'none'; e.gh.style.width = w * W + 'px'; }
+				e.dots.forEach((d, id) => d.classList.toggle('conflict', q.s.find((z) => z.id === id).d < w));
+			}
 	}
-	function afterMove(r) {
-		const deps = rows.filter((q) => q.after.includes(r.id));
-		for (const q of deps) els[q.id].gh.style.transition = '';
+	function afterMove(r, snap) {
+			const deps = rows.filter((q) => q.after.includes(r.id));
+			for (const q of deps) { const x = els[q.id]; x.gh.style.transition = ''; if (x.gh2) x.gh2.style.transition = x.gap.style.transition = ''; }
 		if (!cfg.push || !deps.length) return;
 		if (!deps.some((q) => q.s.some((z) => z.d < minDay(q)))) return;
-		askReplan(r, deps);
-	}
-	function replan(mode, r) {
+		askReplan(r, deps, snap);
+		}
+		function replan(mode, r) {
+			replanCore(mode, r);
+			if (mode !== 'none') rows.forEach((q) => (q.baseWait = minDay(q)));
+			layout();
+		}
+		function effect(mode, r) {
+			// how many sessions this choice would move, without doing it
+			const before = snapshot(), d0 = new Map(); rows.forEach((q) => q.s.forEach((z) => d0.set(z.id, z.d)));
+			replanCore(mode, r); let n = 0; rows.forEach((q) => q.s.forEach((z) => d0.get(z.id) !== z.d && n++)); put(before); return n;
+		}
+		function replanCore(mode, r) {
 		const order = []; const visit = (x) => rows.filter((q) => q.after.includes(x.id)).forEach((q) => { order.push(q); visit(q); }); visit(r);
 		for (const q of order) {
 			const lim = minDay(q), sorted = [...q.s].sort((a, b) => a.d - b.d);
@@ -412,15 +575,32 @@ function mount(host, cfg) {
 			if (mode === 'none') continue;
 			const shift = lim - Math.min(...move.map((z) => z.d)); move.forEach((z) => (z.d += shift));
 			q.due = Math.max(q.due, ...q.s.map((z) => z.d));
+			}
 		}
-		layout();
-	}
-	function askReplan(r, deps) {
-		closePop();
+		function askReplan(r, deps, snap) {
+			closePop();
 		const opts = [['keep', 'Move the rest after it', 'Days you pinned by hand stay where they are.'], ['all', 'Move everything after it', 'Pinned days too; the same gaps as before.'], ['none', 'Leave them', 'Keep the hatch and the lock; I’ll sort it out.']];
 		const body = (kind) => `<div class="rp"><h4>${r.title} now ends after ${deps.map((d) => d.title).join(' and ')} start${deps.length > 1 ? '' : 's'}</h4><p>Replan around it?</p>${opts.map((o, i) => `<label><input type="radio" name="rp${uid}" value="${o[0]}" ${i === 0 ? 'checked' : ''}><span>${o[1]}<small>${o[2]}</small></span></label>`).join('')}<div class="act"><button class="btn" data-no>No</button><button class="btn pri" data-ok>Replan</button></div></div>`;
 		const wire = (box, done) => { box.querySelector('[data-ok]').onclick = () => { replan(box.querySelector('input:checked').value, r); done(); }; box.querySelector('[data-no]').onclick = done; };
-		if (cfg.push === 'dialog') {
+		if (cfg.push === 'sheet' || cfg.push === 'sheet2') {
+				const eff = Object.fromEntries(opts.map((o) => [o[0], effect(o[0], r)]));
+				const lbl = (k) => (eff[k] ? `${eff[k]} session${eff[k] > 1 ? 's' : ''} move` : 'nothing moves');
+				const short = { keep: 'Keep my pins', all: 'Move everything', none: 'Leave them' };
+				const t = document.createElement('div'); t.className = 'pop sheet'; t.setAttribute('role', 'dialog'); t.setAttribute('aria-label', 'Replan around it?');
+				const head = `<div class="sh-top"><span class="sh-ic">${SVG_WARN}</span><div><b>${r.title} now ends Dec ${DATE0 + lastWork(r)}</b><p>${deps.map((d) => d.title).join(' and ')} would start before that. Replan around it?</p></div><button class="ico" data-undo aria-label="Undo the move" title="Undo the move">${SVG_UNDO}</button></div>`;
+				const acts = `<div class="act"><button class="btn" data-no>No</button><button class="btn pri" data-ok>Replan</button></div>`;
+				if (cfg.push === 'sheet') t.innerHTML = head + `<div class="seg" role="radiogroup">${opts.map((o, i) => `<label><input type="radio" name="rp${uid}" value="${o[0]}" ${i === 0 ? 'checked' : ''}>${short[o[0]]}</label>`).join('')}</div><p class="sh-desc"></p>` + acts;
+				else t.innerHTML = head + `<div class="opt2">${opts.map((o, i) => `<label><input class="hid" type="radio" name="rp${uid}" value="${o[0]}" ${i === 0 ? 'checked' : ''}><i class="r"></i><span class="t">${o[1]}<small>${o[2]}</small></span><span class="eff num">${lbl(o[0])}</span></label>`).join('')}</div>` + acts;
+				const desc = () => { const d = t.querySelector('.sh-desc'); if (d) { const k = t.querySelector('input:checked').value; d.textContent = `${opts.find((o) => o[0] === k)[2]} ${lbl(k)}.`; } };
+				t.addEventListener('change', desc); desc();
+				host.parentElement.append(t);
+				const done = () => { t.remove(); removeEventListener('keydown', esc); }, esc = (k) => k.key === 'Escape' && done();
+				addEventListener('keydown', esc);
+				t.querySelector('[data-ok]').onclick = () => { replan(t.querySelector('input:checked').value, r); done(); };
+				t.querySelector('[data-no]').onclick = done;
+				t.querySelector('[data-undo]').onclick = () => { restore(snap); done(); };
+				t.querySelector('input:checked').focus({ preventScroll: true });
+			} else if (cfg.push === 'dialog') {
 			const w = document.createElement('div'); w.className = 'dlgwrap'; w.innerHTML = `<div class="pop">${body()}</div>`; host.parentElement.append(w); wire(w, () => w.remove());
 		} else if (cfg.push === 'toast') {
 			const t = document.createElement('div'); t.className = 'pop toast';
@@ -431,7 +611,8 @@ function mount(host, cfg) {
 			const b = els[r.id].trk.getBoundingClientRect(); place(pop, b.left + (Math.max(...r.s.map((s) => s.d)) - 3) * W, b.bottom + 6); wire(pop, closePop);
 		}
 	}
-	host.closest('.stage')?.querySelector('.reset')?.addEventListener('click', () => { host.closest('.stage').querySelectorAll('.dlgwrap,.toast').forEach((x) => x.remove()); mount(host, cfg); });
+	if (String(cfg.push).startsWith('sheet')) host.style.marginBottom = '200px';
+	host.closest('.stage')?.querySelector('.reset')?.addEventListener('click', () => { host.closest('.stage').querySelectorAll('.dlgwrap,.toast,.sheet').forEach((x) => x.remove()); mount(host, cfg); });
 }
 
 // ---- variants. Round N is appended; nothing is removed here. ----------------------------------------
@@ -457,7 +638,20 @@ const V = [
 
 { id:'r1', round:1, group:'7 · A requirement moved later: replan around it?', sub:'Drag Essay’s last dot (or its bar) right, past Dec 14.', title:'R1 · Anchored popover under the moved route', note:'Lab 5 and Lab 6 get the coloured hatch up to where Essay now ends, and the sessions caught under it show a red ring. On the drop, a popover opens under Essay’s route with three exclusive choices and Replan / No.', live:{ rows:['essay','lab5','lab6'], wait:'col', barDrag:true, push:'pop' }, hint:'Pinned sessions have a small lime dot (Essay Dec 10, Lab 5 Dec 15).' },
 { id:'r2', round:1, group:'7 · A requirement moved later: replan around it?', title:'R2 · Dialog', note:'A small centred dialog over a dimmed timeline. Most deliberate; it interrupts. Same three choices and buttons.', live:{ rows:['essay','lab5','lab6'], wait:'col', barDrag:true, push:'dialog' }, hint:'' },
-{ id:'r3', round:1, group:'7 · A requirement moved later: replan around it?', title:'R3 · Toast with the choices inline', note:'A bar at the bottom of the chart with the three choices as chips; the timeline stays fully visible and the hatch keeps showing while you decide. Lightest; the choices are terse.', live:{ rows:['essay','lab5','lab6'], wait:'col', barDrag:true, push:'toast' }, hint:'' }
+{ id:'r3', round:1, group:'7 · A requirement moved later: replan around it?', title:'R3 · Toast with the choices inline', note:'A bar at the bottom of the chart with the three choices as chips; the timeline stays fully visible and the hatch keeps showing while you decide. Lightest; the choices are terse.', live:{ rows:['essay','lab5','lab6'], wait:'col', barDrag:true, push:'toast' }, hint:'' },
+
+// ---------------- Round 2 (your feedback on round 1). Everything below is appended; round 1 and your Saved cards are untouched. ----------------
+{ id:'w4', round:2, group:'Round 2 · A · Waiting bar: grey wait, dashed slack, a lock that stays open', sub:'Hover the red lock, then move onto the list: it stays. Click the lock to keep it open; click elsewhere or press Esc to close.', title:'W4 · Grey hatch, dashed run in the item’s colour, then the bar', note:'Grey hatch while the blocker is not done; from the day it ends, a dashed line in the item’s own colour runs to where its work starts; then the solid bar. The lock and its list are one popover: a 220 ms grace delay lets the pointer travel from the lock onto the list without it closing, so there is no separate tooltip logic. Hovering also lights the rows it waits on.', live:{ rows:['essay','lab5','lab6'], wait:'greygap', lockBridge:true, due:'pinch', barDrag:true, noGrip:true }, hint:'Lab 5 has a dashed run on Dec 14–15 (slack); Lab 6 starts right after Lab 5 ends.' },
+{ id:'d3', round:2, group:'Round 2 · B · Dragging a task out: a bubble that splits and merges', sub:'Click a dot with a number, drag a task along the line. It only moves sideways.', title:'D3 · Soft bubble: the dot divides, a neck stretches, then pinches off', note:'Mitosis on the line: the source dot shrinks by the task’s share while the new dot grows; a soft neck joins them and thins as you pull. Drop on a day that has a dot and the two bubbles flow into one. The pointer’s up and down movement is ignored, so it stays on the route. A task alone in its dot makes the dot itself the bubble.', live:{ rows:['essay','lab5'], wait:'greygap', lockBridge:true, due:'pinch', popover:true, peel:'blob', goo:'g5', elastic:{ max:.8, k:.65, band:true } }, hint:'Essay, Dec 9 has two tasks. Drag one onto Dec 10 (a dot is there) to see the merge.' },
+{ id:'d4', round:2, group:'Round 2 · B · Dragging a task out: a bubble that splits and merges', title:'D4 · Lava lamp: a longer, stickier neck', note:'Same behaviour with a heavier blur: the neck holds on for up to about two days of travel and breaks late, like wax. More dramatic; less precise about where the bridge ends.', live:{ rows:['essay','lab5'], wait:'greygap', lockBridge:true, due:'pinch', popover:true, peel:'blob', goo:'g8', elastic:{ max:.8, k:.65, band:true } }, hint:'' },
+{ id:'y2', round:2, group:'Round 2 · C · The day header stays put and opens the day', sub:'Scroll the chart; the header stays. Click a day number: its tasks by project. Click elsewhere to close.', title:'Y2 · Sticky day header; click a day to see it', note:'The day numbers stick to the top as you scroll through the rows and become buttons. Clicking one opens that day’s tasks grouped by project (each draggable as before) and tints the whole column; it closes as soon as focus goes anywhere else, or on Esc. Clicking the chart itself does nothing.', live:{ rows:['essay','lab5','lab6','logo','quiz','read'], wait:'greygap', lockBridge:true, due:'pinch', dayHead:true, popover:true, dayPop:true, peel:'blob', goo:'g5', elastic:{ max:.8, k:.65, band:true } }, hint:'Scroll inside the chart, then click Dec 9 or Dec 10.' },
+{ id:'u1', round:2, group:'Round 2 · D · The expected date: small dot inside the work, a marker outside', sub:'Drag the marker to move the date. It can’t go before the last task (it pulls like an elastic). Drag a bar: the date stays.', title:'U1 · Pinch arrows', note:'Inside the work (Quiz prep) the date is a small filled dot hanging under the line, smaller than a task dot. Outside it (the work ends before the date) two chevrons point at the day from above and below, with the dotted line running to them. The bar and dots move; the date does not.', live:{ rows:['essay','logo','quiz'], wait:'greygap', due:'pinch', barDrag:true, noGrip:true, squeeze:'tail', elastic:{ max:.8, k:.65, band:true } }, hint:'Quiz prep’s date is inside its work; Essay and Draft logo end early, so theirs is outside.' },
+{ id:'u2', round:2, group:'Round 2 · D · The expected date: small dot inside the work, a marker outside', title:'U2 · Flag', note:'Outside the work the date is a thin post with a small downward pennant. Reads as a deadline flag; the tail dots run into the post.', live:{ rows:['essay','logo','quiz'], wait:'greygap', due:'flag', barDrag:true, noGrip:true, squeeze:'tail', elastic:{ max:.8, k:.65, band:true } }, hint:'' },
+{ id:'u3', round:2, group:'Round 2 · D · The expected date: small dot inside the work, a marker outside', title:'U3 · Diamond', note:'A hollow diamond, the usual milestone shape. Quietest of the three, but it looks most like a task node.', live:{ rows:['essay','logo','quiz'], wait:'greygap', due:'diamond', barDrag:true, noGrip:true, squeeze:'tail', elastic:{ max:.8, k:.65, band:true } }, hint:'' },
+{ id:'b2', round:2, group:'Round 2 · E · Select a bar', sub:'Click a bar between its dots (don’t drag). Click elsewhere or press Esc to deselect.', title:'B2 · Selected bar: tasks by day then project, dependencies lit', note:'The bar gets a halo and a popover opens: the items it waits on and the ones it blocks (with the day they end or start), then every task grouped by day and then project, draggable. Rows that aren’t related fade; related rows are tinted and say how they are linked. The grip marks are gone, and dragging the bar leaves the expected date where it is.', live:{ rows:['essay','lab5','lab6','logo'], wait:'greygap', lockBridge:true, due:'pinch', barDrag:true, noGrip:true, barSelect:true, popover:true, peel:'blob', goo:'g5', squeeze:'tail', elastic:{ max:.8, k:.65, band:true } }, hint:'Try Lab 5 (it waits on Essay and blocks Lab 6).' },
+{ id:'e4', round:2, group:'Round 2 · F · Elastic at 0.8 of a day', sub:'Drag Lab 5 (a dot, or the bar) left into the hatch.', title:'E4 · Soft elastic, 0.8 day, thinning band', note:'Your pick from round 1 with the maximum stretch set to 0.8 of a day. The red band thins as it stretches, the lock chip says what it is waiting for, and release springs it back to the first allowed day.', live:{ rows:['essay','lab5'], wait:'greygap', lockBridge:true, due:'pinch', barDrag:true, noGrip:true, elastic:{ max:.8, k:.65, band:true } }, hint:'' },
+{ id:'r4', round:2, group:'Round 2 · G · Replan around it? (toast, redesigned, with undo)', sub:'Drag Essay’s last dot or its bar to the right, past Dec 14.', title:'R4 · Sheet with a segmented choice and an undo button', note:'A docked sheet at the bottom: an icon, what happened ("Essay now ends …") and who is affected, an undo button (the arrow icon) that puts everything back, a segmented choice with one line under it explaining the selected choice and how many sessions would move, then No and Replan. The grey stays where Essay used to end; the days it was pushed over fill with Lab 5’s colour, and the dashed run shrinks. Esc is No.', live:{ rows:['essay','lab5','lab6'], wait:'greygap', due:'pinch', barDrag:true, noGrip:true, push:'sheet' }, hint:'Pinned sessions have a small lime dot.' },
+{ id:'r5', round:2, group:'Round 2 · G · Replan around it? (toast, redesigned, with undo)', title:'R5 · Sheet with the three choices spelled out', note:'Same sheet, but the choices are three rows with a radio, a name, a one-line explanation and, on the right, how many sessions each would move. Easier to compare; taller.', live:{ rows:['essay','lab5','lab6'], wait:'greygap', due:'pinch', barDrag:true, noGrip:true, push:'sheet2' }, hint:'' }
 ];
 
 // ---- gallery: Saved persists in localStorage; Save never removes from Variants ------------------
