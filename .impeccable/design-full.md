@@ -232,7 +232,7 @@ Flat and tonal. Depth comes from three steps of graphite (ground, panel, raised)
 - **Overlay** (`rgb(0 0 0 / 0.6)`; light `rgb(15 17 20 / 0.35)`): the dialog backdrop.
 
 ### Named Rules
-**The Floaters Only Rule.** Cards, the alert bar, filter groups and charts sit flat with a 1px hairline. Only the dialog and toast lift. Pressed and selected states use an inset 1px strong-hairline ring, not a shadow.
+**The Floaters Only Rule.** Cards, the alert bar, filter groups and charts sit flat with a 1px hairline. Only the dialog, toast and tooltip lift. Pressed and selected states use an inset 1px strong-hairline ring, not a shadow.
 
 ## Shapes
 
@@ -293,6 +293,7 @@ One component, `web/src/lib/components/Tooltip.svelte`; never a native `title=` 
 - **Do** play entrance animations only on the first screen of a session; later changes animate in place.
 - **Do** mark won't-fit work with red hatching and say the shortfall in words.
 - **Do** use the same token names for both themes and check signal contrast in light mode.
+- **Do** put every hint in the shared `Tooltip` component, never a native `title=`: it appears on focus and touch too, Esc dismisses it, the pointer can rest on it.
 
 ### Don't:
 - **Don't** add shadows or glow to cards, panels, bars or charts.
