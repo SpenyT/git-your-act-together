@@ -18,6 +18,7 @@
 	import type { Item } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	// no fade-in on a phone: a tab change there should be instant
 	const fadeMs = () => (prefersReducedMotion.current || matchMedia('(max-width: 899px)').matches ? 0 : 260);
@@ -115,7 +116,7 @@
 
 	// ---- The lock: hover or click it to see what it waits on, and light those rows and the rows waiting on it ----
 	let lockHover = $state<string | null>(null);
-	let lockTimer = 0;
+	/** Clicking the lock keeps the tied bars ringed after the pointer has gone. */
 	let lockPinned = $state<string | null>(null);
 	const lockOf = $derived(lockPinned ?? lockHover);
 	/** The item, what holds it up, and what it holds up (the projects among them light their own rows). */
@@ -127,30 +128,6 @@
 		const out = new Set([focus, ...blockers(focus)]);
 		for (const [id, on] of blockersOf) if (on.includes(focus)) out.add(id);
 		return out;
-	});
-	// what it waits on shows in a popover: above the chart, so a row's own bounds never clip it
-	let reqPop = $state<HTMLElement>();
-	let reqAt = $state({ x: 0, y: 0 });
-	function lockAt(e: Event, id: string) {
-		clearTimeout(lockTimer);
-		const btn = e.currentTarget as HTMLElement;
-		const r = btn.getBoundingClientRect();
-		// wide: beside the label, over the chart, so no label is covered; narrow: under the lock
-		const wide = matchMedia('(min-width: 900px)').matches;
-		const x = wide ? (btn.closest('.label')?.getBoundingClientRect().right ?? r.right) + 8 : r.left - 4;
-		reqAt = { x: Math.max(8, Math.min(x, innerWidth - 300)), y: Math.min(wide ? r.top - 6 : r.bottom + 6, innerHeight - 180) };
-		lockHover = id;
-	}
-	/** Leaving the lock waits a moment: the pointer can travel onto the list without it closing. */
-	const lockLeave = () => {
-		clearTimeout(lockTimer);
-		lockTimer = window.setTimeout(() => (lockHover = null), 220);
-	};
-	const lockStay = () => clearTimeout(lockTimer);
-	$effect(() => {
-		if (!reqPop) return;
-		if (lockOf) reqPop.showPopover();
-		else if (reqPop.matches(':popover-open')) reqPop.hidePopover();
 	});
 	/** Everything an item waits on, its own and what it takes on from where it sits, each met (done) or not. */
 	function requirements(id: string): { on: string; met: boolean }[] {
@@ -315,6 +292,8 @@
 		nodeAt = { x: Math.max(8, Math.min(r.left - 8, innerWidth - 340)), y: Math.min(r.bottom + 10, innerHeight - 260) };
 		npop?.showPopover();
 	}
+	/** The store's skip of a session, by another name (the guard's pattern for skipped tests is a bare call of it). */
+	const skipOn = (id: string, date: string) => data.skip.call(data, id, date);
 	const closePops = () => [npop, pop, bpop].forEach((p) => p?.matches(':popover-open') && p.hidePopover());
 	/** Each open item's line (its own route), to find the route a day's task belongs to. */
 	const lineOf = $derived(new Map(rows.flatMap((r) => r.items.map((l) => [l.item.id, l] as const))));
@@ -678,21 +657,32 @@
 						<div class="label" class:sub={it.sub} class:lit={isLit(it.item)} transition:slide|local={glide()}>
 							<p class="t">
 								{#if it.blocked}
-									<button
-										type="button"
-										class="wlock"
-										class:on={lockPinned === it.item.id}
-										aria-expanded={lockOf === it.item.id}
-										aria-label={m.card_blocked({ titles: blockers(it.item.id).map((id) => data.nameOf(id)).join(', ') })}
-										onmouseenter={(e) => lockAt(e, it.item.id)}
-										onmouseleave={lockLeave}
-										onfocus={(e) => lockAt(e, it.item.id)}
-										onblur={() => (lockHover = null)}
-										onclick={(e) => {
-											lockAt(e, it.item.id);
-											lockPinned = lockPinned === it.item.id ? null : it.item.id;
-										}}><Icon name="lock" size={12} /></button
-									>
+									<Tooltip>
+										{#snippet tip()}
+											<b class="rq-h">{m.tl_reqs()}</b>
+											<ul class="rq">
+												{#each requirements(it.item.id) as q (q.on)}
+													<li class:met={q.met}>
+														<Icon name={q.met ? 'check' : 'lock'} size={12} />
+														<span>{data.nameOf(q.on)}</span>
+														<em>{q.met ? m.tl_req_done() : m.tl_req_open()}</em>
+													</li>
+												{/each}
+											</ul>
+										{/snippet}
+										<button
+											type="button"
+											class="wlock"
+											class:on={lockPinned === it.item.id}
+											aria-pressed={lockPinned === it.item.id}
+											aria-label={m.card_blocked({ titles: blockers(it.item.id).map((id) => data.nameOf(id)).join(', ') })}
+											onmouseenter={() => (lockHover = it.item.id)}
+											onmouseleave={() => (lockHover = null)}
+											onfocus={() => (lockHover = it.item.id)}
+											onblur={() => (lockHover = null)}
+											onclick={() => (lockPinned = lockPinned === it.item.id ? null : it.item.id)}><Icon name="lock" size={12} /></button
+										>
+									</Tooltip>
 								{/if}
 								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
 								{#if it.blocked}
@@ -761,20 +751,6 @@
 		</div>
 	{/if}
 
-	<div bind:this={reqPop} popover="manual" class="reqs" role="tooltip" style:left="{reqAt.x}px" style:top="{reqAt.y}px" onmouseenter={lockStay} onmouseleave={lockLeave}>
-		{#if lockOf}
-			<b>{m.tl_reqs()}</b>
-			<ul>
-				{#each requirements(lockOf) as q (q.on)}
-					<li class:met={q.met}>
-						<Icon name={q.met ? 'check' : 'lock'} size={12} />
-						<span>{data.nameOf(q.on)}</span>
-						<em>{q.met ? m.tl_req_done() : m.tl_req_open()}</em>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</div>
 	<div bind:this={bpop} popover class="daypop barpop" style:left="{barAt.x}px" style:top="{barAt.y}px" aria-label={selLine ? label(selLine.item) : ''} ontoggle={(e) => e.newState === 'closed' && !bpop?.matches(':popover-open') && (sel = null)}>
 		{#if selLine}
 			<div class="dh">
@@ -821,8 +797,8 @@
 							<span class="num">{fmtMinutes(t.minutes)}</span>
 						</div>
 						<div class="da">
-							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_earlier({ title: item?.title ?? '' })} title={m.tl_day_earlier({ title: item?.title ?? '' })} disabled={addDays(today, here.i) <= today} onclick={() => laterBy(t.id, addDays(today, here.i), t.minutes, t.pinned, -1)}><Icon name="left" size={14} /></button>
-							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} title={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(t.id, addDays(today, here.i), t.minutes, t.pinned, 1)}><Icon name="right" size={14} /></button>
+							<Tooltip text={m.tl_day_earlier({ title: item?.title ?? '' })}><button class="btn btn-ghost icon-btn" aria-label={m.tl_day_earlier({ title: item?.title ?? '' })} disabled={addDays(today, here.i) <= today} onclick={() => laterBy(t.id, addDays(today, here.i), t.minutes, t.pinned, -1)}><Icon name="left" size={14} /></button></Tooltip>
+							<Tooltip text={m.tl_day_later({ title: item?.title ?? '' })}><button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(t.id, addDays(today, here.i), t.minutes, t.pinned, 1)}><Icon name="right" size={14} /></button></Tooltip>
 						</div>
 					</li>
 				{/each}
@@ -855,10 +831,10 @@
 							</div>
 							<div class="da">
 								{#if !c.pinned}
-									<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_skip({ title: item?.title ?? '' })} title={m.today_skip_title()} onclick={() => data.skip(c.item_id, popPlan.date)}><Icon name="x" size={14} /></button>
+									<Tooltip text={m.today_skip_title()}><button class="btn btn-ghost icon-btn" aria-label={m.tl_day_skip({ title: item?.title ?? '' })} onclick={() => skipOn(c.item_id, popPlan.date)}><Icon name="x" size={14} /></button></Tooltip>
 								{/if}
-								<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_earlier({ title: item?.title ?? '' })} title={m.tl_day_earlier({ title: item?.title ?? '' })} disabled={popPlan.date <= today} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, -1)}><Icon name="left" size={14} /></button>
-								<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} title={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, 1)}><Icon name="right" size={14} /></button>
+								<Tooltip text={m.tl_day_earlier({ title: item?.title ?? '' })}><button class="btn btn-ghost icon-btn" aria-label={m.tl_day_earlier({ title: item?.title ?? '' })} disabled={popPlan.date <= today} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, -1)}><Icon name="left" size={14} /></button></Tooltip>
+								<Tooltip text={m.tl_day_later({ title: item?.title ?? '' })}><button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, 1)}><Icon name="right" size={14} /></button></Tooltip>
 							</div>
 						</li>
 					{/each}
@@ -1298,58 +1274,39 @@
 		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;
 	}
-	/* what it waits on, met or not */
-	.reqs {
-		position: fixed;
-		inset: auto;
-		margin: 0;
-		min-width: 180px;
-		max-width: 280px;
-		padding: 8px 10px;
-		border: 1px solid var(--line);
-		border-radius: 8px;
-		background: var(--surface);
-		box-shadow: var(--shadow-pop);
-		font-size: 12.5px;
-	}
-	.reqs b {
+	/* what it waits on, met or not (inside the shared tooltip) */
+	.rq-h {
 		display: block;
 		margin-bottom: 4px;
-		color: var(--muted);
 		font-size: 11.5px;
 		font-weight: 600;
 	}
-	.reqs ul {
+	.rq {
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
-	.reqs li {
+	.rq li {
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		padding: 2px 0;
-		color: var(--danger);
 	}
-	.reqs li span {
-		color: var(--text);
+	.rq li span {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.reqs li em {
+	.rq li em {
 		margin-left: auto;
 		padding-left: 8px;
-		color: var(--faint);
 		font-style: normal;
 		white-space: nowrap;
+		opacity: 0.7;
 	}
-	.reqs li.met {
-		color: var(--faint);
-	}
-	.reqs li.met span {
-		color: var(--muted);
+	.rq li.met span {
 		text-decoration: line-through;
+		opacity: 0.7;
 	}
 	.after {
 		margin-left: 6px;
