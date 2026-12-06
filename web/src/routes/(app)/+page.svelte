@@ -299,7 +299,6 @@
 		width: 100%;
 		box-sizing: border-box;
 		overflow: auto;
-		scrollbar-width: thin;
 	}
 	/* The commit line opens suggestions and messages below itself: over the tiles, not clipped. */
 	/* It is as tall as it needs (never less than its tile) and the tile follows it: see grows(). */
