@@ -18,6 +18,7 @@
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
+	import { typing } from '#lib/shortcuts.js';
 	import Icon from '#lib/components/Icon.svelte';
 	// no fade-in on a phone: a tab change there should be instant
 	const fadeMs = () => (prefersReducedMotion.current || matchMedia('(max-width: 899px)').matches ? 0 : 260);
@@ -194,6 +195,36 @@
 		}
 	}
 
+	let tl = $state<HTMLElement>();
+	// ---- Views: this week (Monday to Sunday, fixed), the next 7 days, or the whole timeline ----
+	type View = 'week' | 'next7' | 'full';
+	const VIEWS: { id: View; label: () => string }[] = [
+		{ id: 'week', label: m.tl_view_week },
+		{ id: 'next7', label: m.tl_view_next7 },
+		{ id: 'full', label: m.tl_view_full }
+	];
+	function savedView(): View {
+		try {
+			const v = localStorage.getItem('tl-view');
+			return v === 'week' || v === 'next7' ? v : 'full';
+		} catch {
+			return 'full';
+		}
+	}
+	let view = $state<View>(savedView());
+	function setView(v: View) {
+		view = v;
+		try {
+			localStorage.setItem('tl-view', v);
+		} catch {
+			/* private mode: the view just will not persist */
+		}
+	}
+	const weekly = $derived(view !== 'full');
+	/** The days shown before today: this week starts on Monday. */
+	const back = $derived(view === 'week' ? (parseDay(today).getDay() + 6) % 7 : 0);
+	/** In a week view a route shows when it has work, or its deadline, in the seven days (overdue work is today's). */
+	const inWeek = (it: Line) => it.st.some((s) => s.i <= 6 - back) || it.dueIdx <= 6 - back;
 	// the page opens with its day header only, and works out its rows a frame later: both in one task was a freeze on a busy account
 	let settled = $state(false);
 	$effect(() => {
@@ -209,14 +240,15 @@
 				const tops = (topsByRoot.get(project.id) ?? []).map((top) => line(top, false)).sort(urgent);
 				const lines = tops.flatMap((top) => [top, ...(openKids.get(top.item.id) ?? []).map((k) => line(k, true)).sort(urgent)]);
 				const folded = collapsed.has(project.id);
-				const shown = folded ? lines.slice(0, 1) : lines; // the first line is the dominating one
+				const kept = weekly ? lines.filter(inWeek) : lines;
+				const shown = folded ? kept.slice(0, 1) : kept; // the first line is the dominating one
 				return {
 					project,
 					color: projectColor(project.color),
-					items: lines,
+					items: kept,
 					shown,
 					folded,
-					hidden: lines.length - shown.length,
+					hidden: kept.length - shown.length,
 					press: Math.max(0, ...tops.map((t) => t.press)),
 					todayMin: tops.reduce((s, t) => s + t.todayMin, 0),
 					nextDue: Math.min(...tops.map((t) => t.dueIdx))
@@ -261,7 +293,31 @@
 	});
 
 	const span = $derived(Math.max(MIN_DAYS, ...rows.flatMap((r) => r.shown.map((i) => i.end + 4))));
-	const dates = $derived(Array.from({ length: span }, (_, i) => addDays(today, i)));
+	const dates = $derived(weekly ? Array.from({ length: 7 }, (_, i) => addDays(today, i - back)) : Array.from({ length: span }, (_, i) => addDays(today, i)));
+	// in a week view the seven days share the chart's width
+	let scW = $state(0);
+	const fillDay = $derived(weekly && scW && tl ? Math.floor((scW - (parseFloat(getComputedStyle(tl).getPropertyValue('--label')) || 0)) / 7) : 0);
+	/** How full a shown day is already (0 to 1 and over), from the plan: the week views show it under the day. */
+	const load = (i: number) => {
+		const d = data.plan.days[i - back];
+		return d && d.capacity ? d.used / d.capacity : 0;
+	};
+	/** T: back to today (the first column of the whole timeline). */
+	function toToday() {
+		tl?.parentElement?.scrollTo({ left: 0, behavior: prefersReducedMotion.current ? 'auto' : 'smooth' });
+	}
+	function pageKey(e: KeyboardEvent) {
+		if (e.key === 'Escape' && replan) {
+			replan = null;
+			return;
+		}
+		if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || (e.target as Element).closest?.('dialog, [popover]')) return;
+		const v = ({ '1': 'week', '2': 'next7', '3': 'full' } as const)[e.key as '1' | '2' | '3'];
+		if (v) setView(v);
+		else if (e.key === 't' || e.key === 'T') toToday();
+		else return;
+		e.preventDefault();
+	}
 	const isWeekend = (d: string) => [0, 6].includes(parseDay(d).getDay());
 	/** Days with no study time: routes skip them, so say why. */
 	const offDays = $derived(new Set(dates.filter((d) => capacityOn(data, d) === 0)));
@@ -270,7 +326,6 @@
 		return parent ? `${parent.title} › ${item.title}` : item.title;
 	};
 
-	let tl = $state<HTMLElement>();
 	/** The day header's height: the project headers stick just under it. */
 	let scaleH = $state(0);
 
@@ -749,7 +804,12 @@
 			<h1>{m.nav_timeline()}</h1>
 			<p class="sub">{m.tl_sub()}</p>
 		</div>
-		<FilterChips />
+		<div class="page-tools">
+			<div class="views" role="group" aria-label={m.tl_view_label()}>
+				{#each VIEWS as v (v.id)}<button type="button" aria-pressed={view === v.id} onclick={() => setView(v.id)}>{v.label()}</button>{/each}
+			</div>
+			<FilterChips />
+		</div>
 	</header>
 
 	{#if settled && !rows.length}
@@ -758,18 +818,19 @@
 			<button class="btn btn-primary" onclick={() => (ui.adding = true)}>{m.tl_add_item()}</button>
 		</div>
 	{:else}
-		<div class="scroller card" tabindex="-1">
-			<div class="tl" class:intro={ui.intro} style="--days: {span}; --scale-h: {scaleH}px" bind:this={tl} role="presentation" onpointerdown={tlDown} onclick={tlClick}>
+		<div class="scroller card" tabindex="-1" bind:clientWidth={scW}>
+			<div class="tl" class:intro={ui.intro} class:weekly style="--days: {dates.length}; --o: {back}; --scale-h: {scaleH}px{fillDay ? `; --day: ${fillDay}px` : ''}" bind:this={tl} role="presentation" onpointerdown={tlDown} onclick={tlClick}>
 				<div class="daygrid" aria-hidden="true">
-					{#each dates as d, i (d)}<i class:now={i === 0} in:fade|local={{ duration: fadeMs() }}></i>{/each}
+					{#each dates as d, i (d)}<i class:now={i === back} class:past={i < back} in:fade|local={{ duration: fadeMs() }}></i>{/each}
 				</div>
 				<div class="corner"></div>
 				<div class="scale" bind:clientHeight={scaleH}>
 					{#each dates as d, i (d)}
-						<button type="button" class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} onclick={(e) => openDay(e.currentTarget, i)} in:fade|local={{ duration: fadeMs() }}>
+						<button type="button" class="day" class:we={isWeekend(d)} class:now={i === back} class:off={offDays.has(d)} disabled={i < back} onclick={(e) => openDay(e.currentTarget, i - back)} in:fade|local={{ duration: fadeMs() }}>
 							{#if i === 0 || d.endsWith('-01')}<b class="mon">{monthName(d)}</b>{/if}
-							<span class="wd">{narrowWeekday(d)}</span>
+							<span class="wd">{weekly ? shortWeekday(d) : narrowWeekday(d)}</span>
 							<span class="dn num">{parseDay(d).getDate()}</span><span class="sr-only">{m.tl_day_open_aria({ date: dayMonth(d) })}</span>
+							{#if weekly}<span class="load" aria-hidden="true"><i class:full={load(i) >= 1} style="width: {Math.min(100, load(i) * 100)}%"></i></span>{/if}
 							</button>
 					{/each}
 				</div>
@@ -985,7 +1046,7 @@
 	</div>
 </div>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && replan && (replan = null)} />
+<svelte:window onkeydown={pageKey} />
 {#if replan}
 	<div class="replan" role="group" aria-label={m.tl_replan_title({ title: replan.title })} tabindex="-1" use:focusIn>
 		<p class="rp-h">{m.tl_replan_title({ title: replan.title })}</p>
@@ -1038,6 +1099,70 @@
 	.daygrid i {
 		box-sizing: border-box;
 		border-right: 1px solid var(--line);
+	}
+	/* in a week view everything in a route sits after the days of the week that have gone */
+	.tl .track > :global(*) {
+		margin-left: calc(var(--day) * var(--o));
+	}
+	.tl.weekly .track {
+		overflow: hidden;
+	}
+	.daygrid i.past {
+		background: color-mix(in srgb, var(--line) 30%, transparent);
+	}
+	.day:disabled {
+		cursor: default;
+		opacity: 0.55;
+	}
+	/* how full each day already is, under its name (week views) */
+	.day .load {
+		display: block;
+		align-self: stretch;
+		height: 4px;
+		margin: 4px 8px 0;
+		border-radius: 2px;
+		background: var(--line);
+		overflow: hidden;
+	}
+	.day .load i {
+		display: block;
+		height: 100%;
+		border-radius: 2px;
+		background: var(--accent);
+	}
+	.day .load i.full {
+		background: var(--warn);
+	}
+	.page-tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+	}
+	.views {
+		display: inline-flex;
+		gap: 2px;
+		padding: 3px;
+		border: 1px solid var(--line);
+		border-radius: 9px;
+	}
+	.views button {
+		font: inherit;
+		font-size: 13px;
+		color: var(--muted);
+		background: none;
+		border: 0;
+		border-radius: 7px;
+		padding: 4px 11px;
+		cursor: pointer;
+	}
+	.views button[aria-pressed='true'] {
+		background: var(--raised);
+		color: var(--text);
+	}
+	.views button:focus-visible {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 1px;
 	}
 	.daygrid i.now {
 		background: var(--accent-wash);

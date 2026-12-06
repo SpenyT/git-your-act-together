@@ -1434,5 +1434,11 @@
 	"tl_replan_yes": "Replanifier",
 	"tl_due_aria": "Échéance de {title}\u00a0: {date}. Faites-la glisser, ou utilisez les flèches, pour la changer.",
 	"tl_due_toast": "L’échéance de {title} est maintenant le {date}.",
-	"tl_after": "après {title}"
+	"tl_after": "après {title}",
+	"tl_view_label": "Affichage",
+	"tl_view_week": "Cette semaine",
+	"tl_view_next7": "7 prochains jours",
+	"tl_view_full": "Échéancier",
+	"kb_tl_today": "Revenir à aujourd’hui",
+	"kb_tl_views": "Cette semaine, 7 prochains jours, échéancier"
 }
