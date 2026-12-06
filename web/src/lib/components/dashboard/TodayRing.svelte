@@ -54,7 +54,7 @@
 		height: 100%;
 		max-width: 180px;
 		max-height: 180px;
-		min-height: 90px;
+		min-height: 60px;
 		transform: rotate(-90deg);
 		pointer-events: none; /* rotated, its box can reach over the buttons below */
 	}

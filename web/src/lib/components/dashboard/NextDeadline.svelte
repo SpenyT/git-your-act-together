@@ -163,4 +163,22 @@
 		margin: 0;
 		color: var(--muted);
 	}
+	/* a short tile (4 rows): a smaller number and tighter spacing so nothing is cut */
+	@container (max-height: 250px) {
+		.count b {
+			font-size: 32px;
+		}
+		.count b.late {
+			font-size: 20px;
+		}
+		.prog {
+			margin-top: 6px;
+		}
+		.what {
+			padding-top: 2px;
+		}
+		.t {
+			margin-top: 2px;
+		}
+	}
 </style>

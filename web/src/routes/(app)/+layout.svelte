@@ -4,7 +4,7 @@
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
 	import { slide } from 'svelte/transition';
-	import { expoOut } from 'svelte/easing';
+	import { sineInOut } from 'svelte/easing';
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault } from '#lib/state/vault.svelte.js';
 	import VaultGate from '#lib/components/VaultGate.svelte';
@@ -185,9 +185,11 @@
 		if (ui.focusCommit && page.url.pathname !== '/') goto(withFilter('/'));
 	}
 	// the submenu slides open and shut; none of it for someone who asked for less motion
+	// Even at both ends: an ease-out on height covers most of the distance in its first two frames (a pop, then a
+	// crawl), and played backwards to close it crawls, then snaps shut.
 	const slideOpts = {
 		duration: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280,
-		easing: expoOut
+		easing: sineInOut
 	};
 </script>
 
