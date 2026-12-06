@@ -3,6 +3,7 @@
 	// is a native popover (top layer: never clipped by a dialog or card), shows at most `maxVisible`
 	// options and scrolls beyond that. Keyboard: arrows, Home/End, type to jump, Enter/Space to
 	// pick, Esc to close.
+	import type { Snippet } from 'svelte';
 	import type { Row } from '#lib/supabase.js';
 	import ProjectTag from './ProjectTag.svelte';
 
@@ -22,6 +23,8 @@
 		value = $bindable(),
 		options,
 		onchange,
+		onpick,
+		lead,
 		disabled = false,
 		ariaLabel,
 		maxVisible = 6
@@ -29,6 +32,10 @@
 		value: T;
 		options: Option[];
 		onchange?: (v: T) => void;
+		/** Called on every pick, the chosen option again included. */
+		onpick?: (v: T) => void;
+		/** Shown in the button before the chosen option, such as "Sort:". */
+		lead?: Snippet;
 		disabled?: boolean;
 		ariaLabel?: string;
 		maxVisible?: number;
@@ -45,6 +52,7 @@
 
 	function pick(o: Option) {
 		list?.hidePopover();
+		onpick?.(o.value);
 		if (o.value !== value) {
 			value = o.value;
 			onchange?.(o.value);
@@ -100,7 +108,7 @@
 	aria-label={name}
 	onkeydown={(e) => e.key === 'ArrowDown' && (e.preventDefault(), list?.showPopover())}
 >
-	{#if current}{@render content(current)}{/if}
+	{@render lead?.()}{#if current}{@render content(current)}{/if}
 	<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
 </button>
 

@@ -6,7 +6,8 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { act, ui, warn } from '#lib/state/ui.svelte.js';
 	import { canPin } from '#lib/calendar.js';
-	import { elastic, firstAllowed, moreWaits, squeeze, waitEnd } from '#lib/timeline.js';
+	import { elastic, firstAllowed, holdOrder, moreWaits, squeeze, waitEnd } from '#lib/timeline.js';
+	import Select from '#lib/components/Select.svelte';
 	import { lava as startLava, type Lava } from '#lib/lava.js';
 	import { tick } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
@@ -231,32 +232,103 @@
 		const r = requestAnimationFrame(() => setTimeout(() => (settled = true)));
 		return () => cancelAnimationFrame(r);
 	});
-	const rows = $derived(
+	// ---- Sorting: by project or all tasks in one list, in one of four orders. A change never moves the rows by itself:
+	// they keep their places ("not re-sorted") until the sort is picked again or the re-sort arrow is pressed ----
+	type Level = 'project' | 'all';
+	type Sort = 'urgent' | 'due' | 'start' | 'name';
+	const SORTS: { id: Sort; label: () => string }[] = [
+		{ id: 'urgent', label: m.tl_sort_urgent },
+		{ id: 'due', label: m.tl_sort_due },
+		{ id: 'start', label: m.tl_sort_start },
+		{ id: 'name', label: m.tl_sort_name }
+	];
+	function savedSort(): { level: Level; sort: Sort } {
+		try {
+			const v = JSON.parse(localStorage.getItem('tl-sort') ?? '{}');
+			return { level: v.level === 'all' ? 'all' : 'project', sort: SORTS.some((s) => s.id === v.sort) ? v.sort : 'urgent' };
+		} catch {
+			return { level: 'project', sort: 'urgent' };
+		}
+	}
+	let order = $state(savedSort());
+	const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+	const lineCmp: Record<Sort, (a: Line, b: Line) => number> = {
+		urgent,
+		due: (a, b) => a.dueIdx - b.dueIdx || byName(a.item.title, b.item.title),
+		start: (a, b) => a.start - b.start || a.dueIdx - b.dueIdx || byName(a.item.title, b.item.title),
+		name: (a, b) => byName(a.item.title, b.item.title)
+	};
+	/** The order every row would have if sorted now, as one list of keys (projects and items). */
+	const fresh = $derived(
 		(settled ? data.projects : [])
 			.filter((c) => !c.parent_id && filters.visible(c.id))
 			.map((project) => {
-				// a row per top-level project, with what is in its sub-projects too
-				// most pressing first, then the soonest deadline; a parent's subtasks follow it the same way
-				const tops = (topsByRoot.get(project.id) ?? []).map((top) => line(top, false)).sort(urgent);
-				const lines = tops.flatMap((top) => [top, ...(openKids.get(top.item.id) ?? []).map((k) => line(k, true)).sort(urgent)]);
-				const folded = collapsed.has(project.id);
-				const kept = weekly ? lines.filter(inWeek) : lines;
-				const shown = folded ? kept.slice(0, 1) : kept; // the first line is the dominating one
+				// a row per top-level project, with what is in its sub-projects too; a parent's subtasks follow it in the same order
+				const cmp = lineCmp[order.sort];
+				const tops = (topsByRoot.get(project.id) ?? []).map((top) => line(top, false)).sort(cmp);
+				const lines = tops.flatMap((top) => [top, ...(openKids.get(top.item.id) ?? []).map((k) => line(k, true)).sort(cmp)]);
 				return {
 					project,
 					color: projectColor(project.color),
-					items: kept,
-					shown,
-					folded,
-					hidden: kept.length - shown.length,
+					items: weekly ? lines.filter(inWeek) : lines,
 					press: Math.max(0, ...tops.map((t) => t.press)),
 					todayMin: tops.reduce((s, t) => s + t.todayMin, 0),
-					nextDue: Math.min(...tops.map((t) => t.dueIdx))
+					nextDue: Math.min(...tops.map((t) => t.dueIdx)),
+					first: Math.min(...tops.map((t) => t.start))
 				};
 			})
 			.filter((r) => r.items.length)
-			.sort((a, b) => b.press - a.press || a.nextDue - b.nextDue || a.project.code.localeCompare(b.project.code))
+			.sort(
+				{
+					urgent: (a: P, b: P) => b.press - a.press || a.nextDue - b.nextDue || a.project.code.localeCompare(b.project.code),
+					due: (a: P, b: P) => a.nextDue - b.nextDue || byName(a.project.code, b.project.code),
+					start: (a: P, b: P) => a.first - b.first || a.nextDue - b.nextDue || byName(a.project.code, b.project.code),
+					name: (a: P, b: P) => byName(a.project.name || a.project.code, b.project.name || b.project.code)
+				}[order.sort]
+			)
 	);
+	type P = { project: (typeof data.projects)[number]; press: number; nextDue: number; first: number };
+	const freshKeys = $derived(
+		order.level === 'all'
+			? fresh
+					.flatMap((r) => r.items)
+					.sort(lineCmp[order.sort])
+					.map((l) => l.item.id)
+			: fresh.flatMap((r) => [`p:${r.project.id}`, ...r.items.map((l) => l.item.id)])
+	);
+	/** The order the rows were last sorted in: null until the first rows arrive. */
+	let held = $state<string[] | null>(null);
+	$effect(() => {
+		if (held === null && freshKeys.length) held = freshKeys;
+	});
+	const keys = $derived(held ? holdOrder(held, freshKeys) : freshKeys);
+	const stale = $derived(keys.some((k, i) => k !== freshKeys[i]));
+	function resort(next: Partial<typeof order> = {}) {
+		order = { ...order, ...next };
+		try {
+			localStorage.setItem('tl-sort', JSON.stringify(order));
+		} catch {
+			/* private mode: the sort just will not persist */
+		}
+		held = null;
+	}
+	const rows = $derived.by(() => {
+		const at = new Map(keys.map((k, i) => [k, i]));
+		const place = (k: string) => at.get(k) ?? 0;
+		const byPlace = (a: Line, b: Line) => place(a.item.id) - place(b.item.id);
+		const rowOf = (r: (typeof fresh)[number], kept: Line[], key: string, flat: boolean) => {
+			const folded = !flat && collapsed.has(r.project.id);
+			const shown = folded ? kept.slice(0, 1) : kept; // folded, a project shows its first line
+			return { ...r, key, flat, items: kept, shown, folded, hidden: kept.length - shown.length };
+		};
+		if (order.level === 'all') {
+			return fresh
+				.flatMap((r) => r.items.map((l) => ({ r, l })))
+				.sort((a, b) => byPlace(a.l, b.l))
+				.map(({ r, l }) => rowOf(r, [l], l.item.id, true));
+		}
+		return [...fresh].sort((a, b) => place(`p:${a.project.id}`) - place(`p:${b.project.id}`)).map((r) => rowOf(r, [...r.items].sort(byPlace), r.project.id, false));
+	});
 
 	// ---- Rows arrive in batches, more as the chart scrolls near its end: building every route at once froze a busy chart ----
 	const FIRST = 5; // the first batch, built in the frame after the header
@@ -808,6 +880,22 @@
 			<div class="views" role="group" aria-label={m.tl_view_label()}>
 				{#each VIEWS as v (v.id)}<button type="button" aria-pressed={view === v.id} onclick={() => setView(v.id)}>{v.label()}</button>{/each}
 			</div>
+			<div class="views" role="group" aria-label={m.tl_level_label()}>
+				<button type="button" aria-pressed={order.level === 'project'} onclick={() => resort({ level: 'project' })}>{m.tl_level_project()}</button>
+				<button type="button" aria-pressed={order.level === 'all'} onclick={() => resort({ level: 'all' })}>{m.tl_level_all()}</button>
+			</div>
+			<div class="sortbox" class:stale>
+				<Select value={order.sort} options={SORTS.map((o) => ({ value: o.id, label: o.label() }))} ariaLabel={m.tl_sort_label()} onpick={(v) => resort({ sort: v })}>
+					{#snippet lead()}<small>{m.tl_sort_lead()}</small>{/snippet}
+				</Select>
+				{#if stale}
+					<Tooltip text={m.tl_resort()}>
+						<button type="button" class="resort" aria-label={`${m.tl_not_resorted()}: ${m.tl_resort()}`} onclick={() => resort()}>
+							<small>{m.tl_not_resorted()}</small><Icon name="resort" size={14} />
+						</button>
+					</Tooltip>
+				{/if}
+			</div>
 			<FilterChips />
 		</div>
 	</header>
@@ -835,8 +923,8 @@
 					{/each}
 				</div>
 
-				{#each cut as r, ri (r.project.id)}
-					<div class="project-label">
+				{#each cut as r, ri (r.key)}
+					{#if !r.flat}<div class="project-label">
 						<button
 							type="button"
 							class="project-toggle"
@@ -850,10 +938,10 @@
 							{#if r.hidden}<span class="more num">{m.tl_more_hidden({ count: r.hidden })}</span>{/if}
 						</button>
 					</div>
-					<div class="project-gap"></div>
+					<div class="project-gap"></div>{/if}
 					{#each r.shown as it, ii (it.item.id)}
-						<div class="label" class:sub={it.sub} class:lit={isLit(it.item)} transition:slide|local={glide()}>
-							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button></p>
+						<div class="label" class:sub={it.sub && !r.flat} class:lit={isLit(it.item)} transition:slide|local={glide()}>
+							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{r.flat ? label(it.item) : it.item.title}</button></p>
 							{#if it.blocked}
 								{@const on = blockers(it.item.id)}
 								<div class="w">
@@ -888,6 +976,7 @@
 								</div>
 							{/if}
 							<p class="m">
+								{#if r.flat}<ProjectTag project={r.project} />{/if}
 								{#if data.kindOf(it.item.id)}<span class="kind">{kindLabel(data.kindOf(it.item.id))}</span>{/if}
 								<span class:late={it.dueIdx < 0}>{it.dueIdx < 0 ? m.tl_overdue() : relativeDay(it.due, today)}</span>
 								{#if it.kids}<span>{m.tl_day_done_in({ count: it.kids })}</span>{/if}
@@ -897,7 +986,7 @@
 						<div
 							class="track"
 							transition:slide|local={glide()}
-							class:sub={it.sub}
+							class:sub={it.sub && !r.flat}
 							class:waiting={it.blocked}
 							class:early={it.blocked && it.waitUntil >= it.start}
 							class:dim={!!sel && !isLit(it.item)}
@@ -1139,6 +1228,52 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
+	}
+	/* the segmented controls and the sort sit on one line, the same height */
+	.views,
+	.sortbox {
+		height: 36px;
+		box-sizing: border-box;
+	}
+	.sortbox {
+		display: inline-flex;
+		align-items: center;
+		border: 1px solid var(--line);
+		border-radius: 9px;
+	}
+	.sortbox :global(.sel) {
+		width: auto;
+		min-height: 0;
+		height: 100%;
+		border: 0;
+		background: none;
+		font-size: 13px;
+		padding: 0 30px 0 11px;
+	}
+	.sortbox small {
+		font-size: inherit;
+		color: var(--muted);
+	}
+	.resort {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 100%;
+		padding: 0 10px 0 8px;
+		border: 0;
+		border-left: 1px solid var(--line);
+		background: none;
+		color: var(--accent-text);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.resort small {
+		color: inherit;
+	}
+	.resort:focus-visible {
+		outline: 2px solid var(--accent-text);
+		outline-offset: -2px;
 	}
 	.views {
 		display: inline-flex;
