@@ -331,6 +331,8 @@ test('a ticket edited on a board of more than 1000 tickets stays on it', async (
 	await page.reload();
 	await expect(page.getByRole('region', { name: 'To do' }).getByText('Edit me')).toBeVisible();
 	expect(await page.evaluate(async () => (await import('/src/lib/state/data.svelte.ts')).data.items.length)).toBe(1011);
+});
+
 // The detailed card (D1 on the board-cards decision page): a Description block, one row of tags then +N, and a wait
 // as the red lock beside the date; a simple card that is selected opens up the same way.
 test('a detailed card: its description, two tags then +N, and a wait as the lock by the date', async ({ account: { page, db } }) => {
@@ -340,9 +342,10 @@ test('a detailed card: its description, two tags then +N, and a wait as the lock
 	const made = await db.from('items').insert([{ ...base, title: 'Written up', notes: 'The whole plan' }, { ...base, title: 'Bare one' }, { ...base, title: 'Held back' }]).select('id, title');
 	const id = (t: string) => made.data!.find((r) => r.title === t)!.id;
 	const long = 'Reading group, second term';
-	const labels = await db.from('labels').insert(['Alpha', 'Beta', 'Gamma', long].map((name) => ({ name, color: '#6E8BFF' }))).select('id, name');
-	expect(labels.error).toBeNull();
+	// an item's labels load in label id order, so the ids are made to sort as `order` does
 	const order = ['Alpha', long, 'Gamma', 'Beta'];
+	const labels = await db.from('labels').insert(order.map((name, i) => ({ id: i + crypto.randomUUID().slice(1), name, color: '#6E8BFF' }))).select('id, name');
+	expect(labels.error).toBeNull();
 	const byName = (n: string) => labels.data!.find((l) => l.name === n)!.id;
 	expect((await db.from('item_labels').insert(order.map((n) => ({ item_id: id('Written up'), label_id: byName(n) })))).error).toBeNull();
 	expect((await db.from('deps').insert({ item_id: id('Held back'), on_item: id('Bare one') })).error).toBeNull();
@@ -360,10 +363,11 @@ test('a detailed card: its description, two tags then +N, and a wait as the lock
 	await expect(tip).toHaveText(/Gamma, Beta/);
 	// a long name ends in an ellipsis, and its tooltip has all of it
 	await page.mouse.move(5, 5);
+	await expect(tip).toHaveCount(0);
 	const longChip = written.locator('.lb', { hasText: 'Reading group' });
 	expect(await longChip.locator('.nm').evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
 	await longChip.hover();
-	await expect(tip).toContainText(long);
+	await expect(tip.filter({ hasText: long })).toBeVisible();
 	// waiting: the lock sits by the date, and the written wait chip is the simple card's
 	const held = todo.locator('.tk', { hasText: 'Held back' });
 	await expect(held.locator('.when .lock')).toBeVisible();
