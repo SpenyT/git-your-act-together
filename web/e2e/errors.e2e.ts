@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures.js';
+import { test, expect, FIRST_PAGE } from './fixtures.js';
 
 // An unknown address gets our own page (not SvelteKit's bare "404 Not Found"), in the visitor's language.
 test('an address that matches no page shows the not-found page, with a way home', async ({ page }) => {
@@ -25,9 +25,10 @@ test('a signed-in visit whose planner fails to load says so in the page, and Rel
 	let block = true;
 	await page.route('**/*.wasm', (r) => (block ? r.abort() : r.continue()));
 	await page.reload();
-	await expect(page.getByRole('main').getByText("This page couldn't load.")).toBeVisible();
+	// a reload starts the app again from cold (its modules, then the splash), so it gets the first page's time
+	await expect(page.getByRole('main').getByText("This page couldn't load.")).toBeVisible(FIRST_PAGE);
 	await expect(page.getByRole('navigation').first()).toBeVisible(); // the frame stays, so the visitor can still go elsewhere
 	block = false;
 	await page.getByRole('button', { name: 'Reload' }).click();
-	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible(FIRST_PAGE);
 });
