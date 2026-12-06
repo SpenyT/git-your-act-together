@@ -455,6 +455,12 @@
 		const limit = (firstAllowed(it.waitUntil) - from) * day;
 		return dx >= limit ? dx : limit - elastic(limit - dx, STRETCH * day, 0.7);
 	}
+	/** What a node pulled past its limit is held by: the requirement that ends last. */
+	function heldBy(it: Line): string | null {
+		const last = blockers(it.item.id).reduce<string | null>((a, b) => (a === null || (endsOf.get(b) ?? -1) > (endsOf.get(a) ?? -1) ? b : a), null);
+		return last ? data.nameOf(last) : null;
+	}
+	const stretched = (it: Line) => !!drag && drag.moved && drag.it.item.id === it.item.id && it.blocked && drag.dx < (firstAllowed(it.waitUntil) - drag.from) * dayWidth();
 	/** The first and last node pulled inward fold the sessions they pass onto their new day; days before what it waits on are off limits. */
 	function planDrag(it: Line, from: number, by: number): { moves: Move[]; to: number } | null {
 		const to = it.blocked ? Math.max(from + by, firstAllowed(it.waitUntil)) : from + by;
@@ -800,6 +806,7 @@
 							{/if}
 							<i class="line" class:tied={isLit(it.item) && focus !== it.item.id} class:sel={sel === it.item.id}></i>
 							<i class="tail"></i>
+							{#if stretched(it)}<span class="heldby" style="--k: {firstAllowed(it.waitUntil)}" transition:fade|local={{ duration: fadeMs() }}><Icon name="lock" size={11} />{m.tl_after({ title: heldBy(it) ?? '' })}</span>{/if}
 							{#if it.short}<i class="over"></i>{/if}
 							{#each it.st as s (s.i)}
 								{@const dragging = drag?.it.item.id === it.item.id && drag.from === s.i && drag.moved}
@@ -932,7 +939,7 @@
 </div>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && replan && (replan = null)} />
-{#if replan}
+{#if replan}
 	<div class="replan" role="group" aria-label={m.tl_replan_title({ title: replan.title })} tabindex="-1" use:focusIn>
 		<p class="rp-h">{m.tl_replan_title({ title: replan.title })}</p>
 		<div class="seg" role="radiogroup" aria-label={m.tl_replan_how()}>
@@ -1282,6 +1289,26 @@
 		white-space: nowrap;
 	}
 	/* work that can't fit before the deadline: hatched, so it reads without colour */
+	/* said while it is pulled past what it waits on: where it will land, and why */
+	.heldby {
+		position: absolute;
+		top: calc(50% - 30px);
+		left: calc(var(--day) * (var(--k) + 0.5));
+		translate: -50% 0;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 7px;
+		font-size: 11.5px;
+		font-weight: 600;
+		white-space: nowrap;
+		color: var(--danger, #b3261e);
+		background: var(--surface);
+		border: 1px solid color-mix(in srgb, var(--danger, #b3261e) 55%, transparent);
+		border-radius: 999px;
+		pointer-events: none;
+		z-index: 3;
+	}
 	.over {
 		position: absolute;
 		top: 50%;
@@ -1428,7 +1455,7 @@
 		text-decoration: line-through;
 		opacity: 0.7;
 	}
-	.after {
+	.heldby {
 		margin-left: 6px;
 		color: var(--faint);
 		font-size: 11.5px;

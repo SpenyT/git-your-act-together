@@ -276,7 +276,9 @@ test('a waiting route cannot be dragged before what it waits on ends: it stretch
 	const limitX = before.x - (lab6[0] - first) * d.day;
 	expect(mid.x).toBeGreaterThanOrEqual(limitX - 0.9 * d.day - 1);
 	expect(mid.x).toBeLessThan(limitX + 1); // and it did go past the limit, stretching
+	await expect(page.locator('.heldby')).toContainText('after Lab 5'); // and says what holds it
 	await d.release();
+	await expect(page.locator('.heldby')).toHaveCount(0);
 	// nothing invalid is saved: it dropped on the first allowed day or stayed
 	await expect.poll(async () => Math.min(...(await nodes(page, 'Lab 6')))).toBeGreaterThanOrEqual(first);
 });
