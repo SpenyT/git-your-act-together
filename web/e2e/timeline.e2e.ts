@@ -2,7 +2,7 @@ import { test, expect, addFirstItem } from './fixtures.js';
 
 const line = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: /Commit a deadline/ });
 
-test('the timeline draws waits as curves, opens a day from a node, and moves work to a later day', async ({ signedIn: page }) => {
+test('the timeline draws waits as a hatched bar, opens a day from a node, and moves work to a later day', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	await line(page).fill('"Midterm 2" exam 6h @test101/exams');
 	await line(page).press('Enter');
@@ -17,16 +17,23 @@ test('the timeline draws waits as curves, opens a day from a node, and moves wor
 	await expect(page.locator('.label', { hasText: 'Midterm 2' })).toBeVisible();
 	await expect(page.locator('.label', { hasText: 'Midterm 2' }).getByText('exams', { exact: true })).toHaveCount(0);
 	await expect(page.locator('.label.sub', { hasText: 'Lecture 7' })).toBeVisible();
-	// the wait is drawn as a curve between the two routes
-	await expect(page.locator('.edges path')).toHaveCount(1);
+	// no curves between routes: the wait is a hatched bar on the waiting route itself (grey, then in its own colour)
+	await expect(page.locator('.edges')).toHaveCount(0);
+	await expect(page.locator('.track.waiting .wait')).toHaveCount(2);
 
-	// a node opens its day: what's planned, and how full it is
+	// a day number opens its day: what's planned, grouped by project, and how full it is; a node opens the tasks it stands for
 	const warm = page.locator('[data-line]').filter({ has: page.locator('button.st') }).first();
 	const node = warm.locator('button.st').first();
+	await page.locator('.scale button.day').first().click();
+	const day = page.locator('.daypop:not(.nodepop):not(.barpop)');
+	await expect(day).toBeVisible();
+	await expect(day).toContainText('planned');
+	await expect(day.locator('.grp').first()).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(day).toBeHidden();
 	await node.click();
-	const pop = page.locator('.daypop');
+	const pop = page.locator('.nodepop');
 	await expect(pop).toBeVisible();
-	await expect(pop).toContainText('planned');
 	await expect(pop).toContainText('Warm-up');
 	await page.keyboard.press('Escape');
 	await expect(pop).toBeHidden();
@@ -214,4 +221,228 @@ test('dragging a parent moves its subtasks together', async ({ signedIn: page })
 	await expect(page.getByRole('status')).toContainText('Moved Midterm 2');
 	// the parent's work on that day is now a day earlier, and so is every subtask's that was on it
 	await expect.poll(async () => (await nodes(page, 'Midterm 2:')).includes(at - 1)).toBe(true);
+});
+
+/** Drag a node `days` days (a negative number is earlier), in steps, and let go. */
+async function dragNode(page: Page, title: string, i: number, days: number) {
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	await node(page, title, i).scrollIntoViewIfNeeded();
+	const box = (await node(page, title, i).boundingBox())!;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + (days * day) / 2, y, { steps: 6 });
+	await page.mouse.move(x + days * day, y, { steps: 6 });
+	return { x, y, day, release: () => page.mouse.up() };
+}
+
+test('pulling the first node inward folds the sessions it passes onto its new day', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 24');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const start = await nodes(page, 'Report');
+	expect(start.length).toBeGreaterThan(2);
+	const pins = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	const d = await dragNode(page, 'Report', start[0], start[2] - start[0]);
+	await d.release();
+	expect((await pins).ok()).toBe(true);
+	// the first node and the one it passed now sit on the third node's day: the route starts there
+	await expect.poll(async () => (await nodes(page, 'Report'))[0]).toBe(start[2]);
+	expect((await nodes(page, 'Report')).length).toBe(start.length - 2);
+});
+
+test('a waiting route cannot be dragged before what it waits on ends: it stretches like an elastic and springs back', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab 5" 1h dec 18');
+	await line(page).press('Enter');
+	await line(page).fill('"Lab 6" 1h dec 22 after "Lab 5"');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lab 6');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const lab5 = await nodes(page, 'Lab 5');
+	const lab6 = await nodes(page, 'Lab 6');
+	const first = Math.max(...lab5) + 1; // the first day Lab 6 may use
+	expect(lab6[0]).toBeGreaterThanOrEqual(first);
+	const before = (await node(page, 'Lab 6', lab6[0]).boundingBox())!;
+	const d = await dragNode(page, 'Lab 6', lab6[0], -(lab6[0] + 3)); // far before what it waits on
+	const mid = (await node(page, 'Lab 6', lab6[0]).boundingBox())!;
+	// it followed the pointer less and less: it never got further than 0.9 of a day past the first allowed day
+	const limitX = before.x - (lab6[0] - first) * d.day;
+	expect(mid.x).toBeGreaterThanOrEqual(limitX - 0.9 * d.day - 1);
+	expect(mid.x).toBeLessThan(limitX + 1); // and it did go past the limit, stretching
+	await expect(page.locator('.heldby')).toContainText('after Lab 5'); // and says what holds it
+	await d.release();
+	await expect(page.locator('.heldby')).toHaveCount(0);
+	// nothing invalid is saved: it dropped on the first allowed day or stayed
+	await expect.poll(async () => Math.min(...(await nodes(page, 'Lab 6')))).toBeGreaterThanOrEqual(first);
+});
+
+test('pushing a requirement later offers to replan the work pinned inside it, and Replan moves that work after it', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab 5" 1h dec 18');
+	await line(page).press('Enter');
+	await line(page).fill('"Lab 6" 1h dec 22 after "Lab 5"');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lab 6');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	// Lab 6 pinned two days later than it needs to be
+	const lab6 = (await nodes(page, 'Lab 6'))[0];
+	const pin6 = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	await (await dragNode(page, 'Lab 6', lab6, 2)).release();
+	await pin6;
+	await expect.poll(async () => (await nodes(page, 'Lab 6'))[0]).toBe(lab6 + 2);
+
+	// Lab 5 pushed onto that same day: Lab 6's pinned work now sits inside what it waits on
+	const lab5 = (await nodes(page, 'Lab 5'))[0];
+	const pin5 = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	await (await dragNode(page, 'Lab 5', lab5, lab6 + 2 - lab5)).release();
+	await pin5;
+	const sheet = page.getByRole('group', { name: /Lab 5 now ends later/ });
+	await expect(sheet).toBeVisible();
+	await sheet.getByRole('button', { name: 'Replan' }).click();
+	await expect(sheet).toBeHidden();
+	await expect.poll(async () => (await nodes(page, 'Lab 6'))[0]).toBe(lab6 + 3);
+});
+
+test('the expected date is a dot that can be pulled later, never before the last task, and Ctrl+Z puts it back', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab 5" 1h dec 18');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lab 5');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const row = page.getByRole('group', { name: /^Lab 5/ });
+	const dot = row.locator('.term');
+	const label = row.locator('.tlabel');
+	const was = await label.innerText();
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	const pull = async (days: number) => {
+		const b = (await dot.boundingBox())!;
+		const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+		await page.mouse.move(x, y);
+		await page.mouse.down();
+		await page.mouse.move(x + (days * day) / 2, y, { steps: 5 });
+		await page.mouse.move(x + days * day, y, { steps: 5 });
+		await page.mouse.up();
+	};
+	await pull(2);
+	await expect(label).not.toHaveText(was);
+	const later = await label.innerText();
+	// far before the last task: it stretches, then settles on the last task's day, never before it
+	await pull(-60);
+	await expect.poll(async () => {
+		const last = (await nodes(page, 'Lab 5')).at(-1)!;
+		const [d, n] = [(await dot.boundingBox())!, (await node(page, 'Lab 5', last).boundingBox())!];
+		return d.x + d.width / 2 >= n.x + n.width / 2 - 1;
+	}).toBe(true);
+	await page.keyboard.press('Control+z');
+	await expect(label).toHaveText(later);
+});
+
+test('a task pulled out of a node moves alone, as wax that divides and merges, and the nodes come back once', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Midterm 2" exam 6h dec 20');
+	await line(page).press('Enter');
+	await line(page).fill('"Lecture 7" 2h in "Midterm 2"');
+	await line(page).press('Enter');
+	await line(page).fill('"Lecture 8" 2h in "Midterm 2"');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lecture 8');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const parent = await nodes(page, 'Midterm 2:');
+	const at = parent[parent.length - 1];
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	await node(page, 'Midterm 2:', at).scrollIntoViewIfNeeded();
+	const nbox = (await node(page, 'Midterm 2:', at).boundingBox())!;
+	await node(page, 'Midterm 2:', at).click();
+	const pop = page.locator('.nodepop');
+	await expect(pop).toBeVisible();
+	const row = pop.locator('li.peel').first();
+	const rbox = (await row.boundingBox())!;
+	const pins = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	await page.mouse.move(rbox.x + 30, rbox.y + rbox.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(nbox.x + nbox.width / 2 - day / 2, nbox.y + nbox.height / 2, { steps: 8 });
+	await expect(page.locator('svg.lava')).toHaveCount(1); // the wax is drawn, and the real nodes step aside
+	await expect(page.locator('.track.lava button.st').first()).toBeHidden();
+	await page.mouse.move(nbox.x + nbox.width / 2 - day, nbox.y + nbox.height / 2, { steps: 8 });
+	await page.mouse.up();
+	expect((await pins).ok()).toBe(true);
+	await expect(page.getByRole('status')).toContainText('Moved');
+	await expect(page.locator('svg.lava')).toHaveCount(0); // it ends, and the nodes are back
+	await expect(page.locator('.track.lava')).toHaveCount(0);
+});
+
+/** The point on a route's bar between its first two nodes: on the bar, not on a node. */
+async function onBar(page: Page, title: string, days: number[]) {
+	const a = (await node(page, title, days[0]).boundingBox())!;
+	const b = (await node(page, title, days[1]).boundingBox())!;
+	return { x: (a.x + a.width + b.x) / 2, y: a.y + a.height / 2 };
+}
+
+test('dragging the bar moves all of its work the same number of days, as one undo step', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 31');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	// the plan spreads the work up to its deadline: squeeze it first, so there is room to move the whole bar a day earlier
+	const first = await nodes(page, 'Report');
+	expect(first.length).toBeGreaterThan(2);
+	const squeezed = await dragNode(page, 'Report', first[0], first[2] - first[0]);
+	await squeezed.release();
+	await expect.poll(async () => (await nodes(page, 'Report'))[0]).toBe(first[2]);
+	await page.waitForTimeout(1200);
+	const start = await nodes(page, 'Report');
+	expect(start.length).toBeGreaterThan(1);
+	const day = squeezed.day;
+	await node(page, 'Report', start[0]).scrollIntoViewIfNeeded();
+	const at = await onBar(page, 'Report', start);
+	const pins = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	await page.mouse.move(at.x, at.y);
+	await page.mouse.down();
+	await page.mouse.move(at.x - day / 2, at.y, { steps: 5 });
+	await page.mouse.move(at.x - day, at.y, { steps: 5 });
+	await page.mouse.up();
+	expect((await pins).ok()).toBe(true);
+	await expect(page.getByRole('status')).toContainText('Moved Report');
+	await expect.poll(async () => (await nodes(page, 'Report')).join()).toBe(start.map((d) => d - 1).join());
+	// one step: a single Ctrl+Z puts every session back
+	await blur(page);
+	await page.keyboard.press('Control+z');
+	await expect.poll(async () => (await nodes(page, 'Report')).join()).toBe(start.join());
+});
+
+test('clicking a bar selects it and lists its tasks by day; clicking it again unselects', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 31');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const start = await nodes(page, 'Report');
+	await node(page, 'Report', start[0]).scrollIntoViewIfNeeded();
+	const at = await onBar(page, 'Report', start);
+	await page.mouse.click(at.x, at.y);
+	const pop = page.locator('.barpop');
+	await expect(pop).toBeVisible();
+	await expect(pop.locator('.grp')).toHaveCount(start.length); // a group per day, each with its project
+	await expect(page.locator('.line.sel')).toHaveCount(1);
+	await page.mouse.click(at.x, at.y);
+	await expect(pop).toBeHidden();
+	await expect(page.locator('.line.sel')).toHaveCount(0);
 });

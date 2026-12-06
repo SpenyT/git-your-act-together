@@ -22,7 +22,9 @@ test('a hand-made tooltip is a problem, the shared component is the only one', (
 });
 
 test('an allowlisted file is skipped, and only where the entry names a reason', () => {
-	expect(tooltipProblems('web/src/routes/(app)/timeline/+page.svelte', svelte('<button title="x">x</button>'))).toEqual([]);
+	const body = svelte('<button title="x">x</button>');
+	expect(tooltipProblems('web/src/routes/a/+page.svelte', body, { 'web/src/routes/a/+page.svelte': 'a reason' })).toEqual([]);
+	expect(tooltipProblems('web/src/routes/a/+page.svelte', body, {})).toHaveLength(1);
 });
 
 test('only .svelte files under web/src are looked at', () => {

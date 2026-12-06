@@ -1,3 +1,1 @@
-{
-	"web/src/routes/(app)/timeline/+page.svelte": "Owned by another agent in a parallel branch (fix/timeline-waiting-bar). Its icon-button title= hints and its own role=tooltip popover (what a route waits on) move to <Tooltip> when that branch lands; remove this entry then."
-}
+{}

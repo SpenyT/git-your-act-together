@@ -561,6 +561,20 @@ mod tests {
     }
 
     #[test]
+    fn a_requirement_pinned_later_pushes_what_waits_on_it_but_not_its_own_pins() {
+        let mut inp = input(vec![after("a", "2026-12-10", 120, &[]), after("b", "2026-12-12", 240, &["a"])]);
+        inp.pins.push(Pin { item_id: "a".into(), date: "2026-12-07".into(), minutes: 60 });
+        inp.pins.push(Pin { item_id: "b".into(), date: "2026-12-04".into(), minutes: 60 });
+        let p = plan(&inp).unwrap();
+        let free: Vec<usize> = p.days.iter().enumerate().filter(|(_, d)| d.chunks.iter().any(|c| c.item_id == "b" && !c.pinned)).map(|(i, _)| i).collect();
+        let a_end = last_day(&p, "a").unwrap();
+        assert!(a_end >= 7, "a ends on or after its pinned day");
+        assert!(free.iter().all(|&i| i > a_end), "b's unpinned work starts after a ends");
+        assert!(p.days[4].chunks.contains(&Chunk { item_id: "b".into(), minutes: 60, pinned: true }), "b's own pin stays where the user put it");
+        assert_eq!(placed(&p, "b"), 240);
+    }
+
+    #[test]
     fn waits_for_every_dependency_of_a_fan_in() {
         let p = plan(&input(vec![
             after("l1", "2026-12-03", 60, &[]),

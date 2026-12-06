@@ -13,9 +13,9 @@ const ROLE_TOOLTIP = /role=["']tooltip["']/g;
 const OWN = 'web/src/lib/components/Tooltip.svelte';
 
 /** Problems in one file, one line each; none for a file the rule does not cover or an allowlisted one. */
-export function tooltipProblems(path, text) {
+export function tooltipProblems(path, text, excused = allow) {
 	const file = path.replaceAll('\\', '/');
-	if (!file.startsWith('web/src/') || !file.endsWith('.svelte') || allow[file]) return [];
+	if (!file.startsWith('web/src/') || !file.endsWith('.svelte') || excused[file]) return [];
 	const out = [];
 	const at = (re, why) => {
 		for (const m of text.matchAll(re)) out.push(`${file}:${text.slice(0, m.index).split('\n').length}: ${why}`);
