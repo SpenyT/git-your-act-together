@@ -248,6 +248,8 @@ test('pulling the first node inward folds the sessions it passes onto its new da
 	expect(start.length).toBeGreaterThan(2);
 	const pins = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
 	const d = await dragNode(page, 'Report', start[0], start[2] - start[0]);
+	// while it is held there, the nodes it passed have flowed into it: nothing is drawn behind it
+	await expect.poll(() => page.locator('svg.lava g').first().locator('circle').count()).toBe(start.length - 2);
 	await d.release();
 	expect((await pins).ok()).toBe(true);
 	// the first node and the one it passed now sit on the third node's day: the route starts there
@@ -307,6 +309,8 @@ test('pushing a requirement later offers to replan the work pinned inside it, an
 	await pin5;
 	const sheet = page.getByRole('group', { name: /Lab 5 now ends later/ });
 	await expect(sheet).toBeVisible();
+	// Lab 6's work now sits inside what it waits on: that part fades, and a red tick marks where Lab 5 ends
+	await expect(page.getByRole('group', { name: /^Lab 6/ }).locator('.tick')).toHaveCount(1);
 	await sheet.getByRole('button', { name: 'Replan' }).click();
 	await expect(sheet).toBeHidden();
 	await expect.poll(async () => (await nodes(page, 'Lab 6'))[0]).toBe(lab6 + 3);
@@ -445,4 +449,133 @@ test('clicking a bar selects it and lists its tasks by day; clicking it again un
 	await page.mouse.click(at.x, at.y);
 	await expect(pop).toBeHidden();
 	await expect(page.locator('.line.sel')).toHaveCount(0);
+});
+
+test('the day header and the project header stay in view while the chart scrolls down', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1280, height: 560 });
+	await addFirstItem(page, 'Warm-up');
+	for (let n = 1; n <= 9; n++) {
+		await line(page).fill(`"Chapter ${n}" 1h dec ${12 + n} @test101`);
+		await line(page).press('Enter');
+		await expect(page.getByRole('complementary', { name: 'git log' })).toContainText(`add: Chapter ${n}`);
+	}
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await expect(page.locator('.label', { hasText: 'Chapter 9' })).toBeVisible();
+	await page.waitForTimeout(1200);
+
+	const scroller = page.locator('.scroller');
+	const head = page.locator('.scale');
+	const project = page.locator('.project-label').first();
+	const row = page.locator('.label', { hasText: 'Chapter 5' });
+	const before = { head: (await head.boundingBox())!.y, project: (await project.boundingBox())!.y, row: (await row.boundingBox())!.y };
+	await scroller.evaluate((e) => e.scrollBy(0, 200));
+	await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(100);
+	// the chart scrolled under them: the rows moved up, the day header did not, and the project header stuck under it
+	expect((await row.boundingBox())!.y).toBeLessThan(before.row - 100);
+	expect(Math.abs((await head.boundingBox())!.y - before.head)).toBeLessThan(1.5);
+	const stuck = (await project.boundingBox())!.y;
+	const headBottom = (await head.boundingBox())!.y + (await head.boundingBox())!.height;
+	expect(Math.abs(stuck - headBottom)).toBeLessThan(1.5);
+});
+
+test('holding the chart background and dragging pans it, and opens nothing', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 31');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1500);
+
+	const scroller = page.locator('.scroller');
+	expect(await scroller.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeGreaterThan(150);
+	const track = page.getByRole('group', { name: /^Report/ });
+	const b = (await track.boundingBox())!;
+	const sb = (await scroller.boundingBox())!;
+	const [x, y] = [sb.x + sb.width - 60, b.y + 5]; // the track's top edge, clear of the route and its nodes
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 80, y, { steps: 5 });
+	await page.mouse.move(x - 160, y, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(() => scroller.evaluate((e) => e.scrollLeft)).toBeGreaterThan(120);
+	await expect(page.locator('.daypop:popover-open')).toHaveCount(0);
+});
+
+test('week views: this week from Monday, the next 7 days from today, with how full each day is; 1, 2, 3 switch and T goes back to today', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 31');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1500);
+	const views = page.getByRole('group', { name: 'View' });
+	const days = page.locator('.scale .day');
+	const monday = await page.evaluate(() => (new Date().getDay() + 6) % 7); // how many days this week has had before today
+
+	await views.getByRole('button', { name: 'This week' }).click();
+	await expect(days).toHaveCount(7);
+	await expect(days.nth(monday)).toHaveClass(/now/);
+	await expect(page.locator('.scale .load')).toHaveCount(7);
+	// the week fills the chart: no sideways scrolling
+	expect(await page.locator('.scroller').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2);
+
+	await page.keyboard.press('2');
+	await expect(views.getByRole('button', { name: 'Next 7 days' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(days).toHaveCount(7);
+	await expect(days.first()).toHaveClass(/now/);
+
+	await page.reload();
+	await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Next 7 days' })).toHaveAttribute('aria-pressed', 'true');
+
+	await page.keyboard.press('3');
+	await expect(page.locator('.scale .day').nth(10)).toBeVisible();
+	const scroller = page.locator('.scroller');
+	await scroller.evaluate((e) => e.scrollTo(300, 0));
+	await page.keyboard.press('t');
+	await expect.poll(() => scroller.evaluate((e) => e.scrollLeft)).toBe(0);
+});
+
+test('sorting: by name, by deadline, a change keeps the rows in place until a re-sort, and all tasks in one list', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab 5" 1h dec 18');
+	await line(page).press('Enter');
+	await line(page).fill('"Essay" 1h dec 19');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Essay');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1500);
+	const titles = () => page.locator('.label .t').allInnerTexts();
+	const sortBy = async (name: string) => {
+		await page.getByRole('button', { name: /^Sort:/ }).click();
+		await page.getByRole('option', { name }).click();
+	};
+	const resort = page.getByRole('button', { name: /not re-sorted/ });
+
+	await sortBy('Name A–Z');
+	await expect.poll(titles).toEqual(['Essay', 'Lab 5', 'Warm-up']);
+
+	await sortBy('Deadline');
+	await expect.poll(async () => (await titles()).filter((t) => t !== 'Warm-up')).toEqual(['Lab 5', 'Essay']);
+	await expect(resort).toHaveCount(0);
+	// pull Lab 5's deadline after Essay's: the rows stay where they were, and the sort says so
+	const dot = page.getByRole('group', { name: /^Lab 5/ }).locator('.term');
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	const b = (await dot.boundingBox())!;
+	await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(b.x + b.width / 2 + day * 1.5, b.y + b.height / 2, { steps: 5 });
+	await page.mouse.move(b.x + b.width / 2 + day * 3, b.y + b.height / 2, { steps: 5 });
+	await page.mouse.up();
+	await expect(resort).toBeVisible();
+	expect((await titles()).filter((t) => t !== 'Warm-up')).toEqual(['Lab 5', 'Essay']);
+	await resort.click();
+	await expect.poll(async () => (await titles()).filter((t) => t !== 'Warm-up')).toEqual(['Essay', 'Lab 5']);
+	await expect(resort).toHaveCount(0);
+
+	await page.getByRole('group', { name: 'Group' }).getByRole('button', { name: 'All tasks' }).click();
+	await expect(page.locator('.project-label')).toHaveCount(0);
+	await expect.poll(async () => (await titles()).length).toBe(3);
+	await page.reload();
+	await expect(page.getByRole('group', { name: 'Group' }).getByRole('button', { name: 'All tasks' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: /^Sort: Deadline/ })).toBeVisible();
 });

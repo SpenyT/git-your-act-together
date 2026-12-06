@@ -22,6 +22,7 @@ function fmt(s: string, o: Intl.DateTimeFormatOptions) {
 }
 export const shortWeekday = (s: string) => fmt(s, { weekday: 'short' });
 export const longWeekday = (s: string) => fmt(s, { weekday: 'long' });
+export const narrowWeekday = (s: string) => fmt(s, { weekday: 'narrow' });
 export const dayMonth = (s: string) => fmt(s, { day: 'numeric', month: 'short' });
 export const monthName = (s: string) => fmt(s, { month: 'short' });
 

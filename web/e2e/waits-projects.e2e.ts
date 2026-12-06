@@ -40,6 +40,8 @@ test('on the timeline a waiting route is hatched until what it waits on is done,
 	await expect(page.locator('.track.waiting .wait').first()).toBeVisible();
 	await expect(page.locator('.tl .label .br')).toHaveCount(0); // no bare sub-project chip
 	const lock = page.getByRole('button', { name: /Waiting on Lab 5/ });
+	// a chip on its own line names what it waits on
+	await expect(lock).toHaveText(/Lab 5/);
 	await lock.hover();
 	await expect(page.locator('.label.lit')).toHaveCount(2); // Lab 6 and Lab 5
 	// and it shows what Lab 6 waits on, and that it is not done yet

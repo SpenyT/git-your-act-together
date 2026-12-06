@@ -160,11 +160,71 @@
 	.static .pop { position:relative; display:inline-block; margin-top:10px; }
 	.reset { font:inherit; font-size:12px; color:var(--muted); background:none; border:1px solid var(--line); border-radius:7px; padding:2px 9px; cursor:pointer; float:right; }
 	.curve { height:70px; margin-top:6px; }
+
+	/* ---- round 4: static cards ---- */
+	.r4 { --d:44px; --c:#b98cff; font-size:13px; }
+	.r4 .g { display:grid; grid-template-columns:250px calc(var(--d) * 7); border:1px solid var(--line); border-radius:10px; overflow:hidden; width:max-content; max-width:100%; }
+	.r4 .hd { display:contents; }
+	.r4 .hd > div { height:34px; border-bottom:1px solid var(--line); background:var(--surface); }
+	.r4 .hd .days { display:grid; grid-template-columns:repeat(7, var(--d)); }
+	.r4 .hd .days span { display:grid; place-items:center; font-size:11px; color:var(--muted); line-height:1.1; text-align:center; }
+	.r4 .hd .days span b { display:block; color:var(--text); font-size:12px; }
+	.r4 .hd .days span.now { background:var(--accent-wash); }
+	.r4 .lab { padding:9px 14px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); min-height:58px; }
+	.r4 .lab b { font-weight:500; display:block; }
+	.r4 .lab .m { color:var(--muted); font-size:12px; margin-top:2px; display:flex; flex-wrap:wrap; gap:0 8px; align-items:center; }
+	.r4 .bad { color:var(--danger); }
+	.r4 .lk { color:var(--danger); display:inline-flex; align-items:center; gap:4px; }
+	.r4 .chip { display:inline-flex; align-items:center; gap:4px; padding:1px 7px; border-radius:999px; color:var(--danger); background:var(--danger-wash); border:1px solid color-mix(in srgb,var(--danger) 40%,transparent); font-size:11.5px; }
+	.r4 .faint { color:var(--faint); }
+	.r4 .trk { position:relative; border-bottom:1px solid var(--line); background:repeating-linear-gradient(90deg,transparent 0 calc(var(--d) - 1px),var(--line) calc(var(--d) - 1px) var(--d)); }
+	.r4 .trk > * { position:absolute; top:50%; }
+	.r4 .bar { height:8px; margin-top:-4px; border-radius:4px; background:var(--c); }
+	.r4 .bar.hollow { background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 55%,transparent) 0 2px,transparent 2px 6px); box-shadow:inset 0 0 0 2px var(--c); }
+	.r4 .under { height:2px; margin-top:7px; border-radius:1px; background:var(--danger); }
+	.r4 .dt { width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2px solid var(--c); background:var(--surface); }
+	.r4 .dt.l { width:22px; height:22px; margin:-11px 0 0 -11px; }
+	.r4 .hg { height:12px; margin-top:-6px; border-radius:4px; border:1px solid var(--line-strong); background:repeating-linear-gradient(135deg,transparent 0 3px,rgb(139 145 154/.4) 3px 4.5px); }
+	.r4 .hc { height:12px; margin-top:-6px; border-radius:4px; border:1px solid color-mix(in srgb,var(--c) 70%,transparent); background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 55%,transparent) 0 2px,transparent 2px 6px); }
+	.r4 .lkon { margin:-9px 0 0 -9px; width:18px; height:18px; border-radius:5px; display:grid; place-items:center; color:var(--danger); background:var(--surface); border:1px solid color-mix(in srgb,var(--danger) 45%,transparent); }
+	.r4 .task { font-style:normal; top:6px; bottom:6px; margin:0 3px; padding:3px 6px; border-radius:6px; font-size:11px; line-height:1.25; background:color-mix(in srgb,var(--c) 20%,var(--surface)); border-left:3px solid var(--c); overflow:hidden; }
+	.r4 .task i { font-style:normal; color:var(--muted); display:block; }
+	.r4 .load { display:grid; grid-template-columns:repeat(7, var(--d)); padding:0 0 4px; }
+	.r4 .load span { margin:0 6px; height:5px; border-radius:3px; background:var(--line); position:relative; overflow:hidden; }
+	.r4 .load span i { position:absolute; inset:0 auto 0 0; background:var(--accent); border-radius:3px; }
+	.r4 .load span i.full { background:var(--warn, #f5a524); }
+	.r4 .seg { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:9px; vertical-align:middle; }
+	.r4 .seg span { padding:4px 11px; border-radius:7px; color:var(--muted); }
+	.r4 .seg span.on { background:var(--raised); color:var(--text); }
+	.r4 .bar4 { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:12px; }
+	.r4 .menu { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 11px; border:1px solid var(--line-strong); border-radius:8px; color:var(--text); }
+	.r4 .menu small { color:var(--muted); }
+	.r4 .held { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 4px 0 10px; border-radius:999px; background:var(--raised); border:1px solid var(--line-strong); color:var(--muted); font-size:12.5px; }
+	.r4 .held b { font-weight:600; color:var(--text); padding:3px 9px; border-radius:999px; background:var(--accent); color:var(--on-accent); }
+	.r4 .held.plain { padding:0 10px; color:var(--text); }
+	.r4 .held.plain b { background:none; color:var(--accent); padding:0; }
+	.r4 .pop4 { position:relative; display:inline-block; vertical-align:top; margin-left:8px; padding:6px; min-width:210px; border:1px solid var(--line-strong); border-radius:10px; background:var(--raised); }
+	.r4 .pop4 h4 { margin:6px 8px 4px; font-size:11px; color:var(--faint); font-weight:600; }
+	.r4 .pop4 div { padding:5px 8px; border-radius:6px; }
+	.r4 .pop4 div.on { background:var(--accent-wash); color:var(--text); }
+	.r4 .pop4 div.on::after { content:'✓'; float:right; color:var(--accent); }
+	.r4 .moved { box-shadow:inset 3px 0 0 var(--accent); }
+	.r4 .note4 { color:var(--faint); font-size:12px; margin:8px 0 0; }
+
+	/* ---- round 5 ---- */
+	.r4 .dt.bad { border-color:var(--danger); box-shadow:0 0 0 3px var(--danger-wash); }
+	.r4 .dt.ghost { background:none; border-style:dashed; }
+	.r4 .bar.faded { opacity:.35; }
+	.r4 .tick { width:2px; height:18px; margin:-9px 0 0 -1px; border-radius:1px; background:var(--danger); }
+	.r4 .veil { height:22px; margin-top:-11px; border-radius:6px; background:repeating-linear-gradient(135deg,rgb(11 12 14/.55) 0 3px,rgb(139 145 154/.35) 3px 5px); border:1px solid var(--line-strong); }
+	.r4 .gap { height:0; margin-top:-1px; border-top:2px dotted var(--danger); }
+	.r4 .bar4.v { align-items:center; }
+	.r4 .bar4.v > * { height:32px; box-sizing:border-box; display:inline-flex; align-items:center; }
 </style>
 </head>
 <body>
 <header class="top">
-	<h1>Timeline: waits, drag-out, squeeze, elastic</h1><span class="hint" style="margin:0">Round 2 is at the bottom.</span>
+	<h1>Timeline: waits, drag-out, squeeze, elastic</h1><span class="hint" style="margin:0">Rounds 4 and 5 are at the bottom.</span>
 	<div class="tabs" role="group" aria-label="Show">
 		<button data-view="all" aria-pressed="true">Variants</button>
 		<button data-view="saved" aria-pressed="false">Saved <span id="count"></span></button>
@@ -717,6 +777,65 @@ const V = [
 { id:'x1', round:3, group:'Round 3 · Everything you locked in, together', sub:'Every decision so far in one chart. The replan sheet is R4 until you pick R4 or R5.', title:'X1 · The locked-in timeline', note:'Waiting: grey hatch to the middle of the blocker’s last real task (not its expected date), then a hatch in the item’s colour to the middle of its own first task. Lock: the list opens beside the lock, over the chart, so no label is covered, and it lights the bar and the last task it waits on, not the row. Expected date: a small dot. Day header: sticky; clicking a number opens the day; the chart columns can’t be selected. Bar: click to select (the related bars get a ring, the others fade), click it again to deselect. Elastic: 0.9 of a day. Drag-out: lava (V1).', live:{ rows:['essay','lab5','lab6','logo','quiz','read'], r3:true, wait:'greygap2', lockBridge:true, due:'dot', dayHead:true, noColHl:true, dayPop:true, popover:true, peel:'lava', barDrag:true, noGrip:true, barSelect:true, push:'sheet', elastic:{ max:.9, k:.7, band:true } }, hint:'Hover a lock; click Lab 5’s bar twice; drag Essay’s last dot past Dec 14 for the replan sheet.' }
 ];
 
+
+// ---- round 4: static cards (the look of the label, the overlap, the week views, the sort controls) ----
+const LK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const RS = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
+const at = (x) => `left:calc(var(--d) * ${x})`;
+const span = (a, b) => `left:calc(var(--d) * ${a}); width:calc(var(--d) * ${b - a})`;
+const DAYS = [['Mon', 7], ['Tue', 8], ['Wed', 9], ['Thu', 10], ['Fri', 11], ['Sat', 12], ['Sun', 13]];
+function r4(rows, o = {}) {
+	const d = o.d ?? 44;
+	const head = `<div class="hd"><div style="border-right:1px solid var(--line)"></div><div class="days">${DAYS.map(([w, n], i) => `<span class="${i === (o.today ?? 1) ? 'now' : ''}">${w}<b>${n}</b></span>`).join('')}</div></div>`;
+	const load = o.load ? `<div class="hd"><div style="border-right:1px solid var(--line);height:auto"></div><div class="load" style="height:auto">${o.load.map((f) => `<span><i class="${f >= 1 ? 'full' : ''}" style="width:${Math.min(100, f * 100)}%"></i></span>`).join('')}</div></div>` : '';
+	return `<div class="r4" style="--d:${d}px">${o.top ?? ''}<div class="g">${head}${load}${rows.map((r) => `<div class="lab${r.moved ? ' moved' : ''}">${r.lab}</div><div class="trk" style="--c:${r.c ?? '#b98cff'};min-height:${r.h ?? 58}px">${r.trk}</div>`).join('')}</div>${o.note ? `<p class="note4">${o.note}</p>` : ''}</div>`;
+}
+const route = (a, b, dots) => `<i class="bar" style="${span(a, b)}"></i>` + dots.map((x) => `<i class="dt" style="${at(x)}"></i>`).join('');
+const plain = { lab: '<b>Review notes 472</b><div class="m">Wed Dec 23 <span class="bad">4h 15 won’t fit</span></div>', trk: route(0.5, 4.5, [0.5, 2.5, 4.5]) };
+const waitTrk = `<i class="hg" style="${span(0, 3.5)}"></i><i class="hc" style="${span(3.5, 4.5)}"></i>` + route(4.5, 6.5, [4.5, 6.5]);
+const A = (lab, trk = waitTrk) => r4([plain, { lab, trk }]);
+const B = (trk, note) => r4([{ lab: '<b>Review notes 688</b><div class="m"><span class="lk">' + LK + ' after Review notes 472</span></div><div class="m">Sun Jan 10 <span class="bad">4h 15 won’t fit</span></div>', trk }], { note });
+const weekRows = (mode) => [
+	{ c: '#b98cff', lab: '<b>Essay draft</b><div class="m">Fri 11</div>', trk: mode === 'tasks' ? [1, 2, 4].map((x, i) => `<i class="task" style="${span(x, x + 1)}">Essay draft<i>${['1h', '45m', '1h 30'][i]}</i></i>`).join('') : route(1.5, 4.5, [1.5, 2.5, 4.5]) },
+	{ c: '#5ec8ff', lab: '<b>Lab 5</b><div class="m">Sat 12</div>', trk: mode === 'tasks' ? [2, 3, 5].map((x, i) => `<i class="task" style="${span(x, x + 1)}">Lab 5<i>${['30m', '1h', '45m'][i]}</i></i>`).join('') : route(2.5, 5.5, [2.5, 3.5, 5.5]) },
+	{ c: '#f59e6b', lab: '<b>Quiz 3</b><div class="m">Sun 13 · Exam</div>', trk: mode === 'tasks' ? [5, 6].map((x, i) => `<i class="task" style="${span(x, x + 1)}">Quiz 3<i>${['1h', '2h'][i]}</i></i>`).join('') : route(5.5, 6.5, [5.5, 6.5]) }
+];
+const switcher = (on) => `<div class="bar4"><span class="seg">${['This week', 'Next 7 days', 'Timeline'].map((t, i) => `<span class="${i === on ? 'on' : ''}">${t}</span>`).join('')}</span><span class="faint">1 · 2 · 3 to switch, T for today</span></div>`;
+const sortRows = [
+	{ lab: '<b>Essay draft</b><div class="m">Fri 11</div>', trk: route(1.5, 4.5, [1.5, 2.5, 4.5]) },
+	{ moved: true, lab: '<b>Lab 5</b><div class="m">Sat 12 <span class="faint">· you just moved it</span></div>', trk: route(3.5, 5.5, [3.5, 5.5]), c: '#5ec8ff' },
+	{ lab: '<b>Quiz 3</b><div class="m">Sun 13 · Exam</div>', trk: route(5.5, 6.5, [5.5, 6.5]), c: '#f59e6b' }
+];
+const sortTop = (chip, how = 'seg') => `<div class="bar4">${how === 'menu' ? `<span class="menu">Most urgent <small>· by project</small> ▾</span>` : `<span class="seg"><span class="on">By project</span><span>All tasks</span></span><span class="menu"><small>Sort:</small> Most urgent ▾</span>`}${chip}</div>`;
+V.push(
+	{ id:'a1', round:4, group:'Round 4 · A · A waiting row’s label', sub:'Same data as your screenshot. No more gap where an empty kind was.', title:'A1 · Lock and “after” on their own line', note:'The title stays clean on the first line. A small red lock and the full “after Review notes 472” take the second line (nothing cut off), the date and what won’t fit the third. Hover or click the line to light what it waits on.', html: A('<b>Review notes 688</b><div class="m"><span class="lk">' + LK + ' after Review notes 472</span></div><div class="m">Sun Jan 10 <span class="bad">4h 15 won’t fit</span></div>') },
+	{ id:'a2', round:4, group:'Round 4 · A · A waiting row’s label', title:'A2 · “After” as a red chip on the date line', note:'Two lines only: the title, then a small red chip holding the lock and what it waits on, followed by the date. Compact, and the chip is the hover/click target.', html: A('<b>Review notes 688</b><div class="m"><span class="chip">' + LK + ' Review notes 472</span> Sun Jan 10 <span class="bad">4h 15 won’t fit</span></div>') },
+	{ id:'a3', round:4, group:'Round 4 · A · A waiting row’s label', title:'A3 · No lock in the label: it sits on the chart', note:'The label reads like every other row, with a quiet “waits on …” line. The lock moves to where the grey hatch starts on the chart, so the reason sits on the wait itself.', html: A('<b>Review notes 688</b><div class="m">Sun Jan 10 <span class="bad">4h 15 won’t fit</span></div><div class="m faint">waits on Review notes 472</div>', `<i class="lkon" style="${at(0.25)}">${LK}</i><i class="hg" style="${span(0.5, 3.5)}"></i><i class="hc" style="${span(3.5, 4.5)}"></i>` + route(4.5, 6.5, [4.5, 6.5])) },
+	{ id:'a4', round:4, group:'Round 4 · A · A waiting row’s label', title:'A4 · Lock in front of the title, no box', note:'An unboxed red lock leads the title, like an icon in a list; “after Review notes 472” follows in muted text, then the date line.', html: A('<b><span class="lk">' + LK + '</span> Review notes 688</b><div class="m faint">after Review notes 472</div><div class="m">Sun Jan 10 <span class="bad">4h 15 won’t fit</span></div>') },
+	{ id:'b1', round:4, group:'Round 4 · B · Work that starts before what it waits on ends', sub:'The planner put work on days the requirement still covers (here it ends Thursday).', title:'B1 · Bar on top, hatch only before it', note:'The striped band no longer runs under the bar: grey hatch up to the bar’s start, then the plain bar. The overlap itself isn’t drawn; the lock says it.', html: B(`<i class="hg" style="${span(0, 1.5)}"></i>` + route(1.5, 6.5, [1.5, 3.5, 6.5])) },
+	{ id:'b2', round:4, group:'Round 4 · B · Work that starts before what it waits on ends', title:'B2 · The bar is hollow while it overlaps', note:'Where the work sits inside the wait, the bar is drawn as an outline with the route’s hatch inside; it turns solid where it is free to go. One element, no stacked stripes.', html: B(`<i class="hg" style="${span(0, 1.5)}"></i><i class="bar hollow" style="${span(1.5, 3.5)}"></i><i class="bar" style="${span(3.5, 6.5)}"></i>` + [1.5, 3.5, 6.5].map((x) => `<i class="dt" style="${at(x)}"></i>`).join('')) },
+	{ id:'b3', round:4, group:'Round 4 · B · Work that starts before what it waits on ends', title:'B3 · A thin red line under the overlap', note:'The bar stays solid; a thin red underline marks the days that are inside the wait. Quietest of the three.', html: B(`<i class="hg" style="${span(0, 1.5)}"></i>` + route(1.5, 6.5, [1.5, 3.5, 6.5]) + `<i class="under" style="${span(1.5, 3.5)}"></i>`) },
+	{ id:'c1', round:4, group:'Round 4 · C · Week views', sub:'A switcher with This week (Mon–Sun, fixed), Next 7 days, and Timeline (as now). Days stretch to fill the width.', title:'C1 · Same routes, wide days', note:'Exactly the timeline, seven days across the whole width: bigger targets for dragging, nothing new to learn.', html: r4(weekRows('routes'), { d: 96, top: switcher(0) }) },
+	{ id:'c2', round:4, group:'Round 4 · C · Week views', title:'C2 · Day cells with the tasks in them', note:'In a week view each session becomes a small card in its day: the task and its minutes, in the project’s colour. Reads like a weekly planner; drag a card to another day.', html: r4(weekRows('tasks'), { d: 96, top: switcher(0) }) },
+	{ id:'c3', round:4, group:'Round 4 · C · Week views', title:'C3 · Wide days plus how full each day is', note:'C1 with a strip under the day names: how much of each day’s time is already planned (amber when full). Helps when you drag work to a lighter day.', html: r4(weekRows('routes'), { d: 96, top: switcher(1), load: [0.6, 1, 0.45, 0.8, 1.1, 0.2, 0.3], today: 0 }) },
+	{ id:'d1', round:4, group:'Round 4 · D · Sorting, and the order holding still', sub:'After you move Lab 5, the rows keep their place so you don’t lose it. Each card shows the controls and a name for that state.', title:'D1 · “Order kept · Re-sort”', note:'Level as a segmented control, sort as a small menu. After a change, a chip says the order is kept as it was and offers Re-sort. Picking the current sort again also re-sorts.', html: r4(sortRows, { top: sortTop(`<span class="held">Order kept <b>Re-sort</b></span>`) }) },
+	{ id:'d2', round:4, group:'Round 4 · D · Sorting, and the order holding still', title:'D2 · One menu, “As you left it”', note:'One button holds both choices (open below). The chip reads “As you left it” with Re-sort.', html: r4(sortRows, { top: sortTop(`<span class="held">As you left it <b>Re-sort</b></span><span class="pop4"><h4>SHOW</h4><div class="on">By project</div><div>All tasks</div><h4>SORT BY</h4><div class="on">Most urgent</div><div>Deadline</div><div>Start date</div><div>Name A–Z</div></span>`, 'menu') }) },
+	{ id:'d3', round:4, group:'Round 4 · D · Sorting, and the order holding still', title:'D3 · Just a “Re-sort” button', note:'No state name at all: a Re-sort button with an arrow appears next to the sort when the order no longer matches it.', html: r4(sortRows, { top: sortTop(`<span class="held plain">${RS} <b>Re-sort</b></span>`) }) },
+	{ id:'d4', round:4, group:'Round 4 · D · Sorting, and the order holding still', title:'D4 · “Not re-sorted” on the sort itself', note:'The sort menu reads “Most urgent · not re-sorted” in muted text; clicking it (or the arrow) re-sorts. Nothing extra appears in the bar.', html: r4(sortRows, { top: `<div class="bar4"><span class="seg"><span class="on">By project</span><span>All tasks</span></span><span class="menu"><small>Sort:</small> Most urgent <small>· not re-sorted</small> ${RS}</span></div>` }) }
+);
+
+// ---- round 5: B rerolled; A1 with the lock on the chart; D4 aligned ----
+const B2lab = '<b>Review notes 688</b><div class="m"><span class="lk">' + LK + ' after Review notes 472</span></div><div class="m">Sun Jan 10 <span class="bad">4h 15 won’t fit</span></div>';
+const B5 = (trk, note) => r4([{ lab: B2lab, trk }], { note });
+const endTick = `<i class="tick" style="${at(3.5)}"></i>`;
+V.push(
+	{ id:'b4', round:5, group:'Round 5 · B · Work inside what it waits on (rerolled)', sub:'Same case: the requirement ends Thursday, but the planner put sessions on Tuesday and Wednesday.', title:'B4 · The early sessions get a red ring', note:'The bar and hatch stay simple (hatch only before the bar). The nodes that sit inside the wait get a red ring, like a conflict, and a red tick marks where the requirement ends. You see exactly which sessions are early.', html: B5(`<i class="hg" style="${span(0, 1.5)}"></i>` + `<i class="bar" style="${span(1.5, 6.5)}"></i>` + endTick + [1.5, 2.5].map((x) => `<i class="dt bad" style="${at(x)}"></i>`).join('') + [4.5, 6.5].map((x) => `<i class="dt" style="${at(x)}"></i>`).join('')) },
+	{ id:'b5', round:5, group:'Round 5 · B · Work inside what it waits on (rerolled)', title:'B5 · No bar until it may start', note:'The grey hatch runs to where the requirement ends; the early sessions sit on it as red-ringed nodes with no bar between them. The bar only starts where the work is allowed, so the route reads “not yet” until Thursday.', html: B5(`<i class="hg" style="${span(0, 3.5)}"></i>` + [1.5, 2.5].map((x) => `<i class="dt bad" style="${at(x)}"></i>`).join('') + route(4.5, 6.5, [4.5, 6.5])) },
+	{ id:'b6', round:5, group:'Round 5 · B · Work inside what it waits on (rerolled)', title:'B6 · The early part of the bar fades', note:'One bar, no stripes on it: the part inside the wait is drawn at a third of its strength, solid from where the requirement ends (red tick). Calm, and still one route.', html: B5(`<i class="hg" style="${span(0, 1.5)}"></i><i class="bar faded" style="${span(1.5, 3.5)}"></i><i class="bar" style="${span(3.5, 6.5)}"></i>` + endTick + [1.5, 2.5].map((x) => `<i class="dt ghost" style="${at(x)}"></i>`).join('') + [4.5, 6.5].map((x) => `<i class="dt" style="${at(x)}"></i>`).join('')) },
+	{ id:'b7', round:5, group:'Round 5 · B · Work inside what it waits on (rerolled)', title:'B7 · A grey veil over the overlap', note:'The route is drawn normally, and a translucent grey veil lies over the days the requirement still covers, as if those days were not open yet. The route shows through it.', html: B5(route(1.5, 6.5, [1.5, 2.5, 4.5, 6.5]) + `<i class="veil" style="${span(0, 3.5)}"></i>`) },
+	{ id:'a5', round:5, group:'Round 5 · Your picks, checked', sub:'How I read A and D before I build them.', title:'A1 + lock on the chart, with two waits', note:'The label keeps A1 (lock and “after …” on their own line) and lists every wait in full, wrapping if needed. The chart also gets a lock where the grey hatch starts, so a route waiting on two things shows it on the bar too.', html: r4([plain, { lab: '<b>Review notes 688</b><div class="m"><span class="lk">' + LK + ' after Review notes 472, Lab report 410</span></div><div class="m">Sun Jan 10 <span class="bad">4h 15 won’t fit</span></div>', trk: `<i class="lkon" style="${at(0.25)}">${LK}</i><i class="hg" style="${span(0.5, 3.5)}"></i><i class="hc" style="${span(3.5, 4.5)}"></i>` + route(4.5, 6.5, [4.5, 6.5]) }]) },
+	{ id:'d5', round:5, group:'Round 5 · Your picks, checked', title:'D4, aligned', note:'D4 with the two controls the same height and centred on one line (the segmented control and the sort menu were 2px apart before).', html: r4(sortRows, { top: `<div class="bar4 v"><span class="seg"><span class="on">By project</span><span>All tasks</span></span><span class="menu"><small>Sort:</small> Most urgent <small>· not re-sorted</small> ${RS}</span></div>` }) }
+);
 // ---- gallery: Saved persists in localStorage; Save never removes from Variants ------------------
 const KEY = 'timeline-nodes-saved';
 let saved; try { saved = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { saved = new Set(); }
@@ -736,7 +855,7 @@ function render() {
 		el.innerHTML = `<div class="stage"><button class="reset">Reset</button>${v.hint ? `<p class="try">${v.hint}</p>` : ''}<div class="chart"></div></div><div class="meta"><div><b>${v.title}</b><small>Round ${v.round}</small><p>${v.note}</p></div><button class="save" aria-pressed="${saved.has(v.id)}">${saved.has(v.id) ? 'Saved' : 'Save'}</button></div>`;
 		el.querySelector('.save').onclick = () => { saved.has(v.id) ? saved.delete(v.id) : saved.add(v.id); try { localStorage.setItem(KEY, JSON.stringify([...saved])); } catch {} render(); };
 		grid.append(el);
-		mount(el.querySelector('.chart'), v.live);
+		if (v.html) { el.querySelector('.chart').innerHTML = v.html; el.querySelector('.reset').remove(); } else mount(el.querySelector('.chart'), v.live);
 	}
 }
 document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { view = b.dataset.view; render(); }));

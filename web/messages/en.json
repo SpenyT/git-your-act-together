@@ -1434,5 +1434,22 @@
 	"tl_replan_yes": "Replan",
 	"tl_due_aria": "Expected date of {title}: {date}. Drag it, or use the arrow keys, to change it.",
 	"tl_due_toast": "{title} is now expected {date}.",
-	"tl_after": "after {title}"
+	"tl_after": "after {title}",
+	"tl_level_label": "Group",
+	"tl_level_project": "By project",
+	"tl_level_all": "All tasks",
+	"tl_sort_label": "Sort",
+	"tl_sort_lead": "Sort:",
+	"tl_sort_urgent": "Most urgent",
+	"tl_sort_due": "Deadline",
+	"tl_sort_start": "Start date",
+	"tl_sort_name": "Name A–Z",
+	"tl_not_resorted": "not re-sorted",
+	"tl_resort": "Re-sort",
+	"tl_view_label": "View",
+	"tl_view_week": "This week",
+	"tl_view_next7": "Next 7 days",
+	"tl_view_full": "Timeline",
+	"kb_tl_today": "Back to today",
+	"kb_tl_views": "This week, next 7 days, timeline"
 }

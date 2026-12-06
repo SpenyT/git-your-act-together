@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { getLocale } from '#lib/i18n.js';
 	import { kindLabel } from '#lib/labels.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
@@ -7,18 +6,20 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { act, ui, warn } from '#lib/state/ui.svelte.js';
 	import { canPin } from '#lib/calendar.js';
-	import { elastic, firstAllowed, squeeze, waitEnd } from '#lib/timeline.js';
+	import { elastic, firstAllowed, holdOrder, moreWaits, squeeze, waitEnd } from '#lib/timeline.js';
+	import Select from '#lib/components/Select.svelte';
 	import { lava as startLava, type Lava } from '#lib/lava.js';
 	import { tick } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { projectColor } from '#lib/color.js';
-	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
+	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, narrowWeekday, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
 	import type { Item } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
+	import { typing } from '#lib/shortcuts.js';
 	import Icon from '#lib/components/Icon.svelte';
 	// no fade-in on a phone: a tab change there should be instant
 	const fadeMs = () => (prefersReducedMotion.current || matchMedia('(max-width: 899px)').matches ? 0 : 260);
@@ -195,43 +196,153 @@
 		}
 	}
 
-	const rows = $derived(
-		data.projects
-			.filter((c) => !c.parent_id && filters.visible(c.id))
-			.map((project) => {
-				// a row per top-level project, with what is in its sub-projects too
-				// most pressing first, then the soonest deadline; a parent's subtasks follow it the same way
-				const tops = (topsByRoot.get(project.id) ?? []).map((top) => line(top, false)).sort(urgent);
-				const lines = tops.flatMap((top) => [top, ...(openKids.get(top.item.id) ?? []).map((k) => line(k, true)).sort(urgent)]);
-				const folded = collapsed.has(project.id);
-				const shown = folded ? lines.slice(0, 1) : lines; // the first line is the dominating one
-				return {
-					project,
-					color: projectColor(project.color),
-					items: lines,
-					shown,
-					folded,
-					hidden: lines.length - shown.length,
-					press: Math.max(0, ...tops.map((t) => t.press)),
-					todayMin: tops.reduce((s, t) => s + t.todayMin, 0),
-					nextDue: Math.min(...tops.map((t) => t.dueIdx))
-				};
-			})
-			.filter((r) => r.items.length)
-			.sort((a, b) => b.press - a.press || a.nextDue - b.nextDue || a.project.code.localeCompare(b.project.code))
-	);
-
-	// ---- Rows arrive in batches, more as the chart scrolls near its end: building every route at once froze a busy chart ----
-	const FIRST = 14; // a screenful
-	const STEP = 12;
-	// the first frame builds only the top rows; the rest of the first batch follows a frame later
+	let tl = $state<HTMLElement>();
+	// ---- Views: this week (Monday to Sunday, fixed), the next 7 days, or the whole timeline ----
+	type View = 'week' | 'next7' | 'full';
+	const VIEWS: { id: View; label: () => string }[] = [
+		{ id: 'week', label: m.tl_view_week },
+		{ id: 'next7', label: m.tl_view_next7 },
+		{ id: 'full', label: m.tl_view_full }
+	];
+	function savedView(): View {
+		try {
+			const v = localStorage.getItem('tl-view');
+			return v === 'week' || v === 'next7' ? v : 'full';
+		} catch {
+			return 'full';
+		}
+	}
+	let view = $state<View>(savedView());
+	function setView(v: View) {
+		view = v;
+		try {
+			localStorage.setItem('tl-view', v);
+		} catch {
+			/* private mode: the view just will not persist */
+		}
+	}
+	const weekly = $derived(view !== 'full');
+	/** The days shown before today: this week starts on Monday. */
+	const back = $derived(view === 'week' ? (parseDay(today).getDay() + 6) % 7 : 0);
+	/** In a week view a route shows when it has work, or its deadline, in the seven days (overdue work is today's). */
+	const inWeek = (it: Line) => it.st.some((s) => s.i <= 6 - back) || it.dueIdx <= 6 - back;
+	// the page opens with its day header only, and works out its rows a frame later: both in one task was a freeze on a busy account
 	let settled = $state(false);
 	$effect(() => {
 		const r = requestAnimationFrame(() => setTimeout(() => (settled = true)));
 		return () => cancelAnimationFrame(r);
 	});
+	// ---- Sorting: by project or all tasks in one list, in one of four orders. A change never moves the rows by itself:
+	// they keep their places ("not re-sorted") until the sort is picked again or the re-sort arrow is pressed ----
+	type Level = 'project' | 'all';
+	type Sort = 'urgent' | 'due' | 'start' | 'name';
+	const SORTS: { id: Sort; label: () => string }[] = [
+		{ id: 'urgent', label: m.tl_sort_urgent },
+		{ id: 'due', label: m.tl_sort_due },
+		{ id: 'start', label: m.tl_sort_start },
+		{ id: 'name', label: m.tl_sort_name }
+	];
+	function savedSort(): { level: Level; sort: Sort } {
+		try {
+			const v = JSON.parse(localStorage.getItem('tl-sort') ?? '{}');
+			return { level: v.level === 'all' ? 'all' : 'project', sort: SORTS.some((s) => s.id === v.sort) ? v.sort : 'urgent' };
+		} catch {
+			return { level: 'project', sort: 'urgent' };
+		}
+	}
+	let order = $state(savedSort());
+	const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+	const lineCmp: Record<Sort, (a: Line, b: Line) => number> = {
+		urgent,
+		due: (a, b) => a.dueIdx - b.dueIdx || byName(a.item.title, b.item.title),
+		start: (a, b) => a.start - b.start || a.dueIdx - b.dueIdx || byName(a.item.title, b.item.title),
+		name: (a, b) => byName(a.item.title, b.item.title)
+	};
+	/** The order every row would have if sorted now, as one list of keys (projects and items). */
+	const fresh = $derived(
+		(settled ? data.projects : [])
+			.filter((c) => !c.parent_id && filters.visible(c.id))
+			.map((project) => {
+				// a row per top-level project, with what is in its sub-projects too; a parent's subtasks follow it in the same order
+				const cmp = lineCmp[order.sort];
+				const tops = (topsByRoot.get(project.id) ?? []).map((top) => line(top, false)).sort(cmp);
+				const lines = tops.flatMap((top) => [top, ...(openKids.get(top.item.id) ?? []).map((k) => line(k, true)).sort(cmp)]);
+				return {
+					project,
+					color: projectColor(project.color),
+					items: weekly ? lines.filter(inWeek) : lines,
+					press: Math.max(0, ...tops.map((t) => t.press)),
+					todayMin: tops.reduce((s, t) => s + t.todayMin, 0),
+					nextDue: Math.min(...tops.map((t) => t.dueIdx)),
+					first: Math.min(...tops.map((t) => t.start))
+				};
+			})
+			.filter((r) => r.items.length)
+			.sort(
+				{
+					urgent: (a: P, b: P) => b.press - a.press || a.nextDue - b.nextDue || a.project.code.localeCompare(b.project.code),
+					due: (a: P, b: P) => a.nextDue - b.nextDue || byName(a.project.code, b.project.code),
+					start: (a: P, b: P) => a.first - b.first || a.nextDue - b.nextDue || byName(a.project.code, b.project.code),
+					name: (a: P, b: P) => byName(a.project.name || a.project.code, b.project.name || b.project.code)
+				}[order.sort]
+			)
+	);
+	type P = { project: (typeof data.projects)[number]; press: number; nextDue: number; first: number };
+	const freshKeys = $derived(
+		order.level === 'all'
+			? fresh
+					.flatMap((r) => r.items)
+					.sort(lineCmp[order.sort])
+					.map((l) => l.item.id)
+			: fresh.flatMap((r) => [`p:${r.project.id}`, ...r.items.map((l) => l.item.id)])
+	);
+	/** The order the rows were last sorted in: null until the first rows arrive. */
+	let held = $state<string[] | null>(null);
+	$effect(() => {
+		if (held === null && freshKeys.length) held = freshKeys;
+	});
+	const keys = $derived(held ? holdOrder(held, freshKeys) : freshKeys);
+	const stale = $derived(keys.some((k, i) => k !== freshKeys[i]));
+	function resort(next: Partial<typeof order> = {}) {
+		order = { ...order, ...next };
+		try {
+			localStorage.setItem('tl-sort', JSON.stringify(order));
+		} catch {
+			/* private mode: the sort just will not persist */
+		}
+		held = null;
+	}
+	const rows = $derived.by(() => {
+		const at = new Map(keys.map((k, i) => [k, i]));
+		const place = (k: string) => at.get(k) ?? 0;
+		const byPlace = (a: Line, b: Line) => place(a.item.id) - place(b.item.id);
+		const rowOf = (r: (typeof fresh)[number], kept: Line[], key: string, flat: boolean) => {
+			const folded = !flat && collapsed.has(r.project.id);
+			const shown = folded ? kept.slice(0, 1) : kept; // folded, a project shows its first line
+			return { ...r, key, flat, items: kept, shown, folded, hidden: kept.length - shown.length };
+		};
+		if (order.level === 'all') {
+			return fresh
+				.flatMap((r) => r.items.map((l) => ({ r, l })))
+				.sort((a, b) => byPlace(a.l, b.l))
+				.map(({ r, l }) => rowOf(r, [l], l.item.id, true));
+		}
+		return [...fresh].sort((a, b) => place(`p:${a.project.id}`) - place(`p:${b.project.id}`)).map((r) => rowOf(r, [...r.items].sort(byPlace), r.project.id, false));
+	});
+
+	// ---- Rows arrive in batches, more as the chart scrolls near its end: building every route at once froze a busy chart ----
+	const FIRST = 5; // the first batch, built in the frame after the header
+	const STEP = 8;
 	let more = $state<number | null>(null);
-	const limit = $derived(more ?? (settled ? FIRST : 8));
+	// and the routes themselves come in a task after that one: working out every row and drawing the first ones together was another
+	let drawn = $state(false);
+	$effect(() => {
+		if (!settled || drawn) return;
+		void rows.length;
+		const t = setTimeout(() => (drawn = true));
+		return () => clearTimeout(t);
+	});
+	const limit = $derived(more ?? (drawn ? FIRST : 0));
 	/** The rows to build: the first `limit` lines, a project cut short if it straddles the line. */
 	const cut = $derived.by(() => {
 		const out: typeof rows = [];
@@ -248,13 +359,39 @@
 	$effect(() => {
 		void limit; // observe again after each batch: a mark still in view asks for the next one
 		if (!sentinel) return;
-		const seen = new IntersectionObserver((e) => e[0].isIntersecting && (more = limit + STEP), { rootMargin: '800px 0px' });
+		// on a wide screen the chart scrolls inside its own box, which hides the mark from an observer of the page
+		const root = matchMedia('(min-width: 900px)').matches ? sentinel.closest('.scroller') : null;
+		const seen = new IntersectionObserver((e) => drawn && e[0].isIntersecting && (more = limit + STEP), { root, rootMargin: '800px 0px' });
 		seen.observe(sentinel);
 		return () => seen.disconnect();
 	});
 
 	const span = $derived(Math.max(MIN_DAYS, ...rows.flatMap((r) => r.shown.map((i) => i.end + 4))));
-	const dates = $derived(Array.from({ length: span }, (_, i) => addDays(today, i)));
+	const dates = $derived(weekly ? Array.from({ length: 7 }, (_, i) => addDays(today, i - back)) : Array.from({ length: span }, (_, i) => addDays(today, i)));
+	// in a week view the seven days share the chart's width
+	let scW = $state(0);
+	const fillDay = $derived(weekly && scW && tl ? Math.floor((scW - (parseFloat(getComputedStyle(tl).getPropertyValue('--label')) || 0)) / 7) : 0);
+	/** How full a shown day is already (0 to 1 and over), from the plan: the week views show it under the day. */
+	const load = (i: number) => {
+		const d = data.plan.days[i - back];
+		return d && d.capacity ? d.used / d.capacity : 0;
+	};
+	/** T: back to today (the first column of the whole timeline). */
+	function toToday() {
+		tl?.parentElement?.scrollTo({ left: 0, behavior: prefersReducedMotion.current ? 'auto' : 'smooth' });
+	}
+	function pageKey(e: KeyboardEvent) {
+		if (e.key === 'Escape' && replan) {
+			replan = null;
+			return;
+		}
+		if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || (e.target as Element).closest?.('dialog, [popover]')) return;
+		const v = ({ '1': 'week', '2': 'next7', '3': 'full' } as const)[e.key as '1' | '2' | '3'];
+		if (v) setView(v);
+		else if (e.key === 't' || e.key === 'T') toToday();
+		else return;
+		e.preventDefault();
+	}
 	const isWeekend = (d: string) => [0, 6].includes(parseDay(d).getDay());
 	/** Days with no study time: routes skip them, so say why. */
 	const offDays = $derived(new Set(dates.filter((d) => capacityOn(data, d) === 0)));
@@ -263,7 +400,8 @@
 		return parent ? `${parent.title} › ${item.title}` : item.title;
 	};
 
-	let tl = $state<HTMLElement>();
+	/** The day header's height: the project headers stick just under it. */
+	let scaleH = $state(0);
 
 	// ---- A day's work, in a popover ----
 	let pop = $state<HTMLElement>();
@@ -447,7 +585,7 @@
 	/** A drag ends in a click too; that one must not open the node. */
 	let afterDrag = false;
 	/** A node's radius, border included: the same sizes the CSS gives `.st`. */
-	const ball = (minutes: number) => (8 + (Math.min(minutes, 120) / 120) * 8) / 2;
+	const ball = (minutes: number) => (16 + (Math.min(minutes, 180) / 180) * 8) / 2;
 	/** Where a pointer `dx` px from day `from` is drawn: it follows, but before the first day its requirements allow it pulls like an elastic. */
 	function pull(it: Line, from: number, dx: number) {
 		if (!it.blocked) return dx;
@@ -491,6 +629,12 @@
 		wax = undefined;
 		tl?.querySelectorAll('.track.lava').forEach((t) => t.classList.remove('lava'));
 	}
+	/** The other nodes a node dragged from `from` to `to` takes in, as indices of the wax's others: what an end node
+	 *  pulled inward folds up on its way (the squeeze), and whatever sits on the day it is over (a drop there merges). */
+	function taken(it: Line, from: number, to: number): number[] {
+		const folds = new Set(squeeze(it.st.map((s) => s.i), from, to));
+		return it.st.filter((s) => s.i !== from).flatMap((s, k) => (folds.has(s.i) || s.i === to ? [k] : []));
+	}
 	/** A refused or empty drop of a plain node springs back instead of snapping (only when no wax was running). */
 	let spring = $state<string | null>(null);
 	function down(e: PointerEvent, it: Line, s: Station) {
@@ -506,7 +650,8 @@
 		if (Math.abs(drag.dx) > 5) drag.moved = true;
 		if (!drag.moved || prefersReducedMotion.current || !drag.track) return;
 		if (!wax) waxOn(drag.track, drag.it, drag.from, drag.s.minutes, false);
-		wax?.to(dayWidth() * (drag.from + 0.5) + pull(drag.it, drag.from, drag.dx));
+		const dx = pull(drag.it, drag.from, drag.dx);
+		wax?.to(dayWidth() * (drag.from + 0.5) + dx, taken(drag.it, drag.from, drag.from + Math.round(dx / dayWidth())));
 	}
 	function up() {
 		const d = drag;
@@ -556,10 +701,41 @@
 	function tlDown(e: PointerEvent) {
 		const hit = lineAt(e);
 		if (hit?.it) barDown(e, hit.it, hit.bar);
+		else pan(e);
 	}
 	function tlClick(e: MouseEvent) {
+		if (afterPan) return;
 		const hit = lineAt(e);
 		if (hit?.it) barClick(e, hit.it);
+	}
+	// ---- Holding the background and dragging pans the chart (a mouse or pen: a finger already scrolls it) ----
+	let afterPan = false;
+	function pan(e: PointerEvent) {
+		const sc = tl?.parentElement;
+		if (e.button !== 0 || e.pointerType === 'touch' || !sc) return;
+		if ((e.target as Element).closest('button, a, input, .st, .line, .term, .label, .project-label, [popover]')) return;
+		const [x0, y0, l0, t0] = [e.clientX, e.clientY, sc.scrollLeft, sc.scrollTop];
+		let moved = false;
+		const mv = (ev: PointerEvent) => {
+			const [dx, dy] = [ev.clientX - x0, ev.clientY - y0];
+			if (!moved && Math.hypot(dx, dy) < 4) return;
+			moved = true;
+			sc.classList.add('panning');
+			sc.scrollLeft = l0 - dx;
+			sc.scrollTop = t0 - dy;
+		};
+		const end = () => {
+			removeEventListener('pointermove', mv);
+			removeEventListener('pointerup', end);
+			removeEventListener('pointercancel', end);
+			sc.classList.remove('panning');
+			if (!moved) return;
+			afterPan = true; // the click that ends a pan opens nothing
+			setTimeout(() => (afterPan = false));
+		};
+		addEventListener('pointermove', mv);
+		addEventListener('pointerup', end);
+		addEventListener('pointercancel', end);
 	}
 	function barDown(e: PointerEvent, it: Line, bar: HTMLElement) {
 		afterDrag = false;
@@ -696,39 +872,61 @@
 
 <svelte:head><title>{m.tl_title()}</title></svelte:head>
 
-<div class="app-page">
+<div class="app-page tl-page">
 	<header class="page-head">
 		<div>
 			<h1>{m.nav_timeline()}</h1>
 			<p class="sub">{m.tl_sub()}</p>
 		</div>
-		<FilterChips />
+		<div class="page-tools">
+			<div class="views" role="group" aria-label={m.tl_view_label()}>
+				{#each VIEWS as v (v.id)}<button type="button" aria-pressed={view === v.id} onclick={() => setView(v.id)}>{v.label()}</button>{/each}
+			</div>
+			<div class="views" role="group" aria-label={m.tl_level_label()}>
+				<button type="button" aria-pressed={order.level === 'project'} onclick={() => resort({ level: 'project' })}>{m.tl_level_project()}</button>
+				<button type="button" aria-pressed={order.level === 'all'} onclick={() => resort({ level: 'all' })}>{m.tl_level_all()}</button>
+			</div>
+			<div class="sortbox" class:stale>
+				<Select value={order.sort} options={SORTS.map((o) => ({ value: o.id, label: o.label() }))} ariaLabel={m.tl_sort_label()} onpick={(v) => resort({ sort: v })}>
+					{#snippet lead()}<small>{m.tl_sort_lead()}</small>{/snippet}
+				</Select>
+				{#if stale}
+					<Tooltip text={m.tl_resort()}>
+						<button type="button" class="resort" aria-label={`${m.tl_not_resorted()}: ${m.tl_resort()}`} onclick={() => resort()}>
+							<small>{m.tl_not_resorted()}</small><Icon name="resort" size={14} />
+						</button>
+					</Tooltip>
+				{/if}
+			</div>
+			<FilterChips />
+		</div>
 	</header>
 
-	{#if !rows.length}
+	{#if settled && !rows.length}
 		<div class="card empty">
 			<p>{data.items.length ? m.tl_nothing_left() : m.tl_no_deadlines()}</p>
 			<button class="btn btn-primary" onclick={() => (ui.adding = true)}>{m.tl_add_item()}</button>
 		</div>
 	{:else}
-		<div class="scroller card" tabindex="-1">
-			<div class="tl" class:intro={ui.intro} style="--days: {span}" bind:this={tl} role="presentation" onpointerdown={tlDown} onclick={tlClick}>
+		<div class="scroller card" tabindex="-1" bind:clientWidth={scW}>
+			<div class="tl" class:intro={ui.intro} class:weekly style="--days: {dates.length}; --o: {back}; --scale-h: {scaleH}px{fillDay ? `; --day: ${fillDay}px` : ''}" bind:this={tl} role="presentation" onpointerdown={tlDown} onclick={tlClick}>
 				<div class="daygrid" aria-hidden="true">
-					{#each dates as d, i (d)}<i class:now={i === 0} in:fade|local={{ duration: fadeMs() }}></i>{/each}
+					{#each dates as d, i (d)}<i class:now={i === back} class:past={i < back} in:fade|local={{ duration: fadeMs() }}></i>{/each}
 				</div>
 				<div class="corner"></div>
-				<div class="scale">
+				<div class="scale" bind:clientHeight={scaleH}>
 					{#each dates as d, i (d)}
-						<button type="button" class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} onclick={(e) => openDay(e.currentTarget, i)} in:fade|local={{ duration: fadeMs() }}>
+						<button type="button" class="day" class:we={isWeekend(d)} class:now={i === back} class:off={offDays.has(d)} disabled={i < back} onclick={(e) => openDay(e.currentTarget, i - back)} in:fade|local={{ duration: fadeMs() }}>
 							{#if i === 0 || d.endsWith('-01')}<b class="mon">{monthName(d)}</b>{/if}
-							<span class="wd">{parseDay(d).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span>
+							<span class="wd">{weekly ? shortWeekday(d) : narrowWeekday(d)}</span>
 							<span class="dn num">{parseDay(d).getDate()}</span><span class="sr-only">{m.tl_day_open_aria({ date: dayMonth(d) })}</span>
+							{#if weekly}<span class="load" aria-hidden="true"><i class:full={load(i) >= 1} style="width: {Math.min(100, load(i) * 100)}%"></i></span>{/if}
 							</button>
 					{/each}
 				</div>
 
-				{#each cut as r, ri (r.project.id)}
-					<div class="project-label">
+				{#each cut as r, ri (r.key)}
+					{#if !r.flat}<div class="project-label">
 						<button
 							type="button"
 							class="project-toggle"
@@ -742,11 +940,13 @@
 							{#if r.hidden}<span class="more num">{m.tl_more_hidden({ count: r.hidden })}</span>{/if}
 						</button>
 					</div>
-					<div class="project-gap"></div>
+					<div class="project-gap"></div>{/if}
 					{#each r.shown as it, ii (it.item.id)}
-						<div class="label" class:sub={it.sub} class:lit={isLit(it.item)} transition:slide|local={glide()}>
-							<p class="t">
-								{#if it.blocked}
+						<div class="label" class:sub={it.sub && !r.flat} class:lit={isLit(it.item)} transition:slide|local={glide()}>
+							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{r.flat ? label(it.item) : it.item.title}</button></p>
+							{#if it.blocked}
+								{@const on = blockers(it.item.id)}
+								<div class="w">
 									<Tooltip>
 										{#snippet tip()}
 											<b class="rq-h">{m.tl_reqs()}</b>
@@ -765,23 +965,21 @@
 											class="wlock"
 											class:on={lockPinned === it.item.id}
 											aria-pressed={lockPinned === it.item.id}
-											aria-label={m.card_blocked({ titles: blockers(it.item.id).map((id) => data.nameOf(id)).join(', ') })}
 											onmouseenter={() => (lockHover = it.item.id)}
 											onmouseleave={() => (lockHover = null)}
 											onfocus={() => (lockHover = it.item.id)}
 											onblur={() => (lockHover = null)}
-											onclick={() => (lockPinned = lockPinned === it.item.id ? null : it.item.id)}><Icon name="lock" size={12} /></button
+											onclick={() => (lockPinned = lockPinned === it.item.id ? null : it.item.id)}
+											><Icon name="lock" size={12} /><span class="wn" aria-hidden="true">{data.nameOf(on[0])}</span>{#if on.length > 1}<span class="num" aria-hidden="true">{moreWaits(on.length)}</span>{/if}<span class="sr-only"
+												>{m.card_blocked({ titles: on.map((id) => data.nameOf(id)).join(', ') })}</span
+											></button
 										>
 									</Tooltip>
-								{/if}
-								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
-								{#if it.blocked}
-									{@const on = blockers(it.item.id)}
-									<small class="after">{m.card_after_short({ title: data.nameOf(on[0]) })}{on.length > 1 ? ` +${on.length - 1}` : ''}</small>
-								{/if}
-							</p>
+								</div>
+							{/if}
 							<p class="m">
-								<span class="kind">{kindLabel(data.kindOf(it.item.id))}</span>
+								{#if r.flat}<ProjectTag project={r.project} />{/if}
+								{#if data.kindOf(it.item.id)}<span class="kind">{kindLabel(data.kindOf(it.item.id))}</span>{/if}
 								<span class:late={it.dueIdx < 0}>{it.dueIdx < 0 ? m.tl_overdue() : relativeDay(it.due, today)}</span>
 								{#if it.kids}<span>{m.tl_day_done_in({ count: it.kids })}</span>{/if}
 								{#if it.short}<span class="short num">{m.tl_wont_fit({ time: fmtMinutes(it.short) })}</span>{/if}
@@ -790,8 +988,9 @@
 						<div
 							class="track"
 							transition:slide|local={glide()}
-							class:sub={it.sub}
+							class:sub={it.sub && !r.flat}
 							class:waiting={it.blocked}
+							class:early={it.blocked && it.waitUntil >= it.start}
 							class:dim={!!sel && !isLit(it.item)}
 							class:lit={isLit(it.item)}
 							data-line={it.item.id}
@@ -802,7 +1001,7 @@
 							{#if it.blocked}
 								<i class="wait"></i>
 								<i class="wait own"></i>
-								{#if it.waitUntil >= it.start}<i class="wait over"></i>{/if}
+								{#if it.waitUntil >= it.start}<i class="tick"></i>{/if}
 							{/if}
 							<i class="line" class:tied={isLit(it.item) && focus !== it.item.id} class:sel={sel === it.item.id}></i>
 							<i class="tail"></i>
@@ -814,11 +1013,12 @@
 									type="button"
 									class="st"
 									class:pin={s.pinned}
+									class:early={it.blocked && s.i <= it.waitUntil}
 									class:req={!!focus && it.item.id !== focus && s.i === it.last && blockers(focus).some((b) => b === it.item.id || b === it.item.project_id || b === data.rootOf(it.item.project_id))}
 									class:dragging
 									class:spring={spring === it.item.id + ':' + s.i}
 									data-i={s.i}
-									style="--i: {s.i}; --m: {Math.min(s.minutes, 120)}; --dx: {dragging && drag ? pull(it, s.i, drag.dx) : 0}px"
+									style="--i: {s.i}; --m: {Math.min(s.minutes, 180)}; --dx: {dragging && drag ? pull(it, s.i, drag.dx) : 0}px"
 									aria-label={m.tl_node_drag({ title: label(it.item), date: dayMonth(dates[s.i] ?? today), time: fmtMinutes(s.minutes) })}
 									onpointerdown={(e) => down(e, it, s)}
 									onpointermove={dragMove}
@@ -938,7 +1138,7 @@
 	</div>
 </div>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && replan && (replan = null)} />
+<svelte:window onkeydown={pageKey} />
 {#if replan}
 	<div class="replan" role="group" aria-label={m.tl_replan_title({ title: replan.title })} tabindex="-1" use:focusIn>
 		<p class="rp-h">{m.tl_replan_title({ title: replan.title })}</p>
@@ -991,6 +1191,116 @@
 	.daygrid i {
 		box-sizing: border-box;
 		border-right: 1px solid var(--line);
+	}
+	/* in a week view everything in a route sits after the days of the week that have gone */
+	.tl .track > :global(*) {
+		margin-left: calc(var(--day) * var(--o));
+	}
+	.tl.weekly .track {
+		overflow: hidden;
+	}
+	.daygrid i.past {
+		background: color-mix(in srgb, var(--line) 30%, transparent);
+	}
+	.day:disabled {
+		cursor: default;
+		opacity: 0.55;
+	}
+	/* how full each day already is, under its name (week views) */
+	.day .load {
+		display: block;
+		align-self: stretch;
+		height: 4px;
+		margin: 4px 8px 0;
+		border-radius: 2px;
+		background: var(--line);
+		overflow: hidden;
+	}
+	.day .load i {
+		display: block;
+		height: 100%;
+		border-radius: 2px;
+		background: var(--accent);
+	}
+	.day .load i.full {
+		background: var(--warn);
+	}
+	.page-tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+	}
+	/* the segmented controls and the sort sit on one line, the same height */
+	.views,
+	.sortbox {
+		height: 36px;
+		box-sizing: border-box;
+	}
+	.sortbox {
+		display: inline-flex;
+		align-items: center;
+		border: 1px solid var(--line);
+		border-radius: 9px;
+	}
+	.sortbox :global(.sel) {
+		width: auto;
+		min-height: 0;
+		height: 100%;
+		border: 0;
+		background: none;
+		font-size: 13px;
+		padding: 0 30px 0 11px;
+	}
+	.sortbox small {
+		font-size: inherit;
+		color: var(--muted);
+	}
+	.resort {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 100%;
+		padding: 0 10px 0 8px;
+		border: 0;
+		border-left: 1px solid var(--line);
+		background: none;
+		color: var(--accent-text);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.resort small {
+		color: inherit;
+	}
+	.resort:focus-visible {
+		outline: 2px solid var(--accent-text);
+		outline-offset: -2px;
+	}
+	.views {
+		display: inline-flex;
+		gap: 2px;
+		padding: 3px;
+		border: 1px solid var(--line);
+		border-radius: 9px;
+	}
+	.views button {
+		font: inherit;
+		font-size: 13px;
+		color: var(--muted);
+		background: none;
+		border: 0;
+		border-radius: 7px;
+		padding: 4px 11px;
+		cursor: pointer;
+	}
+	.views button[aria-pressed='true'] {
+		background: var(--raised);
+		color: var(--text);
+	}
+	.views button:focus-visible {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 1px;
 	}
 	.daygrid i.now {
 		background: var(--accent-wash);
@@ -1169,9 +1479,9 @@
 		top: 50%;
 		left: calc(var(--day) * (var(--s) + 0.5));
 		width: calc(var(--day) * (var(--l) - var(--s)));
-		height: 4px;
-		margin-top: -2px;
-		border-radius: 2px;
+		height: 8px;
+		margin-top: -4px;
+		border-radius: 4px;
 		background: var(--c);
 		transform-origin: left;
 		transition:
@@ -1204,8 +1514,8 @@
 	}
 	.st {
 		left: calc(var(--day) * (var(--i) + 0.5));
-		width: calc(8px + var(--m) / 120 * 8px);
-		height: calc(8px + var(--m) / 120 * 8px);
+		width: calc(16px + var(--m) / 180 * 8px);
+		height: calc(16px + var(--m) / 180 * 8px);
 		border: 2px solid var(--c);
 		/* above the deadline ring: work often lands on the due day, and a node under the ring can't be clicked or dragged */
 		z-index: 2;
@@ -1231,7 +1541,7 @@
 		transition: none;
 	}
 	.term.in {
-		top: calc(50% + 11px);
+		top: calc(50% + 17px);
 	}
 	.term.exam {
 		outline: 2px solid var(--c);
@@ -1252,8 +1562,8 @@
 		top: 50%;
 		left: 0;
 		width: calc(var(--day) * (min(var(--w), var(--s)) + 0.5));
-		height: 10px;
-		margin-top: -5px;
+		height: 12px;
+		margin-top: -6px;
 		border-radius: 3px;
 		border: 1px solid var(--line-strong);
 		background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--muted) 45%, transparent) 3px 4.5px);
@@ -1261,11 +1571,26 @@
 		pointer-events: none;
 	}
 	/* the days a dependent already works inside what it waits on: its own colour, so it reads as "pushed over", not "not done yet" */
-	.wait.over {
-		left: calc(var(--day) * (var(--s) + 0.5));
-		width: calc(var(--day) * (var(--w) - var(--s)));
-		border-color: color-mix(in srgb, var(--c) 70%, transparent);
-		background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 55%, transparent) 0 2px, transparent 2px 6px);
+	/* work planned inside what it waits on: that part of the route fades, its nodes are dashed, and a red tick marks where
+	   the requirement ends (solid from there) */
+	.track.early .line {
+		background: linear-gradient(90deg, color-mix(in srgb, var(--c) 35%, transparent) 0 calc(var(--day) * (var(--w) - var(--s))), var(--c) 0);
+	}
+	.st.early {
+		border-style: dashed;
+		opacity: 0.75;
+	}
+	.tick {
+		position: absolute;
+		top: 50%;
+		left: calc(var(--day) * (var(--w) + 0.5));
+		width: 2px;
+		height: 18px;
+		margin: -9px 0 0 -1px;
+		border-radius: 1px;
+		background: var(--danger);
+		pointer-events: none;
+		z-index: 1;
 	}
 	.wait.own {
 		left: calc(var(--day) * (var(--w) + 0.5));
@@ -1388,25 +1713,81 @@
 		.tl .track {
 			min-height: 50px;
 		}
+		/* the page is exactly the screen and the chart fills what the heading leaves: it scrolls both ways, so its
+		   day header and project headers stick inside it as it scrolls down (as on the board) */
+		.tl-page {
+			height: 100dvh;
+			box-sizing: border-box;
+		}
+		:global(body main:has(.tl-page)) {
+			padding-bottom: 0;
+		}
+		.scroller {
+			flex: 1;
+			min-height: 0;
+			overflow: auto;
+			overscroll-behavior: contain;
+		}
+		/* the background can be held and dragged to move around the chart */
+		.tl .track {
+			cursor: grab;
+		}
+		.scroller:global(.panning),
+		.scroller:global(.panning) * {
+			cursor: grabbing;
+			user-select: none;
+		}
+		.scale {
+			z-index: 6;
+		}
+		.corner {
+			z-index: 7;
+		}
+		.tl .project-label,
+		.tl .project-gap {
+			position: sticky;
+			top: var(--scale-h);
+			background: var(--surface);
+		}
+		.tl .project-label {
+			z-index: 5;
+		}
+		.tl .project-gap {
+			z-index: 4;
+		}
 	}
 
 	/* ---- draggable nodes, the day popover, the lock ---- */
 	/* the lock sits in the row's label: red, hover or click for what it waits on */
+	/* what a route waits on: a red chip on its own line, the lock, the first name and how many more; the list is its tooltip */
+	.w {
+		margin: 3px 0 1px;
+		min-width: 0;
+	}
 	.wlock {
 		position: relative;
-		display: inline-grid;
-		place-items: center;
-		width: 20px;
-		height: 20px;
-		margin: 0 6px 0 0;
-		padding: 0;
-		vertical-align: -5px;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		max-width: 100%;
+		height: 22px;
+		padding: 0 8px;
 		border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
-		border-radius: 6px;
+		border-radius: 999px;
 		background: var(--danger-wash);
 		color: var(--danger);
 		font: inherit;
+		font-size: 12px;
 		cursor: pointer;
+	}
+	.wlock .wn {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.wlock :global(svg) {
+		flex: none;
 	}
 	.wlock::before {
 		content: '';
