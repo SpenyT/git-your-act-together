@@ -2,7 +2,7 @@ import { test, expect, addFirstItem } from './fixtures.js';
 
 const line = (page: import('@playwright/test').Page) => page.getByRole('combobox', { name: /Commit a deadline/ });
 
-test('the timeline draws waits as curves, opens a day from a node, and moves work to a later day', async ({ signedIn: page }) => {
+test('the timeline draws waits as a hatched bar, opens a day from a node, and moves work to a later day', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	await line(page).fill('"Midterm 2" exam 6h @test101/exams');
 	await line(page).press('Enter');
@@ -17,8 +17,9 @@ test('the timeline draws waits as curves, opens a day from a node, and moves wor
 	await expect(page.locator('.label', { hasText: 'Midterm 2' })).toBeVisible();
 	await expect(page.locator('.label', { hasText: 'Midterm 2' }).getByText('exams', { exact: true })).toHaveCount(0);
 	await expect(page.locator('.label.sub', { hasText: 'Lecture 7' })).toBeVisible();
-	// the wait is drawn as a curve between the two routes
-	await expect(page.locator('.edges path')).toHaveCount(1);
+	// no curves between routes: the wait is a hatched bar on the waiting route itself (grey, then in its own colour)
+	await expect(page.locator('.edges')).toHaveCount(0);
+	await expect(page.locator('.track.waiting .wait')).toHaveCount(2);
 
 	// a node opens its day: what's planned, and how full it is
 	const warm = page.locator('[data-line]').filter({ has: page.locator('button.st') }).first();

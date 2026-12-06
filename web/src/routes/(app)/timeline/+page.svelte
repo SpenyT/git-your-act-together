@@ -7,6 +7,7 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { act, ui, warn } from '#lib/state/ui.svelte.js';
 	import { canPin } from '#lib/calendar.js';
+	import { waitEnd } from '#lib/timeline.js';
 	import { tick } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
@@ -21,8 +22,6 @@
 	const fadeMs = () => (prefersReducedMotion.current || matchMedia('(max-width: 899px)').matches ? 0 : 260);
 
 	const MIN_DAYS = 21;
-	/** How far a waiting route's hollow bar starts before its first node (its lock sits there): `--lead` in the CSS. */
-	const LEAD = 22;
 	// folding a project (or items coming and going) slides their rows open and shut instead of snapping
 	const glide = () => ({ duration: prefersReducedMotion.current ? 0 : 280, easing: expoOut });
 	const today = $derived(data.today);
@@ -62,8 +61,12 @@
 		short: number;
 		kids: number;
 		sub: boolean;
-		/** Waits on something that is not done yet: its route is drawn hollow, with a lock. */
+		/** Waits on something that is not done yet: a grey hatch up to where it ends, then its own colour up to the first node, and a lock. */
 		blocked: boolean;
+		/** The last day (offset) the work it waits on occupies, -1 when nothing holds it up. */
+		waitUntil: number;
+		/** The last node: the route ends here, and a dotted tail runs on to the deadline. */
+		last: number;
 		/** Minutes planned for today: what has to be worked on now. */
 		todayMin: number;
 		/** 2 overdue, 1 work planned today, 0 neither: the first thing the chart sorts by. */
@@ -91,9 +94,27 @@
 	/** What holds each item up and is not done yet: one engine call per item, not one per row and redraw. */
 	const blockersOf = $derived(new Map(data.items.map((i) => [i.id, data.ws.blockers(i.id)])));
 	const blockers = (id: string) => blockersOf.get(id) ?? [];
+	/** The last day each item's work occupies (its deadline when nothing is planned), and each project's: the latest of its items. */
+	const endsOf = $derived.by(() => {
+		const out = new Map<string, number>();
+		const put = (id: string | null | undefined, v: number) => id && out.set(id, Math.max(out.get(id) ?? -1, v));
+		for (const i of data.items) {
+			const own = stations.get(i.id);
+			const kids = (openKids.get(i.id) ?? []).flatMap((k) => stations.get(k.id) ?? []);
+			const all = [...(own ?? []), ...kids];
+			const v = all.length ? Math.max(...all.map((s) => s.i)) : Math.max(0, daysBetween(today, localDate(i.due_at)));
+			put(i.id, v);
+			if (!i.parent_id && (isOpen(i) || openKids.has(i.id))) {
+				put(i.project_id, v);
+				put(data.rootOf(i.project_id), v);
+			}
+		}
+		return out;
+	});
 
 	// ---- The lock: hover or click it to see what it waits on, and light those rows and the rows waiting on it ----
 	let lockHover = $state<string | null>(null);
+	let lockTimer = 0;
 	let lockPinned = $state<string | null>(null);
 	const lockOf = $derived(lockPinned ?? lockHover);
 	/** The item, what holds it up, and what it holds up (the projects among them light their own rows). */
@@ -107,10 +128,21 @@
 	let reqPop = $state<HTMLElement>();
 	let reqAt = $state({ x: 0, y: 0 });
 	function lockAt(e: Event, id: string) {
-		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		reqAt = { x: Math.max(8, Math.min(r.left - 4, innerWidth - 300)), y: Math.min(r.bottom + 6, innerHeight - 180) };
+		clearTimeout(lockTimer);
+		const btn = e.currentTarget as HTMLElement;
+		const r = btn.getBoundingClientRect();
+		// wide: beside the label, over the chart, so no label is covered; narrow: under the lock
+		const wide = matchMedia('(min-width: 900px)').matches;
+		const x = wide ? (btn.closest('.label')?.getBoundingClientRect().right ?? r.right) + 8 : r.left - 4;
+		reqAt = { x: Math.max(8, Math.min(x, innerWidth - 300)), y: Math.min(wide ? r.top - 6 : r.bottom + 6, innerHeight - 180) };
 		lockHover = id;
 	}
+	/** Leaving the lock waits a moment: the pointer can travel onto the list without it closing. */
+	const lockLeave = () => {
+		clearTimeout(lockTimer);
+		lockTimer = window.setTimeout(() => (lockHover = null), 220);
+	};
+	const lockStay = () => clearTimeout(lockTimer);
 	$effect(() => {
 		if (!reqPop) return;
 		if (lockOf) reqPop.showPopover();
@@ -151,6 +183,8 @@
 			kids: kids.length,
 			sub,
 			blocked: blockers(item.id).length > 0,
+			waitUntil: waitEnd(blockers(item.id).map((b) => endsOf.get(b) ?? -1)),
+			last: st.length ? Math.max(...st.map((s) => s.i)) : end,
 			todayMin,
 			press: dueIdx < 0 ? 2 : todayMin > 0 ? 1 : 0
 		};
@@ -248,43 +282,7 @@
 		return parent ? `${parent.title} › ${item.title}` : item.title;
 	};
 
-	// ---- The git graph: a curve from where what's waited on ends to where the dependent starts ----
 	let tl = $state<HTMLElement>();
-	let edges = $state<{ key: string; color: string; d: string }[]>([]);
-	$effect(() => {
-		void [rows, span, data.deps]; // redraw when the chart or its waits change
-		const el = tl;
-		if (!el) return;
-		const measure = () => {
-			const box = el.getBoundingClientRect();
-			const day = parseFloat(getComputedStyle(el).getPropertyValue('--day')) || 42;
-			const at = new Map<string, { left: number; y: number }>();
-			for (const t of el.querySelectorAll<HTMLElement>('[data-line]')) {
-				const r = t.getBoundingClientRect();
-				at.set(t.dataset.line!, { left: r.left - box.left, y: r.top - box.top + r.height / 2 });
-			}
-			const lines = new Map(rows.flatMap((r) => r.shown.map((l) => [l.item.id, { l, color: r.color }] as const)));
-			const out: typeof edges = [];
-			// ponytail: curves join item to item; a wait on or by a project shows on the cards, not here (a graph view later)
-			for (const d of data.deps) {
-				if (!d.item_id || !d.on_item) continue;
-				const [a, b] = [lines.get(d.on_item), lines.get(d.item_id)];
-				const [pa, pb] = [at.get(d.on_item), at.get(d.item_id)];
-				if (!a || !b || !pa || !pb) continue;
-				const from = a.l.st.length ? Math.max(...a.l.st.map((s) => s.i)) : a.l.end;
-				const to = b.l.st.length ? Math.min(...b.l.st.map((s) => s.i)) : b.l.start;
-				const x1 = pa.left + day * (from + 0.5);
-				const x2 = pb.left + day * (to + 0.5) - (b.l.blocked ? LEAD : 0); // a waiting bar starts before its first node
-				const dx = Math.max(24, Math.abs(x2 - x1) / 2);
-				out.push({ key: d.id, color: b.color, d: `M${x1} ${pa.y} C${x1 + dx} ${pa.y}, ${x2 - dx} ${pb.y}, ${x2} ${pb.y}` });
-			}
-			edges = out;
-		};
-		// a new observer reports once after layout, before paint: measuring there forces no extra layout
-		const ro = new ResizeObserver(measure);
-		ro.observe(el);
-		return () => ro.disconnect();
-	});
 
 	// ---- A day's work, in a popover ----
 	let pop = $state<HTMLElement>();
@@ -399,9 +397,6 @@
 	{:else}
 		<div class="scroller card" tabindex="-1">
 			<div class="tl" class:intro={ui.intro} style="--days: {span}" bind:this={tl}>
-				<svg class="edges" aria-hidden="true">
-					{#each edges as e (e.key)}<path d={e.d} style:d="path('{e.d}')" stroke={e.color} />{/each}
-				</svg>
 				<div class="daygrid" aria-hidden="true">
 					{#each dates as d, i (d)}<i class:now={i === 0} in:fade|local={{ duration: fadeMs() }}></i>{/each}
 				</div>
@@ -435,6 +430,23 @@
 					{#each r.shown as it, ii (it.item.id)}
 						<div class="label" class:sub={it.sub} class:lit={isLit(it.item)} transition:slide|local={glide()}>
 							<p class="t">
+								{#if it.blocked}
+									<button
+										type="button"
+										class="wlock"
+										class:on={lockPinned === it.item.id}
+										aria-expanded={lockOf === it.item.id}
+										aria-label={m.card_blocked({ titles: blockers(it.item.id).map((id) => data.nameOf(id)).join(', ') })}
+										onmouseenter={(e) => lockAt(e, it.item.id)}
+										onmouseleave={lockLeave}
+										onfocus={(e) => lockAt(e, it.item.id)}
+										onblur={() => (lockHover = null)}
+										onclick={(e) => {
+											lockAt(e, it.item.id);
+											lockPinned = lockPinned === it.item.id ? null : it.item.id;
+										}}><Icon name="lock" size={12} /></button
+									>
+								{/if}
 								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
 								{#if it.blocked}
 									{@const on = blockers(it.item.id)}
@@ -455,28 +467,16 @@
 							class:waiting={it.blocked}
 							class:lit={isLit(it.item)}
 							data-line={it.item.id}
-							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --row: {ri * 3 + ii}"
+							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --l: {it.last}; --w: {it.waitUntil}; --row: {ri * 3 + ii}"
 							role="group"
 							aria-label={m.tl_route_label({ title: label(it.item), count: it.st.length, due: (data.isExam(it.item.id) ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
 						>
-							<i class="line"></i>
 							{#if it.blocked}
-								<button
-									type="button"
-									class="wlock"
-									class:on={lockPinned === it.item.id}
-									aria-expanded={lockOf === it.item.id}
-									aria-label={m.card_blocked({ titles: blockers(it.item.id).map((id) => data.nameOf(id)).join(', ') })}
-									onmouseenter={(e) => lockAt(e, it.item.id)}
-									onmouseleave={() => (lockHover = null)}
-									onfocus={(e) => lockAt(e, it.item.id)}
-									onblur={() => (lockHover = null)}
-									onclick={(e) => {
-										lockAt(e, it.item.id);
-										lockPinned = lockPinned === it.item.id ? null : it.item.id;
-									}}><Icon name="lock" size={11} /></button
-								>
+								<i class="wait"></i>
+								<i class="wait own"></i>
 							{/if}
+							<i class="line" class:tied={isLit(it.item) && lockOf !== it.item.id}></i>
+							<i class="tail"></i>
 							{#if it.short}<i class="over"></i>{/if}
 							{#each it.st as s (s.i)}
 								{@const dragging = drag?.it.item.id === it.item.id && drag.from === s.i && drag.moved}
@@ -484,6 +484,7 @@
 									type="button"
 									class="st"
 									class:pin={s.pinned}
+									class:req={!!lockOf && it.item.id !== lockOf && s.i === it.last && blockers(lockOf).some((b) => b === it.item.id || b === it.item.project_id || b === data.rootOf(it.item.project_id))}
 									class:dragging
 									data-i={s.i}
 									style="--i: {s.i}; --m: {Math.min(s.minutes, 120)}; --dx: {dragging && drag ? drag.dx : 0}px"
@@ -496,7 +497,7 @@
 									onclick={(e) => click(e, s)}
 								></button>
 							{/each}
-							<i class="term" class:exam={data.isExam(it.item.id)}></i>
+							<i class="term" class:exam={data.isExam(it.item.id)} class:in={it.dueIdx >= it.start && it.dueIdx <= it.last}></i>
 							<span class="tlabel num">{shortWeekday(it.due)} {parseDay(it.due).getDate()}</span>
 						</div>
 					{/each}
@@ -511,7 +512,7 @@
 		</div>
 	{/if}
 
-	<div bind:this={reqPop} popover="manual" class="reqs" role="tooltip" style:left="{reqAt.x}px" style:top="{reqAt.y}px">
+	<div bind:this={reqPop} popover="manual" class="reqs" role="tooltip" style:left="{reqAt.x}px" style:top="{reqAt.y}px" onmouseenter={lockStay} onmouseleave={lockLeave}>
 		{#if lockOf}
 			<b>{m.tl_reqs()}</b>
 			<ul>
@@ -772,7 +773,7 @@
 		position: absolute;
 		top: 50%;
 		left: calc(var(--day) * (var(--s) + 0.5));
-		width: calc(var(--day) * (var(--e) - var(--s)));
+		width: calc(var(--day) * (var(--l) - var(--s)));
 		height: 4px;
 		margin-top: -2px;
 		border-radius: 2px;
@@ -814,18 +815,49 @@
 		/* above the deadline ring: work often lands on the due day, and a node under the ring can't be clicked or dragged */
 		z-index: 2;
 	}
+	/* the expected date: a small filled dot, under the line while it falls inside the work, on it past the last node (a dotted tail leads there) */
 	.term {
 		left: calc(var(--day) * (var(--e) + 0.5));
-		width: 18px;
-		height: 18px;
-		border: 4px solid var(--c);
-	}
-	.term.exam::after {
-		content: '';
-		position: absolute;
-		inset: 2px;
-		border-radius: 50%;
+		width: 8px;
+		height: 8px;
 		background: var(--c);
+		pointer-events: none;
+	}
+	.term.in {
+		top: calc(50% + 11px);
+	}
+	.term.exam {
+		outline: 2px solid var(--c);
+		outline-offset: 2px;
+	}
+	.tail {
+		position: absolute;
+		top: 50%;
+		left: calc(var(--day) * (var(--l) + 0.5));
+		width: calc(var(--day) * max(0, var(--e) - var(--l)));
+		margin-top: -1px;
+		border-top: 2px dotted color-mix(in srgb, var(--c) 70%, transparent);
+		pointer-events: none;
+	}
+	/* waiting: grey up to the middle of the day what it waits on ends, then its own colour hatched up to its first node */
+	.wait {
+		position: absolute;
+		top: 50%;
+		left: 0;
+		width: calc(var(--day) * (var(--w) + 0.5));
+		height: 10px;
+		margin-top: -5px;
+		border-radius: 3px;
+		border: 1px solid var(--line-strong);
+		background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--muted) 45%, transparent) 3px 4.5px);
+		box-sizing: border-box;
+		pointer-events: none;
+	}
+	.wait.own {
+		left: calc(var(--day) * (var(--w) + 0.5));
+		width: calc(var(--day) * max(0, var(--s) - var(--w)));
+		border-color: color-mix(in srgb, var(--c) 70%, transparent);
+		background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 55%, transparent) 0 2px, transparent 2px 6px);
 	}
 	@keyframes pop {
 		from {
@@ -924,75 +956,32 @@
 		}
 	}
 
-	/* ---- git graph: merge curves, branch pills, draggable nodes, the day popover ---- */
-	.edges {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		overflow: visible;
-		pointer-events: none;
-		z-index: 1;
-	}
-	.edges path {
-		fill: none;
-		stroke-width: 1.75;
-		stroke-linecap: round;
-		opacity: 0.85;
-		/* a curve glides to its new shape when a move or an edit redraws it (where the browser can animate a path) */
-		transition: d 0.5s var(--ease-out-expo);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.edges path {
-			transition: none;
-		}
-	}
-	/* waiting (T4): the route is a hollow bar with a red lock at its start; it fills in when what it waits on is done */
-	.tl .track.waiting {
-		--lead: 22px; /* the bar starts this far before its first node, room for the lock */
-	}
-	.tl .track.waiting .line {
-		left: calc(var(--day) * (var(--s) + 0.5) - var(--lead));
-		width: calc(var(--day) * (var(--e) - var(--s)) + var(--lead));
-		height: 16px;
-		margin-top: -8px;
-		border: 2px solid var(--c);
-		border-radius: 4px;
-		background: var(--surface);
-		box-sizing: border-box;
-	}
-	.tl .track.waiting.sub .line {
-		height: 14px;
-		margin-top: -7px;
-	}
+	/* ---- draggable nodes, the day popover, the lock ---- */
+	/* the lock sits in the row's label: red, hover or click for what it waits on */
 	.wlock {
-		position: absolute;
-		top: 50%;
-		left: calc(var(--day) * (var(--s) + 0.5) - var(--lead) + 3px); /* inside the bar's lead, before its first node */
-		display: grid;
+		position: relative;
+		display: inline-grid;
 		place-items: center;
-		width: 14px;
-		height: 14px;
-		margin: 0;
+		width: 20px;
+		height: 20px;
+		margin: 0 6px 0 0;
 		padding: 0;
-		transform: translateY(-50%);
-		border: 0;
-		border-radius: 3px;
-		background: none;
+		vertical-align: -5px;
+		border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+		border-radius: 6px;
+		background: var(--danger-wash);
 		color: var(--danger);
 		font: inherit;
-		z-index: 3;
 		cursor: pointer;
 	}
-	/* a bigger target than the glyph */
 	.wlock::before {
 		content: '';
 		position: absolute;
 		inset: -6px;
 	}
-	.wlock:hover,
 	.wlock.on {
-		background: var(--danger-wash);
+		background: var(--danger);
+		color: var(--bg);
 	}
 	.wlock:focus-visible {
 		outline: 2px solid var(--accent-text);
@@ -1057,10 +1046,15 @@
 		font-size: 11.5px;
 		white-space: nowrap;
 	}
-	/* a lock is lit: what is tied to it stays, the rest steps back */
-	.tl:has(.lit) .label:not(.lit),
-	.tl:has(.lit) .track:not(.lit) {
-		opacity: 0.35;
+	/* a lock is lit: the bar it waits on gets a ring, and the node where that work ends is marked; nothing else changes */
+	.line.tied {
+		box-shadow:
+			0 0 0 2px var(--surface),
+			0 0 0 4px color-mix(in srgb, var(--c) 55%, transparent);
+	}
+	button.st.req {
+		outline: 2px solid var(--accent-text);
+		outline-offset: 2px;
 	}
 	.tl .label,
 	.tl .track {

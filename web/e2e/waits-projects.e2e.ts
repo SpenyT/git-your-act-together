@@ -25,7 +25,7 @@ test('a project that holds only items is one card on the board, and a waiting it
 	await page.getByRole('button', { name: 'Detailed' }).click();
 });
 
-test('on the timeline a waiting route is hollow, and its lock lights what it is tied to', async ({ signedIn: page }) => {
+test('on the timeline a waiting route is hatched until what it waits on is done, and its lock lights what it is tied to', async ({ signedIn: page }) => {
 	const saved = watchSaves(page);
 	await addFirstItem(page, 'Warm-up');
 	await line(page).fill('"Lab 5" 1h dec 18 @test101/labs');
@@ -37,6 +37,7 @@ test('on the timeline a waiting route is hollow, and its lock lights what it is 
 
 	await page.getByRole('link', { name: 'Timeline' }).click();
 	await expect(page.locator('.track.waiting')).toHaveCount(1);
+	await expect(page.locator('.track.waiting .wait').first()).toBeVisible();
 	await expect(page.locator('.tl .label .br')).toHaveCount(0); // no bare sub-project chip
 	const lock = page.getByRole('button', { name: /Waiting on Lab 5/ });
 	await lock.hover();
@@ -45,6 +46,11 @@ test('on the timeline a waiting route is hollow, and its lock lights what it is 
 	const reqs = page.getByRole('tooltip');
 	await expect(reqs).toContainText('Waits on');
 	await expect(reqs.getByRole('listitem')).toHaveText([/Lab 5\s*not done yet/]);
+	// the list stays open when the pointer moves from the lock onto it
+	const at = (await reqs.boundingBox())!;
+	await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 8 });
+	await page.waitForTimeout(400);
+	await expect(reqs).toBeVisible();
 	await page.mouse.move(5, 5);
 	await expect(page.locator('.label.lit')).toHaveCount(0);
 	await expect(reqs).toBeHidden();
