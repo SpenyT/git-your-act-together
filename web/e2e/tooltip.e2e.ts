@@ -83,3 +83,12 @@ test('a chart is one tab stop: the arrow keys move between its days and one tool
 	await expect(tip(page)).toHaveCount(1);
 	expect(await tip(page).innerText()).not.toBe(first);
 });
+
+test('the invisible file input never takes the pointer, so the browser cannot show its own "No file chosen" tip', async ({ signedIn: page }) => {
+	await page.goto('/settings');
+	const input = page.locator('input[type=file]');
+	await expect(input).toHaveCount(1);
+	await expect(input).toHaveCSS('pointer-events', 'none');
+	await page.getByText('Import .ics file').hover();
+	await expect(tip(page)).toHaveCount(0);
+});

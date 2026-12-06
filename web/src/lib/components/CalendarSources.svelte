@@ -179,6 +179,7 @@
 		inset: 0;
 		opacity: 0;
 		cursor: pointer;
+		pointer-events: none; /* the label opens the picker; a hovered file input shows the browser's own "No file chosen" tip */
 	}
 	.file:focus-within {
 		outline: 2px solid var(--accent-text);
