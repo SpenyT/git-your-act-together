@@ -222,8 +222,8 @@
 	);
 
 	// ---- Rows arrive in batches, more as the chart scrolls near its end: building every route at once froze a busy chart ----
-	const FIRST = 18; // a screenful
-	const STEP = 30;
+	const FIRST = 14; // a screenful
+	const STEP = 12;
 	// the first frame builds only the top rows; the rest of the first batch follows a frame later
 	let settled = $state(false);
 	$effect(() => {
