@@ -72,6 +72,11 @@
 		{ hash: 'set-account', label: m.set_account }
 	];
 	const link = (s: { hash: string; label: () => string }) => ({ href: `/settings#${s.hash}`, label: s.label(), current: ui.settingsAt === s.hash });
+	// Under Organize while it is open: one page per kind of thing you manage.
+	const ORGANIZE_SUB = [
+		{ href: '/organize/projects', label: m.projects_title, icon: 'folder' as const },
+		{ href: '/organize/labels', label: m.labels_title, icon: 'tag' as const }
+	];
 	// Under Board while it is open: My board and the Backlog are separate pages of one tab.
 	const BOARD_SUB = [
 		{ view: '', label: m.board_mine },
@@ -83,7 +88,7 @@
 		else q.delete('view');
 		return '/board' + (q.size ? `?${q}` : '');
 	};
-	const current = (href: string) => page.url.pathname === href;
+	const current = (href: string) => (href === '/organize' ? page.url.pathname.startsWith('/organize') : page.url.pathname === href);
 	// Keep the project filter when moving between Today and Timeline (the Board's own view stays on the Board).
 	const withFilter = (href: string) => {
 		if (!['/', '/calendar', '/timeline'].includes(href)) return href;
@@ -229,6 +234,11 @@
 				{#if n.href === '/board' && current('/board')}
 					<div transition:slide={slideOpts}>
 						<SubNav items={BOARD_SUB.map((s) => ({ href: boardHref(s.view), label: s.label(), current: (page.url.searchParams.get('view') ?? '') === s.view }))} />
+					</div>
+				{/if}
+				{#if n.href === '/organize' && current('/organize')}
+					<div transition:slide={slideOpts}>
+						<SubNav items={ORGANIZE_SUB.map((s) => ({ href: s.href, label: s.label(), icon: s.icon, current: page.url.pathname === s.href }))} />
 					</div>
 				{/if}
 				{#if n.href === '/settings' && current('/settings')}

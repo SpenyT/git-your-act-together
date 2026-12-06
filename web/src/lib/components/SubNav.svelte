@@ -1,8 +1,9 @@
 <script lang="ts" module>
-	export type SubNavItem = { href: string; label: string; current?: boolean; color?: string; count?: number; children?: SubNavItem[] };
+	export type SubNavItem = { href: string; label: string; current?: boolean; color?: string; count?: number; icon?: IconName; children?: SubNavItem[] };
 </script>
 
 <script lang="ts">
+	import Icon, { type IconName } from './Icon.svelte';
 	/**
 	 * A branch of links under a nav entry, drawn like a git graph. The whole tree is one SVG behind the links:
 	 * each link has one path (down its rail, round a curve, out to the link), so joins are clean at any zoom and
@@ -90,7 +91,7 @@
 			style:padding-left="{nodeX(r.depth) + 9}px"
 			{onkeydown}
 		>
-			<span class="name">{r.item.label}</span>{#if r.item.count != null}<span class="count num">{r.item.count}</span>{/if}
+			{#if r.item.icon}<Icon name={r.item.icon} size={15} />{/if}<span class="name">{r.item.label}</span>{#if r.item.count != null}<span class="count num">{r.item.count}</span>{/if}
 		</a>
 	{/each}
 </div>
@@ -140,6 +141,7 @@
 	a {
 		display: flex;
 		align-items: center;
+		gap: 8px;
 		height: 32px;
 		padding-right: 8px;
 		border-radius: 8px;
@@ -158,6 +160,9 @@
 	a.on {
 		color: var(--text);
 		font-weight: 600;
+	}
+	a :global(svg) {
+		flex: none;
 	}
 	.name {
 		flex: 1;

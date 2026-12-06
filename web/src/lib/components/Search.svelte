@@ -73,7 +73,7 @@
 		if (e.group === 'items') ui.editing = e.id;
 		else if (e.group === 'projects') void goto(`/?c=${e.id}`);
 		else if (e.group === 'pages') void goto(e.id);
-		else if (e.group === 'settings') void goto(e.id.startsWith('org-') ? `/organize#${e.id}` : `/settings#set-${e.id}`);
+		else if (e.group === 'settings') void goto(e.id.startsWith('org-') ? `/organize/${e.id.slice(4)}` : `/settings#set-${e.id}`);
 		else if (e.id === 'new') ui.adding = true;
 		else if (e.id === 'theme') toggleTheme();
 		else if (e.id === 'layout') {

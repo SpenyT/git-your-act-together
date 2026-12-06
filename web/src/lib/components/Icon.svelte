@@ -31,6 +31,8 @@
 	| 'board'
 	| 'lock'
 	| 'organize'
+	| 'folder'
+	| 'tag'
 	| 'panel-right';
 </script>
 
@@ -113,6 +115,10 @@
 		<rect x="3.5" y="4.5" width="4.5" height="15" rx="1.5" /><rect x="9.75" y="4.5" width="4.5" height="9.5" rx="1.5" /><rect x="16" y="4.5" width="4.5" height="12" rx="1.5" />
 	{:else if name === 'organize'}
 		<path d="M12 4.5l8.5 4.5-8.5 4.5L3.5 9z" /><path d="M3.5 13l8.5 4.5 8.5-4.5" /><path d="M3.5 16.5L12 21l8.5-4.5" />
+	{:else if name === 'folder'}
+		<path d="M3.5 7.5a2 2 0 012-2h4l2 2.5h7a2 2 0 012 2v7.5a2 2 0 01-2 2h-13a2 2 0 01-2-2z" />
+	{:else if name === 'tag'}
+		<path d="M3.5 5.5a2 2 0 012-2h5.2a2 2 0 011.4.6l8 8a2 2 0 010 2.8l-5.2 5.2a2 2 0 01-2.8 0l-8-8a2 2 0 01-.6-1.4z" /><path d="M8 8h.01" />
 	{:else if name === 'lock'}
 		<rect x="5" y="10.5" width="14" height="9.5" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5" />
 	{:else if name === 'dice'}

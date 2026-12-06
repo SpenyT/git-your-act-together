@@ -1,26 +1,12 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
-	import { ui } from '#lib/state/ui.svelte.js';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import ProjectDialog from '#lib/components/ProjectDialog.svelte';
-	import LabelChip from '#lib/components/LabelChip.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
-	import { labelName } from '#lib/labels.js';
 	import { projectTree } from '#lib/projects.js';
 	import { smoothHeight } from '#lib/animate.js';
-	import { page } from '$app/state';
-
-	// A link from the search lands on its card; the data may still be arriving, so land again once it has settled.
-	$effect(() => {
-		const el = document.getElementById(page.url.hash.slice(1));
-		if (!el?.id.startsWith('org-')) return;
-		const go = () => el.scrollIntoView({ block: 'start', behavior: 'auto' });
-		go();
-		const t = setTimeout(go, 420);
-		return () => clearTimeout(t);
-	});
 
 	let editing = $state<{ open: boolean; id?: string }>({ open: false });
 	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
@@ -35,13 +21,13 @@
 	}
 </script>
 
-<svelte:head><title>{m.org_title()}</title></svelte:head>
+<svelte:head><title>{m.projects_title()} · {m.nav_organize()}</title></svelte:head>
 
 <div class="app-page">
 	<h1>{m.nav_organize()}</h1>
 
 	<div class="cards" use:smoothHeight>
-		<section id="org-projects" class="card" aria-labelledby="projects-h" use:smoothHeight={{ clip: true }}>
+		<section class="card" aria-labelledby="projects-h" use:smoothHeight={{ clip: true }}>
 			<div class="card-h">
 				<h2 id="projects-h">{m.projects_title()}</h2>
 				<span class="end"
@@ -67,28 +53,6 @@
 		</section>
 
 		<ProjectDialog bind:open={editing.open} project={editingProject} />
-
-		<section id="org-labels" class="card" aria-labelledby="labels-h" use:smoothHeight={{ clip: true }}>
-			<div class="card-h">
-				<h2 id="labels-h">{m.labels_title()}</h2>
-				<span class="end"
-					><span class="meta">{data.labels.length}</span>
-					<Tooltip text={m.label_new_title()}><button class="btn btn-ghost icon-btn" aria-label={m.label_new_title()} onclick={() => (ui.label = {})}><Icon name="plus" size={16} /></button></Tooltip
-				></span>
-			</div>
-			<p class="help">{m.labels_help()}</p>
-			<ul class="list">
-				{#each data.labels as l (l.id)}
-					<li>
-						<span class="code"><LabelChip label={l} /></span>
-						<button class="v edit" aria-label={m.label_edit_name({ name: labelName(l) })} onclick={() => (ui.label = { id: l.id })}
-							>{l.note ?? ''} <small>{m.set_item_count({ count: data.itemLabels.filter((x) => x.label_id === l.id).length })}</small></button
-						>
-						<span></span>
-					</li>
-				{/each}
-			</ul>
-		</section>
 	</div>
 </div>
 
@@ -105,9 +69,6 @@
 		.cards {
 			gap: 20px;
 		}
-	}
-	section[id] {
-		scroll-margin-top: 72px;
 	}
 	.help {
 		margin: -6px 0 14px;
