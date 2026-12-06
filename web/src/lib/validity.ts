@@ -1,6 +1,8 @@
 // The browser's own "Please fill out this field" bubble speaks the browser's language and looks like nothing else
 // here. This replaces it with a message in the app's language, drawn like the rest of the app. The forms still
-// use plain required / min / max / type: the browser keeps blocking the submit and we only change what is said.
+// use plain required / min / max / type. Chrome also shows an invalid field's message as a hover tooltip, except on a
+// form marked novalidate: so every form is marked novalidate as the pointer or focus reaches it, and the check the
+// browser would have done at submit is done here, with the same constraints.
 import { m } from './paraglide/messages.js';
 import { mediumDay } from './date.js';
 
@@ -36,6 +38,10 @@ export function showProblemsInOurOwnWords(): () => void {
 	bubble.id = 'field-problem';
 	bubble.role = 'alert';
 	bubble.popover = 'manual';
+	// the same drawn "alert" as Icon.svelte, so the colour is never the only sign of a problem
+	bubble.innerHTML =
+		'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L21 19.5H3z" /><path d="M12 10v4" /><circle cx="12" cy="16.8" r="0.4" fill="currentColor" /></svg><span></span>';
+	const words = bubble.querySelector('span')!;
 	document.body.append(bubble);
 
 	let field: HTMLInputElement | undefined;
@@ -59,7 +65,7 @@ export function showProblemsInOurOwnWords(): () => void {
 		queueMicrotask(() => (first = true));
 		hide();
 		field = el as HTMLInputElement;
-		bubble.textContent = problemText(field);
+		words.textContent = problemText(field);
 		was = [el.getAttribute('aria-invalid'), el.getAttribute('aria-describedby')];
 		el.setAttribute('aria-invalid', 'true');
 		el.setAttribute('aria-describedby', [was[1], bubble.id].filter(Boolean).join(' '));
@@ -67,19 +73,37 @@ export function showProblemsInOurOwnWords(): () => void {
 		el.scrollIntoView({ block: 'center', behavior: 'instant' });
 		const r = el.getBoundingClientRect();
 		bubble.showPopover();
-		const w = bubble.offsetWidth;
-		bubble.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
-		bubble.style.top = `${r.bottom + 6}px`;
+		const left = Math.max(8, Math.min(r.left, innerWidth - bubble.offsetWidth - 8));
+		bubble.style.left = `${left}px`;
+		bubble.style.top = `${r.bottom + 10}px`;
+		bubble.style.setProperty('--nx', `${Math.max(12, Math.min(r.left + 16 - left, bubble.offsetWidth - 20))}px`); // the notch points at the field
+	};
+	const arm = (e: Event) => {
+		const form = e.target instanceof Element ? e.target.closest('form') : null;
+		if (form) form.noValidate = true;
+	};
+	// the submit the browser would have refused: check it ourselves (checkValidity fires `invalid` on each bad field)
+	const onSubmit = (e: SubmitEvent) => {
+		const form = e.target;
+		if (!(form instanceof HTMLFormElement) || e.submitter?.hasAttribute('formnovalidate') || form.checkValidity()) return;
+		e.preventDefault();
+		e.stopImmediatePropagation();
 	};
 	const onEdit = (e: Event) => e.target === field && hide();
 	const onKey = (e: KeyboardEvent) => e.key === 'Escape' && field && hide();
 
 	document.addEventListener('invalid', onInvalid, true);
+	document.addEventListener('pointerover', arm, true);
+	document.addEventListener('focusin', arm, true);
+	document.addEventListener('submit', onSubmit, true);
 	document.addEventListener('input', onEdit, true);
 	document.addEventListener('focusout', onEdit, true);
 	document.addEventListener('keydown', onKey, true);
 	return () => {
 		document.removeEventListener('invalid', onInvalid, true);
+		document.removeEventListener('pointerover', arm, true);
+		document.removeEventListener('focusin', arm, true);
+		document.removeEventListener('submit', onSubmit, true);
 		document.removeEventListener('input', onEdit, true);
 		document.removeEventListener('focusout', onEdit, true);
 		document.removeEventListener('keydown', onKey, true);

@@ -28,3 +28,12 @@ test('in French the same refusal reads in French', async ({ signedIn: page }) =>
 	await page.locator('form.subscribe button').click();
 	await expect(page.locator('#field-problem')).toHaveText('Renseignez ce champ.');
 });
+
+test('a form is novalidate once the pointer reaches it, so the browser has no hover tip of its own for an invalid field', async ({ signedIn: page }) => {
+	await page.goto('/settings');
+	const form = page.locator('form.subscribe');
+	await form.locator('input').hover();
+	expect(await form.evaluate((f: HTMLFormElement) => f.noValidate)).toBe(true);
+	await form.locator('button').click(); // still refused, by us
+	await expect(page.locator('#field-problem')).toBeVisible();
+});
