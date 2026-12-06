@@ -15,8 +15,6 @@ export function settingsSections(): { id: string; title: string; hay: string }[]
 		section('hours', m.set_weekly_hours(), [m.set_weekly_help(), m.set_every_day(), m.set_kw_hours()]),
 		section('off', m.set_days_off(), [m.set_days_off_help(), m.set_kw_off()]),
 		section('cal', m.cal_your_calendars(), [m.set_kw_cal(), ...data.calendars.map((c) => c.name)]),
-		section('projects', m.projects_title(), [m.set_projects_help(), m.set_kw_projects(), ...data.projects.flatMap((c) => [c.code, c.name])]),
-		section('labels', m.labels_title(), [m.labels_help(), m.set_kw_labels(), ...data.labels.map(labelName)]),
 		section('vault', m.set_vault_title(), [
 			m.set_kw_vault(),
 			m.set_vault_on_help(),
@@ -42,5 +40,14 @@ export function settingsSections(): { id: string; title: string; hay: string }[]
 		section('export', m.set_export_title(), [m.set_export_help(), m.set_kw_export()]),
 		section('delete', m.set_delete_account(), [m.set_delete_account_help(), m.set_kw_delete()]),
 		section('account', m.set_account(), [m.nav_light_mode(), m.nav_dark_mode(), m.set_sign_out(), m.set_kw_account()])
+	];
+}
+
+/** The cards on the Organize page, found the same way (anchor `org-<id>`). */
+export function organizeSections(): { id: string; title: string; hay: string }[] {
+	const section = (id: string, title: string, rest: string[]) => ({ id, title, hay: fold([title, ...rest].join(' ')) });
+	return [
+		section('projects', m.projects_title(), [m.set_projects_help(), m.set_kw_projects(), ...data.projects.flatMap((c) => [c.code, c.name])]),
+		section('labels', m.labels_title(), [m.labels_help(), m.set_kw_labels(), ...data.labels.map(labelName)])
 	];
 }

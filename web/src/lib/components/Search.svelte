@@ -6,7 +6,7 @@
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import { GO } from '#lib/shortcuts.js';
-	import { settingsSections } from '#lib/settings-index.js';
+	import { organizeSections, settingsSections } from '#lib/settings-index.js';
 	import { fold, rank, titlesOf, type Entry, type Group } from '#lib/search.js';
 	import { daysBetween, dayMonth, localDate } from '#lib/date.js';
 	import { labelName } from '#lib/labels.js';
@@ -48,6 +48,7 @@
 		for (const c of data.projects) out.push({ group: 'projects', id: c.id, title: c.code, hint: c.name, hay: fold(`${c.code} ${c.name}`), weight: 0 });
 		for (const g of GO) out.push({ group: 'pages', id: g.href, title: g.label(), hay: fold(g.label()), weight: 0 });
 		for (const s of settingsSections()) out.push({ group: 'settings', id: s.id, title: s.title, hay: s.hay, weight: 0 });
+		for (const s of organizeSections()) out.push({ group: 'settings', id: `org-${s.id}`, title: s.title, hay: s.hay, weight: 0 });
 		const action = (id: string, title: string) => out.push({ group: 'actions', id, title, hay: fold(title), weight: 0 });
 		action('new', m.nav_new_item());
 		action('theme', theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode());
@@ -72,7 +73,7 @@
 		if (e.group === 'items') ui.editing = e.id;
 		else if (e.group === 'projects') void goto(`/?c=${e.id}`);
 		else if (e.group === 'pages') void goto(e.id);
-		else if (e.group === 'settings') void goto(`/settings#set-${e.id}`);
+		else if (e.group === 'settings') void goto(e.id.startsWith('org-') ? `/organize/${e.id.slice(4)}` : `/settings#set-${e.id}`);
 		else if (e.id === 'new') ui.adding = true;
 		else if (e.id === 'theme') toggleTheme();
 		else if (e.id === 'layout') {

@@ -40,6 +40,9 @@ test('the sidebar lights the Settings group you are scrolled to', async ({ signe
 	await expect(nav.getByRole('link', { name: 'Schedule' })).toHaveAttribute('aria-current', 'location');
 	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Connected assistants' }).click();
 	await expect(nav.getByRole('link', { name: 'Connected assistants' })).toHaveAttribute('aria-current', 'location');
-	await page.mouse.wheel(0, 100000);
-	await expect(nav.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('aria-current', 'location');
+	// The page glides to the clicked card; a wheel flick during the glide is cut short, so flick until it lands.
+	await expect(async () => {
+		await page.mouse.wheel(0, 100000);
+		await expect(nav.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('aria-current', 'location', { timeout: 1000 });
+	}).toPass();
 });
