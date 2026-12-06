@@ -13,6 +13,9 @@ export function squeeze(days: number[], from: number, to: number): number[] {
 	return [from];
 }
 
+/** What the wait chip adds after the first name: the others, as "+N", never more than +9. */
+export const moreWaits = (count: number): string => (count > 1 ? `+${Math.min(count - 1, 9)}` : '');
+
 /** The last day a route's open blockers occupy: -1 when nothing holds it up. */
 export const waitEnd = (blockerEnds: number[]): number => (blockerEnds.length ? Math.max(...blockerEnds) : -1);
 

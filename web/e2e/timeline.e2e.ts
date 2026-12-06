@@ -309,6 +309,8 @@ test('pushing a requirement later offers to replan the work pinned inside it, an
 	await pin5;
 	const sheet = page.getByRole('group', { name: /Lab 5 now ends later/ });
 	await expect(sheet).toBeVisible();
+	// Lab 6's work now sits inside what it waits on: that part fades, and a red tick marks where Lab 5 ends
+	await expect(page.getByRole('group', { name: /^Lab 6/ }).locator('.tick')).toHaveCount(1);
 	await sheet.getByRole('button', { name: 'Replan' }).click();
 	await expect(sheet).toBeHidden();
 	await expect.poll(async () => (await nodes(page, 'Lab 6'))[0]).toBe(lab6 + 3);
