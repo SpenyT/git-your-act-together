@@ -6,7 +6,10 @@
 //   node scripts/perf/bench.mjs --label after
 //   node scripts/perf/bench.mjs --compare before after    (a markdown table of medians and deltas)
 //
-// Options: --runs 5, --profile mid|low|none, --only cold,warm,nav,scroll,interact, --headed.
+// Options: --runs 5, --profile mid|low|none, --only cold,warm,nav,scroll,interact,first, --headed.
+// `first`: a first visit to each tab in a fresh browser, after Today: once with a plain click (keyboard and touch
+// never hover) and once hovering 150 ms first (what a mouse gets); `js` counts the scripts downloaded meanwhile.
+// --dwell <ms>: how much longer than the load's own 1.5 s settle the visitor stays on Today before the first tab.
 // --cpu <step>[,<step>…] (cold, warm, board, timeline, calendar, organize, study, today, scroll-board, scroll-timeline,
 // open-ticket, search): one run, with a CPU profile of that step saved to .perf/<label>-<step>.cpuprofile
 // (open it in DevTools' Performance panel) and its hottest functions printed. Build with
@@ -29,10 +32,11 @@ const { values: args, positionals } = parseArgs({
 		label: { type: 'string', default: 'run' },
 		runs: { type: 'string', default: '5' },
 		profile: { type: 'string', default: 'mid' },
-		only: { type: 'string', default: 'cold,warm,nav,scroll,interact' },
+		only: { type: 'string', default: 'cold,warm,nav,scroll,interact,first' },
 		port: { type: 'string', default: '5190' },
 		compare: { type: 'boolean', default: false },
 		cpu: { type: 'string' },
+		dwell: { type: 'string', default: '0' },
 		inclusive: { type: 'string' },
 		headed: { type: 'boolean', default: false }
 	}
@@ -142,17 +146,18 @@ async function open(browser, base, profile) {
 	Object.assign(cdp, { __browser: browser, __page: page }); // for step(): tracing is the browser's
 	await cdp.send('Performance.enable');
 	if (profile.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: profile.cpu });
-	if (profile.net) {
-		await cdp.send('Network.enable');
-		await cdp.send('Network.emulateNetworkConditions', { offline: false, ...profile.net });
-	}
+	await cdp.send('Network.enable');
+	if (profile.net) await cdp.send('Network.emulateNetworkConditions', { offline: false, ...profile.net });
 	let bytes = 0;
 	let requests = 0;
+	let scripts = 0;
 	cdp.on('Network.loadingFinished', (e) => {
 		bytes += e.encodedDataLength;
 		requests++;
 	});
-	return { ctx, page, cdp, net: { take: () => ({ bytes: Math.round(bytes / 1024), requests }), reset: () => ((bytes = 0), (requests = 0)) } };
+	// scripts fetched over the network (not from the cache): code a step had to wait for, or was fetched ahead of it
+	cdp.on('Network.responseReceived', (e) => e.type === 'Script' && !e.response.fromDiskCache && !e.response.fromPrefetchCache && scripts++);
+	return { ctx, page, cdp, net: { take: () => ({ bytes: Math.round(bytes / 1024), requests }), reset: () => ((bytes = 0), (requests = 0)), scripts: () => scripts } };
 }
 
 /** A page load: time to Today showing its plan, paint and stability metrics, main-thread work. */
@@ -167,8 +172,17 @@ async function load(page, cdp, net, go) {
 	return { ready, fcp: p.fcp, lcp: p.lcp, cls: p.cls, ...longSince(p, 0), ...net.take(), ...(await counters(cdp)), dom: await dom(page) };
 }
 
-/** Click a nav link (a plain DOM click: Playwright's own walks the page for its trace) and time until the page shows. */
-async function navigate(page, cdp, to) {
+/**
+ * Click a nav link (a plain DOM click: Playwright's own walks the page for its trace, and hovers it) and time until
+ * the page shows. `hover`: rest the mouse on the link that long first, as a mouse user does.
+ */
+async function navigate(page, cdp, to, { hover = 0, net } = {}) {
+	if (hover) {
+		const box = await page.locator(`nav a[href^="${to.href}"]`).first().boundingBox();
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.waitForTimeout(hover);
+	}
+	const js0 = net?.scripts() ?? 0;
 	const c0 = await counters(cdp);
 	const r = await page.evaluate(async ({ href, ready }) => {
 		const w = /** @type {any} */ (window);
@@ -182,7 +196,17 @@ async function navigate(page, cdp, to) {
 		return { ms, gaps: w.__p.gaps.slice(1), t0 };
 	}, to);
 	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
-	return { latency: r.ms, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), gaps: r.gaps };
+	return { latency: r.ms, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), ...(net ? { js: net.scripts() - js0 } : {}), gaps: r.gaps };
+}
+
+/** A fresh browser opens Today, then visits each tab for the first time: is its code already there? */
+async function firstVisits(browser, base, profile, hash, hover) {
+	const { ctx, page, cdp, net } = await open(browser, base, profile);
+	const out = { load: await load(page, cdp, net, () => page.goto(hash, { waitUntil: 'commit' })) };
+	await page.waitForTimeout(Number(args.dwell));
+	for (const p of PAGES.slice(0, 5)) out[p.name] = await navigate(page, cdp, p, { hover, net });
+	await ctx.close();
+	return out;
 }
 
 /** Wheel-scroll an element for ~2 s like a trackpad, timing every frame. */
@@ -340,6 +364,13 @@ async function bench() {
 				await page.keyboard.press('Escape');
 			}
 			await ctx.close();
+			if (only.has('first')) {
+				for (const [name, hover] of [['first', 0], ['first-hover', 150]]) {
+					const v = await firstVisits(browser, base, profile, await session(url, key, creds), hover);
+					add(`${name}/load`, v.load);
+					for (const p of PAGES.slice(0, 5)) add(`${name}/${p.name}`, v[p.name]);
+				}
+			}
 			process.stdout.write(`run ${run + 1}/${args.runs} done\n`);
 		}
 	} finally {
@@ -362,7 +393,7 @@ async function bench() {
 /** Columns per kind of scenario (lower is better for all). ms unless named; bytes in KB. */
 const COLS = {
 	load: ['ready', 'fcp', 'lcp', 'cls', 'longest', 'tbt', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'requests', 'bytes'],
-	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'scrolls']
+	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'scrolls', 'js']
 };
 const fmt = (v) => (v == null ? '–' : Math.abs(v) < 1 && v !== 0 ? v.toFixed(3) : Math.round(v).toString());
 const read = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, DIR), 'utf8'));
@@ -371,7 +402,7 @@ const read = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, DIR), 'utf8'));
 function table(r, prev) {
 	const out = [`## ${prev ? `${prev.label} → ` : ''}${r.label} (${r.profile} profile, ${r.runs} runs, ${r.items} items; medians, lower is better)`];
 	for (const [kind, cols] of Object.entries(COLS)) {
-		const rows = Object.entries(r.scenarios).filter(([n]) => (kind === 'load') === n.startsWith('load/'));
+		const rows = Object.entries(r.scenarios).filter(([n]) => (kind === 'load') === (n.startsWith('load/') || n.endsWith('/load')));
 		if (!rows.length) continue;
 		out.push('', `| ${kind === 'load' ? 'load' : 'scenario'} | ${cols.join(' | ')} |`, `|---|${cols.map(() => '---:').join('|')}|`);
 		for (const [name, s] of rows) {

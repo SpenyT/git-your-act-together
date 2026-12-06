@@ -32,7 +32,9 @@ The baseline must be the code without your changes: stash them (or `git diff > .
 
 Profiles (`--profile`): `mid` (default: 4x CPU slowdown + DevTools Fast 4G, a mid-range laptop on a decent connection), `low` (6x CPU + Slow 4G, Lighthouse's mobile baseline), `none`. Report which one you used.
 
-Scenarios (`--only`, comma list): `cold` (empty cache, signs in through the magic-link hash), `warm` (reload), `nav` (each tab from the nav, timed to its content showing), `scroll` (trackpad-like wheel on the board and the timeline), `interact` (open a ticket panel, open search).
+Scenarios (`--only`, comma list): `cold` (empty cache, signs in through the magic-link hash), `warm` (reload), `nav` (each tab from the nav, timed to its content showing), `scroll` (trackpad-like wheel on the board and the timeline), `interact` (open a ticket panel, open search), `first` (first visits: a fresh browser opens Today, then each tab once, its code not yet cached; `first/<tab>` with a plain DOM click, since keyboard and touch never hover, and `first-hover/<tab>` resting the mouse 150 ms on the link first, as a mouse user does; `js` counts the scripts downloaded during the step, `first*/load` is that browser's cold load). Run `first` on both `mid` and `low`: what it measures is mostly network, and `low` is where it shows.
+
+The other `nav` scenarios run after a cold and a warm load, so every tab's code is already cached there: use `first` for anything about code splitting, preloading or prefetching. Anything fetched in the background must also leave `load/cold` (and `first*/load`) no slower: it competes with start-up.
 
 Metrics, medians over runs, lower is better: `ready`/`latency` (until the page's content is on screen), `fcp`, `lcp`, `cls`, `longest` task and `tbt` (sum over 50 ms), frame gaps `p95`/`max` and `stutters` (frames over 50 ms), CDP `layouts`, `layoutMs`, `styleMs`, `scriptMs`, live `dom` elements, `requests`/`bytes`, `scrolls` (proof a scroll scenario actually moved: 0 means the wheel missed its scroller).
 
@@ -57,6 +59,12 @@ Reading it:
 ## 4. Fix, one at a time
 
 Prefer, in order: not rendering what isn't seen (closed popovers, hidden dialogs, rows past the screen); not recomputing what didn't change (a `$derived` lookup map over a scan per row; lazy getters for per-row detail); fewer boundary crossings into WASM (one batched call, not one per item); starting network work earlier (parallel, not a waterfall); caching expensive constructors (`Intl.*`). CSS before JS for motion; no layout reads inside loops.
+
+Preloading, as found on 2026-12-06 (SvelteKit 3):
+- The `(app)` layout preloads every tab's code once the data is in and the browser is idle (`preloadCode`). It takes a **route id** (`/(app)/board`), not a path: a path silently preloads nothing in a production build (dev only warns). Check with `js`: a preloaded tab downloads 0 scripts on its first visit.
+- Don't use `data-sveltekit-preload-code="eager"` for this: it fetches as the links mount, in the middle of start-up.
+- `data-sveltekit-preload-data="hover"` (on `<body>`) already preloads on `touchstart`/`mousedown` too (Kit's tap priority is below hover), so `"tap"` would only take the desktop hover preload away; it can't help phones.
+- Measured (5 runs): plain-click first visits 8–24 % faster on `mid`, 11–31 % on `low`; cold load unchanged (A/A noise ±4 %).
 
 After each fix: `npm run build`, `node scripts/perf/bench.mjs --label after-<fix> --only <affected>`, then `node scripts/perf/bench.mjs --compare before after-<fix>`. Keep it only if its scenarios improve and nothing else regresses; otherwise revert it.
 
