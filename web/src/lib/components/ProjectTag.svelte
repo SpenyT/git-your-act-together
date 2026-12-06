@@ -17,9 +17,9 @@
 
 {#if project}
 	{#if tip && !name}
-		<Tooltip colour={projectColor(project.color)}>
+		<Tooltip>
 			{#snippet tip()}
-				<div class="h">{path ?? project.code}</div>
+				<div class="h"><i class="sw" style="background: {projectColor(project.color)}"></i>{path ?? project.code}</div>
 				<div class="sub">{project.name}</div>
 			{/snippet}
 			{@render tag(project)}

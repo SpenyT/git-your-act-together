@@ -89,7 +89,7 @@ lines: the WeekHours day columns, the Today calendar pill, and the read-only est
 | What | Result |
 |---|---|
 | TicketCard waits (`+N`), difficulty, progress, subtasks, after chips, pick-up | `<Tooltip>`; waits and difficulty are rich tips |
-| LabelChip, ProjectTag | `<Tooltip>` with a colour edge (ProjectTag only where it shows the code alone; off inside a button or a menu) |
+| LabelChip, ProjectTag | `<Tooltip>` with a colour swatch beside the name (ProjectTag only where it shows the code alone; off inside a button or a menu) |
 | Board toolbar, column `+`, WIP count | `<Tooltip>`; the WIP count is a focus stop with its own `aria-label` |
 | Icon-only buttons (CommitBar, TimerCard, TodayCard, UpNext, settings, study, TicketPanel, calendar, import) | `<Tooltip>` plain line |
 | FilterChips, calendar pill and import hours, LabelPicker cascade, ColorPick, AddItemDialog levels | `<Tooltip>` plain line |

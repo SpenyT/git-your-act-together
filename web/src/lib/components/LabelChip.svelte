@@ -12,9 +12,9 @@
 {/snippet}
 
 {#if label.note}
-	<Tooltip colour={label.color}>
+	<Tooltip>
 		{#snippet tip()}
-			<div class="h">{labelName(label)}</div>
+			<div class="h"><i class="sw round" style="background: {label.color}"></i>{labelName(label)}</div>
 			<div class="sub">{label.note}</div>
 		{/snippet}
 		{@render chip()}

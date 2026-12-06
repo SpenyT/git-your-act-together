@@ -22,7 +22,6 @@
 		tip,
 		children,
 		compact = text !== undefined && !tip,
-		colour,
 		cells,
 		cols = 1
 	}: {
@@ -35,8 +34,6 @@
 		children: Snippet;
 		/** Tighter padding for a one-line action name. On by default for `text`. */
 		compact?: boolean;
-		/** Edge colour for a project or label tip (a CSS colour); the name is always written out too. */
-		colour?: string;
 		/** Cell mode: a selector for the cells inside; each carries its text in `data-tip`. */
 		cells?: string;
 		/** Cell mode: how far left and right move (a grid whose columns are weeks of 7 days); up and down always move one. */
@@ -186,9 +183,7 @@
 	class="tip"
 	class:compact
 	class:below
-	class:edge={!!colour}
 	style:--nx="{notch}px"
-	style:--c={colour}
 	popover="manual"
 	role="tooltip"
 	onpointerenter={() => ctl.enterTip()}
@@ -241,9 +236,6 @@
 		font-size: 12px;
 		border-radius: 6px;
 	}
-	.tip.edge {
-		border-left: 3px solid var(--c);
-	}
 	/* the notch: a rotated square showing only its two outer borders */
 	.tip::after {
 		content: '';
@@ -281,6 +273,16 @@
 		align-items: center;
 		gap: 7px;
 		font-weight: 600;
+	}
+	/* a project's or label's colour, written out beside its name so it is never the only signal */
+	.tip :global(.sw) {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 2px;
+	}
+	.tip :global(.sw.round) {
+		border-radius: 50%;
 	}
 	.tip :global(.sub) {
 		margin-top: 2px;
