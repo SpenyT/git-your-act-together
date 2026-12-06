@@ -248,6 +248,8 @@ test('pulling the first node inward folds the sessions it passes onto its new da
 	expect(start.length).toBeGreaterThan(2);
 	const pins = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
 	const d = await dragNode(page, 'Report', start[0], start[2] - start[0]);
+	// while it is held there, the nodes it passed have flowed into it: nothing is drawn behind it
+	await expect.poll(() => page.locator('svg.lava g').first().locator('circle').count()).toBe(start.length - 2);
 	await d.release();
 	expect((await pins).ok()).toBe(true);
 	// the first node and the one it passed now sit on the third node's day: the route starts there
