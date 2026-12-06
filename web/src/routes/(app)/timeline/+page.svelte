@@ -271,6 +271,8 @@
 	};
 
 	let tl = $state<HTMLElement>();
+	/** The day header's height: the project headers stick just under it. */
+	let scaleH = $state(0);
 
 	// ---- A day's work, in a popover ----
 	let pop = $state<HTMLElement>();
@@ -703,7 +705,7 @@
 
 <svelte:head><title>{m.tl_title()}</title></svelte:head>
 
-<div class="app-page">
+<div class="app-page tl-page">
 	<header class="page-head">
 		<div>
 			<h1>{m.nav_timeline()}</h1>
@@ -719,12 +721,12 @@
 		</div>
 	{:else}
 		<div class="scroller card" tabindex="-1">
-			<div class="tl" class:intro={ui.intro} style="--days: {span}" bind:this={tl} role="presentation" onpointerdown={tlDown} onclick={tlClick}>
+			<div class="tl" class:intro={ui.intro} style="--days: {span}; --scale-h: {scaleH}px" bind:this={tl} role="presentation" onpointerdown={tlDown} onclick={tlClick}>
 				<div class="daygrid" aria-hidden="true">
 					{#each dates as d, i (d)}<i class:now={i === 0} in:fade|local={{ duration: fadeMs() }}></i>{/each}
 				</div>
 				<div class="corner"></div>
-				<div class="scale">
+				<div class="scale" bind:clientHeight={scaleH}>
 					{#each dates as d, i (d)}
 						<button type="button" class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} onclick={(e) => openDay(e.currentTarget, i)} in:fade|local={{ duration: fadeMs() }}>
 							{#if i === 0 || d.endsWith('-01')}<b class="mon">{monthName(d)}</b>{/if}
@@ -1394,6 +1396,39 @@
 		}
 		.tl .track {
 			min-height: 50px;
+		}
+		/* the page is exactly the screen and the chart fills what the heading leaves: it scrolls both ways, so its
+		   day header and project headers stick inside it as it scrolls down (as on the board) */
+		.tl-page {
+			height: 100dvh;
+			box-sizing: border-box;
+		}
+		:global(body main:has(.tl-page)) {
+			padding-bottom: 0;
+		}
+		.scroller {
+			flex: 1;
+			min-height: 0;
+			overflow: auto;
+			overscroll-behavior: contain;
+		}
+		.scale {
+			z-index: 6;
+		}
+		.corner {
+			z-index: 7;
+		}
+		.tl .project-label,
+		.tl .project-gap {
+			position: sticky;
+			top: var(--scale-h);
+			background: var(--surface);
+		}
+		.tl .project-label {
+			z-index: 5;
+		}
+		.tl .project-gap {
+			z-index: 4;
 		}
 	}
 
