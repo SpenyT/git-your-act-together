@@ -6,6 +6,7 @@
 	import { fmtMinutes, localDate, relativeDay } from '#lib/date.js';
 	import ProjectTag from '../ProjectTag.svelte';
 	import Icon from '../Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	// The one thing to do now: today's most urgent planned work (the order Today's plan uses).
 	const chunks = $derived(data.plan.days[0]?.date === data.today ? data.plan.days[0].chunks : []);
@@ -36,9 +37,9 @@
 			</div>
 			<div class="acts">
 				<span class="min num">{fmtMinutes(next.minutes)}</span>
-			<button class="btn btn-ghost icon-btn" aria-label={m.today_mark_done({ title: item.title, time: fmtMinutes(next.minutes) })} title={m.next_done()} onclick={() => data.logWork(item.id, next.minutes)}>
+			<Tooltip text={m.next_done()}><button class="btn btn-ghost icon-btn" aria-label={m.today_mark_done({ title: item.title, time: fmtMinutes(next.minutes) })} onclick={() => data.logWork(item.id, next.minutes)}>
 				<Icon name="check" size={15} />
-			</button>
+			</button></Tooltip>
 			<a class="btn btn-primary" href="/study?item={item.id}" aria-label={m.next_start_label({ title: item.title })}><Icon name="play" size={15} />{m.next_start()}</a>
 			</div>
 		</div>

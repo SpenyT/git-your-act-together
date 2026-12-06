@@ -21,6 +21,7 @@
 	import type { Item } from '#lib/supabase.js';
 	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	let text = $state('');
 	let input = $state<HTMLInputElement>();
@@ -399,7 +400,7 @@
 				</ul>
 			{/if}
 			</div>
-			<button type="button" class="btn icon-btn" aria-label={m.commit_more()} title={m.commit_more()} onclick={more}><Icon name="plus" size={16} /></button>
+			<Tooltip text={m.commit_more()}><button type="button" class="btn icon-btn" aria-label={m.commit_more()} onclick={more}><Icon name="plus" size={16} /></button></Tooltip>
 			<button class="btn btn-primary" disabled={!p || p.action === 'empty'}>{errors ? m.commit_errors({ count: errors }) : m.commit_button()}</button>
 		</div>
 
@@ -411,15 +412,15 @@
 
 		{#if p?.action === 'commit' && p.title}
 			<p class="staged">
-				<button type="button" class="chip t" title={m.commit_chip_edit()} onclick={() => change('title')}>+ {p.title}</button>
-				{#if project}<button type="button" class="chip" class:dflt={!typed('project')} title={m.commit_chip_edit()} onclick={() => change('project')}><ProjectTag {project} /></button>{/if}
-				{#if p.new_project}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('project')}>+ {p.new_project_in ? `${data.pathOf(p.new_project_in)}/${p.new_project}` : p.new_project}</button>{/if}
-				<button type="button" class="chip" class:dflt={!typed('minutes')} title={m.commit_chip_edit()} onclick={() => change('minutes')}>{fmtMinutes(p.minutes)}</button>
-				<button type="button" class="chip" class:dflt={!typed('due')} title={m.commit_chip_edit()} onclick={() => change('due')}>{relativeDay(p.due, data.today)}</button>
-				<button type="button" class="chip" class:dflt={!typed('kind')} title={m.commit_chip_edit()} onclick={() => change('kind')}>{kindLabel(p.kind)}</button>
-				{#if typed('difficulty')}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('difficulty')}>{m.item_difficulty({ level: p.difficulty })}</button>{/if}
-				{#if p.parent_id}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('parent')}>{m.commit_staged_in({ title: title(p.parent_id) })}</button>{/if}
-				{#each p.after as a (a)}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('after')}>{m.commit_staged_after({ title: title(a) })}</button>{/each}
+				<button type="button" class="chip t" onclick={() => change('title')}>+ {p.title}</button>
+				{#if project}<button type="button" class="chip" class:dflt={!typed('project')} onclick={() => change('project')}><ProjectTag {project} tip={false} /></button>{/if}
+				{#if p.new_project}<button type="button" class="chip br" onclick={() => change('project')}>+ {p.new_project_in ? `${data.pathOf(p.new_project_in)}/${p.new_project}` : p.new_project}</button>{/if}
+				<button type="button" class="chip" class:dflt={!typed('minutes')} onclick={() => change('minutes')}>{fmtMinutes(p.minutes)}</button>
+				<button type="button" class="chip" class:dflt={!typed('due')} onclick={() => change('due')}>{relativeDay(p.due, data.today)}</button>
+				<button type="button" class="chip" class:dflt={!typed('kind')} onclick={() => change('kind')}>{kindLabel(p.kind)}</button>
+				{#if typed('difficulty')}<button type="button" class="chip" onclick={() => change('difficulty')}>{m.item_difficulty({ level: p.difficulty })}</button>{/if}
+				{#if p.parent_id}<button type="button" class="chip" onclick={() => change('parent')}>{m.commit_staged_in({ title: title(p.parent_id) })}</button>{/if}
+				{#each p.after as a (a)}<button type="button" class="chip" onclick={() => change('after')}>{m.commit_staged_after({ title: title(a) })}</button>{/each}
 			</p>
 		{/if}
 

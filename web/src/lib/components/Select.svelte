@@ -38,6 +38,8 @@
 	let trigger = $state<HTMLButtonElement>();
 	let list = $state<HTMLElement>();
 	const current = $derived(options.find((o) => o.value === value));
+	// WCAG 2.5.3 (label in name): the button shows the chosen option, so its name has to say it too
+	const name = $derived(ariaLabel && current?.label ? `${ariaLabel}: ${current.label}` : ariaLabel);
 	// A disabled option is a placeholder: the closed button shows it, the list does not.
 	const listed = $derived(options.filter((o) => !o.disabled));
 
@@ -85,7 +87,7 @@
 </script>
 
 {#snippet content(o: Option)}
-	{#if o.project}<ProjectTag project={o.project} />{/if}<span class="lbl">{o.label}</span>
+	{#if o.project}<ProjectTag project={o.project} tip={false} />{/if}<span class="lbl">{o.label}</span>
 {/snippet}
 
 <button
@@ -95,7 +97,7 @@
 	{disabled}
 	popovertarget={uid}
 	aria-haspopup="listbox"
-	aria-label={ariaLabel}
+	aria-label={name}
 	onkeydown={(e) => e.key === 'ArrowDown' && (e.preventDefault(), list?.showPopover())}
 >
 	{#if current}{@render content(current)}{/if}

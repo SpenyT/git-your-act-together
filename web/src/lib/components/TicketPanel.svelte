@@ -15,6 +15,7 @@
 	import Select from './Select.svelte';
 	import { projectOptions } from '#lib/projects.js';
 	import LabelPicker from './LabelPicker.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	type Status = (typeof STATUSES)[number];
 
@@ -54,6 +55,7 @@
 		onpick: (on: boolean) => void;
 	} = $props();
 
+	const LEVELS = [m.item_level_light, m.item_level_easy, m.item_level_medium, m.item_level_hard, m.item_level_hardest];
 	const t = $derived(id ? data.ticketById.get(id) : undefined);
 	// the draft is always there when there is no id; this keeps the template free of null checks
 	const d = $derived(draft as Draft);
@@ -185,7 +187,7 @@
 	{#if locking}
 		{@const on = board.locks.includes(k)}
 		{@const tip = on ? m.ticket_lock_on({ field: name }) : m.ticket_lock_off({ field: name })}
-		<button type="button" class="lockb" class:on aria-pressed={on} aria-label={tip} title={tip} onclick={() => toggleLock(k)}><Icon name="lock" size={13} /></button>
+		<Tooltip text={tip}><button type="button" class="lockb" class:on aria-pressed={on} aria-label={tip} onclick={() => toggleLock(k)}><Icon name="lock" size={13} /></button></Tooltip>
 	{/if}
 {/snippet}
 
@@ -204,7 +206,7 @@
 		<div class="top">
 			<ProjectTag {project} />
 			<span class="sp"></span>
-			<button class="btn btn-ghost icon-btn" aria-label={m.ticket_close()} title={`${m.ticket_close()} (Esc)`} onclick={onhide}><Icon name="x" size={16} /></button>
+			<Tooltip text={`${m.ticket_close()} (Esc)`}><button class="btn btn-ghost icon-btn" aria-label={m.ticket_close()} onclick={onhide}><Icon name="x" size={16} /></button></Tooltip>
 		</div>
 
 		<input
@@ -256,7 +258,7 @@
 			<span class="l" id="tp-prio">{m.ticket_priority()}</span>
 			<div class="seg" role="group" aria-labelledby="tp-prio">
 				{#each PRIORITIES as p (p)}
-					<button type="button" class:on={prio === p} class:p1={p === 1 && prio === 1} aria-pressed={prio === p} title={m.card_priority({ p })} onclick={() => (id ? set({ priority: p }) : (d.priority = p))}>P{p}</button>
+					<button type="button" class:on={prio === p} class:p1={p === 1 && prio === 1} aria-pressed={prio === p} onclick={() => (id ? set({ priority: p }) : (d.priority = p))}>P{p}</button>
 				{/each}
 			</div>
 			{@render lock('priority', m.ticket_priority())}
@@ -309,21 +311,22 @@
 				</div>
 				{#if after.length || inherited.length}<div class="tags">
 				{#each after as a (a)}
-					<span class="chip tag" style={edge(a)}>{titleOf(a)}<button type="button" aria-label={m.ticket_after_remove({ title: titleOf(a) })} title={m.ticket_after_remove({ title: titleOf(a) })} onclick={() => stopWaiting(a)}><Icon name="x" size={11} /></button></span>
+					<span class="chip tag" style={edge(a)}>{titleOf(a)}<Tooltip text={m.ticket_after_remove({ title: titleOf(a) })}><button type="button" aria-label={m.ticket_after_remove({ title: titleOf(a) })} onclick={() => stopWaiting(a)}><Icon name="x" size={11} /></button></Tooltip></span>
 				{/each}
 				{#each inherited as w (w.from + w.on)}
-					<span class="chip tag via" style={edge(w.on)} title={m.ticket_after_inherited({ name: titleOf(w.from) })}>{titleOf(w.on)}<span class="from">{m.ticket_after_via({ name: titleOf(w.from) })}</span></span>
+					<Tooltip text={m.ticket_after_inherited({ name: titleOf(w.from) })}><span class="chip tag via" style={edge(w.on)}>{titleOf(w.on)}<span class="from">{m.ticket_after_via({ name: titleOf(w.from) })}</span></span></Tooltip>
 				{/each}
 				</div>{/if}
-				<button type="button" class="chip add" class:on={picking} aria-pressed={picking} title={picking ? m.ticket_after_done() : m.ticket_after_add_tip()} onclick={() => onpick(!picking)}>
+				<Tooltip text={picking ? m.ticket_after_done() : m.ticket_after_add_tip()}><button type="button" class="chip add" class:on={picking} aria-pressed={picking} onclick={() => onpick(!picking)}>
 					{picking ? m.ticket_after_done() : `+ ${m.ticket_after_add()}`}
-				</button>
+				</button></Tooltip>
 			</div>
 			{@render lock('after', m.ticket_after())}
 			{#if picking}<p class="hint pick" role="status">{m.ticket_after_hint()}</p>{/if}
 
 			<label for="tp-est">{m.ticket_estimate()}</label>
 			<div class="due">
+				<Tooltip text={holds ? m.item_hours_sum() : undefined}>
 				<input
 					id="tp-est"
 					class="input num"
@@ -331,13 +334,19 @@
 					min="5"
 					step="5"
 					readonly={holds}
-					title={holds ? m.item_hours_sum() : undefined}
 					bind:value={() => (id ? est : d.est), (v) => (id ? (est = v) : (d.est = v))}
 					onchange={() => id && !holds && est >= 5 && est !== t?.est_minutes && set({ est_minutes: Math.round(est) })}
 				/>
+				</Tooltip>
 				<span class="unit">min</span>
 			</div>
 			{@render lock('est', m.ticket_estimate())}
+
+			{#if t}
+				<!-- shown as on the card, where its dots carry a tooltip: this is the copy anyone can always reach -->
+				<span class="l">{m.board_sort_difficulty()}</span>
+				<span class="diff"><span class="dots" aria-hidden="true">{#each [1, 2, 3, 4, 5] as i (i)}<i class:on={i <= t.difficulty}></i>{/each}</span>{LEVELS[t.difficulty - 1]?.() ?? t.difficulty}</span>
+			{/if}
 
 			<span class="l">{m.ticket_labels()}</span>
 			{#if id}
@@ -363,16 +372,16 @@
 
 		{#if !id}
 			<div class="create">
-				<label class="another" title={m.ticket_another_tip()}>
+				<Tooltip text={m.ticket_another_tip()}><label class="another">
 					<input type="checkbox" name="another" checked={board.another} onchange={(e) => saveBoard({ another: e.currentTarget.checked })} />
 					{m.ticket_another()}
-				</label>
+				</label></Tooltip>
 				<span class="sp"></span>
 				<button class="btn btn-primary" disabled={!d.title.trim() || (creatingProject && !newCode.trim())} onclick={() => create()}>{m.ticket_create()}</button>
 			</div>
 			{#if !data.projects.length}<p class="hint wide">{m.board_no_project()}</p>{/if}
 		{:else}
-			<button class="btn btn-ghost del" title={m.ticket_delete()} onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
+			<button class="btn btn-ghost del" onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
 		{/if}
 
 		<dl class="keys">
@@ -440,6 +449,26 @@
 	}
 	.hint.wide {
 		margin: 0;
+	}
+	.diff {
+		grid-column: 2 / -1;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-size: 13px;
+	}
+	.diff .dots {
+		display: inline-flex;
+		gap: 3px;
+	}
+	.diff .dots i {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--line-strong);
+	}
+	.diff .dots i.on {
+		background: var(--text);
 	}
 	.due {
 		display: flex;

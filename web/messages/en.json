@@ -1413,5 +1413,7 @@
 	"ticket_keys_priority": "Set priority",
 	"ticket_keys_due": "Set due date",
 	"ticket_keys_new": "New ticket",
-	"ticket_moved": "Moved {title} to {status}"
+	"ticket_moved": "Moved {title} to {status}",
+	"tip_difficulty_of": "{n} of 5",
+	"tip_waits_heading": "Waiting on"
 }

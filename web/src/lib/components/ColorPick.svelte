@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { PALETTE } from '#lib/state/data.svelte.js';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	// The palette as swatches, plus any other colour. The value is lowercase "#rrggbb".
 	let { value = $bindable() }: { value: string } = $props();
@@ -14,7 +15,7 @@
 		{#each SWATCHES as c (c)}
 			<label class="sw" style="--c: {c}"><input type="radio" {name} value={c} bind:group={value} aria-label={c} /></label>
 		{/each}
-		<label class="sw custom" class:on={!SWATCHES.includes(value)} style="--c: {value}" title={m.proj_color_custom()}><input type="color" bind:value aria-label={m.proj_color_custom()} /></label>
+		<Tooltip text={m.proj_color_custom()}><label class="sw custom" class:on={!SWATCHES.includes(value)} style="--c: {value}"><input type="color" bind:value aria-label={m.proj_color_custom()} /></label></Tooltip>
 	</div>
 </fieldset>
 

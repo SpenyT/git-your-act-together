@@ -13,6 +13,7 @@
 	import { smoothHeight } from '#lib/animate.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const kindOptions = $derived(BUILTIN.map((k) => ({ value: k, label: kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1) })));
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()].map((l, i) => `${i + 1} · ${l}`);
@@ -327,7 +328,7 @@
 							<input class="input" type="date" bind:value={r.date} required={r.include} aria-label={m.item_due_date()} />
 							<input class="input" type="time" bind:value={r.time} aria-label={m.imp_due_time()} />
 							{#if r.subtasks.length}
-								<span class="hrs"><input class="input" value={Math.round((rowMinutes(r) / 60) * 100) / 100} readonly title={m.imp_hours_sum()} aria-label={m.imp_hours_sum()} /></span>
+								<span class="hrs"><Tooltip text={m.imp_hours_sum()}><input class="input" value={Math.round((rowMinutes(r) / 60) * 100) / 100} readonly aria-label={m.imp_hours_sum()} /></Tooltip></span>
 							{:else}
 								<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label={m.imp_hours_needed()} /></span>
 							{/if}

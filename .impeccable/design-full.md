@@ -280,6 +280,9 @@ This week is seven small columns: a dashed outline for available hours, a signal
 ### Alert Bar and Toast
 The alert bar sits under the page header when any deadline won't fit: red-washed fill, 45% red border, 10px radius, red alert icon, and a default button that leads to fixing it. The toast is a raised, popped panel with a red icon that reports a failed save.
 
+### Tooltip
+One component, `web/src/lib/components/Tooltip.svelte`; never a native `title=` (the guard fails it). A raised (`--raised`) 8px-radius panel with a 1px strong hairline, the Pop shadow (it is a floater), 12.5px text, and a small notch pointing at its trigger (above it, below when there is no room). It shows on hover, on keyboard focus and on a touch long-press, stays while the pointer is on the trigger or the tip or while focus is on the trigger, and Esc dismisses it without moving anything. It holds text only. Three shapes of content: a plain line (compact padding, with a `kbd` for a shortcut); a rich tip with a bold first line and a muted second, as on the board (difficulty: five dots, the level, "n of 5", time logged; project: code and full name; label: name and note; waits: the list of what a ticket waits on); and a cell tip, one tooltip for a whole chart or grid whose cells are reached with the arrow keys. A project or label tip carries a 3px edge in its colour, and the code or name is always written out, so colour is never the only signal. The fade is dropped under reduced motion.
+
 ## Do's and Don'ts
 
 ### Do:

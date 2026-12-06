@@ -172,6 +172,7 @@ Do:
 - Do set every changing figure in tabular numerals and let it tween to its new value.
 - Do run data and entrance motion on `cubic-bezier(0.16, 1, 0.3, 1)`, keep hover colour changes to 0.15s ease-out, and keep everything still under reduced motion.
 - Do play entrance animations only on the first screen of a session; later changes animate in place.
+- Do put every hint in the shared `Tooltip` component, never a native `title=`: it appears on focus and touch too, Esc dismisses it, the pointer can rest on it.
 - (+2 more)
 Map: web/src/lib/color.ts
 Full: .impeccable/design-full.md (read a section when you need its detail)

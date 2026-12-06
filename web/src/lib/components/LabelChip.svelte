@@ -1,12 +1,27 @@
 <script lang="ts">
 	import type { Row } from '#lib/supabase.js';
 	import { labelName } from '#lib/labels.js';
+	import Tooltip from './Tooltip.svelte';
 
-	// A label: its colour and its name, written out (colours are user-chosen and may collide). Its note is the tooltip.
+	// A label: its colour and its name, written out (colours are user-chosen and may collide). Its note, when it has one, is the tooltip.
 	let { label }: { label: Pick<Row<'labels'>, 'key' | 'name' | 'color' | 'note'> } = $props();
 </script>
 
-<span class="lb" title={label.note ?? undefined}><i style="background: {label.color}"></i>{labelName(label)}</span>
+{#snippet chip()}
+	<span class="lb"><i style="background: {label.color}"></i>{labelName(label)}</span>
+{/snippet}
+
+{#if label.note}
+	<Tooltip colour={label.color}>
+		{#snippet tip()}
+			<div class="h">{labelName(label)}</div>
+			<div class="sub">{label.note}</div>
+		{/snippet}
+		{@render chip()}
+	</Tooltip>
+{:else}
+	{@render chip()}
+{/if}
 
 <style>
 	.lb {

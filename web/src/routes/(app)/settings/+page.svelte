@@ -25,6 +25,7 @@
 	import { settingsSections } from '#lib/settings-index.js';
 	import { page } from '$app/state';
 	import { projectTree } from '#lib/projects.js';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	// Monday-first week; 2026-11-29 is a Sunday, so addDays(SUNDAY, wd) lands on weekday wd.
 	const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -293,7 +294,7 @@
 					<h2 id="projects-h">{m.projects_title()}</h2>
 					<span class="end"
 						><span class="meta">{data.projects.length}</span>
-						<button class="btn btn-ghost icon-btn" aria-label={m.proj_new()} title={m.proj_new()} onclick={() => (editing = { open: true })}><Icon name="plus" size={16} /></button
+						<Tooltip text={m.proj_new()}><button class="btn btn-ghost icon-btn" aria-label={m.proj_new()} onclick={() => (editing = { open: true })}><Icon name="plus" size={16} /></button></Tooltip
 					></span>
 				</div>
 				{#if data.projects.length}
@@ -322,7 +323,7 @@
 					<h2 id="labels-h">{m.labels_title()}</h2>
 					<span class="end"
 						><span class="meta">{data.labels.length}</span>
-						<button class="btn btn-ghost icon-btn" aria-label={m.label_new_title()} title={m.label_new_title()} onclick={() => (ui.label = {})}><Icon name="plus" size={16} /></button
+						<Tooltip text={m.label_new_title()}><button class="btn btn-ghost icon-btn" aria-label={m.label_new_title()} onclick={() => (ui.label = {})}><Icon name="plus" size={16} /></button></Tooltip
 					></span>
 				</div>
 				<p class="help">{m.labels_help()}</p>
