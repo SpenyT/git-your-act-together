@@ -2,11 +2,13 @@
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { syncDocumentLang } from '#lib/i18n.js';
+	import { showProblemsInOurOwnWords } from '#lib/validity.js';
 	import { navigating } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 	syncDocumentLang();
+	$effect(showProblemsInOurOwnWords); // the browser's "fill out this field" bubble, in the app's language
 
 	// The splash in app.html has done its job once the app is drawn: fade it out, then drop it.
 	$effect(() => {

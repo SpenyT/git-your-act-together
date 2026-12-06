@@ -25,6 +25,7 @@ export const longWeekday = (s: string) => fmt(s, { weekday: 'long' });
 export const narrowWeekday = (s: string) => fmt(s, { weekday: 'narrow' });
 export const dayMonth = (s: string) => fmt(s, { day: 'numeric', month: 'short' });
 export const monthName = (s: string) => fmt(s, { month: 'short' });
+export const mediumDay = (s: string) => fmt(s, { dateStyle: 'medium' });
 
 /** 90 → "1h 30", 120 → "2h", 45 → "45m". The space is non-breaking so a duration never splits across lines. */
 export function fmtMinutes(minutes: number): string {
