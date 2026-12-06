@@ -95,9 +95,13 @@
 	// Tiles that end up somewhere else after any change of layout slide there (see glideTiles). Growing from
 	// the commit line takes as long as the card's own edge, so the two move together and never overlap.
 	let gridEl = $state<HTMLElement>();
+	const folds = (el: HTMLElement) => {
+		el.addEventListener('fold', onfold);
+		return () => el.removeEventListener('fold', onfold);
+	};
 	$effect(() => {
 		void list;
-		void commitRows;
+		void grown;
 		void device;
 		if (!gridEl) return;
 		const ms = commitDriven ? 360 : 260;
@@ -105,13 +109,38 @@
 		glideTiles(gridEl, gridEl.querySelector('.tile.lift'), ms);
 	});
 
-	// The commit line opens its format guide and its notes in place, so unlike the other cards it grows
-	// its tile (rows, from what it measures) instead of scrolling, and the tiles under it glide down.
-	let commitRows = $state(0); // in grid rows (UNIT tall)
-	let commitDriven = false; // the next layout change comes from the commit line growing
-	function grows(node: HTMLElement, id: string) {
-		const card = node.firstElementChild;
-		if (id !== 'commit' || !card) return;
+	// The commit line opens its format guide and its notes in place, and a list card can be opened to all of
+	// its rows ("View more", see Fold). Those grow their tile (rows, from what they measure) instead of
+	// scrolling, and the tiles under them glide down.
+	let grown = $state<Record<string, number>>({}); // card -> its height in grid rows (UNIT tall)
+	let opened = $state<Record<string, boolean>>({}); // list cards opened to all their rows
+	let commitDriven = false; // the next layout change comes from a card growing
+	function onfold(e: Event) {
+		const id = (e.target as HTMLElement).closest<HTMLElement>('[data-card]')?.dataset.card;
+		if (!id) return;
+		commitDriven = true;
+		opened[id] = (e as CustomEvent<boolean>).detail;
+		if (!opened[id]) delete grown[id];
+	}
+	/** `key` is the card's id, plus "+" when it is open: a closed list card is just its tile. */
+	function grows(node: HTMLElement, key: string) {
+		let stop: (() => void) | undefined;
+		const start = (k: string) => {
+			const id = k.replace('+', '');
+			const card = node.firstElementChild;
+			if (card && (id === 'commit' || k.endsWith('+'))) stop = watch(card as HTMLElement, id);
+		};
+		start(key);
+		return {
+			update(k: string) {
+				stop?.();
+				stop = undefined;
+				start(k);
+			},
+			destroy: () => stop?.()
+		};
+	}
+	function watch(card: HTMLElement, id: string) {
 		// The card's own edge glides (smoothHeight); the tile takes the rows for the height it is heading
 		// for at once, so the tiles under it glide down alongside. Applied on the next frame: changing the
 		// grid inside an observer callback makes the browser log "ResizeObserver loop completed...".
@@ -119,29 +148,28 @@
 		// UNIT px) would otherwise show as extra space above the tile below.
 		let frame = 0;
 		let fill = 0;
-		const sm = smoothHeight(card as HTMLElement, {
+		const sm = smoothHeight(card, {
 			onsize: (height) => {
 				cancelAnimationFrame(frame);
 				frame = requestAnimationFrame(() => {
 					const natural = height - fill; // what the card needs without the top-up
 					const rows = Math.ceil((natural + GAP) / UNIT); // the tile has a GAP margin under it
 					const next = Math.max(0, rows * UNIT - GAP - natural);
-					if (rows !== commitRows) commitDriven = true;
-					commitRows = rows;
+					if (rows !== grown[id]) commitDriven = true;
+					grown[id] = rows;
 					if (Math.abs(next - fill) >= 1) {
 						fill = next;
-						(card as HTMLElement).style.setProperty('--fill', `${next}px`);
+						card.style.setProperty('--fill', `${next}px`);
 					}
 				});
 			}
 		});
-		return {
-			destroy() {
-				cancelAnimationFrame(frame);
-				sm.destroy();
-			}
+		return () => {
+			cancelAnimationFrame(frame);
+			sm.destroy();
 		};
 	}
+
 
 	const set = (next: Slot[]) => (draft = next);
 	const lift = (id: string | null) => (lifted = id);
@@ -202,18 +230,19 @@
 		{/if}
 		<!-- Tiles: a width in columns and a height in rows each; the browser packs them. Only the cards
 		     that are on the page are mounted, so a removed card costs nothing. -->
-		<div class="tiles" class:fit={device === 'phone'} bind:this={gridEl} style="--cols: {COLUMNS[device]}; --row: {ROW}px; --gap: {GAP}px; --unit: {UNIT}px">
+		<div class="tiles" class:fit={device === 'phone'} bind:this={gridEl} {@attach folds} style="--cols: {COLUMNS[device]}; --row: {ROW}px; --gap: {GAP}px; --unit: {UNIT}px">
 			{#each tiles as t (t.id)}
 				{@const Card = CARD[t.id]}
 				<div
 					class="tile"
 					class:lift={lifted === t.id}
+					class:open={opened[t.id]}
 					data-card={t.id}
 					style:grid-column="span {t.w}"
-					style:grid-row="span {t.id === 'commit' ? Math.max(rowSpan(t.h), commitRows) : rowSpan(t.h)}"
+					style:grid-row="span {Math.max(rowSpan(t.h), t.id === 'commit' || opened[t.id] ? (grown[t.id] ?? 0) : 0)}"
 					style:--h={t.h}
 				>
-					<div class="body" inert={editing} use:grows={t.id}><Card /></div>
+					<div class="body" inert={editing} use:grows={t.id + (opened[t.id] ? '+' : '')}><Card /></div>
 					{#if editing && Chrome}<Chrome cell={t} {list} {device} name={NAME[t.id]()} {set} {commit} {lift} />{/if}
 				</div>
 			{/each}
@@ -291,18 +320,18 @@
 		height: 100%;
 		min-width: 0;
 	}
-	/* The card fills its tile and scrolls inside it when it has more than fits. At its ends the wheel carries
-	   on to the page (no overscroll containment), and a card that fits captures nothing. */
+	/* The card fills its tile and never scrolls: a list with more than fits folds behind "View more" (Fold). */
 	.body > :global(*) {
 		height: 100%;
 		/* a card that keeps a square (aspect-ratio) takes its width from its tile, not from the tile's height */
 		width: 100%;
 		box-sizing: border-box;
-		overflow: auto;
+		overflow: hidden;
 	}
 	/* The commit line opens suggestions and messages below itself: over the tiles, not clipped. */
 	/* It is as tall as it needs (never less than its tile) and the tile follows it: see grows(). */
-	.tile[data-card='commit'] .body > :global(*) {
+	.tile[data-card='commit'] .body > :global(*),
+	.tile.open .body > :global(*) {
 		height: auto;
 		min-height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--gap));
 		overflow: visible;
@@ -323,7 +352,8 @@
 	.tiles.fit .tile[data-card='year'] .body > :global(*) {
 		height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--gap));
 	}
-	.tiles.fit .tile[data-card='commit'] .body > :global(*) {
+	.tiles.fit .tile[data-card='commit'] .body > :global(*),
+	.tiles.fit .tile.open .body > :global(*) {
 		min-height: 0;
 		max-height: none;
 	}

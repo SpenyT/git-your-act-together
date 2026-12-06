@@ -9,19 +9,17 @@
 	import { dayMonth, daysBetween, fmtMinutes, localDate, parseDay, shortWeekday } from '#lib/date.js';
 	import ProjectTag from '../ProjectTag.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
+	import Fold from './Fold.svelte';
 
-	const LIMIT = 6;
 	const today = $derived(data.today);
 	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const rows = $derived(
 		forecast(scopePlan(data.plan, projectOf), data.items.filter((i) => filters.visible(i.project_id)), data.logs, today, (id) => data.isExam(id))
 	);
-	let all = $state(false);
-	const shown = $derived(all ? rows : rows.slice(0, LIMIT));
 	const count = (s: Forecast['status']) => rows.filter((r) => r.status === s).length;
 	// Every runway shares one day scale, so a deadline 2 days out is visibly shorter than one 2 weeks out.
 	const cells = (f: Forecast) => f.days.length + (f.short ? 1 : 0);
-	const span = $derived(Math.max(1, ...shown.map(cells)));
+	const span = $derived(Math.max(1, ...rows.map(cells)));
 
 	const STATUS = {
 		'on-track': { label: m.track_status_on_track, text: (f: Forecast) => m.track_spare({ time: fmtMinutes(f.free) }) },
@@ -50,8 +48,9 @@
 			<span><i class="k short"></i>{m.track_legend_short()}</span>
 			<span><i class="k fin"></i>{m.track_legend_finish()}</span>
 		</p>
+		<Fold>
 		<ul class="rows">
-			{#each shown as f, i (f.item.id)}
+			{#each rows as f, i (f.item.id)}
 				{@const due = localDate(f.item.due_at)}
 				{@const project = data.projectById.get(f.item.project_id)}
 				{@const ink = project ? projectColor(project.color) : 'var(--text)'}
@@ -102,15 +101,17 @@
 				</li>
 			{/each}
 		</ul>
-		{#if rows.length > LIMIT}
-			<button class="btn btn-ghost more" onclick={() => (all = !all)}>{all ? m.track_show_fewer() : m.track_show_all({ count: rows.length })}</button>
-		{/if}
+		</Fold>
 	{:else}
 		<p class="none">{filters.ids.length ? m.track_none_filtered() : m.track_none()}</p>
 	{/if}
 </section>
 
 <style>
+	.card {
+		display: flex;
+		flex-direction: column;
+	}
 	.counts {
 		display: flex;
 		gap: 12px;
@@ -341,10 +342,6 @@
 		}
 	}
 
-	.more {
-		margin-top: 8px;
-		width: 100%;
-	}
 	.none {
 		margin: 0;
 		color: var(--muted);
