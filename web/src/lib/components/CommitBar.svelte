@@ -12,14 +12,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { act, notify, setHead, ui } from '#lib/state/ui.svelte.js';
-	import { buildPlanInput } from '#lib/state/plan-input.js';
-	import { commitContext, plan as computePlan, type CommitCompletion, type CommitDiag, type CommitParse, type CommitSuggestion, type Kind } from '#lib/engine/index.js';
+	import { buildPlanInput, buildSnapshot } from '#lib/state/plan-input.js';
+	import { commitContext, workspace, type CommitCompletion, type CommitDiag, type CommitParse, type CommitSuggestion, type Kind } from '#lib/engine/index.js';
 	import { buildContext, lintMessage, segments } from '#lib/commit.js';
+	import { depRow } from '#lib/deps.js';
 	import { dayMonth, fmtMinutes, relativeDay, shortWeekday } from '#lib/date.js';
 	import { kindLabel } from '#lib/labels.js';
-	import type { Item, Row } from '#lib/supabase.js';
-	import CourseTag from './CourseTag.svelte';
+	import type { Item } from '#lib/supabase.js';
+	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	let text = $state('');
 	let input = $state<HTMLInputElement>();
@@ -103,11 +105,9 @@
 			case 'difficulty':
 				return key(`commit_diff_${s.value}`);
 			case 'item':
-				return item ? `${data.courseById.get(item.course_id)?.code ?? ''} · ${relativeDay(item.due_at.slice(0, 10), data.today)}` : '';
-			case 'course':
-				return data.courseById.get(s.id ?? '')?.name ?? '';
-			case 'branch':
-				return data.courseById.get(data.branches.find((b) => b.id === s.id)?.course_id ?? '')?.code ?? '';
+				return item ? `${data.projectById.get(item.project_id)?.code ?? ''} · ${relativeDay(item.due_at.slice(0, 10), data.today)}` : '';
+			case 'project':
+				return data.projectById.get(s.id ?? '')?.name ?? '';
 			case 'kind':
 				return s.value ? kindLabel(s.value) : '';
 			case 'date':
@@ -202,12 +202,12 @@
 
 	// Would it fit? Plan the student's week with this item added and see if it comes back overloaded.
 	const fit = $derived.by(() => {
-		if (!p || p.action !== 'commit' || !p.title || !(p.course_id || p.new_course) || p.diagnostics.some((d) => d.level === 'error')) return null;
+		if (!p || p.action !== 'commit' || !p.title || !(p.project_id || p.new_project) || p.diagnostics.some((d) => d.level === 'error')) return null;
 		const draft: Item = {
 			id: '__draft',
 			user_id: '',
-			course_id: p.course_id ?? '__course',
-			kind: p.kind as Kind,
+			workspace_id: '',
+			project_id: p.project_id ?? '__project',
 			title: p.title,
 			due_at: new Date(`${p.due}T23:59`).toISOString(),
 			est_minutes: p.minutes,
@@ -215,29 +215,21 @@
 			notes: null,
 			done_at: null,
 			parent_id: p.parent_id,
-			branch_id: p.branch_id,
 			unblocked: false,
 			status: 'todo',
 			priority: 3,
-			labels: [],
 			created_at: ''
 		};
-		const waits: Row<'item_deps'>[] = p.after.map((a) => ({ user_id: '', item_id: '__draft', depends_on: a, created_at: '' }));
-		// (not `{ ...data }`: a class's reactive fields aren't own properties, so they wouldn't be copied)
-		const input = buildPlanInput(
-			{
-				items: [...data.items, draft],
-				logs: data.logs,
-				availability: data.availability,
-				overrides: data.overrides,
-				pins: data.pins,
-				deps: [...data.deps, ...waits],
-				skips: data.skips,
-				busyByDate: data.busyByDate
-			},
-			data.today
-		);
-		return computePlan(input).overloaded.find((o) => o.item_id === '__draft') ?? null;
+		const exam = p.kind === 'exam' && data.builtin('exam');
+		const tagged = exam ? [...data.itemLabels, { item_id: '__draft', label_id: exam.id, workspace_id: '', cascade: true }] : data.itemLabels;
+		const waits = p.after.map((a) => depRow('__draft', a, (id) => data.projectById.has(id), { user_id: '', workspace_id: '' }));
+		// a workspace of its own, with the draft in it (freed right away: this runs on every keystroke)
+		const ws = workspace(buildSnapshot({ projects: data.projects, items: [...data.tickets, draft], logs: data.logs, deps: [...data.deps, ...waits], labels: data.labels, itemLabels: tagged, projectLabels: data.projectLabels }));
+		try {
+			return ws.plan({ ...buildPlanInput(data, data.today), prev: [] }).overloaded.find((o) => o.item_id === '__draft') ?? null;
+		} finally {
+			ws.free();
+		}
 	});
 
 	const rank = { error: 0, warning: 1, hint: 2 } as const;
@@ -250,14 +242,11 @@
 	const runs = $derived(segments(text, p?.diagnostics ?? []));
 
 	const headLabel = $derived.by(() => {
-		const course = data.courseById.get(ui.head.course ?? '');
-		if (!course) return '';
-		const branch = data.branches.find((b) => b.id === ui.head.branch);
-		return branch ? `${course.code}/${branch.name}` : course.code;
+		return data.pathOf(ui.head.project);
 	});
 
-	const title = (id: string) => data.itemById.get(id)?.title ?? '';
-	const course = $derived(p?.course_id ? data.courseById.get(p.course_id) : undefined);
+	const title = (id: string) => data.nameOf(id); // an item's title or a project's path
+	const project = $derived(p?.project_id ? data.projectById.get(p.project_id) : undefined);
 	const typed = (field: string) => p?.explicit.includes(field);
 
 	/** A chip was clicked: select what it says in the line, or, if the line doesn't say it, offer that option. */
@@ -280,7 +269,7 @@
 	}
 
 	function more() {
-		if (p) ui.prefill = { title: p.title, minutes: typed('minutes') ? p.minutes : undefined, due: typed('due') ? p.due : undefined, courseId: p.course_id ?? undefined, kind: typed('kind') ? (p.kind as Kind) : undefined };
+		if (p) ui.prefill = { title: p.title, minutes: typed('minutes') ? p.minutes : undefined, due: typed('due') ? p.due : undefined, projectId: p.project_id ?? undefined, kind: typed('kind') ? (p.kind as Kind) : undefined };
 		ui.adding = true;
 		text = '';
 	}
@@ -297,25 +286,24 @@
 		}
 		if (p.action === 'commit') {
 			if (!p.title) return;
-			// a course the line names but you don't have yet is made first (saves are kept in order)
-			let courseId = p.course_id;
-			if (p.new_course) {
-				courseId = crypto.randomUUID();
-				void data.addCourses([{ id: courseId, code: p.new_course, name: p.new_course }]);
+			// a project the line names but you don't have yet is made first (saves are kept in order)
+			let projectId = p.project_id;
+			if (p.new_project) {
+				projectId = p.new_project_in ? data.subProject(p.new_project_in, p.new_project) : crypto.randomUUID();
+				if (!p.new_project_in) void data.addProjects([{ id: projectId, code: p.new_project, name: p.new_project }]);
 			}
-			if (!courseId) return; // the line already says why (it needs a course code)
+			if (!projectId) return; // the line already says why (it needs a project code)
 			const id = crypto.randomUUID();
-			const branch = p.new_branch ? data.addBranch(courseId, p.new_branch) : p.branch_id;
 			const input = {
 				id,
-				course_id: courseId,
-				kind: p.kind as Kind,
+				project_id: projectId,
+				// a sub-item takes what its parent is from its parent, unless the line says otherwise
+				kind: typed('kind') || !p.parent_id ? (p.kind as Kind) : null,
 				title: p.title,
 				due_at: new Date(`${p.due}T23:59`).toISOString(),
 				est_minutes: p.minutes,
 				difficulty: p.difficulty,
-				parent_id: p.parent_id,
-				branch_id: branch
+				parent_id: p.parent_id
 			};
 			const after = [...p.after];
 			const make = () => {
@@ -324,15 +312,9 @@
 			};
 			make();
 			act(m.commit_toast({ sha: sha(id), title: p.title }), { undo: () => data.deleteItem(id), redo: make });
-		} else if (p.action === 'checkout' && p.course_id) {
-			const branch = p.new_branch ? data.addBranch(p.course_id, p.new_branch) : (p.branch_id ?? null);
-			setHead(p.course_id, branch);
-			const code = data.courseById.get(p.course_id)?.code ?? '';
-			const name = p.new_branch ?? data.branches.find((b) => b.id === branch)?.name;
-			notify(m.commit_toast_checkout({ name: name ? `${code}/${name}` : code }));
-		} else if (p.action === 'branch' && p.course_id && p.new_branch) {
-			data.addBranch(p.course_id, p.new_branch);
-			notify(m.commit_toast_branch({ name: p.new_branch }));
+		} else if (p.action === 'checkout' && p.project_id) {
+			setHead(p.project_id);
+			notify(m.commit_toast_checkout({ name: data.pathOf(p.project_id) }));
 		} else if (p.action === 'merge' && p.item_id && p.after[0]) {
 			void data.addDep(p.item_id, p.after[0]);
 			notify(m.commit_toast_merge({ sha: sha(p.item_id), from: title(p.after[0]), to: title(p.item_id) }));
@@ -418,7 +400,7 @@
 				</ul>
 			{/if}
 			</div>
-			<button type="button" class="btn icon-btn" aria-label={m.commit_more()} title={m.commit_more()} onclick={more}><Icon name="plus" size={16} /></button>
+			<Tooltip text={m.commit_more()}><button type="button" class="btn icon-btn" aria-label={m.commit_more()} onclick={more}><Icon name="plus" size={16} /></button></Tooltip>
 			<button class="btn btn-primary" disabled={!p || p.action === 'empty'}>{errors ? m.commit_errors({ count: errors }) : m.commit_button()}</button>
 		</div>
 
@@ -428,34 +410,35 @@
 			{/each}
 		</ul>
 
-		{#if p?.action === 'commit' && p.title}
-			<p class="staged">
-				<button type="button" class="chip t" title={m.commit_chip_edit()} onclick={() => change('title')}>+ {p.title}</button>
-				{#if course}<button type="button" class="chip" class:dflt={!typed('course')} title={m.commit_chip_edit()} onclick={() => change('course')}><CourseTag {course} /></button>{/if}
-				{#if p.new_course}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('course')}>+ {p.new_course}</button>{/if}
-				<button type="button" class="chip" class:dflt={!typed('minutes')} title={m.commit_chip_edit()} onclick={() => change('minutes')}>{fmtMinutes(p.minutes)}</button>
-				<button type="button" class="chip" class:dflt={!typed('due')} title={m.commit_chip_edit()} onclick={() => change('due')}>{relativeDay(p.due, data.today)}</button>
-				<button type="button" class="chip" class:dflt={!typed('kind')} title={m.commit_chip_edit()} onclick={() => change('kind')}>{kindLabel(p.kind)}</button>
-				{#if typed('difficulty')}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('difficulty')}>{m.item_difficulty({ level: p.difficulty })}</button>{/if}
-				{#if p.parent_id}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('parent')}>{m.commit_staged_in({ title: title(p.parent_id) })}</button>{/if}
-				{#each p.after as a (a)}<button type="button" class="chip" title={m.commit_chip_edit()} onclick={() => change('after')}>{m.commit_staged_after({ title: title(a) })}</button>{/each}
-				{#if p.new_branch ?? p.branch_id}<button type="button" class="chip br" title={m.commit_chip_edit()} onclick={() => change('branch')}>#{p.new_branch ?? data.branches.find((b) => b.id === p.branch_id)?.name}</button>{/if}
-			</p>
-		{/if}
-
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<details class="formats" bind:this={formats} onkeydown={closeFormats}>
-			<summary>{m.commit_formats()}</summary>
-			<div class="fmt">
-				<p class="k">{m.commit_easy()}</p>
-				<p>{m.commit_fmt_easy()}</p>
-				<code>{m.commit_ex_easy()}</code>
-				<p class="k">{m.commit_git()}</p>
-				<p>{m.commit_fmt_git()}</p>
-				<code>{m.commit_ex_git()}</code>
-				<p>{m.commit_fmt_more()}</p>
-			</div>
-		</details>
+		<!-- Formats stays put; what is staged follows it on the same line, so typing never changes the card's height -->
+		<div class="sub">
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+			<details class="formats" bind:this={formats} onkeydown={closeFormats}>
+				<summary>{m.commit_formats()}</summary>
+				<div class="fmt">
+					<p class="k">{m.commit_easy()}</p>
+					<p>{m.commit_fmt_easy()}</p>
+					<code>{m.commit_ex_easy()}</code>
+					<p class="k">{m.commit_git()}</p>
+					<p>{m.commit_fmt_git()}</p>
+					<code>{m.commit_ex_git()}</code>
+					<p>{m.commit_fmt_more()}</p>
+				</div>
+			</details>
+			{#if p?.action === 'commit' && p.title}
+				<p class="staged">
+					<button type="button" class="chip t" onclick={() => change('title')}>+ {p.title}</button>
+					{#if project}<button type="button" class="chip" class:dflt={!typed('project')} onclick={() => change('project')}><ProjectTag {project} tip={false} /></button>{/if}
+					{#if p.new_project}<button type="button" class="chip br" onclick={() => change('project')}>+ {p.new_project_in ? `${data.pathOf(p.new_project_in)}/${p.new_project}` : p.new_project}</button>{/if}
+					<button type="button" class="chip" class:dflt={!typed('minutes')} onclick={() => change('minutes')}>{fmtMinutes(p.minutes)}</button>
+					<button type="button" class="chip" class:dflt={!typed('due')} onclick={() => change('due')}>{relativeDay(p.due, data.today)}</button>
+					<button type="button" class="chip" class:dflt={!typed('kind')} onclick={() => change('kind')}>{kindLabel(p.kind)}</button>
+					{#if typed('difficulty')}<button type="button" class="chip" onclick={() => change('difficulty')}>{m.item_difficulty({ level: p.difficulty })}</button>{/if}
+					{#if p.parent_id}<button type="button" class="chip" onclick={() => change('parent')}>{m.commit_staged_in({ title: title(p.parent_id) })}</button>{/if}
+					{#each p.after as a (a)}<button type="button" class="chip" onclick={() => change('after')}>{m.commit_staged_after({ title: title(a) })}</button>{/each}
+				</p>
+			{/if}
+		</div>
 	</form>
 </div>
 <svelte:window onpointerdown={closeFormats} />
@@ -689,14 +672,40 @@
 	.hint {
 		color: var(--muted);
 	}
-	.staged {
+	.sub {
 		display: flex;
-		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 18px;
+		min-width: 0;
+	}
+	.sub .formats {
+		flex: none;
+	}
+	.staged {
+		flex: 1 1 0;
+		min-width: 0;
+		display: flex;
+		flex-wrap: nowrap;
 		gap: 4px 14px;
 		margin: 0;
 		padding: 0 4px;
+		overflow: hidden;
+		mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 		font-size: 12.5px;
 		color: var(--text);
+	}
+	/* each chip is cut at a length of its own and ends in an ellipsis, so one long name cannot push the rest off */
+	.staged .chip {
+		display: block;
+		flex: 0 1 auto;
+		min-width: 3ch;
+		max-width: 16ch;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.staged .chip.t {
+		max-width: 24ch;
 	}
 	/* a part of the line shown as it will be read; clicking it selects it in the line, or offers it */
 	.chip {

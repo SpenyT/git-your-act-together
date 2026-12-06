@@ -3,16 +3,19 @@
 	// is a native popover (top layer: never clipped by a dialog or card), shows at most `maxVisible`
 	// options and scrolls beyond that. Keyboard: arrows, Home/End, type to jump, Enter/Space to
 	// pick, Esc to close.
+	import type { Snippet } from 'svelte';
 	import type { Row } from '#lib/supabase.js';
-	import CourseTag from './CourseTag.svelte';
+	import ProjectTag from './ProjectTag.svelte';
 
 	type Option = {
 		value: T;
 		label: string;
-		/** Shown as the course tag (colour dot + code) before the label. */
-		course?: Row<'courses'>;
+		/** Shown as the project tag (colour dot + code) before the label. */
+		project?: Row<'projects'>;
 		/** A heading is shown above the first option of each new group. */
 		group?: string;
+		/** How far in it sits under the one above (a sub-project): 0 at the top. */
+		depth?: number;
 		disabled?: boolean;
 	};
 
@@ -20,6 +23,8 @@
 		value = $bindable(),
 		options,
 		onchange,
+		onpick,
+		lead,
 		disabled = false,
 		ariaLabel,
 		maxVisible = 6
@@ -27,6 +32,10 @@
 		value: T;
 		options: Option[];
 		onchange?: (v: T) => void;
+		/** Called on every pick, the chosen option again included. */
+		onpick?: (v: T) => void;
+		/** Shown in the button before the chosen option, such as "Sort:". */
+		lead?: Snippet;
 		disabled?: boolean;
 		ariaLabel?: string;
 		maxVisible?: number;
@@ -36,11 +45,14 @@
 	let trigger = $state<HTMLButtonElement>();
 	let list = $state<HTMLElement>();
 	const current = $derived(options.find((o) => o.value === value));
+	// WCAG 2.5.3 (label in name): the button shows the chosen option, so its name has to say it too
+	const name = $derived(ariaLabel && current?.label ? `${ariaLabel}: ${current.label}` : ariaLabel);
 	// A disabled option is a placeholder: the closed button shows it, the list does not.
 	const listed = $derived(options.filter((o) => !o.disabled));
 
 	function pick(o: Option) {
 		list?.hidePopover();
+		onpick?.(o.value);
 		if (o.value !== value) {
 			value = o.value;
 			onchange?.(o.value);
@@ -83,7 +95,7 @@
 </script>
 
 {#snippet content(o: Option)}
-	{#if o.course}<CourseTag course={o.course} />{/if}<span class="lbl">{o.label}</span>
+	{#if o.project}<ProjectTag project={o.project} tip={false} />{/if}<span class="lbl">{o.label}</span>
 {/snippet}
 
 <button
@@ -93,10 +105,10 @@
 	{disabled}
 	popovertarget={uid}
 	aria-haspopup="listbox"
-	aria-label={ariaLabel}
+	aria-label={name}
 	onkeydown={(e) => e.key === 'ArrowDown' && (e.preventDefault(), list?.showPopover())}
 >
-	{#if current}{@render content(current)}{/if}
+	{@render lead?.()}{#if current}{@render content(current)}{/if}
 	<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
 </button>
 
@@ -115,7 +127,7 @@
 >
 	{#each listed as o, i (i)}
 		{#if o.group && o.group !== listed[i - 1]?.group}<div class="grp" role="presentation">{o.group}</div>{/if}
-		<button type="button" role="option" aria-selected={o.value === value} onclick={() => pick(o)}>
+		<button type="button" role="option" aria-selected={o.value === value} style:--depth={o.depth || null} onclick={() => pick(o)}>
 			{@render content(o)}
 			{#if o.value === value}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
 		</button>
@@ -142,7 +154,7 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	/* the course code keeps its width, so it is the title that gives way (with an ellipsis); a tag
+	/* the project code keeps its width, so it is the title that gives way (with an ellipsis); a tag
 	   allowed to shrink would spill its text over the title */
 	.sel :global(.tag),
 	.menu button :global(.tag) {
@@ -181,8 +193,6 @@
 		background: var(--surface);
 		color: var(--text);
 		box-shadow: var(--shadow-pop);
-		scrollbar-width: thin;
-		scrollbar-color: var(--line-strong) transparent;
 		transition: opacity 0.12s ease, translate 0.12s ease, display 0.12s allow-discrete, overlay 0.12s allow-discrete;
 	}
 	.menu:not(:popover-open) {
@@ -206,7 +216,7 @@
 		gap: 8px;
 		width: 100%;
 		min-height: 36px;
-		padding: 6px 10px;
+		padding: 6px 10px 6px calc(10px + var(--depth, 0) * 16px);
 		box-sizing: border-box;
 		border: 0;
 		border-radius: 7px;

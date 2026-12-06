@@ -4,6 +4,7 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { yearActivity } from '#lib/metrics.js';
 	import { addDays, fmtMinutes, parseDay } from '#lib/date.js';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const today = $derived(data.today);
 	const streak = $derived(yearActivity(data.logs, Number(today.slice(0, 4)), today).streak);
@@ -32,13 +33,15 @@
 		<p class="n num" aria-label="{streak} {m.streak_days({ count: streak })}"><b>{streak}</b><span>{m.streak_days({ count: streak })}</span></p>
 		<p class="sub">{streak && !doneToday ? m.streak_keep() : !streak ? m.streak_none() : ''}</p>
 	</div>
+	<Tooltip cells="[data-tip]">
 	<ol class="week" aria-label={m.streak_week()}>
 		{#each week as d (d.date)}
-			<li class:on={d.minutes > 0} class:today={d.date === today} title="{parseDay(d.date).toLocaleDateString(getLocale(), { weekday: 'long' })}: {fmtMinutes(d.minutes)}">
-				<i></i><span>{parseDay(d.date).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span>
+			<li class:on={d.minutes > 0} class:today={d.date === today} data-tip="{parseDay(d.date).toLocaleDateString(getLocale(), { weekday: 'long' })}: {fmtMinutes(d.minutes)}">
+				<i></i><span aria-hidden="true">{parseDay(d.date).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span><span class="sr-only">{parseDay(d.date).toLocaleDateString(getLocale(), { weekday: 'long' })}: {fmtMinutes(d.minutes)}</span>
 			</li>
 		{/each}
 	</ol>
+	</Tooltip>
 </section>
 
 <style>

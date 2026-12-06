@@ -6,6 +6,7 @@ describe('shortcuts', () => {
 		expect(goTo('t')).toBe('/timeline');
 		expect(goTo('T')).toBe('/timeline');
 		expect(goTo('h')).toBe('/');
+		expect(goTo('o')).toBe('/organize');
 		expect(goTo(',')).toBe('/settings');
 		expect(goTo('x')).toBeUndefined();
 	});

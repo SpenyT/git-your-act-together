@@ -4,14 +4,15 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { fmtMinutes, localDate, relativeDay } from '#lib/date.js';
-	import CourseTag from '../CourseTag.svelte';
+	import ProjectTag from '../ProjectTag.svelte';
 	import Icon from '../Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	// The one thing to do now: today's most urgent planned work (the order Today's plan uses).
 	const chunks = $derived(data.plan.days[0]?.date === data.today ? data.plan.days[0].chunks : []);
 	const open = $derived(
 		chunks
-			.filter((c) => filters.visible(data.itemById.get(c.item_id)?.course_id))
+			.filter((c) => filters.visible(data.itemById.get(c.item_id)?.project_id))
 			.slice()
 			.sort((a, b) => (data.itemById.get(a.item_id)?.due_at ?? '').localeCompare(data.itemById.get(b.item_id)?.due_at ?? '') || b.minutes - a.minutes)
 	);
@@ -30,16 +31,16 @@
 			<div class="main">
 				<p class="t"><button class="edit-link" onclick={() => (ui.editing = item.id)}>{parent ? `${parent.title} › ${item.title}` : item.title}</button></p>
 				<p class="m">
-					<CourseTag course={data.courseById.get(item.course_id)} />
-					<span>{(item.kind === 'exam' ? m.due_exam : m.due_due)({ when: relativeDay(localDate(item.due_at), data.today) })}</span>
+					<ProjectTag project={data.projectById.get(item.project_id)} />
+					<span>{(data.isExam(item.id) ? m.due_exam : m.due_due)({ when: relativeDay(localDate(item.due_at), data.today) })}</span>
 				</p>
 			</div>
 			<div class="acts">
 				<span class="min num">{fmtMinutes(next.minutes)}</span>
-			<button class="btn btn-ghost icon-btn" aria-label={m.today_mark_done({ title: item.title, time: fmtMinutes(next.minutes) })} title={m.next_done()} onclick={() => data.logWork(item.id, next.minutes)}>
+			<Tooltip text={m.next_done()}><button class="btn btn-ghost icon-btn" aria-label={m.today_mark_done({ title: item.title, time: fmtMinutes(next.minutes) })} onclick={() => data.logWork(item.id, next.minutes)}>
 				<Icon name="check" size={15} />
-			</button>
-			<a class="btn btn-primary" href="/study?item={item.id}" aria-label={m.next_start_label({ title: item.title })}><Icon name="play" size={15} />{m.next_start()}</a>
+			</button></Tooltip>
+			<a class="btn btn-primary" href="/study?item={item.id}" aria-label={m.next_start_label({ title: item.title })}><Icon name="play" size={15} /><span class="lbl">{m.next_start()}</span></a>
 			</div>
 		</div>
 	{:else}
@@ -56,7 +57,7 @@
 		min-width: 0;
 	}
 	.main {
-		flex: 1 1 220px;
+		flex: 1 1 140px;
 		min-width: 0;
 	}
 	.acts {
@@ -91,5 +92,12 @@
 	.none {
 		margin: 0;
 		color: var(--muted);
+	}
+	/* a narrow tile keeps its row on one line: the time and the button's word go, the actions stay */
+	@container (max-width: 340px) {
+		.min,
+		.lbl {
+			display: none;
+		}
 	}
 </style>

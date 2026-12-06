@@ -11,9 +11,11 @@
 	import { lastWorkDay } from '#lib/metrics.js';
 	import { daysBetween, fmtMinutes, localDate, relativeDay, shortWeekday } from '#lib/date.js';
 	import type { Item } from '#lib/supabase.js';
-	import CourseTag from '../CourseTag.svelte';
+	import ProjectTag from '../ProjectTag.svelte';
 	import Num from '../Num.svelte';
 	import Icon from '../Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
+	import Fold from './Fold.svelte';
 
 	const ms = () => (prefersReducedMotion.current ? 0 : 420);
 	// A ticked task travels to the Done group (and back when unticked); the rest slide into place.
@@ -39,7 +41,7 @@
 	const free = $derived(Math.max(0, capacity - plannedMin - doneMin));
 
 	const itemOf = (id: string) => data.itemById.get(id);
-	const visible = (itemId: string) => filters.visible(itemOf(itemId)?.course_id);
+	const visible = (itemId: string) => filters.visible(itemOf(itemId)?.project_id);
 	/** "Midterm 2 › Lecture 7" for a subtask. */
 	const label = (item: Item | undefined) => {
 		const parent = item?.parent_id ? itemOf(item.parent_id) : undefined;
@@ -48,12 +50,14 @@
 	const isOpen = (item: Item | undefined): item is Item => !!item && !item.done_at;
 
 	// Work that isn't planned yet because it waits on something unfinished (until "Start anyway").
-	const waitsFor = (item: Item) =>
-		data.deps.filter((d) => d.item_id === item.id || d.item_id === item.parent_id).map((d) => itemOf(d.depends_on)).filter(isOpen);
+	// what holds it back, its own waits and those of what it sits in (its parent items, its project)
+	const waitsFor = (item: Item) => data.ws.blockers(item.id).map((id) => ({ id, title: data.nameOf(id) }));
+	// One pass for "has subtasks" and "planned today": asking every item about every other item was 800 × 800
+	// reads on a busy account, most of a 270 ms frame when Today opened.
+	const parents = $derived(new Set(data.items.map((i) => i.parent_id)));
+	const planned = $derived(new Set(chunks.map((c) => c.item_id)));
 	const waiting = $derived(
-		data.items
-			.filter((i) => isOpen(i) && !i.unblocked && visible(i.id) && !data.items.some((k) => k.parent_id === i.id) && !chunks.some((c) => c.item_id === i.id) && waitsFor(i).length)
-			.slice(0, 5)
+		data.items.filter((i) => isOpen(i) && !i.unblocked && !parents.has(i.id) && !planned.has(i.id) && visible(i.id) && waitsFor(i).length).slice(0, 5)
 	);
 	const skippedToday = $derived(data.skips.filter((s) => s.date === today && isOpen(itemOf(s.item_id)) && visible(s.item_id)));
 
@@ -75,8 +79,8 @@
 		if (!item) return { text: '', urgent: false };
 		const when = relativeDay(localDate(item.due_at), today);
 		return {
-			text: (item.kind === 'exam' ? m.due_exam : m.due_due)({ when }),
-			urgent: daysBetween(today, lastWorkDay(item, today)) <= 1
+			text: (data.isExam(item.id) ? m.due_exam : m.due_due)({ when }),
+			urgent: daysBetween(today, lastWorkDay(item, today, data.isExam(item.id))) <= 1
 		};
 	}
 	const pct = (m: number) => (capacity ? Math.min(100, (m / capacity) * 100) : 0);
@@ -107,97 +111,104 @@
 		{/if}
 	</p>
 
-	{#if !data.items.length}
-		<div class="empty">
-			<p>{m.today_empty()}</p>
-			<p class="sub">{m.today_empty_sub()}</p>
-			<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.today_add_first()}</button>
-		</div>
-	{:else}
-		<ul class="list" aria-label={m.today_list()}>
-			{#each open as c (c.item_id + (c.pinned ? ':pin' : ''))}
-				{@const item = itemOf(c.item_id)}
-				{@const d = due(item)}
-				<li class="row" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: c.item_id }} out:leave={{ key: c.item_id }}>
-					<label class="check">
-						<input type="checkbox" aria-label={m.today_mark_done({ title: item?.title ?? '', time: fmtMinutes(c.minutes) })} onchange={() => data.logWork(c.item_id, c.minutes)} />
-						<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
-					</label>
-					<div class="main">
-						<p class="t"><button class="edit-link" onclick={() => (ui.editing = c.item_id)}>{label(item)}</button></p>
-						<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
-					</div>
-					<span class="min num">{fmtMinutes(c.minutes)}</span>
-					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label={m.today_work_on({ title: item?.title ?? '' })} title={m.today_work_on_title()}><Icon name="play" size={15} /></a>
-					{#if c.pinned}
-						<span></span>
-					{:else}
-						<button class="btn btn-ghost icon-btn study" aria-label={m.today_skip({ title: label(item) })} title={m.today_skip_title()} onclick={() => skipToday(c.item_id)}><Icon name="right" size={15} /></button>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-
-		{#if !open.length}
-			<p class="quiet">
-				{#if done.length}{m.today_all_done()}{:else if filters.ids.length}{m.today_nothing_filtered()}{:else}{m.today_nothing()}{/if}
-				{#if next}<span class="sub">{m.today_next({ day: shortWeekday(next.date), time: fmtMinutes(next.used) })}</span>{/if}
-			</p>
-		{/if}
-
-		{#if waiting.length}
-			<p class="group">{m.today_waiting()}</p>
-			<ul class="list" aria-label={m.today_waiting()}>
-				{#each waiting as w (w.id)}
-					<li class="row aside">
-						<div class="main">
-							<p class="t"><button class="edit-link" onclick={() => (ui.editing = w.id)}>{label(w)}</button></p>
-							<p class="m"><CourseTag course={data.courseById.get(w.course_id)} /><span>{m.today_waiting_for({ titles: waitsFor(w).map((x) => x.title).join(', ') })}</span></p>
-						</div>
-						<button class="btn" onclick={() => data.bringAlong(w.id)}>{m.today_start_anyway()}</button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-
-		{#if skippedToday.length}
-			<p class="group">{m.today_skipped_group()}</p>
-			<ul class="list" aria-label={m.today_skipped_group()}>
-				{#each skippedToday as s (s.item_id)}
-					<li class="row aside">
-						<div class="main">
-							<p class="t"><button class="edit-link" onclick={() => (ui.editing = s.item_id)}>{label(itemOf(s.item_id))}</button></p>
-						</div>
-						<button class="btn btn-ghost" onclick={() => data.unskip(s.item_id, today)}>{m.today_put_back()}</button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-
-		{#if done.length}
-			<p class="group">{m.today_done_group()}</p>
-			<ul class="list" aria-label={m.today_done_list()}>
-				{#each done as l (l.id)}
-					{@const item = itemOf(l.item_id)}
-					<li class="row done" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: l.item_id }} out:leave={{ key: l.item_id }}>
+	<Fold>
+		{#if !data.items.length}
+			<div class="empty">
+				<p>{m.today_empty()}</p>
+				<p class="sub">{m.today_empty_sub()}</p>
+				<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.today_add_first()}</button>
+			</div>
+		{:else}
+			<ul class="list" aria-label={m.today_list()}>
+				{#each open as c (c.item_id + (c.pinned ? ':pin' : ''))}
+					{@const item = itemOf(c.item_id)}
+					{@const d = due(item)}
+					<li class="row" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: c.item_id }} out:leave={{ key: c.item_id }}>
 						<label class="check">
-							<input type="checkbox" checked aria-label={m.today_undo({ title: item?.title ?? '', time: fmtMinutes(l.minutes) })} onchange={() => data.unlog(l.id)} />
+							<input type="checkbox" aria-label={m.today_mark_done({ title: item?.title ?? '', time: fmtMinutes(c.minutes) })} onchange={() => data.logWork(c.item_id, c.minutes)} />
 							<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
 						</label>
 						<div class="main">
-							<p class="t"><button class="edit-link" onclick={() => (ui.editing = l.item_id)}>{item?.title}</button></p>
-							<p class="m"><CourseTag course={data.courseById.get(item?.course_id ?? '')} /></p>
+							<p class="t"><button class="edit-link" onclick={() => (ui.editing = c.item_id)}>{label(item)}</button></p>
+							<p class="m"><ProjectTag project={data.projectById.get(item?.project_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
 						</div>
-						<span class="min num">{fmtMinutes(l.minutes)}</span>
+						<span class="min num">{fmtMinutes(c.minutes)}</span>
+						<Tooltip text={m.today_work_on_title()}><a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label={m.today_work_on({ title: item?.title ?? '' })}><Icon name="play" size={15} /></a></Tooltip>
+						{#if c.pinned}
+							<span></span>
+						{:else}
+							<Tooltip text={m.today_skip_title()}><button class="btn btn-ghost icon-btn study" aria-label={m.today_skip({ title: label(item) })} onclick={() => skipToday(c.item_id)}><Icon name="right" size={15} /></button></Tooltip>
+						{/if}
 					</li>
 				{/each}
 			</ul>
+
+			{#if !open.length}
+				<p class="quiet">
+					{#if done.length}{m.today_all_done()}{:else if filters.ids.length}{m.today_nothing_filtered()}{:else}{m.today_nothing()}{/if}
+					{#if next}<span class="sub">{m.today_next({ day: shortWeekday(next.date), time: fmtMinutes(next.used) })}</span>{/if}
+				</p>
+			{/if}
+
+			{#if waiting.length}
+				<p class="group">{m.today_waiting()}</p>
+				<ul class="list" aria-label={m.today_waiting()}>
+					{#each waiting as w (w.id)}
+						<li class="row aside">
+							<div class="main">
+								<p class="t"><button class="edit-link" onclick={() => (ui.editing = w.id)}>{label(w)}</button></p>
+								<p class="m"><ProjectTag project={data.projectById.get(w.project_id)} /><span>{m.today_waiting_for({ titles: waitsFor(w).map((x) => x.title).join(', ') })}</span></p>
+							</div>
+							<button class="btn" onclick={() => data.bringAlong(w.id)}>{m.today_start_anyway()}</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if skippedToday.length}
+				<p class="group">{m.today_skipped_group()}</p>
+				<ul class="list" aria-label={m.today_skipped_group()}>
+					{#each skippedToday as s (s.item_id)}
+						<li class="row aside">
+							<div class="main">
+								<p class="t"><button class="edit-link" onclick={() => (ui.editing = s.item_id)}>{label(itemOf(s.item_id))}</button></p>
+							</div>
+							<button class="btn btn-ghost" onclick={() => data.unskip(s.item_id, today)}>{m.today_put_back()}</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if done.length}
+				<p class="group">{m.today_done_group()}</p>
+				<ul class="list" aria-label={m.today_done_list()}>
+					{#each done as l (l.id)}
+						{@const item = itemOf(l.item_id)}
+						<li class="row done" animate:flip={{ duration: ms(), easing: expoOut }} in:receive={{ key: l.item_id }} out:leave={{ key: l.item_id }}>
+							<label class="check">
+								<input type="checkbox" checked aria-label={m.today_undo({ title: item?.title ?? '', time: fmtMinutes(l.minutes) })} onchange={() => data.unlog(l.id)} />
+								<span class="box"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
+							</label>
+							<div class="main">
+								<p class="t"><button class="edit-link" onclick={() => (ui.editing = l.item_id)}>{item?.title}</button></p>
+								<p class="m"><ProjectTag project={data.projectById.get(item?.project_id ?? '')} /></p>
+							</div>
+							<span class="min num">{fmtMinutes(l.minutes)}</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		{/if}
-	{/if}
+	</Fold>
 </section>
 
 <style>
+	.today {
+		display: flex;
+		flex-direction: column;
+	}
 	.meter {
+		flex: none;
 		position: relative;
 		height: 6px;
 		border-radius: 3px;

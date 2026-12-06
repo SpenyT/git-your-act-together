@@ -16,7 +16,7 @@
           "web/src/lib/components/TicketCard.svelte"
         ],
         "createdAt": "2026-12-05T00:39:32.396Z",
-        "reason": "user confirmed: asked for the S2 course-colour left stripe on simple and detailed board cards"
+        "reason": "user confirmed: the project colour down the left edge of cards and wait chips is deliberate design"
       },
       {
         "rule": "side-tab",
@@ -25,7 +25,16 @@
           "web/src/lib/components/TicketPanel.svelte"
         ],
         "createdAt": "2026-12-05T02:44:44.092Z",
-        "reason": "user confirmed: After tags carry the course-colour left edge like the board's ticket cards"
+        "reason": "user confirmed: the project colour down the left edge of cards and wait chips is deliberate design"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "web/src/lib/components/ProjectCard.svelte"
+        ],
+        "createdAt": "2026-12-05T18:59:36.024Z",
+        "reason": "user confirmed: the project colour down the left edge of cards and wait chips is deliberate design"
       }
     ]
   }

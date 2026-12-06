@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { test, expect } from './fixtures.js';
 
 // The WASM engine is a 300 KB download that only signed-in pages use. Public pages must not
@@ -74,4 +76,140 @@ test('dragging a card across Today keeps every frame under a long task (50 ms)',
 	await page.waitForTimeout(400);
 	const long = await page.evaluate(() => (window as unknown as { long: number[] }).long);
 	expect(Math.max(0, ...long), 'longest task while dragging').toBeLessThan(50);
+});
+
+/** A busy account: 800 tickets in 20 projects, with subtasks and waits, loaded and settled in the page. */
+async function busy(page: Page, db: SupabaseClient) {
+	test.setTimeout(60_000);
+	const projects = Array.from({ length: 20 }, (_, i) => ({ id: crypto.randomUUID(), code: `P${i + 1}`, name: `Project ${i + 1}` }));
+	expect((await db.from('projects').insert(projects)).error).toBeNull();
+	const day = (n: number) => new Date(Date.now() + (1 + (n % 60)) * 86_400_000).toISOString();
+	const items = Array.from({ length: 800 }, (_, i) => ({
+		id: crypto.randomUUID(),
+		project_id: projects[i % 20].id,
+		title: `Ticket ${i + 1}`,
+		due_at: day(i),
+		est_minutes: 30,
+		difficulty: 1 + (i % 5),
+		status: (['todo', 'todo', 'doing', 'review', 'done'] as const)[i % 5]
+	}));
+	expect((await db.from('items').insert(items)).error).toBeNull();
+	const kids = items.slice(0, 50).flatMap((p, i) => [1, 2].map((k) => ({ parent_id: p.id, title: `Step ${k} of ${i + 1}`, est_minutes: 15, difficulty: 2 })));
+	expect((await db.from('items').insert(kids)).error).toBeNull();
+	// (the server's wait guard walks the whole tree per row, so a few: a hundred hit the statement timeout)
+	const deps = items.slice(100, 120).map((t, i) => ({ item_id: t.id, on_item: items[i].id }));
+	expect((await db.from('deps').insert(deps)).error).toBeNull();
+
+	await page.setViewportSize({ width: 1600, height: 1000 });
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible({ timeout: 15_000 });
+	await page.waitForLoadState('networkidle');
+	// the inserts' live-sync messages can still arrive and refresh the data: let them, before measuring
+	await page.waitForTimeout(2000);
+}
+
+// Opening the board used to scan every ticket once per card and render all of them: a multi-second freeze.
+test('the board opens a busy account without a long task (50 ms)', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.evaluate(() => {
+		const w = window as unknown as { long: number[] };
+		w.long = [];
+		new PerformanceObserver((l) => l.getEntries().forEach((e) => w.long.push(e.duration))).observe({ type: 'longtask' });
+	});
+	await page.getByRole('link', { name: 'Board' }).first().click();
+	await expect(page.locator('.tk').first()).toBeVisible();
+	await page.waitForTimeout(400);
+	const long = await page.evaluate(() => (window as unknown as { long: number[] }).long);
+	expect(Math.max(0, ...long), 'longest task opening the board').toBeLessThan(50);
+});
+
+// Opening the timeline scanned every item once per row (its subtasks, its project), asked the engine for
+// each row's waits, and built every route at once: a freeze on a busy account.
+test('the timeline opens a busy account without a long task (50 ms)', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	// watching from the page's first script: an observer added later missed the freeze
+	await page.addInitScript(() => {
+		const w = window as unknown as { long: { at: number; ms: number }[] };
+		w.long = [];
+		new PerformanceObserver((l) => l.getEntries().forEach((e) => w.long.push({ at: e.startTime, ms: e.duration }))).observe({ type: 'longtask', buffered: true });
+	});
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	await page.waitForTimeout(3000);
+	const from = await page.evaluate(() => performance.now());
+	// a plain DOM click: Playwright's own click walks the page for its trace, a long task of its own (as on the board)
+	await page.evaluate(() => (document.querySelector('a[href="/timeline"]') as HTMLElement).click());
+	await expect(page.locator('.track').first()).toBeVisible();
+	await page.waitForTimeout(1000);
+	const long = await page.evaluate((t) => (window as unknown as { long: { at: number; ms: number }[] }).long.filter((e) => e.at >= t).map((e) => e.ms), from);
+	expect(Math.max(0, ...long), 'longest task opening the timeline').toBeLessThan(50);
+});
+
+// On a wide screen the ticket panel slides in beside the board, and the board narrows with it: smooth only
+// while each frame lays out no more than the cards in view.
+test('opening a ticket on a busy board keeps every frame under 50 ms', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.getByRole('link', { name: 'Board' }).first().click();
+	await expect(page.locator('.tk').first()).toBeVisible();
+	// the heavy case: detailed cards, and a few hundred of them loaded by scrolling, then back to the top
+	await page.getByRole('button', { name: 'Detailed' }).click();
+	for (let i = 0; i < 6; i++) {
+		await page.locator('.cols').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+		await page.waitForTimeout(250);
+	}
+	await page.locator('.cols').evaluate((e) => e.scrollTo(0, 0));
+	expect(await page.locator('.tk').count()).toBeGreaterThan(250);
+	await page.waitForTimeout(1000);
+	await page.evaluate(() => {
+		const w = window as unknown as { gaps: number[] };
+		w.gaps = [];
+		let last = performance.now();
+		const tick = (now: number) => {
+			w.gaps.push(now - last);
+			last = now;
+			if (w.gaps.length < 60) requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+	// a plain DOM click: Playwright's own click walks the page for its trace, a frame of its own
+	await page.evaluate(() => (document.querySelectorAll('.tk')[2] as HTMLElement).click());
+	await expect(page.locator('.panel')).toBeVisible();
+	await page.waitForTimeout(1000);
+	const gaps = await page.evaluate(() => (window as unknown as { gaps: number[] }).gaps.slice(1));
+	expect(Math.max(0, ...gaps), 'longest frame while the panel opens').toBeLessThan(50);
+});
+
+// Dragging a node on a busy chart: the node follows the pointer, the wax is drawn, and nothing re-lays out the other rows.
+test('dragging a node on a busy timeline keeps every frame under 50 ms', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.locator('a[href="/timeline"]').first().click();
+	await expect(page.locator('.track button.st').first()).toBeVisible();
+	await page.waitForTimeout(2500);
+	const box = (await page.locator('.track button.st').first().boundingBox())!;
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.evaluate(() => {
+		const w = window as unknown as { gaps: number[]; on: boolean };
+		w.gaps = [];
+		w.on = true;
+		let last = performance.now();
+		const tick = (now: number) => {
+			w.gaps.push(now - last);
+			last = now;
+			if (w.on) requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + day, y, { steps: 10 });
+	await page.mouse.move(x + 3 * day, y, { steps: 20 });
+	await page.mouse.up();
+	await page.waitForTimeout(1000);
+	const gaps = await page.evaluate(() => {
+		const w = window as unknown as { gaps: number[]; on: boolean };
+		w.on = false;
+		return w.gaps.slice(1);
+	});
+	expect(Math.max(0, ...gaps), 'longest frame while a node is dragged').toBeLessThan(50);
 });

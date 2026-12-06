@@ -6,14 +6,68 @@ pub mod import;
 pub mod kdf;
 pub mod schedule;
 pub mod sha1;
+pub mod workspace;
 
 use wasm_bindgen::prelude::*;
 
+/// The user's projects, items and waits: built once whenever they change, then asked for the plan,
+/// the totals, and whether a change keeps the rules. See workspace.rs.
 #[wasm_bindgen]
-pub fn plan(input: &str) -> Result<String, JsError> {
-    let input: schedule::PlanInput = serde_json::from_str(input)?;
-    let plan = schedule::plan(&input).map_err(|e| JsError::new(&e))?;
-    Ok(serde_json::to_string(&plan)?)
+pub struct Workspace(workspace::Workspace);
+
+#[wasm_bindgen]
+impl Workspace {
+    #[wasm_bindgen(constructor)]
+    pub fn new(snapshot: &str) -> Result<Workspace, JsError> {
+        Ok(Workspace(workspace::Workspace::new(serde_json::from_str(snapshot)?)))
+    }
+
+    /// `input`: the planner's input without items (days, hours, pins, skips, the previous plan).
+    pub fn plan(&self, input: &str) -> Result<String, JsError> {
+        let plan = self.0.plan(serde_json::from_str(input)?).map_err(|e| JsError::new(&e))?;
+        Ok(serde_json::to_string(&plan)?)
+    }
+
+    pub fn rollup(&self) -> String {
+        serde_json::to_string(&self.0.rollup()).expect("result always serializes")
+    }
+
+    /// Why `child` (none: a new item) can't go under `parent`, as a rule code; none if it can.
+    pub fn can_nest(&self, child: Option<String>, parent: &str) -> Option<String> {
+        self.0.tree().can_nest(child.as_deref(), parent).err().map(|r| r.code().into())
+    }
+
+    /// Why project `child` (none: a new one) can't go inside project `parent`; none if it can.
+    pub fn can_nest_project(&self, child: Option<String>, parent: &str) -> Option<String> {
+        self.0.project_tree().can_nest(child.as_deref(), parent).err().map(|r| r.code().into())
+    }
+
+    /// The project and every project inside it.
+    pub fn project_subtree(&self, id: &str) -> Vec<String> {
+        let t = self.0.project_tree();
+        t.idx(id).map(|i| t.subtree(i).into_iter().map(|x| t.id(x).to_string()).collect()).unwrap_or_default()
+    }
+
+    /// Why `waiter` can't wait on `on` (each an item or a project), as a rule code; none if it can.
+    pub fn can_wait(&self, waiter: &str, on: &str) -> Option<String> {
+        self.0.graph().can_wait(waiter, on).err().map(|r| r.code().into())
+    }
+
+    /// Every item and project `waiter` can't wait on (for pickers).
+    pub fn not_waitable(&self, waiter: &str) -> Vec<String> {
+        self.0.graph().not_waitable(waiter).into_iter().map(String::from).collect()
+    }
+
+    /// The unfinished items and projects holding `id` back, its own waits and inherited ones.
+    pub fn blockers(&self, id: &str) -> Vec<String> {
+        self.0.blockers(id).into_iter().map(String::from).collect()
+    }
+
+    /// The item and everything inside it.
+    pub fn subtree(&self, id: &str) -> Vec<String> {
+        let t = self.0.tree();
+        t.idx(id).map(|i| t.subtree(i).into_iter().map(|x| t.id(x).to_string()).collect()).unwrap_or_default()
+    }
 }
 
 #[wasm_bindgen]

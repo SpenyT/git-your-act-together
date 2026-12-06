@@ -1,4 +1,4 @@
-// Optional end-to-end encryption of a user's own text (course names, item titles and notes, ...).
+// Optional end-to-end encryption of a user's own text (project names, item titles and notes, ...).
 // One random data key per account encrypts every field (AES-256-GCM, native Web Crypto). That key
 // is only ever stored *wrapped*, twice: by the passphrase (stretched with Argon2id in the WASM
 // engine) and by a random recovery key. Either one unlocks it, and the server holds neither.
@@ -16,13 +16,16 @@ export const MIN_PASSPHRASE = 12;
 
 /** The text columns that are encrypted. Everything else (dates, minutes, colours) stays readable. */
 export const FIELDS = {
-	courses: ['code', 'name'],
+	projects: ['code', 'name', 'note'],
 	items: ['title', 'notes'],
-	branches: ['name'],
 	calendars: ['name'],
-	commits: ['message']
+	commits: ['message'],
+	labels: ['name', 'note']
 } as const;
 export type Table = keyof typeof FIELDS;
+
+/** The name each value is sealed under: its table and column. */
+const column = (table: Table, f: string) => `${table}.${f}`;
 
 /** Argon2id cost: memory in KiB, passes, lanes (the OWASP minimum). Stored with the vault so it can be raised later. */
 export type KdfParams = { m: number; t: number; p: number };
@@ -95,7 +98,7 @@ export async function sealRow<T extends object>(key: CryptoKey, userId: string, 
 	const out = { ...(row as Record<string, unknown>) };
 	for (const f of FIELDS[table]) {
 		const v = out[f];
-		if (typeof v === 'string' && !isSealed(v)) out[f] = await sealField(key, userId, `${table}.${f}`, v);
+		if (typeof v === 'string' && !isSealed(v)) out[f] = await sealField(key, userId, column(table, f), v);
 	}
 	return out as T;
 }
@@ -105,7 +108,7 @@ export async function openRow<T extends object>(key: CryptoKey | CryptoKey[], us
 	const out = { ...(row as Record<string, unknown>) };
 	for (const f of FIELDS[table]) {
 		const v = out[f];
-		if (isSealed(v)) out[f] = await openField(key, userId, `${table}.${f}`, v).catch(() => UNREADABLE);
+		if (isSealed(v)) out[f] = await openField(key, userId, column(table, f), v).catch(() => UNREADABLE);
 	}
 	return out as T;
 }

@@ -18,16 +18,6 @@ const CHUNK: u32 = 30;
 /// bit covers any real term.
 pub const MAX_DAYS: i64 = 400;
 
-#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Exam,
-    Assignment,
-    Reading,
-    Project,
-    Other,
-}
-
 #[derive(Deserialize, Debug)]
 pub struct Item {
     pub id: String,
@@ -36,7 +26,9 @@ pub struct Item {
     /// est_minutes − logged minutes.
     pub remaining: u32,
     pub difficulty: u8,
-    pub kind: Kind,
+    /// Study ends the day before (an exam, or part of one).
+    #[serde(default)]
+    pub exam: bool,
     /// Ids of items that must be finished first. Ones not in the plan count as finished.
     #[serde(default)]
     pub deps: Vec<String>,
@@ -74,6 +66,8 @@ pub struct PlanInput {
     /// "YYYY-MM-DD" → minutes, replaces the weekly value for that date.
     #[serde(default)]
     pub overrides: HashMap<String, u32>,
+    /// Filled by the workspace (see workspace.rs), which knows the tree; empty from the page.
+    #[serde(default)]
     pub items: Vec<Item>,
     #[serde(default)]
     pub pins: Vec<Pin>,
@@ -221,7 +215,7 @@ fn make_jobs<'a>(input: &'a PlanInput, today: i64, pinned_minutes: &HashMap<&str
         let due = date(&it.due)? - today;
         // Exams: study ends the day before. Overdue work lands today; work due beyond the window
         // is planned at its edge.
-        let end = (if it.kind == Kind::Exam { due - 1 } else { due }).clamp(0, MAX_DAYS - 1);
+        let end = (if it.exam { due - 1 } else { due }).clamp(0, MAX_DAYS - 1);
         let left = it.remaining.saturating_sub(pinned_minutes.get(it.id.as_str()).copied().unwrap_or(0));
         jobs.push(Job { it, end, left });
     }
@@ -372,7 +366,7 @@ impl Board {
         // Round-robin one chunk per day. Exams fill from the exam backwards so the
         // leftover lands closest to it; everything else fills front to back.
         let usable = |board: &Board, d: i64| !board.skipped.contains(&(j, d as usize));
-        let window: Vec<usize> = if it.kind == Kind::Exam {
+        let window: Vec<usize> = if it.exam {
             (start..=end).rev().filter(|&d| usable(self, d)).map(|d| d as usize).collect()
         } else {
             (start..=end).filter(|&d| usable(self, d)).map(|d| d as usize).collect()
@@ -467,13 +461,13 @@ mod tests {
     #[cfg(not(debug_assertions))]
     const BUDGET_MS: u128 = 20;
 
-    fn item(id: &str, due: &str, remaining: u32, difficulty: u8, kind: Kind) -> Item {
-        Item { id: id.into(), due: due.into(), remaining, difficulty, kind, deps: vec![], unblocked: false }
+    fn item(id: &str, due: &str, remaining: u32, difficulty: u8, exam: bool) -> Item {
+        Item { id: id.into(), due: due.into(), remaining, difficulty, exam, deps: vec![], unblocked: false }
     }
 
     /// An assignment that waits on `deps`.
     fn after(id: &str, due: &str, remaining: u32, deps: &[&str]) -> Item {
-        Item { deps: deps.iter().map(|d| d.to_string()).collect(), ..item(id, due, remaining, 2, Kind::Assignment) }
+        Item { deps: deps.iter().map(|d| d.to_string()).collect(), ..item(id, due, remaining, 2, false) }
     }
 
     fn input(items: Vec<Item>) -> PlanInput {
@@ -503,10 +497,10 @@ mod tests {
     #[test]
     fn respects_capacity_and_deadlines() {
         let inp = input(vec![
-            item("exam", "2026-12-10", 600, 5, Kind::Exam),
-            item("hw", "2026-12-04", 240, 2, Kind::Assignment),
-            item("read", "2026-12-02", 90, 1, Kind::Reading),
-            item("proj", "2026-12-20", 900, 4, Kind::Project),
+            item("exam", "2026-12-10", 600, 5, true),
+            item("hw", "2026-12-04", 240, 2, false),
+            item("read", "2026-12-02", 90, 1, false),
+            item("proj", "2026-12-20", 900, 4, false),
         ]);
         let plan = plan(&inp).unwrap();
         for d in &plan.days {
@@ -524,7 +518,7 @@ mod tests {
 
     #[test]
     fn reports_overload() {
-        let mut inp = input(vec![item("exam", "2026-12-03", 600, 3, Kind::Exam)]);
+        let mut inp = input(vec![item("exam", "2026-12-03", 600, 3, true)]);
         inp.weekly = [60; 7];
         let plan = plan(&inp).unwrap();
         // Days available: Nov 30, Dec 1, Dec 2 → 180 minutes.
@@ -534,7 +528,7 @@ mod tests {
 
     #[test]
     fn honors_overrides_and_pins() {
-        let mut inp = input(vec![item("hw", "2026-12-05", 300, 3, Kind::Assignment)]);
+        let mut inp = input(vec![item("hw", "2026-12-05", 300, 3, false)]);
         inp.overrides.insert("2026-12-01".into(), 0);
         inp.pins.push(Pin { item_id: "hw".into(), date: "2026-12-03".into(), minutes: 100 });
         inp.pins.push(Pin { item_id: "hw".into(), date: "2026-11-01".into(), minutes: 999 }); // past: ignored
@@ -548,9 +542,9 @@ mod tests {
     #[test]
     fn overdue_lands_today_and_output_is_deterministic() {
         let inp = input(vec![
-            item("late", "2026-11-20", 60, 2, Kind::Assignment),
-            item("b", "2026-12-02", 60, 2, Kind::Other),
-            item("a", "2026-12-02", 60, 2, Kind::Other),
+            item("late", "2026-11-20", 60, 2, false),
+            item("b", "2026-12-02", 60, 2, false),
+            item("a", "2026-12-02", 60, 2, false),
         ]);
         let p = plan(&inp).unwrap();
         assert_eq!(p.days[0].chunks[0].item_id, "late");
@@ -564,6 +558,20 @@ mod tests {
         assert!(p.overloaded.is_empty() && p.cyclic.is_empty());
         assert!(first_day(&p, "b").unwrap() > last_day(&p, "a").unwrap(), "b starts after a is finished");
         assert_eq!(placed(&p, "b"), 120);
+    }
+
+    #[test]
+    fn a_requirement_pinned_later_pushes_what_waits_on_it_but_not_its_own_pins() {
+        let mut inp = input(vec![after("a", "2026-12-10", 120, &[]), after("b", "2026-12-12", 240, &["a"])]);
+        inp.pins.push(Pin { item_id: "a".into(), date: "2026-12-07".into(), minutes: 60 });
+        inp.pins.push(Pin { item_id: "b".into(), date: "2026-12-04".into(), minutes: 60 });
+        let p = plan(&inp).unwrap();
+        let free: Vec<usize> = p.days.iter().enumerate().filter(|(_, d)| d.chunks.iter().any(|c| c.item_id == "b" && !c.pinned)).map(|(i, _)| i).collect();
+        let a_end = last_day(&p, "a").unwrap();
+        assert!(a_end >= 7, "a ends on or after its pinned day");
+        assert!(free.iter().all(|&i| i > a_end), "b's unpinned work starts after a ends");
+        assert!(p.days[4].chunks.contains(&Chunk { item_id: "b".into(), minutes: 60, pinned: true }), "b's own pin stays where the user put it");
+        assert_eq!(placed(&p, "b"), 240);
     }
 
     #[test]
@@ -638,9 +646,9 @@ mod tests {
     fn a_far_future_deadline_does_not_blow_up_the_plan() {
         // One mistyped year used to make a 26,000-day plan (1.5 MB of JSON, ~50 ms) on every change.
         let mut inp = input(vec![
-            item("typo", "2099-10-14", 600, 3, Kind::Assignment),
-            item("exam", "2210-01-01", 300, 3, Kind::Exam),
-            item("normal", "2026-12-04", 120, 2, Kind::Assignment),
+            item("typo", "2099-10-14", 600, 3, false),
+            item("exam", "2210-01-01", 300, 3, true),
+            item("normal", "2026-12-04", 120, 2, false),
         ]);
         inp.pins.push(Pin { item_id: "typo".into(), date: "2099-10-14".into(), minutes: 60 });
         let p = plan(&inp).unwrap();
@@ -667,10 +675,10 @@ mod tests {
 
     fn busy() -> Vec<Item> {
         vec![
-            item("exam", "2026-12-10", 600, 5, Kind::Exam),
-            item("hw", "2026-12-04", 240, 2, Kind::Assignment),
-            item("read", "2026-12-02", 90, 1, Kind::Reading),
-            item("proj", "2026-12-20", 900, 4, Kind::Project),
+            item("exam", "2026-12-10", 600, 5, true),
+            item("hw", "2026-12-04", 240, 2, false),
+            item("read", "2026-12-02", 90, 1, false),
+            item("proj", "2026-12-20", 900, 4, false),
         ]
     }
 
@@ -712,7 +720,7 @@ mod tests {
 
     #[test]
     fn it_still_moves_what_has_to_move() {
-        let mut inp = input(vec![item("b", "2026-12-03", 120, 3, Kind::Other), item("x", "2026-12-20", 120, 1, Kind::Other)]);
+        let mut inp = input(vec![item("b", "2026-12-03", 120, 3, false), item("x", "2026-12-20", 120, 1, false)]);
         let before = plan(&inp).unwrap();
         assert!(days_of(&before, "b").iter().any(|d| d.0 == 0), "b has a session today");
         // x gets pinned for the whole of today, so b's session today has no room left
@@ -752,7 +760,7 @@ mod tests {
         let items: Vec<Item> = (0..500)
             .map(|i| {
                 let due = fmt_date(today + 1 + (i as i64 * 7) % 90);
-                let mut it = item(&format!("i{i}"), &due, 60 + (i as u32 % 5) * 30, 1 + (i % 5) as u8, Kind::Assignment);
+                let mut it = item(&format!("i{i}"), &due, 60 + (i as u32 % 5) * 30, 1 + (i % 5) as u8, false);
                 if i % 5 == 4 {
                     it.deps = vec![format!("i{}", i - 1)];
                 }

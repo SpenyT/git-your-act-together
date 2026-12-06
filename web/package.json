@@ -18,12 +18,13 @@
 		"test:e2e": "playwright test",
 		"test:mcp": "deno test --node-modules-dir=none -A ../supabase/functions/mcp/contract.test.ts",
 		"eval:mcp": "deno run --node-modules-dir=none -A ../evals/mcp/eval.ts",
-		"build:wasm": "wasm-pack build ../engine --target web --release --out-dir ../web/src/lib/engine/pkg --out-name engine",
+		"build:wasm": "wasm-pack build ../engine --target web --release --weak-refs --out-dir ../web/src/lib/engine/pkg --out-name engine",
 		"vendor:mcp": "node scripts/vendor-mcp.mjs",
 		"i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --strategy localStorage preferredLanguage baseLocale --disable-async-local-storage --silent",
 		"lint": "eslint ."
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
 		"@eslint/js": "^10.0.1",
 		"@inlang/paraglide-js": "^3.2.2",
 		"@playwright/test": "^1.65.2",

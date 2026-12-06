@@ -21,7 +21,7 @@ export interface Parts {
 	branches: boolean;
 	difficulty: boolean;
 	notes: boolean;
-	/** Tell the AI the student's own courses and open items. */
+	/** Tell the AI the student's own projects and open items. */
 	mine: boolean;
 }
 
@@ -32,9 +32,9 @@ export const PRESETS: Record<Scenario, Parts> = {
 	project: { subtasks: true, waits: true, branches: true, difficulty: true, notes: false, mine: true }
 };
 
-/** What the prompt says about the student's own work, so the AI reuses their courses and can add to their items. */
+/** What the prompt says about the student's own work, so the AI reuses their projects and can add to their items. */
 export interface Mine {
-	courses: { code: string; name: string }[];
+	projects: { code: string; name: string }[];
 	items: { ref: string; code: string; kind: string; title: string; due: string }[];
 }
 
@@ -62,31 +62,32 @@ const localDateTime = (iso: string): string => {
 /** The same items for the engine, so it can check `existing` and `after` against them. */
 export const knownOf = (refs: Map<string, Item>): KnownItem[] => [...refs].map(([ref, i]) => ({ ref, due: localDateTime(i.due_at), difficulty: i.difficulty }));
 
-/** The courses and the next open items, as the prompt lists them. */
-export function mineOf(courses: Row<'courses'>[], refs: Map<string, Item>): Mine {
-	const code = new Map(courses.map((c) => [c.id, c.code]));
+/** The projects and the next open items, as the prompt lists them. */
+/** `kindOf`: what an item is (its first built-in label), as the prompt shows it. */
+export function mineOf(projects: Row<'projects'>[], refs: Map<string, Item>, kindOf: (id: string) => string | null = () => null): Mine {
+	const code = new Map(projects.map((c) => [c.id, c.code]));
 	const items = [...refs]
 		.sort(([, a], [, b]) => a.due_at.localeCompare(b.due_at))
 		.slice(0, MAX_MINE_ITEMS)
-		.map(([ref, i]) => ({ ref, code: code.get(i.course_id ?? '') ?? '', kind: i.kind, title: i.title.replace(/\s+/g, ' ').trim(), due: localDate(i.due_at) }));
-	return { courses: courses.filter((c) => !c.archived).map((c) => ({ code: c.code, name: c.name })), items };
+		.map(([ref, i]) => ({ ref, code: code.get(i.project_id ?? '') ?? '', kind: kindOf(i.id) ?? '', title: i.title.replace(/\s+/g, ' ').trim(), due: localDate(i.due_at) }));
+	return { projects: projects.filter((c) => !c.archived).map((c) => ({ code: c.code, name: c.name })), items };
 }
 
 export interface PromptOptions {
 	scenario: Scenario;
 	parts: Parts;
-	/** The course the material belongs to (a code), when the scenario is about one item. */
-	course?: string;
+	/** The project the material belongs to (a code), when the scenario is about one item. */
+	project?: string;
 	/** The exam, assignment or project being planned. */
 	target?: string;
 	/** Its date, YYYY-MM-DD. */
 	date?: string;
-	/** The student's own courses and items, listed when the `mine` part is on. */
+	/** The student's own projects and items, listed when the `mine` part is on. */
 	mine?: Mine;
 }
 
 const intro = (o: Required<Omit<PromptOptions, 'mine'>>): string => {
-	const about = [o.target && `"${o.target}"`, o.course && `in ${o.course}`, o.date && `on ${o.date}`].filter(Boolean).join(' ');
+	const about = [o.target && `"${o.target}"`, o.project && `in ${o.project}`, o.date && `on ${o.date}`].filter(Boolean).join(' ');
 	switch (o.scenario) {
 		case 'exam':
 			return `You are helping a university student prepare for an exam${about ? `: ${about}` : ''}.
@@ -112,11 +113,11 @@ function example(p: Parts, o: Required<Omit<PromptOptions, 'mine'>>): string {
 		sub('Lecture 2: Matrices', 1.5, w && { ref: 'l2', after: ['l1'] }),
 		sub('Problem set 1 (lectures 1-2)', 3, { due: '2026-10-10', ...(w && { after: ['l1', 'l2'] }) })
 	];
-	const kind = o.scenario === 'problems' ? 'assignment' : o.scenario === 'project' ? 'project' : 'exam';
+	const kind = o.scenario === 'problems' ? 'assignment' : o.scenario === 'project' ? 'deliverable' : 'exam';
 	const main = {
 		...(p.waits && { ref: 'main' }),
 		kind,
-		title: o.target || (kind === 'exam' ? 'Midterm 1' : kind === 'project' ? 'Term project' : 'Problem set 3'),
+		title: o.target || (kind === 'exam' ? 'Midterm 1' : kind === 'deliverable' ? 'Term project' : 'Problem set 3'),
 		due: o.date ? `${o.date}T18:00` : '2026-10-14T18:00',
 		...(p.difficulty && { difficulty: 4 }),
 		...(p.notes && { notes: 'Chapters 1-4, 25%' }),
@@ -128,17 +129,17 @@ function example(p: Parts, o: Required<Omit<PromptOptions, 'mine'>>): string {
 		o.scenario === 'syllabus'
 			? [main, { ...(p.waits && { ref: 'lab2' }), kind: 'assignment', title: 'Lab 2', due: '2026-10-07', est_hours: 3, ...(p.difficulty && { difficulty: 2 }) }]
 			: [main];
-	const code = o.course || 'MATH 221';
-	return JSON.stringify({ version: 2, courses: [{ code, name: 'Linear Algebra', items }] }, null, 2);
+	const code = o.project || 'MATH 221';
+	return JSON.stringify({ version: 2, projects: [{ code, name: 'Linear Algebra', items }] }, null, 2);
 }
 
 /** The prompt a student pastes into any AI chatbot together with their material. */
 export function importPrompt(today: string, opts: Partial<PromptOptions> = {}): string {
-	const o: Required<Omit<PromptOptions, 'mine'>> = { scenario: 'syllabus', parts: PRESETS.syllabus, course: '', target: '', date: '', ...opts };
+	const o: Required<Omit<PromptOptions, 'mine'>> = { scenario: 'syllabus', parts: PRESETS.syllabus, project: '', target: '', date: '', ...opts };
 	const p = o.parts;
-	const mine = p.mine && opts.mine?.courses.length ? opts.mine : undefined;
+	const mine = p.mine && opts.mine?.projects.length ? opts.mine : undefined;
 	const rules = [
-		'kind: exam, assignment, reading, project or other. Quizzes and tests are exam; labs and presentations are assignment.',
+		'kind: exam, assignment, reading, deliverable or other. Quizzes and tests are exam; labs and presentations are assignment.',
 		`due: local date and time as YYYY-MM-DDTHH:MM, or YYYY-MM-DD when no time is given. Today is ${today}, so use the right year.`,
 		p.difficulty && 'difficulty: a whole number from 1 (light) to 5 (hardest), judged from weight, scope and topic.',
 		`est_hours: realistic total hours a typical student needs to prepare for or complete it (for exams, total study time). A number.${p.subtasks ? ' Leave it out when the item has subtasks: their hours are added up.' : ''}`,
@@ -146,19 +147,19 @@ export function importPrompt(today: string, opts: Partial<PromptOptions> = {}): 
 			`subtasks: the pieces a student actually works through, only when the material shows what an item covers. For an exam, one subtask per lecture, chapter or topic it covers, plus practice problems or past papers; for a project, its milestones. Each has a title and est_hours (hours to study or do just that piece). Add "due" only if the piece must be done before the item itself${p.difficulty ? ', and "difficulty" (1-5) only if it differs' : ''}. If the material does not say what an item covers, leave subtasks out. Subtasks cannot have subtasks.`,
 		p.waits && 'ref: a short unique name for an item or a subtask (letters and digits, unique across the whole reply). Only needed when something else waits for it.',
 		p.waits &&
-			'after: the refs of items or subtasks that should be finished first, only when the material clearly implies an order (a lab report after its lab, a project proposal before the project). On an item it can point at items in other courses. Never make a loop, and never point a subtask at its own item or an item at its own subtask.',
+			'after: the refs of items or subtasks that should be finished first, only when the material clearly implies an order (a lab report after its lab, a project proposal before the project). On an item it can point at items in other projects. Never make a loop, and never point a subtask at its own item or an item at its own subtask.',
 		p.waits &&
 			p.subtasks &&
 			'If I give you lecture slides, problem sets or reading lists, read them to decide the order inside an item. Problems for a lecture go after that lecture. A lecture goes after an earlier one only when it builds on it heavily (it re-uses its definitions, results or examples throughout). That is an exception: most lectures wait for nothing, so never chain every subtask. If in doubt, leave "after" out.',
 		p.waits && o.scenario === 'project' && 'Milestones are done in order: each one waits (after) for the one before it.',
-		p.branches && 'branch: a short lane name inside the course, like "labs", "exams" or "project", to group related items. Optional, at most 4 per course.',
+		p.branches && 'branch: a short sub-project name inside the project, like "labs", "exams" or "project", to group related items. Optional, at most 4 per project.',
 		p.notes && 'notes: optional and short (chapters, weight, format).',
-		mine && 'Reuse my course codes exactly when the material belongs to one of my courses (listed below).',
+		mine && 'Reuse my project codes exactly when the material belongs to one of my projects (listed below).',
 		mine && p.subtasks && mine.items.length > 0 &&
-			'existing: to add subtasks to one of my open items listed below, put {"existing": "<its ref>", "subtasks": [...]} in that item\'s course, with no kind, title or due: those come from the item. Its subtasks are due on its date unless they give their own.',
+			'existing: to add subtasks to one of my open items listed below, put {"existing": "<its ref>", "subtasks": [...]} in that item\'s project, with no kind, title or due: those come from the item. Its subtasks are due on its date unless they give their own.',
 		mine && p.waits && mine.items.length > 0 && 'after may also name the refs of my open items.',
 		o.scenario === 'syllabus' ? 'Only include items with a date. Do not invent anything.' : 'Reply with that one item only. Do not invent anything the material does not support.',
-		o.scenario === 'syllabus' && 'If I paste several syllabi, include one course for each.'
+		o.scenario === 'syllabus' && 'If I paste several syllabi, include one project for each.'
 	].filter((r): r is string => !!r);
 	return `${intro(o)}
 
@@ -168,10 +169,10 @@ ${example(p, o)}
 Rules:
 ${rules.map((r) => `- ${r}`).join('\n')}
 ${mine ? `
-My courses (reuse these codes exactly):
-${mine.courses.map((c) => `- ${c.code} · ${c.name}`).join('\n')}
+My projects (reuse these codes exactly):
+${mine.projects.map((c) => `- ${c.code} · ${c.name}`).join('\n')}
 ${mine.items.length ? `
-My open items (ref · course · kind · due · title):
+My open items (ref · project · kind · due · title):
 ${mine.items.map((i) => `- ${i.ref} · ${i.code} · ${i.kind} · ${i.due} · ${i.title}`).join('\n')}
 ` : ''}` : ''}
 ${o.scenario === 'syllabus' ? 'Syllabus' : 'Material'}:
@@ -192,10 +193,10 @@ export interface ReviewSub {
 export interface ReviewRow {
 	key: string;
 	code: string;
-	courseName: string;
-	/** Matches a course the student already has (by code, ignoring case). */
-	existingCourseId: string | null;
-	/** Same course, title and due date as an item already in the plan. */
+	projectName: string;
+	/** Matches a project the student already has (by code, ignoring case). */
+	existingProjectId: string | null;
+	/** Same project, title and due date as an item already in the plan. */
 	duplicate: boolean;
 	include: boolean;
 	kind: Kind;
@@ -208,14 +209,13 @@ export interface ReviewRow {
 	notes: string | null;
 	/** What other rows point at with `after`. */
 	ref: string | null;
-	/** A lane of work inside the course. */
+	/** The sub-project of the project it goes in (the reply calls it a branch). */
 	branch: string | null;
 	/** Refs of rows this waits for. */
 	after: string[];
 	subtasks: ReviewSub[];
 	/** One of the student's own items: this row only adds its subtasks to it, and its fields are read-only. */
 	existingItemId: string | null;
-	existingBranchId: string | null;
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -228,25 +228,26 @@ export const rowMinutes = (r: Pick<ReviewRow, 'hours' | 'subtasks'>): number =>
 /** Turns validated import data into editable rows; duplicates start unticked. */
 export function toReviewRows(
 	result: ImportResult,
-	courses: Row<'courses'>[],
+	projects: Row<'projects'>[],
 	items: Item[],
 	/** The refs the prompt gave the student's own items. */
-	mine: Map<string, Item> = new Map()
+	mine: Map<string, Item> = new Map(),
+	kindOf: (id: string) => Kind | null = () => null
 ): ReviewRow[] {
-	const byCode = new Map(courses.map((c) => [norm(c.code), c]));
-	const existing = new Set(items.map((i) => `${i.course_id}|${norm(i.title)}|${localDate(i.due_at)}`));
-	return result.courses.flatMap((c, ci) => {
-		const course = byCode.get(norm(c.code));
+	const byCode = new Map(projects.map((c) => [norm(c.code), c]));
+	const existing = new Set(items.map((i) => `${i.project_id}|${norm(i.title)}|${localDate(i.due_at)}`));
+	return result.projects.flatMap((c, ci) => {
+		const project = byCode.get(norm(c.code));
 		return c.items.map((it, ii) => {
 			const target = it.existing ? mine.get(it.existing) : undefined;
-			if (target) return existingRow(`${ci}-${ii}`, it, target, courses);
+			if (target) return existingRow(`${ci}-${ii}`, it, target, projects, kindOf(target.id));
 			const [date, time] = it.due.split('T');
-			const duplicate = !!course && existing.has(`${course.id}|${norm(it.title)}|${date}`);
+			const duplicate = !!project && existing.has(`${project.id}|${norm(it.title)}|${date}`);
 			return {
 				key: `${ci}-${ii}`,
-				code: course?.code ?? c.code,
-				courseName: course?.name ?? c.name,
-				existingCourseId: course?.id ?? null,
+				code: project?.code ?? c.code,
+				projectName: project?.name ?? c.name,
+				existingProjectId: project?.id ?? null,
 				duplicate,
 				include: !duplicate,
 				kind: it.kind,
@@ -274,17 +275,17 @@ const reviewSubs = (key: string, it: ImportItem): ReviewSub[] =>
 	});
 
 /** A reply entry that adds subtasks to one of the student's own items. */
-function existingRow(key: string, it: ImportItem, target: Item, courses: Row<'courses'>[]): ReviewRow {
-	const course = courses.find((c) => c.id === target.course_id);
+function existingRow(key: string, it: ImportItem, target: Item, projects: Row<'projects'>[], kind: Kind | null): ReviewRow {
+	const project = projects.find((c) => c.id === target.project_id);
 	const [date, time] = localDateTime(target.due_at).split('T');
 	return {
 		key,
-		code: course?.code ?? '',
-		courseName: course?.name ?? '',
-		existingCourseId: target.course_id,
+		code: project?.code ?? '',
+		projectName: project?.name ?? '',
+		existingProjectId: target.project_id,
 		duplicate: false,
 		include: true,
-		kind: target.kind,
+		kind: kind ?? 'other',
 		title: target.title,
 		date,
 		time,
@@ -295,8 +296,7 @@ function existingRow(key: string, it: ImportItem, target: Item, courses: Row<'co
 		branch: null,
 		after: [],
 		subtasks: reviewSubs(key, it),
-		existingItemId: target.id,
-		existingBranchId: target.branch_id
+		existingItemId: target.id
 	};
 }
 
@@ -353,13 +353,13 @@ export function addSub(row: ReviewRow) {
 	row.subtasks.push({ key: `${row.key}+${crypto.randomUUID().slice(0, 8)}`, title: '', date: row.date, time: row.time, hours: row.subtasks.length ? 1 : row.hours, difficulty: row.difficulty, ref: null, after: [] });
 }
 
-/** An empty item to fill in, in a course. */
-export function newRow(course: { code: string; name: string; id: string | null }, date: string): ReviewRow {
+/** An empty item to fill in, in a project. */
+export function newRow(project: { code: string; name: string; id: string | null }, date: string): ReviewRow {
 	return {
 		key: `new-${crypto.randomUUID().slice(0, 8)}`,
-		code: course.code,
-		courseName: course.name,
-		existingCourseId: course.id,
+		code: project.code,
+		projectName: project.name,
+		existingProjectId: project.id,
 		duplicate: false,
 		include: true,
 		kind: 'assignment',
@@ -373,28 +373,26 @@ export function newRow(course: { code: string; name: string; id: string | null }
 		branch: null,
 		after: [],
 		subtasks: [],
-		existingItemId: null,
-		existingBranchId: null
+		existingItemId: null
 	};
 }
 
-/** Courses that ticked rows need but the student doesn't have yet, one per code. */
-export function newCourses(rows: ReviewRow[]): { code: string; name: string }[] {
+/** Projects that ticked rows need but the student doesn't have yet, one per code. */
+export function newProjects(rows: ReviewRow[]): { code: string; name: string }[] {
 	const seen = new Map<string, { code: string; name: string }>();
-	for (const r of rows) if (r.include && !r.existingCourseId && !seen.has(norm(r.code))) seen.set(norm(r.code), { code: r.code, name: r.courseName });
+	for (const r of rows) if (r.include && !r.existingProjectId && !seen.has(norm(r.code))) seen.set(norm(r.code), { code: r.code, name: r.projectName });
 	return [...seen.values()];
 }
 
 const due = (date: string, time: string) => new Date(`${date}T${time || '23:59'}`).toISOString();
 
 /**
- * What saving the ticked rows writes: items (parents before their subtasks), the waits between
- * them, and the branches they sit on. `courseId` and `branchId` say where each row goes.
+ * What saving the ticked rows writes: items (parents before their subtasks) and the waits between
+ * them. `projectId` says where each row goes: its project, or the sub-project `sub` inside it.
  */
 export function toSave(
 	rows: ReviewRow[],
-	courseId: (code: string) => string,
-	branchId: (code: string, name: string) => string | null,
+	projectId: (code: string, sub: string | null) => string,
 	/** The student's own items by the refs the prompt gave them, for waits that name them. */
 	known: Map<string, string> = new Map()
 ): { items: ItemInput[]; waits: [string, string][] } {
@@ -415,34 +413,32 @@ export function toSave(
 	};
 	for (const r of picked) {
 		const id = r.existingItemId ?? ((r.ref && idOf.get(r.ref)) || crypto.randomUUID());
-		const course_id = courseId(r.code);
-		const branch_id = r.existingItemId ? r.existingBranchId : r.branch ? branchId(r.code, r.branch) : null;
+		// (sub-items of an item the student already has go in its project, whatever the row says)
+		const project_id = r.existingItemId ? (r.existingProjectId ?? projectId(r.code, null)) : projectId(r.code, r.branch);
 		// an item the student already has is not saved again: its subtasks just go under it
 		if (!r.existingItemId)
 			items.push({
 				id,
-				course_id,
+				project_id,
 				kind: r.kind,
 				title: r.title.trim(),
 				due_at: due(r.date, r.time),
 				est_minutes: rowMinutes(r),
 				difficulty: r.difficulty,
-				notes: r.notes,
-				branch_id
+				notes: r.notes
 			});
 		for (const s of r.subtasks) {
 			const sid = (s.ref && idOf.get(s.ref)) || crypto.randomUUID();
 			waitsFor(sid, s.after);
 			items.push({
 				id: sid,
-				course_id,
+				project_id,
 				kind: r.kind,
 				title: s.title.trim(),
 				due_at: due(s.date, s.time),
 				est_minutes: Math.max(1, Math.round(s.hours * 60)),
 				difficulty: s.difficulty,
-				parent_id: id,
-				branch_id
+				parent_id: id
 			});
 		}
 		waitsFor(id, r.after);

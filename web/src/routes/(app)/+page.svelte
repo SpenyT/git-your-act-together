@@ -17,7 +17,7 @@
 	import TodayCard from '#lib/components/dashboard/TodayCard.svelte';
 	import WeekHours from '#lib/components/dashboard/WeekHours.svelte';
 	import OnTrack from '#lib/components/dashboard/OnTrack.svelte';
-	import CourseProgress from '#lib/components/dashboard/CourseProgress.svelte';
+	import ProjectProgress from '#lib/components/dashboard/ProjectProgress.svelte';
 	import WorkloadAhead from '#lib/components/dashboard/WorkloadAhead.svelte';
 	import YearGrid from '#lib/components/dashboard/YearGrid.svelte';
 	import UpNext from '#lib/components/dashboard/UpNext.svelte';
@@ -40,7 +40,7 @@
 		today: TodayCard,
 		week: WeekHours,
 		track: OnTrack,
-		courses: CourseProgress,
+		projects: ProjectProgress,
 		load: WorkloadAhead,
 		year: YearGrid
 	};
@@ -56,7 +56,7 @@
 		today: m.today_title,
 		week: m.week_title,
 		track: m.track_title,
-		courses: m.courses_title,
+		projects: m.projects_title,
 		load: m.load_title,
 		year: m.year_title
 	};
@@ -112,6 +112,10 @@
 	function grows(node: HTMLElement, id: string) {
 		const card = node.firstElementChild;
 		if (id !== 'commit' || !card) return;
+		const stop = watch(card as HTMLElement);
+		return { destroy: stop };
+	}
+	function watch(card: HTMLElement) {
 		// The card's own edge glides (smoothHeight); the tile takes the rows for the height it is heading
 		// for at once, so the tiles under it glide down alongside. Applied on the next frame: changing the
 		// grid inside an observer callback makes the browser log "ResizeObserver loop completed...".
@@ -119,7 +123,7 @@
 		// UNIT px) would otherwise show as extra space above the tile below.
 		let frame = 0;
 		let fill = 0;
-		const sm = smoothHeight(card as HTMLElement, {
+		const sm = smoothHeight(card, {
 			onsize: (height) => {
 				cancelAnimationFrame(frame);
 				frame = requestAnimationFrame(() => {
@@ -130,18 +134,17 @@
 					commitRows = rows;
 					if (Math.abs(next - fill) >= 1) {
 						fill = next;
-						(card as HTMLElement).style.setProperty('--fill', `${next}px`);
+						card.style.setProperty('--fill', `${next}px`);
 					}
 				});
 			}
 		});
-		return {
-			destroy() {
-				cancelAnimationFrame(frame);
-				sm.destroy();
-			}
+		return () => {
+			cancelAnimationFrame(frame);
+			sm.destroy();
 		};
 	}
+
 
 	const set = (next: Slot[]) => (draft = next);
 	const lift = (id: string | null) => (lifted = id);
@@ -290,14 +293,20 @@
 	.body {
 		height: 100%;
 		min-width: 0;
+		container-type: inline-size; /* cards adapt to their tile's width (@container), not the window's */
 	}
-	/* The card fills its tile and scrolls inside it when it has more than fits. At its ends the wheel carries
-	   on to the page (no overscroll containment), and a card that fits captures nothing. */
+	/* where the tile's height is fixed, to its height too: a short tile makes a card compact. Not the commit
+	   line or a phone, whose tile is as tall as the card. */
+	.tiles:not(.fit) .tile:not([data-card='commit']) .body {
+		container-type: size;
+	}
+	/* The card fills its tile and never scrolls: a list with more than fits folds behind "View more" (Fold). */
 	.body > :global(*) {
 		height: 100%;
+		/* a card that keeps a square (aspect-ratio) takes its width from its tile, not from the tile's height */
+		width: 100%;
 		box-sizing: border-box;
-		overflow: auto;
-		scrollbar-width: thin;
+		overflow: hidden;
 	}
 	/* The commit line opens suggestions and messages below itself: over the tiles, not clipped. */
 	/* It is as tall as it needs (never less than its tile) and the tile follows it: see grows(). */

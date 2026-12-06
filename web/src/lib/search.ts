@@ -12,17 +12,17 @@ export function matches(query: string, haystack: string): boolean {
 	return words(query).every((w) => haystack.includes(w));
 }
 
-export type Group = 'items' | 'courses' | 'pages' | 'settings' | 'actions';
+export type Group = 'items' | 'projects' | 'pages' | 'settings' | 'actions';
 
 /** Result groups, in the order they are shown. */
-export const GROUPS: Group[] = ['items', 'courses', 'pages', 'settings', 'actions'];
+export const GROUPS: Group[] = ['items', 'projects', 'pages', 'settings', 'actions'];
 
 /** One thing the app-wide search can open. `hay` is everything it can be found by, already folded. */
 export interface Entry {
 	group: Group;
 	id: string;
 	title: string;
-	/** Faint words next to the title: the course and date of an item. */
+	/** Faint words next to the title: the project and date of an item. */
 	hint?: string;
 	hay: string;
 	/** Breaks ties: open work before finished, sooner deadlines first. Higher is better. */

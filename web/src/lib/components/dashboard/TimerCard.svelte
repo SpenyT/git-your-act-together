@@ -4,6 +4,7 @@
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { breakNow, clock, elapsed, isIdle, pause, phaseMs, remaining, skipBreak, start } from '#lib/timer.js';
 	import Icon from '../Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	// The study timer, small: the same state as the Git On It page (the layout ticks it and rings it).
 	const s = $derived(data.study);
@@ -30,7 +31,7 @@
 <section class="card" class:brk={!focus} aria-labelledby="timer-card-h">
 	<div class="card-h">
 		<h2 id="timer-card-h"><a href="/study">{m.timer_card_title()}</a></h2>
-		<a class="btn btn-ghost icon-btn" href="/study" aria-label={m.nav_timer()} title={m.nav_timer()}><Icon name="external" size={16} /></a>
+		<Tooltip text={m.nav_timer()}><a class="btn btn-ghost icon-btn" href="/study" aria-label={m.nav_timer()}><Icon name="external" size={16} /></a></Tooltip>
 	</div>
 	<div class="mid" style="--frac: {frac}">
 		<svg viewBox="0 0 100 100" aria-hidden="true">
@@ -45,9 +46,9 @@
 			<button class="btn btn-primary" disabled={!itemId} onclick={begin}><Icon name="play" size={15} />{m.timer_start()}</button>
 		{:else}
 			{#if s.started_at}
-				<button class="btn btn-primary icon-btn" aria-label={m.timer_pause()} title={m.timer_pause()} onclick={() => act(pause)}><Icon name="pause" size={15} /></button>
+				<Tooltip text={m.timer_pause()}><button class="btn btn-primary icon-btn" aria-label={m.timer_pause()} onclick={() => act(pause)}><Icon name="pause" size={15} /></button></Tooltip>
 			{:else}
-				<button class="btn btn-primary icon-btn" aria-label={m.timer_resume()} title={m.timer_resume()} onclick={() => act(start)}><Icon name="play" size={15} /></button>
+				<Tooltip text={m.timer_resume()}><button class="btn btn-primary icon-btn" aria-label={m.timer_resume()} onclick={() => act(start)}><Icon name="play" size={15} /></button></Tooltip>
 			{/if}
 			{#if focus}
 				<button class="btn" onclick={() => act(breakNow)}>{m.timer_break_now()}</button>

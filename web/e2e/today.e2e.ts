@@ -86,7 +86,7 @@ test('the study year shows the time logged today', async ({ signedIn: page }) =>
 	await addFirstItem(page, 'Warm-up');
 	const today = page.getByRole('region', { name: "Today's plan" });
 	const year = page.getByRole('region', { name: 'Study year' });
-	await expect(year.getByRole('img', { name: /^Study time per day in \d{4}$/ })).toBeVisible();
+	await expect(year.getByRole('group', { name: /^Study time per day in \d{4}$/ })).toBeVisible();
 	await expect(year.getByText(/^0m on 0 days/)).toBeVisible();
 	await today.getByRole('checkbox', { name: /Mark Warm-up done/ }).click();
 	await expect(year).toContainText('on 1 day');

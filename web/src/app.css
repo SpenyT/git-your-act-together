@@ -38,6 +38,7 @@
 	--line: #262a31;
 	--line-strong: #343943;
 	--control-line: #343943;
+	--scroll-thumb: #636974; /* line-strong's grey, light enough for 3:1 on page, panels and raised (WCAG 1.4.11) */
 	--text: #e8eaed;
 	--muted: #8b919a;
 	--faint: #80868f; /* tertiary text: still ≥4.5:1 on panels */
@@ -68,6 +69,7 @@
 	--line: #d3d8df;
 	--line-strong: #b9c0ca; /* dividers, hatching, empty chart tracks */
 	--control-line: #8a919c; /* edges of buttons and fields: ~3:1 on white (WCAG 1.4.11) */
+	--scroll-thumb: #7b828d; /* 3:1 or more on white, the page and raised */
 	--text: #0f1114;
 	--muted: #505762;
 	--faint: #5f6670; /* tertiary text: ≥4.5:1 on the page background and on hover */
@@ -92,8 +94,37 @@
 :root {
 	--hatch-danger: repeating-linear-gradient(135deg, var(--danger) 0 2px, transparent 2px 6px);
 	--hatch-faint: repeating-linear-gradient(135deg, var(--line-strong) 0 1.5px, transparent 1.5px 6px);
-	scrollbar-color: var(--line-strong) transparent;
-	scrollbar-width: thin;
+}
+
+/* Scrollbars: a graphite pill with no arrow buttons. Chrome and Edge only take the ::-webkit-scrollbar rules
+   where scrollbar-color and scrollbar-width are unset, and both are inherited, so they are set for Firefox
+   alone. Forced colours keep the system scrollbar. */
+@supports not selector(::-webkit-scrollbar) {
+	:root {
+		scrollbar-color: var(--scroll-thumb) transparent;
+		scrollbar-width: thin;
+	}
+}
+@media (forced-colors: none) {
+	::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
+	::-webkit-scrollbar-button {
+		display: none;
+	}
+	::-webkit-scrollbar-track,
+	::-webkit-scrollbar-corner {
+		background: transparent;
+	}
+	::-webkit-scrollbar-thumb {
+		background: var(--scroll-thumb);
+		border: 2px solid transparent;
+		background-clip: padding-box;
+		border-radius: 999px;
+		min-height: 32px;
+		min-width: 32px;
+	}
 }
 
 html {

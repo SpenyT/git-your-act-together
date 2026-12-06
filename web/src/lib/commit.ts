@@ -1,15 +1,15 @@
 // The commit line, page side. The parsing and the "what's wrong" checks live in the Rust engine
 // (engine/src/commit.rs); this builds what the engine needs to know about the student's data,
 // and turns its diagnostics into translated sentences and underline segments.
-import type { CommitContextInput, CommitDiag } from './engine/index.js';
+import { BUILTIN, type CommitContextInput, type CommitDiag } from './engine/index.js';
 import { getLocale } from './i18n.js';
 import { kindLabel } from './labels.js';
 import { m } from './paraglide/messages.js';
 import { localDate } from './date.js';
 import { fold } from './search.js';
 import type { Item, Row } from './supabase.js';
+import { target, waiter, type Dep } from './deps.js';
 
-const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
 const unique = (xs: string[]) => [...new Set(xs)];
 
 /** Weekday, month, "tomorrow" and kind words in the app's language and English. */
@@ -21,44 +21,43 @@ export function commitNames(): CommitContextInput['names'] {
 		weekdays: Array.from({ length: 7 }, (_, wd) => names(new Date(2026, 10, 29 + wd), { weekday: 'long' })),
 		months: Array.from({ length: 12 }, (_, mo) => names(new Date(2026, mo, 1), { month: 'long' })),
 		relative: { today: 0, tomorrow: 1, tmrw: 1, [fold(m.date_today())]: 0, [fold(m.date_tomorrow())]: 1 },
-		kinds: Object.fromEntries(KINDS.map((k) => [k, unique([k, fold(kindLabel(k))])]))
+		kinds: Object.fromEntries(BUILTIN.map((k) => [k, unique([k, fold(kindLabel(k))])]))
 	};
 }
 
 interface Source {
 	today: string;
-	courses: Row<'courses'>[];
-	branches: Row<'branches'>[];
+	projects: Row<'projects'>[];
 	items: Item[];
-	deps: Row<'item_deps'>[];
+	deps: Dep[];
 	/** Newest first. */
 	commits: Row<'commits'>[];
+	/** What an item is (its first built-in label), so a sub-item line can say it. */
+	kindOf(id: string): string | null;
 }
 
-/** Everything the engine needs to read a line against this student's courses, items and HEAD. */
-export function buildContext(d: Source, head: { course: string | null; branch: string | null }): CommitContextInput {
+/** Everything the engine needs to read a line against this student's projects, items and HEAD. */
+export function buildContext(d: Source, head: { project: string | null }): CommitContextInput {
 	// the oldest commit naming an item is the one that created it
 	const hash = new Map<string, string>();
 	for (const c of d.commits) if (c.item_id) hash.set(c.item_id, c.hash);
-	const courseIds = new Set(d.courses.map((c) => c.id));
+	const projectIds = new Set(d.projects.map((c) => c.id));
 	return {
 		today: d.today,
-		head: { course: head.course && courseIds.has(head.course) ? head.course : null, branch: head.branch },
-		courses: d.courses.map((c) => ({ id: c.id, code: c.code })),
-		branches: d.branches.map((b) => ({ id: b.id, course_id: b.course_id, name: b.name })),
-		// (a ticket with no course has nothing for a commit to name it by)
-		items: d.items.flatMap((i) => i.course_id ? [{
+		head: { project: head.project && projectIds.has(head.project) ? head.project : null },
+		projects: d.projects.map((c) => ({ id: c.id, code: c.code, parent_id: c.parent_id })),
+		// (a ticket with no project has nothing for a commit to name it by)
+		items: d.items.flatMap((i) => i.project_id ? [{
 			id: i.id,
 			title: i.title,
-			course_id: i.course_id,
+			project_id: i.project_id,
 			parent_id: i.parent_id,
-			branch_id: i.branch_id,
 			due: localDate(i.due_at),
-			kind: i.kind,
+			kind: d.kindOf(i.id) ?? '',
 			hash: hash.get(i.id) ?? '',
 			done: !!i.done_at
 		}] : []),
-		deps: d.deps.map((x) => [x.item_id, x.depends_on]),
+		deps: d.deps.map((x) => [waiter(x), target(x)]),
 		names: commitNames()
 	};
 }

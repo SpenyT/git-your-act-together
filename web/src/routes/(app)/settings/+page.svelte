@@ -9,7 +9,6 @@
 	import { DEFAULT_DAILY_MINUTES } from '#lib/state/plan-input.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
-	import CourseTag from '#lib/components/CourseTag.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import ConnectedApps from '#lib/components/ConnectedApps.svelte';
 	import EncryptionCard from '#lib/components/EncryptionCard.svelte';
@@ -50,8 +49,15 @@
 	}
 
 	// Search: what each card is about (its headings and help, a few words people would type for it, and
-	// your own course and calendar names), folded once per change, so a keystroke only compares strings.
+	// your own project and calendar names), folded once per change, so a keystroke only compares strings.
 	let q = $state('');
+	// SvelteKit scrolls to a #card itself, instantly; while this page is open the browser glides there instead
+	// (not left on for other pages, where a new page must start at the top at once).
+	$effect(() => {
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		document.documentElement.style.scrollBehavior = 'smooth';
+		return () => document.documentElement.style.removeProperty('scroll-behavior');
+	});
 	// A link to a card (from the search) scrolls there and lights it for a moment.
 	$effect(() => {
 		const id = page.url.hash.slice(1);
@@ -77,7 +83,7 @@
 		};
 	});
 	// Scroll spy: the last card whose top has passed the top of the page says which group the sidebar lights.
-	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-courses': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
+	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
 	function spy() {
 		if (pinned) return;
 		const cards = [...document.querySelectorAll<HTMLElement>('section[id^="set-"]')];
@@ -114,12 +120,6 @@
 	const about = $derived<Record<string, string>>(Object.fromEntries(settingsSections().map((s) => [s.id, s.hay])));
 	const visible = (id: string) => matches(q, about[id]);
 	const none = $derived(!Object.keys(about).some(visible));
-
-	const itemCount = (courseId: string) => data.items.filter((i) => i.course_id === courseId).length;
-	function removeCourse(id: string, code: string) {
-		const n = itemCount(id);
-		if (confirm(n ? m.set_delete_course_items({ code, count: n }) : m.set_delete_course({ code }))) void data.deleteCourse(id);
-	}
 
 	async function signOut() {
 		await data.signOut();
@@ -274,25 +274,6 @@
 			<section id="set-cal" class="card" aria-labelledby="cal-h" use:smoothHeight={{ clip: true }}>
 				<div class="card-h"><h2 id="cal-h">{m.cal_your_calendars()}</h2><span class="meta">{data.calendars.length}</span></div>
 				<CalendarSources />
-			</section>
-		{/if}
-
-		{#if visible('courses')}
-			<section id="set-courses" class="card" aria-labelledby="courses-h" use:smoothHeight={{ clip: true }}>
-				<div class="card-h"><h2 id="courses-h">{m.courses_title()}</h2><span class="meta">{data.courses.length}</span></div>
-				{#if data.courses.length}
-					<ul class="list">
-						{#each data.courses as c (c.id)}
-							<li>
-								<span class="code"><CourseTag course={c} /></span>
-								<span class="v">{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></span>
-								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => removeCourse(c.id, c.code)}><Icon name="trash" size={16} /></button>
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<p class="help">{m.set_courses_help()}</p>
-				{/if}
 			</section>
 		{/if}
 
@@ -544,18 +525,6 @@
 	}
 	.v {
 		color: var(--muted);
-	}
-	/* same hierarchy as the dashboard: code bold, name muted */
-	.code :global(.tag) {
-		color: var(--text);
-		font-size: 13.5px;
-		font-weight: 600;
-	}
-	.v small {
-		margin-left: 6px;
-		font-size: 12.5px;
-		color: var(--faint);
-		white-space: nowrap;
 	}
 	.btn-danger {
 		color: var(--danger);

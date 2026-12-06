@@ -12,7 +12,7 @@
 <ul>
 	<li><b>Your account:</b> your email address. If you sign in with Google, also the name and profile picture Google shares.</li>
 	<li>
-		<b>What you add:</b> courses, deadlines and their notes, the time you've studied, your weekly hours and days off,
+		<b>What you add:</b> projects, deadlines and their notes, the time you've studied, your weekly hours and days off,
 		sessions you've moved, and your study timer settings.
 	</li>
 	<li>
@@ -53,7 +53,7 @@
 <p>
 	Your data is already protected: it travels over HTTPS and is stored behind access rules that let only your account read
 	it. For people who want more, there is an extra layer. When you first sign in, you can choose to add a passphrase. If you
-	do, your course codes and names, item titles and notes, lane and calendar names, and change-log messages are encrypted on
+	do, your project codes and names, item titles and notes, lane and calendar names, and change-log messages are encrypted on
 	your device before they are saved, so the database host and the people who run this app can't read them. Anyone can turn
 	it on or off at any time in <b>Settings → Encryption</b>.
 </p>
@@ -106,7 +106,7 @@
 <p>
 	Your data stays until you delete it. To delete your account and everything in it, go to
 	<b>Settings → Delete account</b>. It is removed from the database immediately; any copy in the hosting provider's
-	backups expires on its own schedule. The security log keeps its coded entries until they expire after 90 days. You can also delete single courses, items, calendars and study time at any time.
+	backups expires on its own schedule. The security log keeps its coded entries until they expire after 90 days. You can also delete single projects, items, calendars and study time at any time.
 </p>
 
 <h2>Your rights</h2>

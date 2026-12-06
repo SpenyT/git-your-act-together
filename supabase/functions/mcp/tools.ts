@@ -55,35 +55,39 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 
 	tool(
 		'list_items',
-		"The user's courses and their items (exams, assignments, readings, projects), with deadline, estimate, minutes logged and remaining, and what each waits on.",
+		"The user's projects and their items (exams, assignments, readings, projects), with deadline, estimate, minutes logged and remaining, and what each item and project waits on (item or project ids; waiting on a project means on all its unfinished work, and a project's waits hold back every item in it).",
 		{ include_done: z.boolean().default(false).describe('Also list finished items.') },
 		async ({ include_done }) => {
-			const { data } = await load();
-			const logged = new Map<string, number>();
-			for (const l of data.logs) logged.set(l.item_id, (logged.get(l.item_id) ?? 0) + l.minutes);
+			const { data, facts } = await load();
+			// a built-in label by its key (exam, reading …), the user's own by its name
+			const names = new Map<string, string>(data.labels.map((l) => [l.id, l.key ?? l.name]));
+			const labelOf = (id: string) => names.get(id) ?? '';
+			// item and project ids: what this item or project waits on
+			const waitsOf = (id: string) => data.deps.filter((d) => (d.item_id ?? d.project_id) === id).map((d) => d.on_item ?? d.on_project);
 			return {
 				time_zone: ctx.tz,
-				courses: data.courses.map((c) => ({ id: c.id, code: c.code, name: c.name, color: c.color, archived: c.archived })),
+				projects: data.projects.map((c) => ({ id: c.id, parent_id: c.parent_id, code: c.code, name: c.name, color: c.color, note: c.note, archived: c.archived, waits_on: waitsOf(c.id) })),
 				items: data.items
 					.filter((i) => include_done || !i.done_at)
 					.sort((a, b) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9'))
 					.map((i) => ({
 						id: i.id,
-						course_id: i.course_id,
+						project_id: i.project_id,
 						parent_id: i.parent_id,
-						kind: i.kind,
 						title: i.title,
 						notes: i.notes,
 						due: i.due_at ? `${day(i.due_at)} ${time(i.due_at)}` : null, // null: a backlog ticket, not in the plan
 						status: i.status,
 						priority: i.priority,
-						labels: i.labels,
-						estimate_minutes: i.est_minutes,
-						logged_minutes: logged.get(i.id) ?? 0,
-						remaining_minutes: Math.max(0, i.est_minutes - (logged.get(i.id) ?? 0)),
+						// every label that applies: its own, then those reaching down from its parents and project
+						labels: (facts.items[i.id]?.labels ?? []).map(labelOf),
+						// with what's inside it: a parent's are its sub-items' totals
+						estimate_minutes: facts.items[i.id]?.est ?? i.est_minutes,
+						logged_minutes: facts.items[i.id]?.logged ?? 0,
+						remaining_minutes: facts.items[i.id]?.remaining ?? 0,
 						difficulty: i.difficulty,
 						done: !!i.done_at,
-						waits_on: data.deps.filter((d) => d.item_id === i.id).map((d) => d.depends_on)
+						waits_on: waitsOf(i.id)
 					}))
 			};
 		}

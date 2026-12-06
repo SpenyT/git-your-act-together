@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest';
-import { buildPlanInput, DEFAULT_DAILY_MINUTES } from './plan-input.js';
-import type { Item, Row } from '../supabase.js';
+import { buildPlanInput, buildSnapshot, DEFAULT_DAILY_MINUTES } from './plan-input.js';
+import type { Row } from '../supabase.js';
+
+type Item = Row<'items'>;
 
 const item = (id: string, over: Partial<Item> = {}): Item => ({
 	id,
-	user_id: 'u',
-	course_id: 'c',
-	kind: 'assignment',
+	user_id: 'u', workspace_id: 'w',
+	project_id: 'c',
 	title: id,
 	// 6pm local on Oct 14: must map to the same local date in any timezone
 	due_at: new Date(2026, 9, 14, 18, 0).toISOString(),
@@ -15,17 +16,15 @@ const item = (id: string, over: Partial<Item> = {}): Item => ({
 	notes: null,
 	done_at: null,
 	parent_id: null,
-	branch_id: null,
 	unblocked: false,
 	status: 'todo',
 	priority: 3,
-	labels: [],
 	created_at: '',
 	...over
 });
 const log = (item_id: string, minutes: number): Row<'logs'> => ({
 	id: crypto.randomUUID(),
-	user_id: 'u',
+	user_id: 'u', workspace_id: 'w',
 	item_id,
 	date: '2026-10-01',
 	minutes,
@@ -39,21 +38,39 @@ const rows = (over: Partial<Parameters<typeof buildPlanInput>[0]> = {}): Paramet
 	...over
 });
 
-test('remaining = estimate minus logged; finished and done items drop out', () => {
-	const input = buildPlanInput(
+test('the snapshot gives the engine each item with its logged minutes and its place in the tree', () => {
+	const snap = buildSnapshot(
 		rows({
+			projects: [{ id: 'c', parent_id: null }, { id: 'labs', parent_id: 'c' }],
 			items: [
 				item('a'),
-				item('fully-logged'),
-				item('over-logged', { est_minutes: 30 }),
-				item('done', { done_at: '2026-10-01T00:00:00Z' })
+				item('s', { parent_id: 'a', est_minutes: 30, done_at: '2026-10-01T00:00:00Z' }),
+				item('backlog', { due_at: null, project_id: null })
 			],
-			logs: [log('a', 45), log('a', 15), log('fully-logged', 120), log('over-logged', 90)]
-		}),
-		'2026-10-01'
+			logs: [log('a', 45), log('a', 15), log('s', 30)],
+			deps: [
+				{ item_id: 'a', project_id: null, on_item: 'backlog', on_project: null },
+				{ item_id: null, project_id: 'c', on_item: 'a', on_project: null }
+			],
+			labels: [{ id: 'x', key: 'exam' }],
+			itemLabels: [{ item_id: 'a', label_id: 'x', cascade: true }],
+			projectLabels: [{ project_id: 'c', label_id: 'x', cascade: false }]
+		})
 	);
-	expect(input.items).toEqual([
-		{ id: 'a', due: '2026-10-14', remaining: 60, difficulty: 3, kind: 'assignment', deps: [], unblocked: false }
+	expect(snap.projects).toEqual([{ id: 'c', parent_id: null }, { id: 'labs', parent_id: 'c' }]); // a sub-project keeps its place
+	expect(snap.items).toEqual([
+		{ id: 'a', project_id: 'c', parent_id: null, due: '2026-10-14', est: 120, logged: 60, done: false, difficulty: 3, unblocked: false },
+		{ id: 's', project_id: 'c', parent_id: 'a', due: '2026-10-14', est: 30, logged: 30, done: true, difficulty: 3, unblocked: false },
+		{ id: 'backlog', project_id: null, parent_id: null, due: null, est: 120, logged: 0, done: false, difficulty: 3, unblocked: false }
+	]);
+	expect(snap.deps).toEqual([
+		['a', 'backlog'],
+		['c', 'a']
+	]); // an item or a project waits; the engine tells them apart by id
+	expect(snap.labels).toEqual([{ id: 'x', key: 'exam' }]);
+	expect(snap.labelled).toEqual([
+		{ owner: 'a', label: 'x', cascade: true },
+		{ owner: 'c', label: 'x', cascade: false }
 	]);
 });
 
@@ -83,15 +100,6 @@ test('calendar busy time comes off the weekday hours, but a hand-set day wins', 
 	expect(input.overrides?.['2026-10-19']).toBe(0); // never below zero
 });
 
-test('pins pass through to the planner, except for finished items', () => {
-	const pin = (item_id: string, minutes: number): Row<'pins'> => ({ user_id: 'u', item_id, date: '2026-10-05', minutes, created_at: '' });
-	const input = buildPlanInput(
-		rows({ items: [item('a'), item('done', { done_at: 'now' })], pins: [pin('a', 45), pin('done', 60)] }),
-		'2026-10-01'
-	);
-	expect(input.pins).toEqual([{ item_id: 'a', date: '2026-10-05', minutes: 45 }]);
-});
-
 test("time logged today comes off today's capacity, never below zero", () => {
 	const today = '2026-10-01';
 	const withLogs = (minutes: number[]) =>
@@ -100,54 +108,10 @@ test("time logged today comes off today's capacity, never below zero", () => {
 	expect(withLogs([200]).overrides?.[today]).toBe(0);
 });
 
-test('a parent with subtasks is planned through its subtasks, which inherit its kind and waits', () => {
-	const dep = (item_id: string, depends_on: string): Row<'item_deps'> => ({ user_id: 'u', item_id, depends_on, created_at: '' });
-	const input = buildPlanInput(
-		rows({
-			items: [
-				item('midterm', { kind: 'exam', est_minutes: 180 }),
-				item('lec1', { parent_id: 'midterm', est_minutes: 60 }),
-				item('lec2', { parent_id: 'midterm', est_minutes: 120 }),
-				item('lab', { est_minutes: 90 }),
-				item('report', { est_minutes: 60 })
-			],
-			// the midterm waits on the lab; the report waits on the whole midterm
-			deps: [dep('midterm', 'lab'), dep('report', 'midterm')]
-		}),
-		'2026-10-01'
-	);
-	const byId = Object.fromEntries(input.items.map((i) => [i.id, i]));
-	expect(Object.keys(byId).sort()).toEqual(['lab', 'lec1', 'lec2', 'report']);
-	expect(byId.lec1.kind).toBe('exam');
-	expect(byId.lec2.kind).toBe('exam');
-	expect(byId.lec1.deps).toEqual(['lab']);
-	expect(byId.report.deps?.sort()).toEqual(['lec1', 'lec2']);
-	expect(byId.lab.deps).toEqual([]);
-});
-
-test('finished subtasks, unblocked parents and skips carry through', () => {
-	const input = buildPlanInput(
-		rows({
-			items: [
-				item('p', { unblocked: true }),
-				item('s1', { parent_id: 'p', done_at: '2026-10-01T00:00:00Z' }),
-				item('s2', { parent_id: 'p' })
-			],
-			skips: [
-				{ user_id: 'u', item_id: 's2', date: '2026-10-02' },
-				{ user_id: 'u', item_id: 's1', date: '2026-10-02' } // finished: dropped
-			]
-		}),
-		'2026-10-01'
-	);
-	expect(input.items.map((i) => [i.id, i.unblocked])).toEqual([['s2', true]]);
-	expect(input.skips).toEqual([{ item_id: 's2', date: '2026-10-02' }]);
-});
-
 // Ticking a row on Today logs it. The item used to come straight back on today (it still had
 // minutes left and today still had room), so it showed under Done and again as the first open row.
 test('an item worked on today is not planned again today, and its pin for today goes', () => {
-	const pin = (item_id: string, date: string): Row<'pins'> => ({ id: crypto.randomUUID(), user_id: 'u', item_id, date, minutes: 30, created_at: '' }) as Row<'pins'>;
+	const pin = (item_id: string, date: string): Row<'pins'> => ({ id: crypto.randomUUID(), user_id: 'u', workspace_id: 'w', item_id, date, minutes: 30, created_at: '' }) as Row<'pins'>;
 	const input = buildPlanInput(
 		rows({
 			items: [item('a'), item('b')],

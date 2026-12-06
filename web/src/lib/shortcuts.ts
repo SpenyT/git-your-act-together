@@ -8,6 +8,7 @@ export const GO: { key: string; href: string; label: () => string }[] = [
 	{ key: 't', href: '/timeline', label: m.nav_timeline },
 	{ key: 'b', href: '/board', label: m.nav_board },
 	{ key: 'i', href: '/import', label: m.nav_import },
+	{ key: 'o', href: '/organize', label: m.nav_organize },
 	{ key: ',', href: '/settings', label: m.nav_settings }
 ];
 

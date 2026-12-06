@@ -81,8 +81,19 @@ export const glide = { held: 0 };
  * screen, while the window is being resized, and (for size only) while a pointer resizes or drags a tile.
  */
 export function glideTiles(grid: HTMLElement, skip: HTMLElement | null, ms: number) {
+	const tiles = Array.from(grid.children) as HTMLElement[];
+	// A grid just put on the page has nothing to glide from. Measuring it now would force a style and layout
+	// pass in the middle of the page being built (~15-20 ms on Today); just after the first paint it is free.
+	if (!tiles.some((el) => last.has(el))) {
+		requestAnimationFrame(() =>
+			setTimeout(() => {
+				for (const el of tiles) if (el.isConnected && !last.has(el)) last.set(el, { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+			})
+		);
+		return;
+	}
 	const calm = !matchMedia('(prefers-reduced-motion: reduce)').matches && !ui.intro && performance.now() - resizedAt > 250;
-	for (const el of Array.from(grid.children) as HTMLElement[]) {
+	for (const el of tiles) {
 		const running = el.getAnimations().filter((a) => a.id === 'glide');
 		const drawn = { w: el.offsetWidth, h: el.offsetHeight }; // an earlier slide still shows in these
 		const shift = new DOMMatrixReadOnly(getComputedStyle(el).transform);

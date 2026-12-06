@@ -1,62 +1,55 @@
 <script lang="ts">
-	import { kindLabel } from '#lib/labels.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
-	import { data } from '#lib/state/data.svelte.js';
+	import { data, type LabelPick } from '#lib/state/data.svelte.js';
 	import { act, notify, ui } from '#lib/state/ui.svelte.js';
 	import { record } from '#lib/state/history.js';
 	import { addDays, fmtMinutes, localDate, MAX_DUE_DAYS } from '#lib/date.js';
-	import type { Kind } from '#lib/engine/index.js';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
+	import { projectOptions } from '#lib/projects.js';
+	import LabelPicker from './LabelPicker.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
-	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()];
 	const NEW = '__new';
-	const NEW_BRANCH = '__new_branch';
 
 	let dialog: HTMLDialogElement;
 	let title = $state('');
-	let courseId = $state('');
+	let projectId = $state('');
 	let code = $state('');
 	let name = $state('');
-	let kind = $state<Kind>('assignment');
+	let labels = $state<LabelPick[]>([]);
+	const exam = $derived(labels.some((p) => data.labelById.get(p.label_id)?.key === 'exam'));
 	let due = $state('');
 	let time = $state('23:59');
 	let hours = $state(2);
 	let difficulty = $state(3);
 	let notes = $state('');
 	let saving = $state(false);
-	// git-shaped extras: a branch (lane of work), what it waits on, and its subtasks
-	let branchId = $state('');
-	let branchName = $state('');
+	// git-shaped extras: what it waits on, and its sub-items
 	let waits = $state<string[]>([]);
 	let subTitle = $state('');
 	let subHours = $state(1);
 
-	const creating = $derived(courseId === NEW);
+	const creating = $derived(projectId === NEW);
 	// One sheet for both: empty to add, filled in to edit an existing item.
 	const item = $derived(ui.editing ? data.itemById.get(ui.editing) : undefined);
 	const open = $derived(ui.adding || !!item);
 	const logged = $derived(item ? (data.loggedByItem.get(item.id) ?? 0) : 0);
 	const kids = $derived(item ? data.items.filter((i) => i.parent_id === item.id) : []);
-	const isSubtask = $derived(!!item?.parent_id);
-	const branches = $derived(creating ? [] : data.branches.filter((b) => b.course_id === courseId));
+	// sub-items go three levels deep
+	const canSplit = $derived(!!item && !data.canNest(null, item.id));
 	/** What this item waits on: saved for an existing item, picked so far for a new one. */
-	const waitingOn = $derived(item ? data.deps.filter((d) => d.item_id === item.id).map((d) => d.depends_on) : waits);
-	/** What it could still wait on: open items, not itself or its own pieces, and nothing that would make a loop. */
-	const canWaitOn = $derived(
-		data.items.filter(
-			(i) =>
-				!i.done_at &&
-				!waitingOn.includes(i.id) &&
-				i.id !== item?.id &&
-				i.id !== item?.parent_id &&
-				i.parent_id !== item?.id &&
-				!(item && data.waitsOn(i.id, item.id))
-		)
-	);
-	const waitTitle = (id: string) => data.itemById.get(id)?.title ?? '';
+	const waitingOn = $derived(item ? data.waitsOf(item.id) : waits);
+	/** What it could still wait on: open items the engine allows (not itself or its own pieces, nothing that would make a loop). */
+	const canWaitOn = $derived.by(() => {
+		const refused = item ? data.ws.notWaitable(item.id) : null;
+		return data.items.filter((i) => !i.done_at && !waitingOn.includes(i.id) && !refused?.has(i.id));
+	});
+	/** And the projects it could wait on (all their unfinished work). */
+	const canWaitOnProjects = $derived(data.waitableProjects(item?.id ?? null, waitingOn, item ? null : projectId));
+	const waitTitle = (id: string) => data.nameOf(id);
 	const kidMinutes = (id: string) => data.itemById.get(id)?.est_minutes ?? 0;
 
 	function close() {
@@ -66,18 +59,17 @@
 
 	function reset() {
 		code = name = '';
-		branchName = subTitle = '';
+		subTitle = '';
 		subHours = 1;
 		waits = [];
-		branchId = item?.branch_id ?? '';
 		logHours = 1;
 		finishes = false;
 		if (item) {
 			const at = new Date(item.due_at);
 			title = item.title;
-			courseId = item.course_id ?? '';
+			projectId = item.project_id ?? '';
 			notes = item.notes ?? '';
-			kind = item.kind;
+			labels = data.ownLabels(item.id);
 			due = localDate(at);
 			time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 			hours = Math.round((item.est_minutes / 60) * 2) / 2 || 0.5;
@@ -88,8 +80,10 @@
 		ui.prefill = null;
 		title = p?.title ?? '';
 		notes = '';
-		courseId = p?.courseId ?? data.courses[0]?.id ?? NEW;
-		kind = p?.kind ?? 'assignment';
+		projectId = p?.projectId ?? data.projects[0]?.id ?? NEW;
+		// what the commit line also assumes when nothing else is said: an assignment
+		const k = data.builtin(p?.kind ?? 'assignment');
+		labels = k ? [{ label_id: k.id, cascade: true }] : [];
 		due = p?.due ?? addDays(data.today, 7);
 		time = '23:59';
 		hours = p?.minutes ? Math.round((p.minutes / 60) * 2) / 2 || 0.5 : 2;
@@ -106,10 +100,10 @@
 	function markDone() {
 		if (!item) return;
 		const { id, title: t } = item;
-		const at = new Date().toISOString();
-		void data.updateItem(id, { done_at: at });
+		const done = { done_at: new Date().toISOString() };
+		let undo = data.changeItem(id, done);
 		close();
-		act(m.item_marked_done_toast({ title: t }), { undo: () => data.updateItem(id, { done_at: null }), redo: () => data.updateItem(id, { done_at: at }) });
+		act(m.item_marked_done_toast({ title: t }), { undo: () => undo(), redo: () => (undo = data.changeItem(id, done)) });
 	}
 	// Log real study time: more than planned gets you ahead (the plan shrinks), and
 	// "this finishes it" closes the item even if it took less than estimated.
@@ -121,18 +115,18 @@
 		const minutes = Math.round(logHours * 60);
 		const day = data.today;
 		let logId = data.logWork(id, minutes, day);
-		const at = new Date().toISOString();
+		const done = { done_at: new Date().toISOString() };
 		const closes = finishes;
-		if (closes) void data.updateItem(id, { done_at: at });
+		let undo = closes ? data.changeItem(id, done) : () => {};
 		close();
 		act((closes ? m.item_logged_done_toast : m.item_logged_toast)({ time: fmtMinutes(minutes), title: t }), {
 			undo: () => {
 				void data.unlog(logId);
-				if (closes) void data.updateItem(id, { done_at: null });
+				undo();
 			},
 			redo: () => {
 				logId = data.logWork(id, minutes, day);
-				if (closes) void data.updateItem(id, { done_at: at });
+				if (closes) undo = data.changeItem(id, done);
 			}
 		});
 	}
@@ -173,38 +167,36 @@
 		e.preventDefault();
 		saving = true;
 		try {
-			let cid = courseId;
+			let cid = projectId;
 			if (creating) {
-				const existing = data.courses.find((c) => c.code.toLowerCase() === code.trim().toLowerCase());
+				const existing = data.projects.find((c) => c.code.toLowerCase() === code.trim().toLowerCase());
 				cid = existing?.id ?? crypto.randomUUID();
-				// The item references the course, so the course must be saved first.
-				if (!existing) await data.addCourses([{ id: cid, code: code.trim(), name: name.trim() || code.trim() }]);
+				// The item references the project, so the project must be saved first.
+				if (!existing) await data.addProjects([{ id: cid, code: code.trim(), name: name.trim() || code.trim() }]);
 				if (data.error) return;
 			}
-			const branch =
-				branchId === NEW_BRANCH && cid ? (branchName.trim() ? data.addBranch(cid, branchName) : null) : branches.some((b) => b.id === branchId) ? branchId : null;
 			const fields = {
-				course_id: cid || null,
-				kind,
+				project_id: cid || null,
 				title: title.trim(),
 				due_at: new Date(`${due}T${time || '23:59'}`).toISOString(),
 				// with subtasks the hours are theirs: the parent's total is kept in step by the store
 				est_minutes: item && kids.length ? item.est_minutes : Math.round(hours * 60),
 				difficulty,
-				notes: notes.trim() || null,
-				branch_id: branch
+				notes: notes.trim() || null
 			};
 			if (item) {
 				const { id } = item;
 				const was = Object.fromEntries(Object.keys(fields).map((k) => [k, item![k as keyof typeof fields]]));
 				void data.updateItem(id, fields);
+				if (JSON.stringify(labels) !== JSON.stringify(data.ownLabels(id))) void data.setLabels({ item: id }, labels);
 				// quiet: no toast for what the sheet itself just showed, but Ctrl+Z takes it back
 				record({ label: m.item_edited_label({ title: fields.title }), undo: () => data.updateItem(id, was), redo: () => data.updateItem(id, fields) });
 			} else {
 				const id = crypto.randomUUID();
 				const after = [...waits];
+				const picks = [...labels];
 				const make = () => {
-					void data.addItems([{ ...fields, id }]);
+					void data.addItems([{ ...fields, id, labels: picks }]);
 					for (const w of after) void data.addDep(id, w);
 				};
 				make();
@@ -254,56 +246,33 @@
 
 		<div class="two">
 			<label class="field" class:wide={!creating}>
-				<span class="label">{m.item_course()}</span>
+				<span class="label">{m.item_project()}</span>
 				<Select
-					bind:value={courseId}
-					ariaLabel={m.item_course()}
-					options={[{ value: '', label: m.course_none() }, ...data.courses.map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]}
+					bind:value={projectId}
+					ariaLabel={m.item_project()}
+					options={[{ value: '', label: m.project_none() }, ...projectOptions(data.projects, projectId), { value: NEW, label: m.item_new_project() }]}
 				/>
 			</label>
 			{#if creating}
 				<label class="field">
-					<span class="label">{m.item_course_code()}</span>
+					<span class="label">{m.item_project_code()}</span>
 					<input class="input" bind:value={code} required maxlength="24" placeholder="MATH 221" autocomplete="off" />
 				</label>
 				<label class="field wide">
-					<span class="label">{m.item_course_name()} <em>{m.item_optional()}</em></span>
-					<input class="input" bind:value={name} maxlength="80" placeholder={m.item_course_name_placeholder()} autocomplete="off" />
+					<span class="label">{m.item_project_name()} <em>{m.item_optional()}</em></span>
+					<input class="input" bind:value={name} maxlength="80" placeholder={m.item_project_name_placeholder()} autocomplete="off" />
 				</label>
 			{/if}
 		</div>
 
-		{#if !creating && courseId}
-			<div class="two">
-				<label class="field" class:wide={branchId !== NEW_BRANCH}>
-					<span class="label">{m.item_branch()}</span>
-					<Select
-						bind:value={branchId}
-						ariaLabel={m.item_branch()}
-						options={[{ value: '', label: m.item_branch_main() }, ...branches.map((b) => ({ value: b.id, label: b.name })), { value: NEW_BRANCH, label: m.item_branch_new() }]}
-					/>
-				</label>
-				{#if branchId === NEW_BRANCH}
-					<label class="field">
-						<span class="label">{m.item_branch_name()}</span>
-						<input class="input" bind:value={branchName} required maxlength="40" autocomplete="off" />
-					</label>
-				{/if}
-			</div>
-		{/if}
-
-		<fieldset class="field">
-			<legend class="label">{m.item_kind()}</legend>
-			<div class="seg">
-				{#each KINDS as k (k)}
-					<label><input type="radio" name="kind" value={k} bind:group={kind} /><span>{kindLabel(k)}</span></label>
-				{/each}
-			</div>
-		</fieldset>
+		<div class="field">
+			<span class="label">{m.ticket_labels()}</span>
+			<LabelPicker bind:value={labels} />
+		</div>
 
 		<div class="two">
 			<label class="field">
-				<span class="label">{kind === 'exam' ? m.item_exam_date() : m.item_due_date()}</span>
+				<span class="label">{exam ? m.item_exam_date() : m.item_due_date()}</span>
 				<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} max={addDays(data.today, MAX_DUE_DAYS)} />
 			</label>
 			<label class="field">
@@ -326,7 +295,7 @@
 				<legend class="label">{m.item_difficulty({ level: LEVELS[difficulty - 1] })}</legend>
 				<div class="levels">
 					{#each LEVELS as l, i (l)}
-						<label title={l}><input type="radio" name="difficulty" value={i + 1} bind:group={difficulty} aria-label={l} /><i class:on={i < difficulty}></i></label>
+						<Tooltip text={l}><label><input type="radio" name="difficulty" value={i + 1} bind:group={difficulty} aria-label={l} /><i class:on={i < difficulty}></i></label></Tooltip>
 					{/each}
 				</div>
 			</fieldset>
@@ -346,12 +315,16 @@
 			{:else}
 				<p class="hint-text">{m.item_waits_none()}</p>
 			{/if}
-			{#if canWaitOn.length}
+			{#if canWaitOn.length || canWaitOnProjects.length}
 				<Select
 					value=""
 					ariaLabel={m.item_waits_add()}
 					onchange={wait}
-					options={[{ value: '', label: m.item_waits_add(), disabled: true }, ...canWaitOn.map((c) => ({ value: c.id, label: c.title, course: data.courseById.get(c.course_id) }))]}
+					options={[
+						{ value: '', label: m.item_waits_add(), disabled: true },
+						...canWaitOn.map((c) => ({ value: c.id, label: c.title, project: data.projectById.get(c.project_id), group: m.wait_group_items() })),
+						...canWaitOnProjects.map(({ project: p, depth }) => ({ value: p.id, label: p.name, project: p, depth, group: m.wait_group_projects() }))
+					]}
 				/>
 			{/if}
 			{#if item && waitingOn.length}
@@ -360,7 +333,7 @@
 			{/if}
 		</fieldset>
 
-		{#if item && !isSubtask}
+		{#if item && canSplit}
 			<fieldset class="field">
 				<legend class="label">{m.item_subtasks()}</legend>
 				<p class="hint-text">{m.item_subtasks_help()}</p>
@@ -561,50 +534,11 @@
 		resize: vertical;
 	}
 
-	/* segmented kind picker */
-	.seg {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		padding: 3px;
-		border: 1px solid var(--line);
-		border-radius: 9px;
-		background: var(--bg);
-	}
-	.seg label {
-		flex: 1 1 auto;
-	}
-	.seg input,
 	.levels input {
 		position: absolute;
 		opacity: 0;
 		pointer-events: none;
 	}
-	.seg span {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		height: 30px;
-		padding: 0 10px;
-		border-radius: 6px;
-		color: var(--muted);
-		font-size: 13px;
-		font-weight: 500;
-		text-transform: capitalize;
-		cursor: pointer;
-		transition:
-			background-color 0.15s ease-out,
-			color 0.15s ease-out;
-	}
-	.seg span:hover {
-		color: var(--text);
-	}
-	.seg input:checked + span {
-		background: var(--raised);
-		color: var(--text);
-		box-shadow: inset 0 0 0 1px var(--line-strong);
-	}
-	.seg input:focus-visible + span,
 	.levels input:focus-visible + i {
 		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;

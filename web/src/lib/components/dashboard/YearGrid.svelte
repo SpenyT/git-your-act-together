@@ -5,12 +5,13 @@
 	import { yearActivity } from '#lib/metrics.js';
 	import { dayMonth, fmtMinutes, monthName } from '#lib/date.js';
 	import Icon from '../Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const thisYear = $derived(Number(data.today.slice(0, 4)));
 	let picked = $state<number>();
 	const year = $derived(picked ?? thisYear);
 
-	const logs = $derived(data.logs.filter((l) => filters.visible(data.itemById.get(l.item_id)?.course_id)));
+	const logs = $derived(data.logs.filter((l) => filters.visible(data.itemById.get(l.item_id)?.project_id)));
 	const first = $derived(Math.min(thisYear, ...logs.map((l) => Number(l.date.slice(0, 4)))));
 	const a = $derived(yearActivity(logs, year, data.today));
 	// A month's name goes over the first week that holds its first days.
@@ -33,16 +34,17 @@
 		</span>
 	</div>
 
-	<div class="map" role="img" aria-label={m.year_grid({ year })}>
+	<div class="map" role="group" aria-label={m.year_grid({ year })}>
 		<div class="months" style="--n: {a.weeks.length}" aria-hidden="true">
 			{#each months as name, i (i)}<span>{name}</span>{/each}
 		</div>
+		<Tooltip cells="[data-tip]" cols={7}>
 		<div class="weeks" style="--n: {a.weeks.length}">
 			{#each a.weeks as week, i (i)}
 				<div class="week">
 					{#each week as c, j (j)}
 						{#if c}
-							<i class="lv{c.level}" class:future={c.date > data.today} title={m.year_day({ day: dayMonth(c.date), time: fmtMinutes(c.minutes) })}></i>
+							<i class="lv{c.level}" class:future={c.date > data.today} data-tip={m.year_day({ day: dayMonth(c.date), time: fmtMinutes(c.minutes) })}></i>
 						{:else}
 							<i class="void"></i>
 						{/if}
@@ -50,6 +52,7 @@
 				</div>
 			{/each}
 		</div>
+		</Tooltip>
 	</div>
 
 	<p class="foot num">

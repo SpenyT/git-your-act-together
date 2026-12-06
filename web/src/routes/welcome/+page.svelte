@@ -181,7 +181,7 @@
 			</div>
 		</div>
 
-		<a class="cue" class:drip href="#how" aria-label={m.land_scroll()} title={m.land_scroll()} onclick={nudge}>
+		<a class="cue" class:drip href="#how" aria-label={m.land_scroll()} onclick={nudge}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
 		</a>
 	</main>

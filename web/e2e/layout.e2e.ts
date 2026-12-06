@@ -1,6 +1,6 @@
 import { test, expect, addFirstItem } from './fixtures.js';
 import type { Page } from '@playwright/test';
-import { CARD_IDS, shape } from '../src/lib/components/dashboard/cards.js';
+import { CARD_IDS, defaults, shape, visible } from '../src/lib/components/dashboard/cards.js';
 
 const order = (page: Page) => page.locator('[data-card]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.card));
 // [columns, rows] as "span N". The grid's rows are 8px, and a card row is 7 of them (a 40px row and a 16px gap).
@@ -83,15 +83,15 @@ test('dragging a card by its handle reorders the page, and Ctrl+Z puts it back',
 	await expect.poll(() => order(page)).toEqual(start);
 });
 
-test('Reset puts the default layout back, and Esc leaves edit mode', async ({ signedIn: page }) => {
-	const start = await order(page);
+test('Reset puts the default layout back (the short one), and Esc leaves edit mode', async ({ signedIn: page }) => {
+	await expect(page.locator('[data-card="year"]')).toBeVisible(); // these tests begin with every card on
 	await edit(page);
-	await page.getByRole('button', { name: 'Remove Courses' }).click();
+	await page.getByRole('button', { name: 'Remove Projects' }).click();
 	await page.getByRole('group', { name: /^Study year/ }).focus();
 	await page.keyboard.press('Shift+ArrowDown'); // year can only be 4-6 rows
 	await page.getByRole('region', { name: 'Arranging Today' }).getByRole('button', { name: 'Reset' }).click();
-	expect(await order(page)).toEqual(start);
-	expect(await span(page, 'year')).toEqual(['span 5', 'span 4']);
+	expect(await order(page)).toEqual(visible(defaults('desktop')).map((s) => s.id));
+	await expect(page.locator('[data-card="year"]')).toHaveCount(0); // the year map starts off
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('region', { name: 'Arranging Today' })).toHaveCount(0);
 });
@@ -133,7 +133,7 @@ test('with every card removed Today says so, and "git back to it" brings them al
 	await done(page);
 	await expect(page.getByText("I see you're running away from your problems.")).toBeVisible();
 	await page.getByRole('button', { name: 'git back to it' }).click();
-	await expect(page.locator('[data-card]')).toHaveCount(CARD_IDS.length);
+	await expect(page.locator('[data-card]')).toHaveCount(visible(defaults('desktop')).length);
 	await expect(page.getByText('running away')).toHaveCount(0);
 });
 
@@ -307,3 +307,16 @@ test('the page offers no edit tools until asked, and leaving edit mode takes the
 	await expect(page.locator('[data-card] .chrome')).toHaveCount(0);
 });
 
+
+test('with every card on, none spills past its tile at the widths between a laptop and a desktop', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await expect(page.locator('[data-card]')).toHaveCount(CARD_IDS.length); // these tests begin with every card on
+	for (const width of [1100, 1280, 1366, 1440]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.waitForTimeout(300);
+		const spilled = await page.evaluate(() =>
+			[...document.querySelectorAll<HTMLElement>('[data-card]')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.dataset.card)
+		);
+		expect(spilled, `at ${width}px`).toEqual([]);
+	}
+});

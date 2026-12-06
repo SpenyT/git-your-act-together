@@ -12,9 +12,17 @@ export const MAX_DUE_DAYS = 1096;
 import { daysBetween, parseDay } from './date-core.js';
 export { addDays, daysBetween, localDate, parseDay } from './date-core.js';
 
-const fmt = (s: string, o: Intl.DateTimeFormatOptions) => parseDay(s).toLocaleDateString(getLocale(), o);
+// One formatter per locale and options: building one per call was most of a busy board's render.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function fmt(s: string, o: Intl.DateTimeFormatOptions) {
+	const key = getLocale() + JSON.stringify(o);
+	let f = formatters.get(key);
+	if (!f) formatters.set(key, (f = new Intl.DateTimeFormat(getLocale(), o)));
+	return f.format(parseDay(s));
+}
 export const shortWeekday = (s: string) => fmt(s, { weekday: 'short' });
 export const longWeekday = (s: string) => fmt(s, { weekday: 'long' });
+export const narrowWeekday = (s: string) => fmt(s, { weekday: 'narrow' });
 export const dayMonth = (s: string) => fmt(s, { day: 'numeric', month: 'short' });
 export const monthName = (s: string) => fmt(s, { month: 'short' });
 
