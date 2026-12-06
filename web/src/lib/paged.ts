@@ -10,24 +10,15 @@ type Page<T, E> = { data: T[] | null; error: E | null; count: number | null };
  */
 export async function paged<T, E>(page: (from: number, to: number, count: boolean) => PromiseLike<Page<T, E>>): Promise<{ data: T[]; error: E | null }> {
 	const first = await page(0, BATCH - 1, true);
-	if (first.error) return { data: [], error: first.error };
-	const data = [...(first.data ?? [])];
-	if (data.length < BATCH) return { data, error: null };
-
-	const starts = [];
-	for (let from = BATCH; from < (first.count ?? 0); from += BATCH) starts.push(from);
-	let last = data.length;
-	for (const r of await Promise.all(starts.map((from) => page(from, from + BATCH - 1, false)))) {
-		if (r.error) return { data, error: r.error };
-		for (const row of r.data ?? []) data.push(row);
-		last = r.data?.length ?? 0;
-	}
+	const rest = [];
+	for (let from = BATCH; from < (first.count ?? 0); from += BATCH) rest.push(page(from, from + BATCH - 1, false));
+	const pages = [first, ...(await Promise.all(rest))];
 	// rows added after the count: read on until a batch comes back short
-	for (let from = BATCH * (starts.length + 1); last === BATCH; from += BATCH) {
-		const r = await page(from, from + BATCH - 1, false);
-		if (r.error) return { data, error: r.error };
-		for (const row of r.data ?? []) data.push(row);
-		last = r.data?.length ?? 0;
+	let last = pages.at(-1)!;
+	while (!last.error && last.data?.length === BATCH) {
+		last = await page(pages.length * BATCH, (pages.length + 1) * BATCH - 1, false);
+		pages.push(last);
 	}
-	return { data, error: null };
+	const error = pages.find((p) => p.error)?.error ?? null;
+	return { data: error ? [] : pages.flatMap((p) => p.data ?? []), error };
 }
