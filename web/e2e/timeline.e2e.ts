@@ -446,3 +446,30 @@ test('clicking a bar selects it and lists its tasks by day; clicking it again un
 	await expect(pop).toBeHidden();
 	await expect(page.locator('.line.sel')).toHaveCount(0);
 });
+
+test('the day header and the project header stay in view while the chart scrolls down', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1280, height: 560 });
+	await addFirstItem(page, 'Warm-up');
+	for (let n = 1; n <= 9; n++) {
+		await line(page).fill(`"Chapter ${n}" 1h dec ${12 + n} @test101`);
+		await line(page).press('Enter');
+		await expect(page.getByRole('complementary', { name: 'git log' })).toContainText(`add: Chapter ${n}`);
+	}
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await expect(page.locator('.label', { hasText: 'Chapter 9' })).toBeVisible();
+	await page.waitForTimeout(1200);
+
+	const scroller = page.locator('.scroller');
+	const head = page.locator('.scale');
+	const project = page.locator('.project-label').first();
+	const row = page.locator('.label', { hasText: 'Chapter 5' });
+	const before = { head: (await head.boundingBox())!.y, project: (await project.boundingBox())!.y, row: (await row.boundingBox())!.y };
+	await scroller.evaluate((e) => e.scrollBy(0, 200));
+	await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(100);
+	// the chart scrolled under them: the rows moved up, the day header did not, and the project header stuck under it
+	expect((await row.boundingBox())!.y).toBeLessThan(before.row - 100);
+	expect(Math.abs((await head.boundingBox())!.y - before.head)).toBeLessThan(1.5);
+	const stuck = (await project.boundingBox())!.y;
+	const headBottom = (await head.boundingBox())!.y + (await head.boundingBox())!.height;
+	expect(Math.abs(stuck - headBottom)).toBeLessThan(1.5);
+});
