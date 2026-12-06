@@ -159,6 +159,7 @@
 	"commit_log_empty": "No commits yet. Add something and it shows up here.",
 	"fold_more": "View more",
 	"fold_less": "View less",
+	"fold_rest": "+ {count} more",
 	"commit_formats": "Formats",
 	"commit_easy": "Easy",
 	"commit_git": "Git",

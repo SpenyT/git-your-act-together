@@ -159,6 +159,7 @@
 	"commit_log_empty": "Aucune modification pour l’instant. Ajoutez quelque chose et elle apparaît ici.",
 	"fold_more": "Voir plus",
 	"fold_less": "Voir moins",
+	"fold_rest": "et {count} autres",
 	"commit_formats": "Formats",
 	"commit_easy": "Simple",
 	"commit_git": "Git",

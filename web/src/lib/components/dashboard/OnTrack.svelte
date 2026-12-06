@@ -11,15 +11,19 @@
 	import Tooltip from '#lib/components/Tooltip.svelte';
 	import Fold from './Fold.svelte';
 
+	// What is drawn: every row has a runway of tooltip cells, so a busy account (hundreds of tickets) draws the
+	// nearest deadlines and counts the rest. The counts above and the shared day scale still use every row.
+	const LIMIT = 12;
 	const today = $derived(data.today);
 	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const rows = $derived(
 		forecast(scopePlan(data.plan, projectOf), data.items.filter((i) => filters.visible(i.project_id)), data.logs, today, (id) => data.isExam(id))
 	);
+	const shown = $derived(rows.slice(0, LIMIT));
 	const count = (s: Forecast['status']) => rows.filter((r) => r.status === s).length;
 	// Every runway shares one day scale, so a deadline 2 days out is visibly shorter than one 2 weeks out.
 	const cells = (f: Forecast) => f.days.length + (f.short ? 1 : 0);
-	const span = $derived(Math.max(1, ...rows.map(cells)));
+	const span = $derived(Math.max(1, ...shown.map(cells)));
 
 	const STATUS = {
 		'on-track': { label: m.track_status_on_track, text: (f: Forecast) => m.track_spare({ time: fmtMinutes(f.free) }) },
@@ -50,7 +54,7 @@
 		</p>
 		<Fold>
 		<ul class="rows">
-			{#each rows as f, i (f.item.id)}
+			{#each shown as f, i (f.item.id)}
 				{@const due = localDate(f.item.due_at)}
 				{@const project = data.projectById.get(f.item.project_id)}
 				{@const ink = project ? projectColor(project.color) : 'var(--text)'}
@@ -101,6 +105,7 @@
 				</li>
 			{/each}
 		</ul>
+		{#if rows.length > LIMIT}<p class="rest">{m.fold_rest({ count: rows.length - LIMIT })}</p>{/if}
 		</Fold>
 	{:else}
 		<p class="none">{filters.ids.length ? m.track_none_filtered() : m.track_none()}</p>
@@ -342,6 +347,12 @@
 		}
 	}
 
+	.rest {
+		margin: 8px 0 0;
+		font-size: 12.5px;
+		color: var(--faint);
+		text-align: center;
+	}
 	.none {
 		margin: 0;
 		color: var(--muted);
