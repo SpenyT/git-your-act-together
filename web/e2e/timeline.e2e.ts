@@ -21,13 +21,19 @@ test('the timeline draws waits as a hatched bar, opens a day from a node, and mo
 	await expect(page.locator('.edges')).toHaveCount(0);
 	await expect(page.locator('.track.waiting .wait')).toHaveCount(2);
 
-	// a node opens its day: what's planned, and how full it is
+	// a day number opens its day: what's planned, grouped by project, and how full it is; a node opens the tasks it stands for
 	const warm = page.locator('[data-line]').filter({ has: page.locator('button.st') }).first();
 	const node = warm.locator('button.st').first();
+	await page.locator('.scale button.day').first().click();
+	const day = page.locator('.daypop:not(.nodepop)');
+	await expect(day).toBeVisible();
+	await expect(day).toContainText('planned');
+	await expect(day.locator('.grp').first()).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(day).toBeHidden();
 	await node.click();
-	const pop = page.locator('.daypop');
+	const pop = page.locator('.nodepop');
 	await expect(pop).toBeVisible();
-	await expect(pop).toContainText('planned');
 	await expect(pop).toContainText('Warm-up');
 	await page.keyboard.press('Escape');
 	await expect(pop).toBeHidden();
@@ -273,4 +279,40 @@ test('a waiting route cannot be dragged before what it waits on ends: it stretch
 	await d.release();
 	// nothing invalid is saved: it dropped on the first allowed day or stayed
 	await expect.poll(async () => Math.min(...(await nodes(page, 'Lab 6')))).toBeGreaterThanOrEqual(first);
+});
+
+test('a task pulled out of a node moves alone, as wax that divides and merges, and the nodes come back once', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Midterm 2" exam 6h dec 20');
+	await line(page).press('Enter');
+	await line(page).fill('"Lecture 7" 2h in "Midterm 2"');
+	await line(page).press('Enter');
+	await line(page).fill('"Lecture 8" 2h in "Midterm 2"');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lecture 8');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const parent = await nodes(page, 'Midterm 2:');
+	const at = parent[parent.length - 1];
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	await node(page, 'Midterm 2:', at).scrollIntoViewIfNeeded();
+	const nbox = (await node(page, 'Midterm 2:', at).boundingBox())!;
+	await node(page, 'Midterm 2:', at).click();
+	const pop = page.locator('.nodepop');
+	await expect(pop).toBeVisible();
+	const row = pop.locator('li.peel').first();
+	const rbox = (await row.boundingBox())!;
+	const pins = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	await page.mouse.move(rbox.x + 30, rbox.y + rbox.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(nbox.x + nbox.width / 2 - day / 2, nbox.y + nbox.height / 2, { steps: 8 });
+	await expect(page.locator('svg.lava')).toHaveCount(1); // the wax is drawn, and the real nodes step aside
+	await expect(page.locator('.track.lava button.st').first()).toBeHidden();
+	await page.mouse.move(nbox.x + nbox.width / 2 - day, nbox.y + nbox.height / 2, { steps: 8 });
+	await page.mouse.up();
+	expect((await pins).ok()).toBe(true);
+	await expect(page.getByRole('status')).toContainText('Moved');
+	await expect(page.locator('svg.lava')).toHaveCount(0); // it ends, and the nodes are back
+	await expect(page.locator('.track.lava')).toHaveCount(0);
 });

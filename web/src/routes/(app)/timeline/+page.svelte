@@ -8,6 +8,7 @@
 	import { act, ui, warn } from '#lib/state/ui.svelte.js';
 	import { canPin } from '#lib/calendar.js';
 	import { elastic, firstAllowed, squeeze, waitEnd } from '#lib/timeline.js';
+	import { lava as startLava, type Lava } from '#lib/lava.js';
 	import { tick } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
@@ -296,10 +297,35 @@
 		pop?.showPopover();
 	}
 	const closePop = () => pop?.hidePopover();
-	function click(e: MouseEvent, s: Station) {
-		if (afterDrag) afterDrag = false;
-		else openDay(e.currentTarget as HTMLElement, s.i);
+	// a node opens the list of the tasks it stands for; each can be pulled out of it along the route
+	let npop = $state<HTMLElement>();
+	let nodeOf = $state<{ it: Line; i: number } | null>(null);
+	let nodeAt = $state({ x: 0, y: 0 });
+	const nodeTasks = $derived(nodeOf ? sessionsOn(nodeOf.it, nodeOf.i, '') : []);
+	function click(e: MouseEvent, it: Line, s: Station) {
+		if (afterDrag) {
+			afterDrag = false;
+			return;
+		}
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		nodeOf = { it, i: s.i };
+		nodeAt = { x: Math.max(8, Math.min(r.left - 8, innerWidth - 340)), y: Math.min(r.bottom + 10, innerHeight - 260) };
+		npop?.showPopover();
 	}
+	const closePops = () => [npop, pop].forEach((p) => p?.matches(':popover-open') && p.hidePopover());
+	/** Each open item's line (its own route), to find the route a day's task belongs to. */
+	const lineOf = $derived(new Map(rows.flatMap((r) => r.items.map((l) => [l.item.id, l] as const))));
+	/** The route a task is drawn on: its own, or its parent's summary. */
+	const routeOf = (id: string) => lineOf.get(id) ?? lineOf.get(data.itemById.get(id)?.parent_id ?? '');
+	/** The day's tasks grouped by project. */
+	const dayGroups = $derived.by(() => {
+		const by = new Map<string, NonNullable<typeof popPlan>['chunks']>();
+		for (const c of popPlan?.chunks ?? []) {
+			const pid = data.itemById.get(c.item_id)?.project_id ?? '';
+			(by.get(pid) ?? by.set(pid, []).get(pid)!).push(c);
+		}
+		return [...by];
+	});
 	// ---- Moving work to another day: by dragging a node, with the arrow keys, or from the day's popover ----
 	interface Move {
 		id: string;
@@ -317,16 +343,22 @@
 	 * Move sessions to another day and pin them there. One step to undo, whatever the number of
 	 * items. Refused before today and after the last day the work can happen (the calendar's rule).
 	 */
+	/** Why these moves can't happen, or null: not before today, not after the last day the work can happen. */
+	function refusal(moves: Move[]): string | null {
+		const to = moves[0].to;
+		if (to < today) return m.tl_move_before_today();
+		if (moves.some((x) => !canPin(data.itemById.get(x.id)!, to, today, data.isExam(x.id)))) return m.tl_move_past_due();
+		return null;
+	}
 	function move(moves: Move[], title: string): boolean {
 		if (!moves.length) return false;
-		const to = moves[0].to;
-		if (to < today) return refuse(m.tl_move_before_today());
-		if (moves.some((x) => !canPin(data.itemById.get(x.id)!, to, today, data.isExam(x.id)))) return refuse(m.tl_move_past_due());
+		const no = refusal(moves);
+		if (no) return refuse(no);
 		const ids = [...new Set(moves.map((x) => x.id))];
 		const before = data.placement(ids);
 		for (const x of moves) void data.pinSession(x.id, x.from, x.to, x.minutes, x.pinned);
 		const after = data.placement(ids);
-		act(m.tl_moved_toast({ title, date: dayMonth(to) }), { undo: () => data.setPlacement(before), redo: () => data.setPlacement(after) });
+		act(m.tl_moved_toast({ title, date: dayMonth(moves[0].to) }), { undo: () => data.setPlacement(before), redo: () => data.setPlacement(after) });
 		return true;
 	}
 	/** What a node stands for on day `i`: its item's session, or for a parent each subtask's. */
@@ -343,24 +375,15 @@
 		if (item) move([{ id: itemId, from: date, to: addDays(date, by), minutes, pinned }], label(item));
 	}
 
-	// ---- Drag a node to another day ----
-	let drag = $state<{ it: Line; from: number; x0: number; dx: number; moved: boolean } | null>(null);
+	// ---- Drag a node to another day: the wax follows the pointer and merges where it lands ----
+	const STRETCH = 0.9; // an elastic stop never gives more than this many days
+	let drag = $state<{ it: Line; s: Station; from: number; x0: number; dx: number; moved: boolean; track: HTMLElement | null } | null>(null);
 	const dayWidth = () => (tl ? parseFloat(getComputedStyle(tl).getPropertyValue('--day')) || 42 : 42);
-	/** A drag ends in a click too; that one must not open the day. */
+	/** A drag ends in a click too; that one must not open the node. */
 	let afterDrag = false;
-	function down(e: PointerEvent, it: Line, s: Station) {
-		afterDrag = false;
-		if (e.button !== 0) return;
-		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-		drag = { it, from: s.i, x0: e.clientX, dx: 0, moved: false };
-	}
-	function dragMove(e: PointerEvent) {
-		if (!drag) return;
-		drag.dx = e.clientX - drag.x0;
-		if (Math.abs(drag.dx) > 5) drag.moved = true;
-	}
-	/** How far a dragged node shows: it follows the pointer, but before the first day its requirements allow it pulls like an elastic (it never gets 0.9 of a day past it). */
-	const STRETCH = 0.9;
+	/** A node's radius, border included: the same sizes the CSS gives `.st`. */
+	const ball = (minutes: number) => (8 + (Math.min(minutes, 120) / 120) * 8) / 2;
+	/** Where a pointer `dx` px from day `from` is drawn: it follows, but before the first day its requirements allow it pulls like an elastic. */
 	function pull(it: Line, from: number, dx: number) {
 		if (!it.blocked) return dx;
 		const day = dayWidth();
@@ -368,23 +391,140 @@
 		return dx >= limit ? dx : limit - elastic(limit - dx, STRETCH * day, 0.7);
 	}
 	/** The first and last node pulled inward fold the sessions they pass onto their new day; days before what it waits on are off limits. */
-	function dragTo(it: Line, from: number, by: number): boolean {
+	function planDrag(it: Line, from: number, by: number): { moves: Move[]; to: number } | null {
 		const to = it.blocked ? Math.max(from + by, firstAllowed(it.waitUntil)) : from + by;
-		if (to === from) return false;
+		if (to === from) return null;
 		const moving = squeeze(it.st.map((s) => s.i), from, to);
-		return move(moving.flatMap((i) => sessionsOn(it, i, addDays(today, to))), label(it.item));
+		return { moves: moving.flatMap((i) => sessionsOn(it, i, addDays(today, to))), to };
 	}
-	/** A node whose drop was refused springs back to where it was instead of snapping. */
+	// the wax: while it runs the route's real nodes step aside, and they come back in the frame after the data has moved (nothing glides twice)
+	let wax: Lava | undefined;
+	function waxOn(track: HTMLElement, it: Line, i: number, minutes: number, split: boolean, taskMin = minutes) {
+		const day = dayWidth();
+		const at = day * (i + 0.5);
+		track.classList.add('lava');
+		wax = startLava(track, {
+			day,
+			others: it.st.filter((s) => s.i !== i).map((s) => ({ x: day * (s.i + 0.5), r: ball(s.minutes) })),
+			src: split ? { x: at, r: ball(minutes), to: ball(minutes) * (1 - 0.3 * (taskMin / minutes)) } : undefined,
+			mov: split ? { x: at, r: ball(taskMin), from: 2 } : { x: at, r: ball(minutes) }
+		});
+	}
+	async function waxOff(track: HTMLElement) {
+		wax = undefined;
+		await tick();
+		requestAnimationFrame(() => track.classList.remove('lava'));
+	}
+	function waxStop() {
+		wax?.stop();
+		wax = undefined;
+		tl?.querySelectorAll('.track.lava').forEach((t) => t.classList.remove('lava'));
+	}
+	/** A refused or empty drop of a plain node springs back instead of snapping (only when no wax was running). */
 	let spring = $state<string | null>(null);
+	function down(e: PointerEvent, it: Line, s: Station) {
+		afterDrag = false;
+		if (e.button !== 0) return;
+		const node = e.currentTarget as HTMLElement;
+		node.setPointerCapture(e.pointerId);
+		drag = { it, s, from: s.i, x0: e.clientX, dx: 0, moved: false, track: node.closest('.track') };
+	}
+	function dragMove(e: PointerEvent) {
+		if (!drag) return;
+		drag.dx = e.clientX - drag.x0;
+		if (Math.abs(drag.dx) > 5) drag.moved = true;
+		if (!drag.moved || prefersReducedMotion.current || !drag.track) return;
+		if (!wax) waxOn(drag.track, drag.it, drag.from, drag.s.minutes, false);
+		wax?.to(dayWidth() * (drag.from + 0.5) + pull(drag.it, drag.from, drag.dx));
+	}
 	function up() {
 		const d = drag;
 		drag = null;
-		if (!d?.moved) return; // a plain click opens the day (onclick)
+		if (!d?.moved) return; // a plain click opens the node (onclick)
 		afterDrag = true;
 		const by = Math.round(d.dx / dayWidth());
-		if (by && dragTo(d.it, d.from, by)) return;
-		spring = d.it.item.id + ':' + d.from;
-		setTimeout(() => (spring = null), 500);
+		const plan = by ? planDrag(d.it, d.from, by) : null;
+		const bad = plan ? refusal(plan.moves) : null;
+		const run = () => {
+			if (plan && !bad) move(plan.moves, label(d.it.item));
+			else if (bad) warn(bad);
+		};
+		if (wax && d.track) {
+			const track = d.track;
+			wax.settle(dayWidth() * ((plan && !bad ? plan.to : d.from) + 0.5), () => {
+				run();
+				void waxOff(track);
+			});
+			return;
+		}
+		run();
+		if (!plan || bad) {
+			spring = d.it.item.id + ':' + d.from;
+			setTimeout(() => (spring = null), 500);
+		}
+	}
+	function cancelDrag() {
+		drag = null;
+		waxStop();
+	}
+
+	// ---- A task pulled out of a node (or out of a day's list) along its route: the node divides, and the new one merges where it lands ----
+	function peelDown(e: PointerEvent, task: { id: string; minutes: number; pinned: boolean }, it: Line, i: number) {
+		const track = tl?.querySelector<HTMLElement>(`[data-line="${it.item.id}"]`);
+		if (e.button !== 0 || !track) return;
+		const day = dayWidth();
+		const here = sessionsOn(it, i, '');
+		const single = here.length === 1; // alone in its node: the node itself moves
+		const total = here.reduce((n, x) => n + x.minutes, 0);
+		const [x0, y0] = [e.clientX, e.clientY];
+		let target = i;
+		let started = false;
+		const mv = (ev: PointerEvent) => {
+			if (!started) {
+				if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+				started = true;
+				closePops();
+				if (!prefersReducedMotion.current) waxOn(track, it, i, total, !single, task.minutes);
+			}
+			const raw = Math.max(0, Math.min(span - 1, (ev.clientX - track.getBoundingClientRect().left) / day - 0.5)); // sideways only
+			const limit = it.blocked ? firstAllowed(it.waitUntil) : 0;
+			const shown = raw >= limit ? raw : limit - elastic((limit - raw) * day, STRETCH * day, 0.7) / day;
+			target = Math.max(limit, Math.round(raw));
+			wax?.to(day * (shown + 0.5));
+		};
+		const end = () => {
+			removeEventListener('pointermove', mv);
+			removeEventListener('pointerup', up);
+			removeEventListener('pointercancel', cancel);
+		};
+		const up = () => {
+			end();
+			if (!started) return;
+			const plan =
+				target === i
+					? null
+					: single
+						? planDrag(it, i, target - i)
+						: { to: target, moves: [{ id: task.id, from: addDays(today, i), to: addDays(today, target), minutes: task.minutes, pinned: task.pinned }] };
+			const bad = plan ? refusal(plan.moves) : null;
+			const run = () => {
+				if (plan && !bad) move(plan.moves, label(data.itemById.get(task.id) ?? it.item));
+				else if (bad) warn(bad);
+			};
+			if (wax) {
+				wax.settle(day * ((plan && !bad ? plan.to : i) + 0.5), () => {
+					run();
+					void waxOff(track);
+				});
+			} else run();
+		};
+		const cancel = () => {
+			end();
+			waxStop();
+		};
+		addEventListener('pointermove', mv);
+		addEventListener('pointerup', up);
+		addEventListener('pointercancel', cancel);
 	}
 	/** Left and right arrows on a focused node move it a day, and keep the keyboard on it. */
 	async function key(e: KeyboardEvent, it: Line, s: Station) {
@@ -420,13 +560,13 @@
 					{#each dates as d, i (d)}<i class:now={i === 0} in:fade|local={{ duration: fadeMs() }}></i>{/each}
 				</div>
 				<div class="corner"></div>
-				<div class="scale" aria-hidden="true">
+				<div class="scale">
 					{#each dates as d, i (d)}
-						<span class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} in:fade|local={{ duration: fadeMs() }}>
+						<button type="button" class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} aria-label={m.tl_day_open_aria({ date: dayMonth(d) })} onclick={(e) => openDay(e.currentTarget, i)} in:fade|local={{ duration: fadeMs() }}>
 							{#if i === 0 || d.endsWith('-01')}<b class="mon">{monthName(d)}</b>{/if}
 							<span class="wd">{parseDay(d).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span>
 							<span class="dn num">{parseDay(d).getDate()}</span>
-						</span>
+							</button>
 					{/each}
 				</div>
 
@@ -512,9 +652,9 @@
 									onpointerdown={(e) => down(e, it, s)}
 									onpointermove={dragMove}
 									onpointerup={up}
-									onpointercancel={() => (drag = null)}
+									onpointercancel={cancelDrag}
 									onkeydown={(e) => key(e, it, s)}
-									onclick={(e) => click(e, s)}
+									onclick={(e) => click(e, it, s)}
 								></button>
 							{/each}
 							<i class="term" class:exam={data.isExam(it.item.id)} class:in={it.dueIdx >= it.start && it.dueIdx <= it.last}></i>
@@ -546,39 +686,68 @@
 			</ul>
 		{/if}
 	</div>
+	<div bind:this={npop} popover class="daypop nodepop" style:left="{nodeAt.x}px" style:top="{nodeAt.y}px" aria-label={nodeOf ? `${label(nodeOf.it.item)}, ${dayMonth(addDays(today, nodeOf.i))}` : ''}>
+		{#if nodeOf}
+			{@const here = nodeOf}
+			<div class="dh">
+				<b>{label(here.it.item)} · {dayMonth(addDays(today, here.i))}</b>
+				<span class="num">{fmtMinutes(nodeTasks.reduce((n, t) => n + t.minutes, 0))}</span>
+			</div>
+			<ul>
+				{#each nodeTasks as t (t.id)}
+					{@const item = data.itemById.get(t.id)}
+					<li class="peel" onpointerdown={(e) => peelDown(e, t, here.it, here.i)}>
+						<div class="dm">
+							<span class="grip" aria-hidden="true">⋮⋮</span>
+							<span class="nm">{item ? label(item) : ''}</span>
+							<span class="num">{fmtMinutes(t.minutes)}</span>
+						</div>
+						<div class="da">
+							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_earlier({ title: item?.title ?? '' })} title={m.tl_day_earlier({ title: item?.title ?? '' })} disabled={addDays(today, here.i) <= today} onclick={() => laterBy(t.id, addDays(today, here.i), t.minutes, t.pinned, -1)}><Icon name="left" size={14} /></button>
+							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} title={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(t.id, addDays(today, here.i), t.minutes, t.pinned, 1)}><Icon name="right" size={14} /></button>
+						</div>
+					</li>
+				{/each}
+			</ul>
+			{#if nodeTasks.length === 1}<p class="note">{m.tl_node_only()}</p>{/if}
+		{/if}
+	</div>
 	<div bind:this={pop} popover class="daypop" style:left="{popAt.x}px" style:top="{popAt.y}px" aria-label={popPlan ? `${shortWeekday(popPlan.date)} ${dayMonth(popPlan.date)}` : ''}>
 		{#if popPlan}
 			<div class="dh">
 				<b>{shortWeekday(popPlan.date)} {dayMonth(popPlan.date)}</b>
 				<span class="num">{m.tl_day_used({ used: fmtMinutes(popPlan.used), capacity: fmtMinutes(popPlan.capacity) })}</span>
 			</div>
-			<ul>
-				{#each popPlan.chunks as c (c.item_id + c.pinned)}
-					{@const item = data.itemById.get(c.item_id)}
-					<li>
-						<div class="dm">
-							<button
-								class="edit-link"
-								onclick={() => {
-									closePop();
-									ui.editing = c.item_id;
-								}}>{item ? label(item) : ''}</button
-							>
-							<span class="num">{fmtMinutes(c.minutes)}</span>
-						</div>
-						<div class="da">
-							<ProjectTag project={data.projectById.get(item?.project_id ?? '')} />
-							{#if !c.pinned}
-								<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_skip({ title: item?.title ?? '' })} title={m.today_skip_title()} onclick={() => data.skip(c.item_id, popPlan.date)}><Icon name="x" size={14} /></button>
-							{/if}
-							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_earlier({ title: item?.title ?? '' })} title={m.tl_day_earlier({ title: item?.title ?? '' })} disabled={popPlan.date <= today} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, -1)}><Icon name="left" size={14} /></button>
-							<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} title={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, 1)}><Icon name="right" size={14} /></button>
-						</div>
-					</li>
-				{:else}
-					<li class="none">{m.tl_day_empty()}</li>
-				{/each}
-			</ul>
+			{#each dayGroups as [pid, chunks] (pid)}
+				<div class="grp"><ProjectTag project={data.projectById.get(pid)} /></div>
+				<ul>
+					{#each chunks as c (c.item_id + c.pinned)}
+						{@const item = data.itemById.get(c.item_id)}
+						{@const route = routeOf(c.item_id)}
+						<li class:peel={!!route} onpointerdown={(e) => route && popDay !== null && peelDown(e, { id: c.item_id, minutes: c.minutes, pinned: c.pinned }, route, popDay)}>
+							<div class="dm">
+								<button
+									class="edit-link"
+									onclick={() => {
+										closePop();
+										ui.editing = c.item_id;
+									}}>{item ? label(item) : ''}</button
+								>
+								<span class="num">{fmtMinutes(c.minutes)}</span>
+							</div>
+							<div class="da">
+								{#if !c.pinned}
+									<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_skip({ title: item?.title ?? '' })} title={m.today_skip_title()} onclick={() => data.skip(c.item_id, popPlan.date)}><Icon name="x" size={14} /></button>
+								{/if}
+								<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_earlier({ title: item?.title ?? '' })} title={m.tl_day_earlier({ title: item?.title ?? '' })} disabled={popPlan.date <= today} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, -1)}><Icon name="left" size={14} /></button>
+								<button class="btn btn-ghost icon-btn" aria-label={m.tl_day_later({ title: item?.title ?? '' })} title={m.tl_day_later({ title: item?.title ?? '' })} onclick={() => laterBy(c.item_id, popPlan.date, c.minutes, c.pinned, 1)}><Icon name="right" size={14} /></button>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<ul><li class="none">{m.tl_day_empty()}</li></ul>
+			{/each}
 		{/if}
 	</div>
 </div>
@@ -654,6 +823,10 @@
 		border-bottom: 1px solid var(--line);
 	}
 	.day {
+		border: 0;
+		background: none;
+		font: inherit;
+		cursor: pointer;
 		position: relative;
 		display: flex;
 		flex-direction: column;
@@ -1189,6 +1362,55 @@
 	.da .icon-btn {
 		width: 28px;
 		height: 28px;
+	}
+	.daypop .grp {
+		padding: 8px 4px 0;
+	}
+	.daypop .grp + ul li:first-child {
+		border-top: 0;
+	}
+	.daypop li.peel {
+		cursor: grab;
+		touch-action: none;
+	}
+	.daypop li.peel:hover {
+		background: var(--raised);
+		border-radius: 8px;
+	}
+	.grip {
+		color: var(--faint);
+		letter-spacing: -2px;
+		font-size: 11px;
+	}
+	.nodepop .nm {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 13.5px;
+		font-weight: 500;
+	}
+	.nodepop .da {
+		justify-content: flex-end;
+	}
+	.note {
+		margin: 4px 4px 0;
+		color: var(--faint);
+		font-size: 11.5px;
+	}
+	/* the wax takes the route's nodes' place while it runs, so nothing is drawn twice */
+	.track:global(.lava) .st {
+		visibility: hidden;
+		transition: none;
+	}
+	:global(svg.lava) {
+		position: absolute;
+		left: 0;
+		top: 0;
+		z-index: 4;
+		overflow: visible;
+		pointer-events: none;
 	}
 	.daypop li.none {
 		color: var(--muted);
