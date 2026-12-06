@@ -6,7 +6,7 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { act, ui, warn } from '#lib/state/ui.svelte.js';
 	import { canPin } from '#lib/calendar.js';
-	import { elastic, firstAllowed, squeeze, waitEnd } from '#lib/timeline.js';
+	import { elastic, firstAllowed, moreWaits, squeeze, waitEnd } from '#lib/timeline.js';
 	import { lava as startLava, type Lava } from '#lib/lava.js';
 	import { tick } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
@@ -853,8 +853,10 @@
 					<div class="project-gap"></div>
 					{#each r.shown as it, ii (it.item.id)}
 						<div class="label" class:sub={it.sub} class:lit={isLit(it.item)} transition:slide|local={glide()}>
-							<p class="t">
-								{#if it.blocked}
+							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button></p>
+							{#if it.blocked}
+								{@const on = blockers(it.item.id)}
+								<div class="w">
 									<Tooltip>
 										{#snippet tip()}
 											<b class="rq-h">{m.tl_reqs()}</b>
@@ -873,23 +875,20 @@
 											class="wlock"
 											class:on={lockPinned === it.item.id}
 											aria-pressed={lockPinned === it.item.id}
-											aria-label={m.card_blocked({ titles: blockers(it.item.id).map((id) => data.nameOf(id)).join(', ') })}
 											onmouseenter={() => (lockHover = it.item.id)}
 											onmouseleave={() => (lockHover = null)}
 											onfocus={() => (lockHover = it.item.id)}
 											onblur={() => (lockHover = null)}
-											onclick={() => (lockPinned = lockPinned === it.item.id ? null : it.item.id)}><Icon name="lock" size={12} /></button
+											onclick={() => (lockPinned = lockPinned === it.item.id ? null : it.item.id)}
+											><Icon name="lock" size={12} /><span class="wn" aria-hidden="true">{data.nameOf(on[0])}</span>{#if on.length > 1}<span class="num" aria-hidden="true">{moreWaits(on.length)}</span>{/if}<span class="sr-only"
+												>{m.card_blocked({ titles: on.map((id) => data.nameOf(id)).join(', ') })}</span
+											></button
 										>
 									</Tooltip>
-								{/if}
-								<button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{it.item.title}</button>
-								{#if it.blocked}
-									{@const on = blockers(it.item.id)}
-									<small class="after">{m.card_after_short({ title: data.nameOf(on[0]) })}{on.length > 1 ? ` +${on.length - 1}` : ''}</small>
-								{/if}
-							</p>
+								</div>
+							{/if}
 							<p class="m">
-								<span class="kind">{kindLabel(data.kindOf(it.item.id))}</span>
+								{#if data.kindOf(it.item.id)}<span class="kind">{kindLabel(data.kindOf(it.item.id))}</span>{/if}
 								<span class:late={it.dueIdx < 0}>{it.dueIdx < 0 ? m.tl_overdue() : relativeDay(it.due, today)}</span>
 								{#if it.kids}<span>{m.tl_day_done_in({ count: it.kids })}</span>{/if}
 								{#if it.short}<span class="short num">{m.tl_wont_fit({ time: fmtMinutes(it.short) })}</span>{/if}
@@ -900,6 +899,7 @@
 							transition:slide|local={glide()}
 							class:sub={it.sub}
 							class:waiting={it.blocked}
+							class:early={it.blocked && it.waitUntil >= it.start}
 							class:dim={!!sel && !isLit(it.item)}
 							class:lit={isLit(it.item)}
 							data-line={it.item.id}
@@ -910,7 +910,7 @@
 							{#if it.blocked}
 								<i class="wait"></i>
 								<i class="wait own"></i>
-								{#if it.waitUntil >= it.start}<i class="wait over"></i>{/if}
+								{#if it.waitUntil >= it.start}<i class="tick"></i>{/if}
 							{/if}
 							<i class="line" class:tied={isLit(it.item) && focus !== it.item.id} class:sel={sel === it.item.id}></i>
 							<i class="tail"></i>
@@ -922,6 +922,7 @@
 									type="button"
 									class="st"
 									class:pin={s.pinned}
+									class:early={it.blocked && s.i <= it.waitUntil}
 									class:req={!!focus && it.item.id !== focus && s.i === it.last && blockers(focus).some((b) => b === it.item.id || b === it.item.project_id || b === data.rootOf(it.item.project_id))}
 									class:dragging
 									class:spring={spring === it.item.id + ':' + s.i}
@@ -1433,11 +1434,26 @@
 		pointer-events: none;
 	}
 	/* the days a dependent already works inside what it waits on: its own colour, so it reads as "pushed over", not "not done yet" */
-	.wait.over {
-		left: calc(var(--day) * (var(--s) + 0.5));
-		width: calc(var(--day) * (var(--w) - var(--s)));
-		border-color: color-mix(in srgb, var(--c) 70%, transparent);
-		background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 55%, transparent) 0 2px, transparent 2px 6px);
+	/* work planned inside what it waits on: that part of the route fades, its nodes are dashed, and a red tick marks where
+	   the requirement ends (solid from there) */
+	.track.early .line {
+		background: linear-gradient(90deg, color-mix(in srgb, var(--c) 35%, transparent) 0 calc(var(--day) * (var(--w) - var(--s))), var(--c) 0);
+	}
+	.st.early {
+		border-style: dashed;
+		opacity: 0.75;
+	}
+	.tick {
+		position: absolute;
+		top: 50%;
+		left: calc(var(--day) * (var(--w) + 0.5));
+		width: 2px;
+		height: 18px;
+		margin: -9px 0 0 -1px;
+		border-radius: 1px;
+		background: var(--danger);
+		pointer-events: none;
+		z-index: 1;
 	}
 	.wait.own {
 		left: calc(var(--day) * (var(--w) + 0.5));
@@ -1606,21 +1622,35 @@
 
 	/* ---- draggable nodes, the day popover, the lock ---- */
 	/* the lock sits in the row's label: red, hover or click for what it waits on */
+	/* what a route waits on: a red chip on its own line, the lock, the first name and how many more; the list is its tooltip */
+	.w {
+		margin: 3px 0 1px;
+		min-width: 0;
+	}
 	.wlock {
 		position: relative;
-		display: inline-grid;
-		place-items: center;
-		width: 20px;
-		height: 20px;
-		margin: 0 6px 0 0;
-		padding: 0;
-		vertical-align: -5px;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		max-width: 100%;
+		height: 22px;
+		padding: 0 8px;
 		border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
-		border-radius: 6px;
+		border-radius: 999px;
 		background: var(--danger-wash);
 		color: var(--danger);
 		font: inherit;
+		font-size: 12px;
 		cursor: pointer;
+	}
+	.wlock .wn {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.wlock :global(svg) {
+		flex: none;
 	}
 	.wlock::before {
 		content: '';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elastic, firstAllowed, squeeze, waitEnd } from './timeline.js';
+import { elastic, firstAllowed, moreWaits, squeeze, waitEnd } from './timeline.js';
 
 describe('squeeze: pulling an end node inward folds the work it passes onto its new day', () => {
 	const days = [1, 2, 3, 5];
@@ -31,6 +31,15 @@ describe('waitEnd and firstAllowed: nothing may start before what it waits on en
 	it('the first allowed day is the one after the wait ends, never before today', () => {
 		expect(firstAllowed(7)).toBe(8);
 		expect(firstAllowed(-1)).toBe(0);
+	});
+});
+
+describe('moreWaits: how many other waits the chip counts after the first one it names', () => {
+	it('says nothing when there is only one', () => expect(moreWaits(1)).toBe(''));
+	it('counts the others', () => expect(moreWaits(3)).toBe('+2'));
+	it('never says more than +9 (the list behind it has them all)', () => {
+		expect(moreWaits(10)).toBe('+9');
+		expect(moreWaits(40)).toBe('+9');
 	});
 });
 
