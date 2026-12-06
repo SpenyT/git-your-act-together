@@ -24,7 +24,7 @@ function env() {
 // The first page of a test is a cold start on the dev server: in CI, with every core running a test, its ~200
 // unbundled modules alone took about 5 s (traces of PR #17), so the sign-in waits allow more than the default 5 s.
 // They are setup, not a speed check: frame timing has its own test (perf.e2e.ts).
-const FIRST_PAGE = { timeout: 15_000 };
+export const FIRST_PAGE = { timeout: 15_000 };
 
 export const test = base.extend<{ signedIn: Page; account: { page: Page; db: SupabaseClient }; unasked: { page: Page; db: SupabaseClient; creds: Creds } }>({
 	// signedIn, plus the same user's API client, to write data the way the app would
