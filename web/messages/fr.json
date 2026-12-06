@@ -1361,6 +1361,8 @@
 	"card_blocked": "En attente de {titles}",
 	"card_short": "Il manque {time} avant le {date}",
 	"card_subtasks": "{done} sous-tâches sur {total} terminées",
+	"card_description": "Description",
+	"card_no_description": "Aucune description",
 	"card_after": "Commence après {title}",
 	"card_after_short": "après · {title}",
 	"card_priority": "Priorité {p} sur 4",

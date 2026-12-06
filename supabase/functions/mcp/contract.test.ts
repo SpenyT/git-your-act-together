@@ -197,6 +197,16 @@ Deno.test('labels: add_items puts them on, update_item replaces them, and list_i
 	assertEquals((await db.from('labels').select('id').is('key', null)).data?.length, 1, "one label of the user's own was made");
 });
 
+Deno.test('a label name is at most 32 characters: longer is refused and changes nothing, by the tool and by the database', async () => {
+	const { db, call } = await connect();
+	const long = 'A label name that runs past thirty-two';
+	const r = await call('add_items', { items: [{ project: 'LAB 2', title: 'Quiz', labels: [long], due: due(4), estimate_minutes: 30 }] });
+	assert(r.error, 'a 38-character label is refused');
+	assertEquals((await db.from('items').select('id')).data?.length, 0);
+	assert((await db.from('labels').insert({ name: long, color: '#6E8BFF' })).error, 'the database refuses it too');
+	assert(!(await db.from('labels').insert({ name: 'x'.repeat(32), color: '#6E8BFF' })).error, '32 is fine');
+});
+
 // The ground rules are the database's (supabase/migrations/20261218000000_rules.sql): any writer is
 // bound by them, so these write through the user's own client, not through a tool.
 async function tree(db: Awaited<ReturnType<typeof connect>>['db']) {

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Board cards: equal size</title>
+<style>
+	:root { --bg:#0b0c0e; --surface:#131519; --raised:#1b1e23; --hover:#1f2329; --line:#262a31; --line-strong:#343943; --text:#e8eaed; --muted:#8b919a; --faint:#80868f; --accent:#c8f65d; --on-accent:#0b0c0e; --accent-wash:rgb(200 246 93/.1); --ok:#3dd68c; --warn:#f5b54a; --danger:#ff6b6b; --danger-wash:rgb(255 107 107/.09); --hatch:repeating-linear-gradient(135deg,var(--danger) 0 2px,transparent 2px 6px); }
+	* { box-sizing: border-box; }
+	body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 Geist, ui-sans-serif, system-ui, sans-serif; }
+	header { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:14px 24px; background:#0b0c0eee; border-bottom:1px solid var(--line); }
+	h1 { font-size:18px; margin:0 8px 0 0; letter-spacing:-.02em; }
+	.tabs { display:flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:9px; }
+	.tabs button { font:inherit; color:var(--muted); background:none; border:0; border-radius:7px; padding:5px 12px; cursor:pointer; }
+	.tabs button[aria-pressed=true] { background:var(--raised); color:var(--text); }
+	.hint { color:var(--faint); font-size:13px; margin-left:auto; }
+	button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+	h2.grp { grid-column:1/-1; margin:18px 0 0; font-size:13px; font-weight:600; color:var(--muted); }
+	main { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:18px; padding:24px; align-items:start; }
+	main.wide { grid-template-columns:repeat(auto-fill,minmax(560px,1fr)); }
+	.card { border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden; }
+	.card.saved { border-color:#c8f65d88; }
+	.stage { padding:18px; background:var(--surface); display:flex; flex-direction:column; gap:10px; min-height:120px; }
+	.meta { display:flex; gap:12px; align-items:flex-start; padding:12px 16px; border-top:1px solid var(--line); }
+	.meta div { flex:1; } .meta b { font-weight:600; } .meta small { color:var(--faint); margin-left:6px; font-size:12px; }
+	.meta p { margin:3px 0 0; color:var(--muted); font-size:13px; }
+	.save { font:inherit; font-size:13px; font-weight:600; border-radius:8px; padding:6px 12px; cursor:pointer; border:1px solid var(--line-strong); background:none; color:var(--text); }
+	.saved .save { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+	.empty { grid-column:1/-1; color:var(--faint); text-align:center; padding:80px 0; }
+
+	/* ---- mock atoms (the app's own look) ---- */
+	.tk { position:relative; display:flex; flex-direction:column; gap:7px; padding:10px 11px; border:1px solid var(--line); border-radius:10px; background:var(--raised); }
+	.tk .t { font-weight:500; line-height:1.35; }
+	.row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
+	.sp { flex:1; }
+	.p { padding:0 5px; border:1px solid var(--line-strong); border-radius:4px; font-size:11px; font-weight:600; line-height:16px; color:var(--muted); }
+	.p1 { color:var(--danger); border-color:#ff6b6b80; background:var(--danger-wash); } .p2 { color:var(--warn); border-color:#f5b54a70; }
+	.cd { display:inline-flex; align-items:center; gap:6px; } .cd i { width:8px; height:8px; border-radius:2px; background:var(--c,#6e8bff); }
+	.num { font-variant-numeric:tabular-nums; } .late { color:var(--danger); } .due { color:var(--text); }
+	.lb { padding:0 7px; border:1px solid var(--line); border-radius:999px; font-size:11px; line-height:16px; }
+	.notes { margin:0; color:var(--muted); font-size:12.5px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+	.bar { height:3px; border-radius:2px; background:var(--line); overflow:hidden; } .bar b { display:block; height:100%; background:var(--accent); }
+	.dots { display:inline-flex; gap:3px; } .dots i { width:6px; height:6px; border-radius:50%; background:var(--line-strong); } .dots i.on { background:var(--muted); }
+	.chip { display:inline-flex; align-items:center; gap:5px; padding:0 7px; border:1px solid var(--line-strong); border-radius:6px; font-size:11.5px; line-height:18px; color:var(--muted); }
+	.chip.lock { color:var(--warn); border-color:#f5b54a60; }
+	.wf::before { content:''; position:absolute; left:-1px; top:8px; bottom:8px; width:4px; border-radius:2px; background:var(--hatch); }
+	.short { display:flex; gap:8px; align-items:center; padding:5px 8px; border-radius:7px; background:var(--danger-wash); color:var(--danger); font-size:12px; border:1px solid #ff6b6b40; }
+	.short::before { content:''; width:4px; align-self:stretch; background:var(--hatch); border-radius:2px; }
+	.dim { opacity:.55; } .stripe { border-left:3px solid var(--c,#6e8bff); }
+	.btn { font:inherit; font-size:13px; height:30px; padding:0 12px; border-radius:8px; border:1px solid var(--line-strong); background:none; color:var(--text); display:inline-flex; align-items:center; gap:6px; }
+	.btn.pri { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; }
+	.seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; padding:3px; gap:2px; background:var(--surface); }
+	.seg span { height:26px; padding:0 11px; border-radius:7px; display:inline-flex; align-items:center; color:var(--muted); font-size:13px; } .seg span.on { background:var(--raised); color:var(--text); }
+	.fchip { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border-radius:8px; color:var(--muted); font-size:13px; } .fchip.on { background:var(--raised); color:var(--text); border:1px solid var(--line-strong); }
+	.input { height:32px; padding:0 10px; border-radius:8px; border:1px solid var(--line-strong); background:var(--bg); color:var(--muted); font-size:13px; display:flex; align-items:center; gap:6px; }
+	/* panel */
+	.panel { background:var(--surface); border:1px solid var(--line); display:flex; flex-direction:column; gap:12px; padding:16px 18px; }
+	.fld { display:grid; grid-template-columns:84px 1fr 22px; align-items:center; gap:10px; font-size:13px; color:var(--muted); }
+	.fld.nolock { grid-template-columns:84px 1fr; }
+	.lockb { width:22px; height:22px; border-radius:6px; border:0; background:none; color:var(--faint); display:grid; place-items:center; font-size:12px; } .lockb.on { background:var(--accent-wash); color:var(--accent); }
+	.ctl { min-height:30px; border:1px solid var(--line-strong); border-radius:8px; display:flex; align-items:center; padding:0 10px; color:var(--text); gap:6px; }
+	.seg4 { display:flex; gap:2px; border:1px solid var(--line-strong); border-radius:8px; padding:2px; } .seg4 span { flex:1; text-align:center; font-size:12.5px; font-weight:600; padding:4px 0; border-radius:6px; color:var(--muted); } .seg4 span.on { background:var(--raised); color:var(--text); }
+	.ttl { height:40px; border:1px solid var(--accent); border-radius:8px; display:flex; align-items:center; padding:0 12px; font-size:17px; font-weight:600; color:var(--faint); }
+	.foot { display:flex; align-items:center; gap:12px; margin-top:auto; padding-top:12px; border-top:1px solid var(--line); }
+	.chk { display:flex; align-items:center; gap:7px; color:var(--text); font-size:13px; } .chk i { width:16px; height:16px; border-radius:4px; background:var(--accent); display:grid; place-items:center; color:var(--on-accent); font-size:11px; font-style:normal; font-weight:700; }
+	.shell { display:grid; grid-template-columns:150px 1fr 330px; height:430px; border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:12px; }
+	.shell .nav { background:var(--surface); border-right:1px solid var(--line); padding:12px 10px; color:var(--muted); display:flex; flex-direction:column; gap:6px; }
+	.shell .nav b { color:var(--text); background:var(--raised); padding:4px 8px; border-radius:7px; font-weight:500; } .shell .nav span.s { padding:2px 8px 2px 20px; } .shell .nav span.s.on { color:var(--accent); }
+	.shell .mid { padding:12px; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; background:var(--bg); } .shell .mid .col { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:6px; } .shell .mid .col h4 { margin:0; font-size:12px; }
+	.shell .panel { border:0; border-left:1px solid var(--line); border-radius:0; overflow:hidden; }
+	.modalwrap { position:relative; height:430px; background:var(--bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:grid; place-items:center; }
+	.modalwrap::before { content:''; position:absolute; inset:0; background:rgb(0 0 0/.6); }
+	.modalwrap .panel { position:relative; width:400px; border-radius:14px; box-shadow:0 18px 48px rgb(0 0 0/.55); gap:10px; }
+</style>
+<style>
+	.fx { --h: 72px; height: var(--h); overflow: hidden; flex: none; }
+	.fx .t.c2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+	.fx .t.c1 { line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+	.nm { max-width:16ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; vertical-align:bottom; }
+	.lb { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+	.lb i { width:7px; height:7px; border-radius:50%; flex:none; }
+	.one { display:flex; gap:5px; overflow:hidden; flex-wrap:nowrap; }
+	.fx .notes { min-height:calc(2 * 1.45 * 12.5px); }
+	.lockic { color:var(--danger); display:inline-flex; }
+	.gap { color:var(--faint); font-size:12px; margin:2px 0 -4px; }
+</style>
+</head>
+<body>
+<header>
+	<h1>Board cards: equal size</h1>
+	<div class="tabs" role="group" aria-label="Show">
+		<button data-view="all" aria-pressed="true">Variants</button>
+		<button data-view="saved" aria-pressed="false">Saved <span id="count"></span></button>
+	</div>
+	<button class="save" id="clear" title="Hides every variant you have not saved (they come back if you clear this site's data)">Clear unsaved</button><span class="hint" id="status">Every stack mixes short, long and loaded tickets: a variant passes only if all its cards are the same height. Save copies to Saved; rerolls are appended as new rounds.</span>
+</header>
+<main id="grid"></main>
+
+<script>
+const C = { a:'#6e8bff', b:'#ff6fa8', c:'#2dd4bf', d:'#b48cff' };
+const tag=(code,c)=>`<span class="cd"><i style="--c:${c}"></i>${code}</span>`;
+const dots=(n)=>`<span class="dots">${[1,2,3,4,5].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
+const lab=(n,c)=>`<span class="lb" title="${n}"><i style="background:${c}"></i><span class="nm">${n}</span></span>`;
+const lock=`<span class="lockic" title="Waiting on Read CLRS Ch. 24">🔒</span>`;
+// the same five tickets in every stack: short, long, blocked, late with many labels, nothing but a title
+const T=[
+ {code:'COMP 346',c:C.a,t:'Lab 2',due:'Dec 5',p:3,notes:'',labels:[],wait:0,kids:'',est:'0m / 1h',d:2},
+ {code:'COMP 352',c:C.a,t:'Assignment 4 - Graphs and shortest paths, including the proofs from lecture 18 and the bonus question',due:'Dec 7',p:2,notes:'Dijkstra and Bellman-Ford questions. Q3 needs the proof from lecture 18, start there. Ask the TA about Q5 on Thursday.',labels:[['proofs',C.b],['graphs',C.c]],wait:0,kids:'2/5',est:'1h 20m / 3h',d:4},
+ {code:'ENGL 233',c:C.d,t:'Final essay',due:'Dec 12',p:3,notes:'3,000 words on Middlemarch.',labels:[['reading-response-journal-entry-eleven',C.b]],wait:1,kids:'',est:'0m / 6h',d:3},
+ {code:'MATH 205',c:C.c,t:'WeBWorK Set 11',due:'Dec 3',p:1,notes:'',labels:[['exam',C.b],['assignment',C.a],['reading',C.c],['deliverable',C.d],['other',C.a]],wait:0,kids:'',est:'40m / 1h',d:2,late:1},
+ {code:'SOEN 384',c:C.b,t:'Sprint review',due:'Dec 9',p:4,notes:'Demo the board, then retro.',labels:[['team',C.d]],wait:0,kids:'1/2',est:'0m / 45m',d:1}
+];
+const dd=(x)=>`<span class="due num ${x.late?'late':''}">${x.due}</span>`;
+const sA=(x)=>`<div class="tk fx stripe" style="--c:${x.c};--h:86px"><span class="row" style="align-items:flex-start">${tag(x.code,x.c)}<span class="sp"></span>${x.wait?lock:''}${dd(x)}<span class="p p${x.p}">P${x.p}</span></span><span class="t c2">${x.t}</span></div>`;
+const sB=(x)=>`<div class="tk fx stripe" style="--c:${x.c};--h:70px;justify-content:center"><span class="row">${tag(x.code,x.c)}<span class="sp"></span>${x.wait?lock:''}${dd(x)}<span class="p p${x.p}">P${x.p}</span></span><span class="t c1">${x.t}</span></div>`;
+const sC=(x)=>`<div class="tk fx stripe" style="--c:${x.c};--h:100px;display:grid;grid-template-columns:1fr auto;gap:4px 10px"><span class="row">${tag(x.code,x.c)}</span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;grid-row:span 2">${dd(x)}<span class="p p${x.p}">P${x.p}</span></span><span class="t c2">${x.t}</span><span class="chip lock" style="grid-column:1/-1;align-self:end;visibility:${x.wait?'visible':'hidden'}">🔒 after · Read CLRS</span></div>`;
+const lbl=(x)=>x.labels.length?`<span class="one">${x.labels.slice(0,2).map(l=>lab(...l)).join('')}${x.labels.length>2?`<span class="num" style="color:var(--faint);font-size:12px">+${x.labels.length-2}</span>`:''}</span>`:'<span style="height:18px"></span>';
+const foot=(x)=>`<span class="row"><span class="num">${x.est}</span>${dots(x.d)}<span class="sp"></span>${x.kids?`<span class="num">${x.kids}</span>`:''}</span>`;
+const dA=(x)=>`<div class="tk fx stripe" style="--c:${x.c};--h:172px;padding:0;gap:0"><div class="row" style="padding:7px 11px;border-bottom:1px solid var(--line)">${tag(x.code,x.c)}<span class="sp"></span>${x.wait?lock:''}${dd(x)}<span class="p p${x.p}">P${x.p}</span></div><div style="padding:8px 11px 0;display:flex;flex-direction:column;gap:6px;flex:1"><span class="t c2">${x.t}</span><p class="notes" style="min-height:36px">${x.notes}</p>${lbl(x)}</div><div style="padding:6px 11px 8px;border-top:1px solid var(--line);margin-top:6px;display:flex;flex-direction:column;gap:6px"><span class="bar"><b style="width:40%"></b></span>${foot(x)}</div></div>`;
+const dB=(x)=>`<div class="tk fx stripe" style="--c:${x.c};--h:152px;padding:0;gap:0"><div class="row" style="padding:7px 11px;border-bottom:1px solid var(--line)">${tag(x.code,x.c)}<span class="sp"></span>${x.wait?lock:''}${dd(x)}<span class="p p${x.p}">P${x.p}</span></div><div style="padding:8px 11px 0;display:flex;flex-direction:column;gap:6px;flex:1"><span class="t c2">${x.t}</span>${lbl(x)}</div><div style="padding:6px 11px 8px;border-top:1px solid var(--line);margin-top:6px;display:flex;flex-direction:column;gap:6px"><span class="bar"><b style="width:40%"></b></span>${foot(x)}</div></div>`;
+const dC=(x)=>`<div class="tk fx stripe" style="--c:${x.c};--h:160px;gap:6px"><span class="row" style="align-items:flex-start">${tag(x.code,x.c)}<span class="sp"></span>${x.wait?lock:''}${dd(x)}<span class="p p${x.p}">P${x.p}</span></span><span class="t c1">${x.t}</span><p class="notes" style="-webkit-line-clamp:2;min-height:36px">${x.notes}</p>${lbl(x)}<span class="bar" style="margin-top:auto"><b style="width:40%"></b></span>${foot(x)}</div>`;
+const stack=(f)=>T.map(f).join('');
+const sel=`<span class="gap">Simplified, until you select one:</span>${sB(T[1])}<span class="gap">Selected: the same card opens as detailed</span><div style="outline:2px solid var(--accent);outline-offset:1px;border-radius:10px">${dB(T[1])}</div>`;
+const V=[
+{id:'s1',round:1,group:'Simplified',title:'S1 · 86px, two-line title',note:'Project and date row, title cut at two lines. A wait shows as a red lock beside the date; its name is in the tooltip.',html:stack(sA)},
+{id:'s2',round:1,group:'Simplified',title:'S2 · 70px, one-line title',note:'Densest: a column holds the most cards. Long titles cut at one line (full title on hover).',html:stack(sB)},
+{id:'s3',round:1,group:'Simplified',title:'S3 · 100px, reserved wait slot',note:'Keeps the written wait chip by reserving its row on every card (empty ones show a blank row). Tallest, most informative.',html:stack(sC)},
+{id:'d1',round:1,group:'Detailed',title:'D1 · 172px, notes kept',note:'Header strip, title (2 lines), 2 lines of notes, one row of labels (+N), progress bar and numbers. After chips move to the panel and the lock.',html:stack(dA)},
+{id:'d2',round:1,group:'Detailed',title:'D2 · 152px, no notes',note:'Notes dropped from the card (they are in the panel); more cards per screen.',html:stack(dB)},
+{id:'d3',round:1,group:'Detailed',title:'D3 · 160px, one-line title, notes',note:'Single-line title keeps notes and labels in a shorter card.',html:stack(dC)},
+{id:'x1',round:1,group:'Selection',title:'X1 · Select opens the details',note:'A simplified card turns detailed while selected (others stay simplified). It is taller than its neighbours only while selected.',html:sel}
+];
+const sR1=(x)=>`<div class="tk fx stripe" style="--c:${x.c};--h:86px;display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-content:start"><span class="row">${tag(x.code,x.c)}${x.wait?lock:''}</span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;grid-row:span 2">${dd(x)}<span class="p p${x.p}">P${x.p}</span></span><span class="t c2">${x.t}</span></div>`;
+const sR2=(x)=>`<div class="tk fx stripe" style="--c:${x.c};--h:78px;gap:5px"><span class="t c2">${x.t}</span><span class="row" style="margin-top:auto">${tag(x.code,x.c)}<span>·</span>${dd(x)}<span class="sp"></span>${x.wait?lock:''}<span class="p p${x.p}">P${x.p}</span></span></div>`;
+const sR3=(x)=>`<div class="tk fx stripe" style="--c:${x.c};--h:86px;gap:0;padding:0"><div class="row" style="padding:7px 11px;border-bottom:1px solid var(--line)">${tag(x.code,x.c)}<span class="sp"></span>${x.wait?lock:''}${dd(x)}<span class="p p${x.p}">P${x.p}</span></div><div style="padding:6px 11px 0"><span class="t c2">${x.t}</span></div></div>`;
+V.push(
+{id:'s1a',round:2,group:'Simplified · round 2 (S1 rerolled)',title:'S1a · 86px, priority under the date',note:'S1 with the S4 layout you picked before: code and title left, date with priority stacked on the right. Lock sits beside the code.',html:stack(sR1)},
+{id:'s1b',round:2,group:'Simplified · round 2 (S1 rerolled)',title:'S1b · 78px, title first',note:'Title leads (two lines), metadata on one fixed row below. Shortest of the two-line cards.',html:stack(sR2)},
+{id:'s1c',round:2,group:'Simplified · round 2 (S1 rerolled)',title:'S1c · 86px, ruled header',note:'Same header strip as the detailed card, so switching density keeps the card recognisable.',html:stack(sR3)}
+);
+const KEY='board-cards-saved';
+let saved; try{saved=new Set(JSON.parse(localStorage.getItem(KEY)||'[]'))}catch{saved=new Set()}
+const HK='board-cards-hidden';let hid;try{hid=new Set(JSON.parse(localStorage.getItem(HK)||'[]'))}catch{hid=new Set()}
+let view='all';const grid=document.getElementById('grid');
+function render(){
+ document.getElementById('count').textContent=saved.size?`(${saved.size})`:'';
+ document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
+ const list=V.filter(v=>view==='all'?(saved.has(v.id)||!hid.has(v.id)):saved.has(v.id));
+ grid.innerHTML=list.length?'':'<p class="empty">Nothing saved yet.</p>';let last='';
+ for(const v of list){
+  if(view==='all'&&v.group!==last){grid.insertAdjacentHTML('beforeend',`<h2 class="grp">${v.group}</h2>`);last=v.group}
+  const el=document.createElement('div');el.className='card'+(saved.has(v.id)?' saved':'');
+  el.innerHTML=`<div class="stage">${v.html}</div><div class="meta"><div><b>${v.title}</b><small>Round ${v.round}</small><p>${v.note}</p></div><button class="save">${saved.has(v.id)?'Saved':'Save'}</button></div>`;
+  el.querySelector('.save').onclick=()=>{saved.has(v.id)?saved.delete(v.id):saved.add(v.id);try{localStorage.setItem(KEY,JSON.stringify([...saved]))}catch{}render()};
+  grid.append(el)}
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});
+document.getElementById('clear').onclick=()=>{V.forEach(v=>{if(!saved.has(v.id))hid.add(v.id)});try{localStorage.setItem(HK,JSON.stringify([...hid]))}catch{}render()};
+render();
+</script>
+</body>
+</html>
