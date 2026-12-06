@@ -30,6 +30,7 @@
 	| 'focus'
 	| 'board'
 	| 'lock'
+	| 'resort'
 	| 'panel-right';
 </script>
 
@@ -112,6 +113,8 @@
 		<rect x="3.5" y="4.5" width="4.5" height="15" rx="1.5" /><rect x="9.75" y="4.5" width="4.5" height="9.5" rx="1.5" /><rect x="16" y="4.5" width="4.5" height="12" rx="1.5" />
 	{:else if name === 'lock'}
 		<rect x="5" y="10.5" width="14" height="9.5" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5" />
+	{:else if name === 'resort'}
+		<path d="M19.5 12a7.5 7.5 0 11-2.2-5.3" /><path d="M19.5 4v4.5H15" />
 	{:else if name === 'dice'}
 		<rect x="4" y="4" width="16" height="16" rx="3.5" /><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" />
 	{/if}

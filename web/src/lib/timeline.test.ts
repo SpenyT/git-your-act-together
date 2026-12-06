@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elastic, firstAllowed, moreWaits, squeeze, waitEnd } from './timeline.js';
+import { elastic, firstAllowed, holdOrder, moreWaits, squeeze, waitEnd } from './timeline.js';
 
 describe('squeeze: pulling an end node inward folds the work it passes onto its new day', () => {
 	const days = [1, 2, 3, 5];
@@ -40,6 +40,25 @@ describe('moreWaits: how many other waits the chip counts after the first one it
 	it('never says more than +9 (the list behind it has them all)', () => {
 		expect(moreWaits(10)).toBe('+9');
 		expect(moreWaits(40)).toBe('+9');
+	});
+});
+
+describe('holdOrder: after a change the rows keep their places until a re-sort', () => {
+	it('keeps the old order when the fresh sort differs', () => {
+		expect(holdOrder(['a', 'b', 'c'], ['c', 'a', 'b'])).toEqual(['a', 'b', 'c']);
+	});
+	it('drops what is gone', () => {
+		expect(holdOrder(['a', 'b', 'c'], ['c', 'a'])).toEqual(['a', 'c']);
+	});
+	it('puts a new one after the one it follows in the fresh order', () => {
+		expect(holdOrder(['a', 'b', 'c'], ['c', 'n', 'a', 'b'])).toEqual(['a', 'b', 'c', 'n']);
+		expect(holdOrder(['a', 'b', 'c'], ['a', 'n', 'c', 'b'])).toEqual(['a', 'n', 'b', 'c']);
+	});
+	it('a new one first in the fresh order goes first', () => {
+		expect(holdOrder(['a', 'b'], ['n', 'b', 'a'])).toEqual(['n', 'a', 'b']);
+	});
+	it('with nothing held it is the fresh order', () => {
+		expect(holdOrder([], ['b', 'a'])).toEqual(['b', 'a']);
 	});
 });
 

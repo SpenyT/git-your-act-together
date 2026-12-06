@@ -534,3 +534,48 @@ test('week views: this week from Monday, the next 7 days from today, with how fu
 	await page.keyboard.press('t');
 	await expect.poll(() => scroller.evaluate((e) => e.scrollLeft)).toBe(0);
 });
+
+test('sorting: by name, by deadline, a change keeps the rows in place until a re-sort, and all tasks in one list', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab 5" 1h dec 18');
+	await line(page).press('Enter');
+	await line(page).fill('"Essay" 1h dec 19');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Essay');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1500);
+	const titles = () => page.locator('.label .t').allInnerTexts();
+	const sortBy = async (name: string) => {
+		await page.getByRole('button', { name: /^Sort:/ }).click();
+		await page.getByRole('option', { name }).click();
+	};
+	const resort = page.getByRole('button', { name: /not re-sorted/ });
+
+	await sortBy('Name A–Z');
+	await expect.poll(titles).toEqual(['Essay', 'Lab 5', 'Warm-up']);
+
+	await sortBy('Deadline');
+	await expect.poll(async () => (await titles()).filter((t) => t !== 'Warm-up')).toEqual(['Lab 5', 'Essay']);
+	await expect(resort).toHaveCount(0);
+	// pull Lab 5's deadline after Essay's: the rows stay where they were, and the sort says so
+	const dot = page.getByRole('group', { name: /^Lab 5/ }).locator('.term');
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	const b = (await dot.boundingBox())!;
+	await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(b.x + b.width / 2 + day * 1.5, b.y + b.height / 2, { steps: 5 });
+	await page.mouse.move(b.x + b.width / 2 + day * 3, b.y + b.height / 2, { steps: 5 });
+	await page.mouse.up();
+	await expect(resort).toBeVisible();
+	expect((await titles()).filter((t) => t !== 'Warm-up')).toEqual(['Lab 5', 'Essay']);
+	await resort.click();
+	await expect.poll(async () => (await titles()).filter((t) => t !== 'Warm-up')).toEqual(['Essay', 'Lab 5']);
+	await expect(resort).toHaveCount(0);
+
+	await page.getByRole('group', { name: 'Group' }).getByRole('button', { name: 'All tasks' }).click();
+	await expect(page.locator('.project-label')).toHaveCount(0);
+	await expect.poll(async () => (await titles()).length).toBe(3);
+	await page.reload();
+	await expect(page.getByRole('group', { name: 'Group' }).getByRole('button', { name: 'All tasks' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: /^Sort: Deadline/ })).toBeVisible();
+});
