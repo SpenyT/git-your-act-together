@@ -1359,6 +1359,8 @@
 	"card_blocked": "Waiting on {titles}",
 	"card_short": "Short by {time} before {date}",
 	"card_subtasks": "{done} of {total} subtasks done",
+	"card_description": "Description",
+	"card_no_description": "No description",
 	"card_after": "Starts after {title}",
 	"card_after_short": "after · {title}",
 	"card_priority": "Priority {p} of 4",

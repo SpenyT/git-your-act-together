@@ -75,7 +75,6 @@ export type ItemInput = Pick<Ticket, 'project_id' | 'title' | 'due_at' | 'est_mi
 
 /** At most this many labels on one item or project. */
 export const MAX_LABELS = 20;
-/** The database's length limits for a label's text (labels_*_len). */
 /**
  * Every row of a table. The server answers at most 1000 rows a request, and a row that is edited moves to the
  * end of the table: without paging, an edited ticket on a big board fell out of what loaded and vanished.
@@ -93,7 +92,8 @@ async function every<T extends 'projects' | 'items' | 'logs' | 'deps' | 'item_la
 	}
 }
 
-export const LABEL_LIMITS = { name: 100, note: 2000 } as const;
+/** The database's length limits for a label's text (labels_*_len). */
+export const LABEL_LIMITS = { name: 32, note: 2000 } as const;
 /** A label as it is put on something: which, and whether it applies to everything inside too. */
 export type LabelPick = { label_id: string; cascade: boolean };
 

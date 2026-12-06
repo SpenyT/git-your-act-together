@@ -331,4 +331,52 @@ test('a ticket edited on a board of more than 1000 tickets stays on it', async (
 	await page.reload();
 	await expect(page.getByRole('region', { name: 'To do' }).getByText('Edit me')).toBeVisible();
 	expect(await page.evaluate(async () => (await import('/src/lib/state/data.svelte.ts')).data.items.length)).toBe(1011);
+// The detailed card (D1 on the board-cards decision page): a Description block, one row of tags then +N, and a wait
+// as the red lock beside the date; a simple card that is selected opens up the same way.
+test('a detailed card: its description, two tags then +N, and a wait as the lock by the date', async ({ account: { page, db } }) => {
+	await page.addInitScript(() => localStorage.setItem('board', JSON.stringify({ detailed: true })));
+	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+	const base = { due_at: due, est_minutes: 30, difficulty: 2 };
+	const made = await db.from('items').insert([{ ...base, title: 'Written up', notes: 'The whole plan' }, { ...base, title: 'Bare one' }, { ...base, title: 'Held back' }]).select('id, title');
+	const id = (t: string) => made.data!.find((r) => r.title === t)!.id;
+	const long = 'Reading group, second term';
+	const labels = await db.from('labels').insert(['Alpha', 'Beta', 'Gamma', long].map((name) => ({ name, color: '#6E8BFF' }))).select('id, name');
+	expect(labels.error).toBeNull();
+	const order = ['Alpha', long, 'Gamma', 'Beta'];
+	const byName = (n: string) => labels.data!.find((l) => l.name === n)!.id;
+	expect((await db.from('item_labels').insert(order.map((n) => ({ item_id: id('Written up'), label_id: byName(n) })))).error).toBeNull();
+	expect((await db.from('deps').insert({ item_id: id('Held back'), on_item: id('Bare one') })).error).toBeNull();
+	await page.goto('/board');
+	const todo = page.getByRole('region', { name: 'To do' });
+	const tip = page.getByRole('tooltip').filter({ visible: true });
+
+	const written = todo.locator('.tk', { hasText: 'Written up' });
+	await expect(written.getByText('Description')).toBeVisible();
+	await expect(written.getByText('The whole plan')).toBeVisible();
+	await expect(todo.locator('.tk', { hasText: 'Bare one' }).getByText('No description')).toBeVisible();
+	// two tags, then +2 whose tooltip names the rest
+	await expect(written.locator('.tags .lb')).toHaveCount(2);
+	await written.getByText('+2').hover();
+	await expect(tip).toHaveText(/Gamma, Beta/);
+	// a long name ends in an ellipsis, and its tooltip has all of it
+	await page.mouse.move(5, 5);
+	const longChip = written.locator('.lb', { hasText: 'Reading group' });
+	expect(await longChip.locator('.nm').evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+	await longChip.hover();
+	await expect(tip).toContainText(long);
+	// waiting: the lock sits by the date, and the written wait chip is the simple card's
+	const held = todo.locator('.tk', { hasText: 'Held back' });
+	await expect(held.locator('.when .lock')).toBeVisible();
+	await expect(held.locator('.wait')).toHaveCount(0);
+});
+
+test('a simple card opens up to its details while it is selected', async ({ account: { page, db } }) => {
+	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+	expect((await db.from('items').insert([{ title: 'Pick me', notes: 'Inside', due_at: due, est_minutes: 30, difficulty: 2 }, { title: 'Not me', due_at: due, est_minutes: 30, difficulty: 2 }])).error).toBeNull();
+	await page.goto('/board');
+	const todo = page.getByRole('region', { name: 'To do' });
+	await expect(todo.locator('.tk', { hasText: 'Pick me' }).getByText('Description')).toHaveCount(0);
+	await todo.getByText('Pick me').click();
+	await expect(todo.locator('.tk', { hasText: 'Pick me' }).getByText('Description')).toBeVisible();
+	await expect(todo.locator('.tk', { hasText: 'Not me' }).getByText('Description')).toHaveCount(0);
 });

@@ -292,7 +292,7 @@
 		<TicketCard
 			{t}
 			{bare}
-			detailed={board.detailed}
+			detailed={board.detailed || sel === t.id}
 			sel={sel === t.id}
 			dim={picking && !canPick(t)}
 			ring={ring.has(t.id)}
