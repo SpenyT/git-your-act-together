@@ -435,3 +435,47 @@ input[type='date'].input:invalid::-webkit-datetime-edit {
 		transition-duration: 0.01ms !important;
 	}
 }
+
+/* The message under a field that was refused (validity.ts): Tooltip.svelte's surface and notch, with a danger icon. */
+.field-problem {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	max-width: min(320px, calc(100vw - 16px));
+	padding: 8px 12px 8px 10px;
+	border: 1px solid var(--line-strong);
+	border-radius: 8px;
+	background: var(--raised);
+	color: var(--text);
+	box-shadow: var(--shadow-pop);
+	font-size: 12.5px;
+	line-height: 1.4;
+	overflow: visible;
+}
+.field-problem svg {
+	flex: none;
+	margin-top: 1px;
+	color: var(--danger);
+}
+.field-problem::after {
+	content: '';
+	position: absolute;
+	left: var(--nx, 16px);
+	top: -5px;
+	width: 8px;
+	height: 8px;
+	background: var(--raised);
+	border: solid var(--line-strong);
+	border-width: 1px 0 0 1px;
+	transform: rotate(45deg);
+}
+.field-problem:not(:popover-open) {
+	display: none;
+}
+input[aria-invalid='true'],
+select[aria-invalid='true'] {
+	border-color: var(--danger);
+}
