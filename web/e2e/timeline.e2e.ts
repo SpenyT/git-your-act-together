@@ -473,3 +473,26 @@ test('the day header and the project header stay in view while the chart scrolls
 	const headBottom = (await head.boundingBox())!.y + (await head.boundingBox())!.height;
 	expect(Math.abs(stuck - headBottom)).toBeLessThan(1.5);
 });
+
+test('holding the chart background and dragging pans it, and opens nothing', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 31');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1500);
+
+	const scroller = page.locator('.scroller');
+	expect(await scroller.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeGreaterThan(150);
+	const track = page.getByRole('group', { name: /^Report/ });
+	const b = (await track.boundingBox())!;
+	const sb = (await scroller.boundingBox())!;
+	const [x, y] = [sb.x + sb.width - 60, b.y + 5]; // the track's top edge, clear of the route and its nodes
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 80, y, { steps: 5 });
+	await page.mouse.move(x - 160, y, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(() => scroller.evaluate((e) => e.scrollLeft)).toBeGreaterThan(120);
+	await expect(page.locator('.daypop:popover-open')).toHaveCount(0);
+});

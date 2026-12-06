@@ -565,10 +565,41 @@
 	function tlDown(e: PointerEvent) {
 		const hit = lineAt(e);
 		if (hit?.it) barDown(e, hit.it, hit.bar);
+		else pan(e);
 	}
 	function tlClick(e: MouseEvent) {
+		if (afterPan) return;
 		const hit = lineAt(e);
 		if (hit?.it) barClick(e, hit.it);
+	}
+	// ---- Holding the background and dragging pans the chart (a mouse or pen: a finger already scrolls it) ----
+	let afterPan = false;
+	function pan(e: PointerEvent) {
+		const sc = tl?.parentElement;
+		if (e.button !== 0 || e.pointerType === 'touch' || !sc) return;
+		if ((e.target as Element).closest('button, a, input, .st, .line, .term, .label, .project-label, [popover]')) return;
+		const [x0, y0, l0, t0] = [e.clientX, e.clientY, sc.scrollLeft, sc.scrollTop];
+		let moved = false;
+		const mv = (ev: PointerEvent) => {
+			const [dx, dy] = [ev.clientX - x0, ev.clientY - y0];
+			if (!moved && Math.hypot(dx, dy) < 4) return;
+			moved = true;
+			sc.classList.add('panning');
+			sc.scrollLeft = l0 - dx;
+			sc.scrollTop = t0 - dy;
+		};
+		const end = () => {
+			removeEventListener('pointermove', mv);
+			removeEventListener('pointerup', end);
+			removeEventListener('pointercancel', end);
+			sc.classList.remove('panning');
+			if (!moved) return;
+			afterPan = true; // the click that ends a pan opens nothing
+			setTimeout(() => (afterPan = false));
+		};
+		addEventListener('pointermove', mv);
+		addEventListener('pointerup', end);
+		addEventListener('pointercancel', end);
 	}
 	function barDown(e: PointerEvent, it: Line, bar: HTMLElement) {
 		afterDrag = false;
@@ -1411,6 +1442,15 @@
 			min-height: 0;
 			overflow: auto;
 			overscroll-behavior: contain;
+		}
+		/* the background can be held and dragged to move around the chart */
+		.tl .track {
+			cursor: grab;
+		}
+		.scroller:global(.panning),
+		.scroller:global(.panning) * {
+			cursor: grabbing;
+			user-select: none;
 		}
 		.scale {
 			z-index: 6;
