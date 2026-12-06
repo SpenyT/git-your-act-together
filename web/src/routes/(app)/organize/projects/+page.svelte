@@ -11,10 +11,9 @@
 	let editing = $state<{ open: boolean; id?: string }>({ open: false });
 	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
 	/** The items in a project and the projects inside it: what deleting it takes with it. */
-	const itemCount = (projectId: string) => {
-		const inside = new Set(data.ws.projectSubtree(projectId));
-		return data.tickets.filter((i) => inside.has(i.project_id ?? '')).length;
-	};
+	const itemCount = (projectId: string) => data.ws.projectSubtree(projectId).reduce((n, p) => n + (perProject.get(p) ?? 0), 0);
+	/** Tickets per project, counted once (not once per row of the list). */
+	const perProject = $derived(data.tickets.reduce((m, t) => (t.project_id ? m.set(t.project_id, (m.get(t.project_id) ?? 0) + 1) : m), new Map<string, number>()));
 	function removeProject(id: string, code: string) {
 		const n = itemCount(id);
 		if (confirm(n ? m.set_delete_project_items({ code, count: n }) : m.set_delete_project({ code }))) void data.deleteProject(id);

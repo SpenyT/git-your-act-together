@@ -3,7 +3,7 @@
 	// is a native popover (top layer: never clipped by a dialog or card), shows at most `maxVisible`
 	// options and scrolls beyond that. Keyboard: arrows, Home/End, type to jump, Enter/Space to
 	// pick, Esc to close.
-	import type { Snippet } from 'svelte';
+	import { flushSync, type Snippet } from 'svelte';
 	import type { Row } from '#lib/supabase.js';
 	import ProjectTag from './ProjectTag.svelte';
 
@@ -59,8 +59,17 @@
 		}
 	}
 
+	// The options exist only while the list is open: a closed one (a dialog's list of every open item)
+	// would otherwise build hundreds of rows on every page and every change of the data. They are built
+	// before the list shows, so it opens already filled and `place` can measure it.
+	let open = $state(false);
+	function build(e: ToggleEvent) {
+		if (e.newState === 'open') flushSync(() => (open = true));
+	}
+
 	// Under the button, or above it when there is no room, always inside the viewport.
 	function place(e: ToggleEvent) {
+		if (e.newState === 'closed') open = false;
 		if (e.newState !== 'open' || !trigger || !list) return;
 		const t = trigger.getBoundingClientRect();
 		list.style.width = `${t.width}px`;
@@ -121,17 +130,20 @@
 	role="listbox"
 	tabindex="-1"
 	aria-label={ariaLabel}
+	onbeforetoggle={build}
 	ontoggle={place}
 	onkeydown={key}
 	onclick={(e) => e.preventDefault()}
 >
-	{#each listed as o, i (i)}
-		{#if o.group && o.group !== listed[i - 1]?.group}<div class="grp" role="presentation">{o.group}</div>{/if}
-		<button type="button" role="option" aria-selected={o.value === value} style:--depth={o.depth || null} onclick={() => pick(o)}>
-			{@render content(o)}
-			{#if o.value === value}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
-		</button>
-	{/each}
+	{#if open}
+		{#each listed as o, i (i)}
+			{#if o.group && o.group !== listed[i - 1]?.group}<div class="grp" role="presentation">{o.group}</div>{/if}
+			<button type="button" role="option" aria-selected={o.value === value} style:--depth={o.depth || null} onclick={() => pick(o)}>
+				{@render content(o)}
+				{#if o.value === value}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
+			</button>
+		{/each}
+	{/if}
 </div>
 
 <style>

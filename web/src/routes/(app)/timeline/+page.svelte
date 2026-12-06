@@ -22,11 +22,22 @@
 	import { typing } from '#lib/shortcuts.js';
 	import Icon from '#lib/components/Icon.svelte';
 	// no fade-in on a phone: a tab change there should be instant
-	const fadeMs = () => (prefersReducedMotion.current || matchMedia('(max-width: 899px)').matches ? 0 : 260);
+	const fadeMs = () => (prefersReducedMotion.current || growing || matchMedia('(max-width: 899px)').matches ? 0 : 260);
 
 	const MIN_DAYS = 21;
 	// folding a project (or items coming and going) slides their rows open and shut instead of snapping
-	const glide = () => ({ duration: prefersReducedMotion.current ? 0 : 280, easing: expoOut });
+	const glide = () => ({ duration: prefersReducedMotion.current || growing ? 0 : 280, easing: expoOut });
+	/**
+	 * True while the chart builds its next batch of rows as it scrolls (see `limit`): those rows (and the days they
+	 * add) were there all along, so they appear without sliding in. Hundreds of row animations were most of a busy
+	 * chart's scroll stutter.
+	 */
+	let growing = false;
+	function grow(set: () => void) {
+		growing = true;
+		set();
+		setTimeout(() => (growing = false));
+	}
 	const today = $derived(data.today);
 
 	interface Station {
@@ -339,7 +350,7 @@
 	$effect(() => {
 		if (!settled || drawn) return;
 		void rows.length;
-		const t = setTimeout(() => (drawn = true));
+		const t = setTimeout(() => grow(() => (drawn = true)));
 		return () => clearTimeout(t);
 	});
 	const limit = $derived(more ?? (drawn ? FIRST : 0));
@@ -361,7 +372,7 @@
 		if (!sentinel) return;
 		// on a wide screen the chart scrolls inside its own box, which hides the mark from an observer of the page
 		const root = matchMedia('(min-width: 900px)').matches ? sentinel.closest('.scroller') : null;
-		const seen = new IntersectionObserver((e) => drawn && e[0].isIntersecting && (more = limit + STEP), { root, rootMargin: '800px 0px' });
+		const seen = new IntersectionObserver((e) => drawn && e[0].isIntersecting && grow(() => (more = limit + STEP)), { root, rootMargin: '800px 0px' });
 		seen.observe(sentinel);
 		return () => seen.disconnect();
 	});
@@ -1889,9 +1900,9 @@
 	.tl .label,
 	.tl .track {
 		transition: opacity 0.15s ease-out;
-		/* rows out of view are not laid out or painted: a busy chart opens without a freeze */
-		content-visibility: auto;
-		contain-intrinsic-size: auto 50px;
+		/* No content-visibility here: the rows are built a batch at a time as the chart scrolls (see `limit`), so few
+		   are off screen, and the browser's per-row visibility check on every scrolled frame cost more than it saved
+		   (scripts/perf/bench.mjs, 1200 items: scroll blocking time down by most of what was left). */
 	}
 	.label.sub {
 		padding-left: 32px;
