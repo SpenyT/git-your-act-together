@@ -4,8 +4,8 @@
 
 	/**
 	 * The list part of a card. It takes the room its card has and cuts what does not fit (fading the cut)
-	 * with a "View more" under it, instead of a scrollbar. Opening it tells the page (a bubbling `fold`
-	 * event), which lets the card's tile grow to the whole list; "View less" folds it back.
+	 * with a "View more" under it, instead of a scrollbar. "View more" keeps the tile the size it is and lets
+	 * the list scroll inside it; "View less" cuts it again.
 	 */
 	let { children }: { children: Snippet } = $props();
 	let open = $state(false);
@@ -24,7 +24,7 @@
 
 	function toggle() {
 		open = !open;
-		clip?.dispatchEvent(new CustomEvent('fold', { bubbles: true, detail: open }));
+		if (!open && clip) clip.scrollTop = 0;
 	}
 </script>
 
@@ -50,10 +50,10 @@
 	.clip.cut {
 		mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
 	}
-	/* open: the tile is as tall as the list, so nothing is cut and nothing needs a measured height */
+	/* open: the same room, and the rest of the list scrolls in it */
 	.open .clip {
-		flex: none;
-		overflow: visible;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 	.more {
 		flex: none;

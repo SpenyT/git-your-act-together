@@ -410,33 +410,35 @@
 			{/each}
 		</ul>
 
-		{#if p?.action === 'commit' && p.title}
-			<p class="staged">
-				<button type="button" class="chip t" onclick={() => change('title')}>+ {p.title}</button>
-				{#if project}<button type="button" class="chip" class:dflt={!typed('project')} onclick={() => change('project')}><ProjectTag {project} tip={false} /></button>{/if}
-				{#if p.new_project}<button type="button" class="chip br" onclick={() => change('project')}>+ {p.new_project_in ? `${data.pathOf(p.new_project_in)}/${p.new_project}` : p.new_project}</button>{/if}
-				<button type="button" class="chip" class:dflt={!typed('minutes')} onclick={() => change('minutes')}>{fmtMinutes(p.minutes)}</button>
-				<button type="button" class="chip" class:dflt={!typed('due')} onclick={() => change('due')}>{relativeDay(p.due, data.today)}</button>
-				<button type="button" class="chip" class:dflt={!typed('kind')} onclick={() => change('kind')}>{kindLabel(p.kind)}</button>
-				{#if typed('difficulty')}<button type="button" class="chip" onclick={() => change('difficulty')}>{m.item_difficulty({ level: p.difficulty })}</button>{/if}
-				{#if p.parent_id}<button type="button" class="chip" onclick={() => change('parent')}>{m.commit_staged_in({ title: title(p.parent_id) })}</button>{/if}
-				{#each p.after as a (a)}<button type="button" class="chip" onclick={() => change('after')}>{m.commit_staged_after({ title: title(a) })}</button>{/each}
-			</p>
-		{/if}
-
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<details class="formats" bind:this={formats} onkeydown={closeFormats}>
-			<summary>{m.commit_formats()}</summary>
-			<div class="fmt">
-				<p class="k">{m.commit_easy()}</p>
-				<p>{m.commit_fmt_easy()}</p>
-				<code>{m.commit_ex_easy()}</code>
-				<p class="k">{m.commit_git()}</p>
-				<p>{m.commit_fmt_git()}</p>
-				<code>{m.commit_ex_git()}</code>
-				<p>{m.commit_fmt_more()}</p>
-			</div>
-		</details>
+		<!-- Formats stays put; what is staged follows it on the same line, so typing never changes the card's height -->
+		<div class="sub">
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+			<details class="formats" bind:this={formats} onkeydown={closeFormats}>
+				<summary>{m.commit_formats()}</summary>
+				<div class="fmt">
+					<p class="k">{m.commit_easy()}</p>
+					<p>{m.commit_fmt_easy()}</p>
+					<code>{m.commit_ex_easy()}</code>
+					<p class="k">{m.commit_git()}</p>
+					<p>{m.commit_fmt_git()}</p>
+					<code>{m.commit_ex_git()}</code>
+					<p>{m.commit_fmt_more()}</p>
+				</div>
+			</details>
+			{#if p?.action === 'commit' && p.title}
+				<p class="staged">
+					<button type="button" class="chip t" onclick={() => change('title')}>+ {p.title}</button>
+					{#if project}<button type="button" class="chip" class:dflt={!typed('project')} onclick={() => change('project')}><ProjectTag {project} tip={false} /></button>{/if}
+					{#if p.new_project}<button type="button" class="chip br" onclick={() => change('project')}>+ {p.new_project_in ? `${data.pathOf(p.new_project_in)}/${p.new_project}` : p.new_project}</button>{/if}
+					<button type="button" class="chip" class:dflt={!typed('minutes')} onclick={() => change('minutes')}>{fmtMinutes(p.minutes)}</button>
+					<button type="button" class="chip" class:dflt={!typed('due')} onclick={() => change('due')}>{relativeDay(p.due, data.today)}</button>
+					<button type="button" class="chip" class:dflt={!typed('kind')} onclick={() => change('kind')}>{kindLabel(p.kind)}</button>
+					{#if typed('difficulty')}<button type="button" class="chip" onclick={() => change('difficulty')}>{m.item_difficulty({ level: p.difficulty })}</button>{/if}
+					{#if p.parent_id}<button type="button" class="chip" onclick={() => change('parent')}>{m.commit_staged_in({ title: title(p.parent_id) })}</button>{/if}
+					{#each p.after as a (a)}<button type="button" class="chip" onclick={() => change('after')}>{m.commit_staged_after({ title: title(a) })}</button>{/each}
+				</p>
+			{/if}
+		</div>
 	</form>
 </div>
 <svelte:window onpointerdown={closeFormats} />
@@ -670,14 +672,35 @@
 	.hint {
 		color: var(--muted);
 	}
-	.staged {
+	.sub {
 		display: flex;
-		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 18px;
+		min-width: 0;
+	}
+	.sub .formats {
+		flex: none;
+	}
+	.staged {
+		flex: 1 1 0;
+		min-width: 0;
+		display: flex;
+		flex-wrap: nowrap;
 		gap: 4px 14px;
 		margin: 0;
 		padding: 0 4px;
+		overflow: hidden;
+		mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 		font-size: 12.5px;
 		color: var(--text);
+	}
+	.staged .chip {
+		flex: none;
+		white-space: nowrap;
+	}
+	.staged .chip.t {
+		flex: 0 1 auto;
+		min-width: 3ch;
 	}
 	/* a part of the line shown as it will be read; clicking it selects it in the line, or offers it */
 	.chip {

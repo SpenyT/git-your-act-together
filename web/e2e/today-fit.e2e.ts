@@ -12,6 +12,7 @@ const clipped = (page: Page) =>
 				const card = t.querySelector<HTMLElement>('.body > *')!;
 				const own = card.scrollHeight > card.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1;
 				const bars = [t, ...t.querySelectorAll<HTMLElement>('*')].filter((e) => {
+					if (!e.checkVisibility()) return false; // a closed panel (the formats guide) is not on the page
 					const o = getComputedStyle(e).overflowY;
 					return (o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 1;
 				});
@@ -59,7 +60,7 @@ for (const which of ['min', 'def', 'max'] as const) {
 	});
 }
 
-test('a long list folds behind View more, which opens the whole list in place and View less folds back', async ({ account: { page, db } }) => {
+test('a long list folds behind View more, which keeps the tile its size and scrolls the rest in it, and View less cuts it again', async ({ account: { page, db } }) => {
 	const p = { id: crypto.randomUUID(), code: 'LONG', name: 'Long' };
 	expect((await db.from('projects').insert(p)).error).toBeNull();
 	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
@@ -74,10 +75,15 @@ test('a long list folds behind View more, which opens the whole list in place an
 	const height = () => tile.evaluate((e) => e.getBoundingClientRect().height);
 	const closed = await height();
 	expect(await clipped(page)).toEqual([]); // cut, not scrolling
+	const scrolls = () => tile.locator('.clip').evaluate((e) => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY === 'auto');
+	expect(await scrolls()).toBe(false);
 	await tile.getByRole('button', { name: 'View more' }).click();
-	await expect.poll(height).toBeGreaterThan(closed * 1.5);
+	expect(await scrolls()).toBe(true);
 	await expect(tile.getByRole('listitem')).toHaveCount(12);
-	expect(await clipped(page)).toEqual([]);
+	expect(await height()).toBe(closed); // the tile does not grow, and nothing around it moves
+	await tile.locator('.clip').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+	await expect(tile.getByRole('listitem').last()).toBeInViewport();
 	await tile.getByRole('button', { name: 'View less' }).click();
-	await expect.poll(height).toBe(closed);
+	expect(await scrolls()).toBe(false);
+	expect(await height()).toBe(closed);
 });
