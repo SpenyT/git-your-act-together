@@ -178,3 +178,38 @@ test('opening a ticket on a busy board keeps every frame under 50 ms', async ({ 
 	const gaps = await page.evaluate(() => (window as unknown as { gaps: number[] }).gaps.slice(1));
 	expect(Math.max(0, ...gaps), 'longest frame while the panel opens').toBeLessThan(50);
 });
+
+// Dragging a node on a busy chart: the node follows the pointer, the wax is drawn, and nothing re-lays out the other rows.
+test('dragging a node on a busy timeline keeps every frame under 50 ms', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.locator('a[href="/timeline"]').first().click();
+	await expect(page.locator('.track button.st').first()).toBeVisible();
+	await page.waitForTimeout(2500);
+	const box = (await page.locator('.track button.st').first().boundingBox())!;
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.evaluate(() => {
+		const w = window as unknown as { gaps: number[]; on: boolean };
+		w.gaps = [];
+		w.on = true;
+		let last = performance.now();
+		const tick = (now: number) => {
+			w.gaps.push(now - last);
+			last = now;
+			if (w.on) requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + day, y, { steps: 10 });
+	await page.mouse.move(x + 3 * day, y, { steps: 20 });
+	await page.mouse.up();
+	await page.waitForTimeout(1000);
+	const gaps = await page.evaluate(() => {
+		const w = window as unknown as { gaps: number[]; on: boolean };
+		w.on = false;
+		return w.gaps.slice(1);
+	});
+	expect(Math.max(0, ...gaps), 'longest frame while a node is dragged').toBeLessThan(50);
+});
