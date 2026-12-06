@@ -694,13 +694,18 @@
 		font-size: 12.5px;
 		color: var(--text);
 	}
+	/* each chip is cut at a length of its own and ends in an ellipsis, so one long name cannot push the rest off */
 	.staged .chip {
-		flex: none;
+		display: block;
+		flex: 0 1 auto;
+		min-width: 3ch;
+		max-width: 16ch;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.staged .chip.t {
-		flex: 0 1 auto;
-		min-width: 3ch;
+		max-width: 24ch;
 	}
 	/* a part of the line shown as it will be read; clicking it selects it in the line, or offers it */
 	.chip {
