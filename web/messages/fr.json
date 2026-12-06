@@ -110,6 +110,8 @@
 	"login_or_email": "ou par e-mail",
 	"login_email": "E-mail",
 	"login_email_placeholder": "vous@universite.ca",
+	"login_email_required": "Saisissez votre adresse e-mail pour recevoir un lien de connexion.",
+	"login_email_invalid": "Saisissez une adresse complète, par exemple vous@universite.ca.",
 	"login_email_send": "Continuer par e-mail",
 	"login_email_sending": "Envoi du lien…",
 	"login_not_human": "nous vérifions encore que vous êtes une personne. Réessayez dans un instant.",
@@ -1418,5 +1420,14 @@
 	"ticket_keys_new": "Nouveau ticket",
 	"ticket_moved": "{title} déplacé vers {status}",
 	"tip_difficulty_of": "{n} sur 5",
-	"tip_waits_heading": "En attente de"
+	"tip_waits_heading": "En attente de",
+	"invalid_missing": "Renseignez ce champ.",
+	"invalid_url": "Saisissez une adresse web complète, qui commence par https://",
+	"invalid_email": "Saisissez une adresse e-mail valide.",
+	"invalid_min": "Saisissez {min} ou plus.",
+	"invalid_max": "Saisissez {max} ou moins.",
+	"invalid_date_min": "Choisissez le {min} ou un jour suivant.",
+	"invalid_date_max": "Choisissez le {max} ou un jour précédent.",
+	"invalid_step": "Utilisez des pas de {step}.",
+	"invalid_bad": "Cette valeur n’est pas valide."
 }

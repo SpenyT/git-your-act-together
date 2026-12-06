@@ -6,11 +6,15 @@
 	import { googleClientId as clientId, loadGis } from '#lib/gis.js';
 	import { getLocale } from '#lib/i18n.js';
 	import { theme } from '#lib/state/theme.svelte.js';
+	import Icon from '#lib/components/Icon.svelte';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 
 	let email = $state('');
 	let status = $state<'idle' | 'sending' | 'sent' | 'error'>('idle');
 	let message = $state('');
+	// The browser's own "Fill in this field" bubble is unstyled and sits over the button, so the form checks the address itself.
+	let emailError = $state('');
+	let emailEl = $state<HTMLInputElement>();
 
 	// idle → waiting (Google's popup is open) → going (signing in and loading your data) → the app.
 	// 'opening' is the redirect fallback, which leaves the page. Either of the first two can fall back to idle.
@@ -126,6 +130,11 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
+		if (!email.trim() || emailEl?.validity.typeMismatch) {
+			emailError = email.trim() ? m.login_email_invalid() : m.login_email_required();
+			emailEl?.focus();
+			return;
+		}
 		const check = takeCaptcha();
 		if (!check) {
 			status = 'error';
@@ -177,9 +186,22 @@
 			{/if}
 			{#if google === 'error'}<p class="err" role="alert">{m.login_google_unavailable({ reason: message })}</p>{/if}
 			<p class="or" aria-hidden="true"><span>{m.login_or_email()}</span></p>
-			<form onsubmit={submit}>
+			<form onsubmit={submit} novalidate>
 				<label class="label" for="email">{m.login_email()}</label>
-				<input id="email" class="input" type="email" required autocomplete="email" bind:value={email} placeholder={m.login_email_placeholder()} />
+				<input
+					id="email"
+					class="input"
+					type="email"
+					required
+					autocomplete="email"
+					bind:this={emailEl}
+					bind:value={email}
+					oninput={() => (emailError = '')}
+					aria-invalid={emailError ? 'true' : undefined}
+					aria-describedby={emailError ? 'email-err' : undefined}
+					placeholder={m.login_email_placeholder()}
+				/>
+				{#if emailError}<p id="email-err" class="field-err" role="alert"><Icon name="alert" size={14} />{emailError}</p>{/if}
 				<button class="btn btn-primary go" disabled={status === 'sending'}>
 					{status === 'sending' ? m.login_email_sending() : m.login_email_send()}
 				</button>
@@ -341,6 +363,39 @@
 		margin: 4px 0 0;
 		color: var(--danger);
 		font-size: 13.5px;
+	}
+	/* the address is wrong: the field turns red and the reason sits right under it, above the button */
+	.input[aria-invalid='true'],
+	.input[aria-invalid='true']:hover {
+		border-color: var(--danger);
+	}
+	.input[aria-invalid='true']:focus-visible {
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent);
+	}
+	.field-err {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		margin: 0;
+		color: var(--danger);
+		font-size: 13px;
+		line-height: 1.4;
+		animation: err-in 0.18s var(--ease-out-expo) both;
+	}
+	.field-err :global(svg) {
+		flex: none;
+		margin-top: 2px;
+	}
+	@keyframes err-in {
+		from {
+			opacity: 0;
+			transform: translateY(-3px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.field-err {
+			animation: none;
+		}
 	}
 	.fine {
 		margin: 18px 0 0;
