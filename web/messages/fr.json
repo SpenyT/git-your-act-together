@@ -1431,5 +1431,7 @@
 	"tl_replan_all": "Tous ses jours épinglés, ensemble",
 	"tl_replan_undo": "Annuler le déplacement",
 	"tl_replan_no": "Non",
-	"tl_replan_yes": "Replanifier"
+	"tl_replan_yes": "Replanifier",
+	"tl_due_aria": "Échéance de {title} : {date}. Faites-la glisser, ou utilisez les flèches, pour la changer.",
+	"tl_due_toast": "{title} est maintenant attendu le {date}."
 }

@@ -1428,5 +1428,7 @@
 	"tl_replan_all": "All its pinned days, together",
 	"tl_replan_undo": "Undo the move",
 	"tl_replan_no": "No",
-	"tl_replan_yes": "Replan"
+	"tl_replan_yes": "Replan",
+	"tl_due_aria": "Expected date of {title}: {date}. Drag it, or use the arrow keys, to change it.",
+	"tl_due_toast": "{title} is now expected {date}."
 }

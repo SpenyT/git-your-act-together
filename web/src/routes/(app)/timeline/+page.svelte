@@ -332,6 +332,46 @@
 		if (moves.some((x) => !canPin(data.itemById.get(x.id)!, x.to, today, data.isExam(x.id)))) return m.tl_move_past_due();
 		return null;
 	}
+	// ---- The expected date is a dot you can pull: never before the last task, past that it stretches like an elastic ----
+	let dueDrag = $state<{ id: string; x0: number; e0: number; at: number; min: number } | null>(null);
+	function setDue(it: Line, idx: number) {
+		const id = it.item.id;
+		const was = it.item.due_at;
+		const t = new Date(was);
+		const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+		const date = addDays(today, idx);
+		const to = new Date(`${date}T${hm}`).toISOString();
+		void data.updateItem(id, { due_at: to });
+		act(m.tl_due_toast({ title: label(it.item), date: dayMonth(date) }), { undo: () => data.updateItem(id, { due_at: was }), redo: () => data.updateItem(id, { due_at: to }) });
+	}
+	const dueMin = (it: Line) => (it.st.length ? it.last : 0);
+	function dueDown(e: PointerEvent, it: Line) {
+		if (e.button !== 0) return;
+		const d = (dueDrag = { id: it.item.id, x0: e.clientX, e0: it.end, at: it.end, min: dueMin(it) });
+		const day = dayWidth();
+		const mv = (ev: PointerEvent) => {
+			const raw = d.e0 + (ev.clientX - d.x0) / day;
+			dueDrag = { ...d, at: raw >= d.min ? raw : d.min - elastic((d.min - raw) * day, 0.9 * day, 0.6) / day };
+		};
+		const end = () => {
+			window.removeEventListener('pointermove', mv);
+			window.removeEventListener('pointerup', end);
+			window.removeEventListener('pointercancel', end);
+			const to = Math.max(d.min, Math.round(dueDrag?.at ?? d.e0));
+			dueDrag = null;
+			if (to !== d.e0) setDue(it, to);
+		};
+		window.addEventListener('pointermove', mv);
+		window.addEventListener('pointerup', end);
+		window.addEventListener('pointercancel', end);
+	}
+	function dueKey(e: KeyboardEvent, it: Line) {
+		const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+		if (!by) return;
+		e.preventDefault();
+		const to = Math.max(dueMin(it), it.end + by);
+		if (to !== it.end) setDue(it, to);
+	}
 	// ---- A requirement pushed later: what waits on it may already have work pinned in the days it now covers ----
 	interface Replan {
 		title: string;
@@ -749,7 +789,7 @@
 							class:dim={!!sel && !isLit(it.item)}
 							class:lit={isLit(it.item)}
 							data-line={it.item.id}
-							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --l: {it.last}; --w: {it.waitUntil}; --row: {ri * 3 + ii}"
+							style="--c: {r.color}; --s: {it.start}; --e: {dueDrag?.id === it.item.id ? dueDrag.at : it.end}; --l: {it.last}; --w: {it.waitUntil}; --row: {ri * 3 + ii}"
 							role="group"
 							aria-label={m.tl_route_label({ title: label(it.item), count: it.st.length, due: (data.isExam(it.item.id) ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
 						>
@@ -781,7 +821,7 @@
 									onclick={(e) => click(e, it, s)}
 								></button>
 							{/each}
-							<i class="term" class:exam={data.isExam(it.item.id)} class:in={it.dueIdx >= it.start && it.dueIdx <= it.last}></i>
+							<button type="button" class="term" class:exam={data.isExam(it.item.id)} class:in={it.dueIdx >= it.start && it.dueIdx <= it.last} class:drag={dueDrag?.id === it.item.id} aria-label={m.tl_due_aria({ title: label(it.item), date: dayMonth(it.due) })} onpointerdown={(e) => dueDown(e, it)} onkeydown={(e) => dueKey(e, it)}></button>
 							<span class="tlabel num">{shortWeekday(it.due)} {parseDay(it.due).getDate()}</span>
 						</div>
 					{/each}
@@ -1169,7 +1209,19 @@
 		width: 8px;
 		height: 8px;
 		background: var(--c);
-		pointer-events: none;
+		border: 0;
+		padding: 0;
+		cursor: ew-resize;
+		touch-action: none;
+	}
+	/* a bigger target than the dot, so it can be grabbed */
+	.term::after {
+		content: '';
+		position: absolute;
+		inset: -7px;
+	}
+	.term.drag {
+		transition: none;
 	}
 	.term.in {
 		top: calc(50% + 11px);

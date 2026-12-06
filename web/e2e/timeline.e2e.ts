@@ -310,6 +310,42 @@ test('pushing a requirement later offers to replan the work pinned inside it, an
 	await expect.poll(async () => (await nodes(page, 'Lab 6'))[0]).toBe(lab6 + 3);
 });
 
+test('the expected date is a dot that can be pulled later, never before the last task, and Ctrl+Z puts it back', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Lab 5" 1h dec 18');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Lab 5');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const row = page.getByRole('group', { name: /^Lab 5/ });
+	const dot = row.locator('.term');
+	const label = row.locator('.tlabel');
+	const was = await label.innerText();
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	const pull = async (days: number) => {
+		const b = (await dot.boundingBox())!;
+		const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+		await page.mouse.move(x, y);
+		await page.mouse.down();
+		await page.mouse.move(x + (days * day) / 2, y, { steps: 5 });
+		await page.mouse.move(x + days * day, y, { steps: 5 });
+		await page.mouse.up();
+	};
+	await pull(2);
+	await expect(label).not.toHaveText(was);
+	const later = await label.innerText();
+	// far before the last task: it stretches, then settles on the last task's day, never before it
+	await pull(-60);
+	await expect.poll(async () => {
+		const last = (await nodes(page, 'Lab 5')).at(-1)!;
+		const [d, n] = [(await dot.boundingBox())!, (await node(page, 'Lab 5', last).boundingBox())!];
+		return d.x + d.width / 2 >= n.x + n.width / 2 - 1;
+	}).toBe(true);
+	await page.keyboard.press('Control+z');
+	await expect(label).toHaveText(later);
+});
+
 test('a task pulled out of a node moves alone, as wax that divides and merges, and the nodes come back once', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	await line(page).fill('"Midterm 2" exam 6h dec 20');
