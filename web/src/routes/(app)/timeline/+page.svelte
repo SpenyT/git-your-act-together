@@ -359,7 +359,9 @@
 	$effect(() => {
 		void limit; // observe again after each batch: a mark still in view asks for the next one
 		if (!sentinel) return;
-		const seen = new IntersectionObserver((e) => drawn && e[0].isIntersecting && (more = limit + STEP), { rootMargin: '800px 0px' });
+		// on a wide screen the chart scrolls inside its own box, which hides the mark from an observer of the page
+		const root = matchMedia('(min-width: 900px)').matches ? sentinel.closest('.scroller') : null;
+		const seen = new IntersectionObserver((e) => drawn && e[0].isIntersecting && (more = limit + STEP), { root, rootMargin: '800px 0px' });
 		seen.observe(sentinel);
 		return () => seen.disconnect();
 	});
