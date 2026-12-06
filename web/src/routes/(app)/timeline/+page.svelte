@@ -456,7 +456,7 @@
 	/** A drag ends in a click too; that one must not open the node. */
 	let afterDrag = false;
 	/** A node's radius, border included: the same sizes the CSS gives `.st`. */
-	const ball = (minutes: number) => (8 + (Math.min(minutes, 120) / 120) * 8) / 2;
+	const ball = (minutes: number) => (16 + (Math.min(minutes, 180) / 180) * 8) / 2;
 	/** Where a pointer `dx` px from day `from` is drawn: it follows, but before the first day its requirements allow it pulls like an elastic. */
 	function pull(it: Line, from: number, dx: number) {
 		if (!it.blocked) return dx;
@@ -500,6 +500,12 @@
 		wax = undefined;
 		tl?.querySelectorAll('.track.lava').forEach((t) => t.classList.remove('lava'));
 	}
+	/** The other nodes a node dragged from `from` to `to` takes in, as indices of the wax's others: what an end node
+	 *  pulled inward folds up on its way (the squeeze), and whatever sits on the day it is over (a drop there merges). */
+	function taken(it: Line, from: number, to: number): number[] {
+		const folds = new Set(squeeze(it.st.map((s) => s.i), from, to));
+		return it.st.filter((s) => s.i !== from).flatMap((s, k) => (folds.has(s.i) || s.i === to ? [k] : []));
+	}
 	/** A refused or empty drop of a plain node springs back instead of snapping (only when no wax was running). */
 	let spring = $state<string | null>(null);
 	function down(e: PointerEvent, it: Line, s: Station) {
@@ -515,7 +521,8 @@
 		if (Math.abs(drag.dx) > 5) drag.moved = true;
 		if (!drag.moved || prefersReducedMotion.current || !drag.track) return;
 		if (!wax) waxOn(drag.track, drag.it, drag.from, drag.s.minutes, false);
-		wax?.to(dayWidth() * (drag.from + 0.5) + pull(drag.it, drag.from, drag.dx));
+		const dx = pull(drag.it, drag.from, drag.dx);
+		wax?.to(dayWidth() * (drag.from + 0.5) + dx, taken(drag.it, drag.from, drag.from + Math.round(dx / dayWidth())));
 	}
 	function up() {
 		const d = drag;
@@ -858,7 +865,7 @@
 									class:dragging
 									class:spring={spring === it.item.id + ':' + s.i}
 									data-i={s.i}
-									style="--i: {s.i}; --m: {Math.min(s.minutes, 120)}; --dx: {dragging && drag ? pull(it, s.i, drag.dx) : 0}px"
+									style="--i: {s.i}; --m: {Math.min(s.minutes, 180)}; --dx: {dragging && drag ? pull(it, s.i, drag.dx) : 0}px"
 									aria-label={m.tl_node_drag({ title: label(it.item), date: dayMonth(dates[s.i] ?? today), time: fmtMinutes(s.minutes) })}
 									onpointerdown={(e) => down(e, it, s)}
 									onpointermove={dragMove}
@@ -1209,9 +1216,9 @@
 		top: 50%;
 		left: calc(var(--day) * (var(--s) + 0.5));
 		width: calc(var(--day) * (var(--l) - var(--s)));
-		height: 4px;
-		margin-top: -2px;
-		border-radius: 2px;
+		height: 8px;
+		margin-top: -4px;
+		border-radius: 4px;
 		background: var(--c);
 		transform-origin: left;
 		transition:
@@ -1244,8 +1251,8 @@
 	}
 	.st {
 		left: calc(var(--day) * (var(--i) + 0.5));
-		width: calc(8px + var(--m) / 120 * 8px);
-		height: calc(8px + var(--m) / 120 * 8px);
+		width: calc(16px + var(--m) / 180 * 8px);
+		height: calc(16px + var(--m) / 180 * 8px);
 		border: 2px solid var(--c);
 		/* above the deadline ring: work often lands on the due day, and a node under the ring can't be clicked or dragged */
 		z-index: 2;
@@ -1271,7 +1278,7 @@
 		transition: none;
 	}
 	.term.in {
-		top: calc(50% + 11px);
+		top: calc(50% + 17px);
 	}
 	.term.exam {
 		outline: 2px solid var(--c);
@@ -1292,8 +1299,8 @@
 		top: 50%;
 		left: 0;
 		width: calc(var(--day) * (min(var(--w), var(--s)) + 0.5));
-		height: 10px;
-		margin-top: -5px;
+		height: 12px;
+		margin-top: -6px;
 		border-radius: 3px;
 		border: 1px solid var(--line-strong);
 		background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--muted) 45%, transparent) 3px 4.5px);
