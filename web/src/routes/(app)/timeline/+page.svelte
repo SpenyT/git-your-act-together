@@ -629,10 +629,10 @@
 				<div class="corner"></div>
 				<div class="scale">
 					{#each dates as d, i (d)}
-						<button type="button" class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} aria-label={m.tl_day_open_aria({ date: dayMonth(d) })} onclick={(e) => openDay(e.currentTarget, i)} in:fade|local={{ duration: fadeMs() }}>
+						<button type="button" class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} onclick={(e) => openDay(e.currentTarget, i)} in:fade|local={{ duration: fadeMs() }}>
 							{#if i === 0 || d.endsWith('-01')}<b class="mon">{monthName(d)}</b>{/if}
 							<span class="wd">{parseDay(d).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span>
-							<span class="dn num">{parseDay(d).getDate()}</span>
+							<span class="dn num">{parseDay(d).getDate()}</span><span class="sr-only">{m.tl_day_open_aria({ date: dayMonth(d) })}</span>
 							</button>
 					{/each}
 				</div>

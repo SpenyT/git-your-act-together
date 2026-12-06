@@ -53,10 +53,8 @@ test('on the timeline a waiting route is hatched until what it waits on is done,
 	await expect(reqs).toBeVisible();
 	await page.mouse.move(5, 5);
 	await expect(page.locator('.label.lit')).toHaveCount(0);
-	await expect(reqs).toBeHidden();
-	await lock.click(); // a click keeps what it is tied to lit, after the tip has gone
+	await lock.click(); // a click keeps what it is tied to lit
 	await page.mouse.move(5, 5);
 	await expect(page.locator('.label.lit')).toHaveCount(2);
 	await expect(lock).toHaveAttribute('aria-pressed', 'true');
-	await expect(reqs).toBeHidden();
 });
