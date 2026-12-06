@@ -498,3 +498,37 @@ test('holding the chart background and dragging pans it, and opens nothing', asy
 	await expect.poll(() => scroller.evaluate((e) => e.scrollLeft)).toBeGreaterThan(120);
 	await expect(page.locator('.daypop:popover-open')).toHaveCount(0);
 });
+
+test('week views: this week from Monday, the next 7 days from today, with how full each day is; 1, 2, 3 switch and T goes back to today', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 31');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1500);
+	const views = page.getByRole('group', { name: 'View' });
+	const days = page.locator('.scale .day');
+	const monday = await page.evaluate(() => (new Date().getDay() + 6) % 7); // how many days this week has had before today
+
+	await views.getByRole('button', { name: 'This week' }).click();
+	await expect(days).toHaveCount(7);
+	await expect(days.nth(monday)).toHaveClass(/now/);
+	await expect(page.locator('.scale .load')).toHaveCount(7);
+	// the week fills the chart: no sideways scrolling
+	expect(await page.locator('.scroller').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThan(2);
+
+	await page.keyboard.press('2');
+	await expect(views.getByRole('button', { name: 'Next 7 days' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(days).toHaveCount(7);
+	await expect(days.first()).toHaveClass(/now/);
+
+	await page.reload();
+	await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Next 7 days' })).toHaveAttribute('aria-pressed', 'true');
+
+	await page.keyboard.press('3');
+	await expect(page.locator('.scale .day').nth(10)).toBeVisible();
+	const scroller = page.locator('.scroller');
+	await scroller.evaluate((e) => e.scrollTo(300, 0));
+	await page.keyboard.press('t');
+	await expect.poll(() => scroller.evaluate((e) => e.scrollLeft)).toBe(0);
+});
