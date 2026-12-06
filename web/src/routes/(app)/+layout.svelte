@@ -159,7 +159,8 @@
 		}
 		// holding Shift for a capital letter is not a key press of its own: it must not end a pending G
 		if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'].includes(e.key)) return;
-		if (e.defaultPrevented || e.isComposing || typing(e.target) || (e.target as Element).closest?.('dialog')) return;
+		// (a menu that is open owns its keys: arrows walk it, letters jump to an option, Esc closes it)
+		if (e.defaultPrevented || e.isComposing || typing(e.target) || (e.target as Element).closest?.('dialog, [role="listbox"]')) return;
 		const key = e.key.toLowerCase();
 		if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {
 			e.preventDefault();

@@ -116,7 +116,8 @@ test('the board opens a busy account without a long task (50 ms)', async ({ acco
 		w.long = [];
 		new PerformanceObserver((l) => l.getEntries().forEach((e) => w.long.push(e.duration))).observe({ type: 'longtask' });
 	});
-	await page.getByRole('link', { name: 'Board' }).first().click();
+	// a DOM click: Playwright's own click works out every accessible name on the page first, a long task of its own
+	await page.evaluate(() => (document.querySelector('a[href^="/board"]') as HTMLElement).click());
 	await expect(page.locator('.tk').first()).toBeVisible();
 	await page.waitForTimeout(400);
 	const long = await page.evaluate(() => (window as unknown as { long: number[] }).long);

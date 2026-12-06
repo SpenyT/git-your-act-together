@@ -44,8 +44,21 @@
 	const sortOptions = SORTS.map((s) => ({ value: s, label: SORT_LABEL[s]() }));
 	const cmp = $derived(comparator(board.sort, (id) => data.projectById.get(id)?.code ?? ''));
 
+	// The board opens in three short tasks: its frame and column heads, then the columns worked out (every ticket
+	// filtered and sorted) with the top of each, then a screenful. All of it in the page's first task was a freeze.
+	let settled = $state(false);
+	$effect(() => {
+		const r = requestAnimationFrame(() => setTimeout(() => (settled = true)));
+		return () => cancelAnimationFrame(r);
+	});
+	let drawn = $state(false);
+	$effect(() => {
+		if (!settled || drawn) return;
+		const t = setTimeout(() => (drawn = true));
+		return () => clearTimeout(t);
+	});
 	/** Subtasks live inside their parent; the board lists the parents. */
-	const shown = $derived(data.tickets.filter((t) => !t.parent_id && filters.visible(t.project_id) && matches(t, query)));
+	const shown = $derived((settled ? data.tickets : []).filter((t) => !t.parent_id && filters.visible(t.project_id) && matches(t, query)));
 	const planner = $derived(shown.filter((t) => !!t.due_at).sort(cmp));
 	const waiting = $derived(shown.filter((t) => !t.due_at).sort(cmp));
 	const cols = $derived(STATUSES.map((s) => ({ s, all: planner.filter((t) => t.status === s) })));
@@ -58,12 +71,6 @@
 	 * rendering every card at once froze a busy board.
 	 */
 	const FIRST = 12; // a tall screenful
-	// the first frame builds only the top of each column; the rest follows a frame later, so opening the board never freezes
-	let settled = $state(false);
-	$effect(() => {
-		const r = requestAnimationFrame(() => setTimeout(() => (settled = true)));
-		return () => cancelAnimationFrame(r);
-	});
 	const STEP = 12;
 	let more = $state<number | null>(null);
 	// a new filter, sort or search starts the columns short again
@@ -71,7 +78,7 @@
 		void [query, filters.ids.join(), board.sort, backlog, board.lanes];
 		more = null;
 	});
-	const limit = $derived(more ?? (settled ? FIRST : 4));
+	const limit = $derived(more ?? (drawn ? FIRST : 4));
 	/** The cards a column shows: as many as every other column, and always as far as the selected card. */
 	const cut = (groups: Group<Ticket>[]) => take(groups, limit, (t) => t.id === sel);
 	const backlogCut = $derived(cut(waiting.map((item) => ({ item }))));
@@ -200,6 +207,8 @@
 		if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
 		const key = e.key.toLowerCase();
 		const t = e.target as Element;
+		// the keys inside an open menu are the menu's (arrows walk it, letters jump, Esc closes it)
+		if (t.closest?.('[role="listbox"]')) return;
 		if (typing(t) || t.closest?.('dialog')) {
 			// Escape leaves a field and then closes the panel (the field has saved on blur)
 			if (e.key === 'Escape' && t.closest?.('.panel')) (t as HTMLElement).blur();
@@ -253,7 +262,7 @@
 	<header class="page-head">
 		<div>
 			<h1>{m.nav_board()}</h1>
-			<p class="sub num">{backlog ? m.board_sub_backlog({ count: waiting.length }) : m.board_sub({ count: planner.length })}</p>
+			<p class="sub num" style:visibility={settled ? null : "hidden"}>{backlog ? m.board_sub_backlog({ count: waiting.length }) : m.board_sub({ count: planner.length })}</p>
 		</div>
 		<Tooltip text={m.board_pin()}><button class="pin" class:on={board.pinned} aria-pressed={board.pinned} aria-label={m.board_pin()} onclick={() => (saveBoard({ pinned: !board.pinned }), board.pinned || close())}><Icon name="panel-right" size={16} /></button></Tooltip>
 	</header>
@@ -348,7 +357,7 @@
 			<section class="backlog" aria-label={m.board_backlog()}>
 				{#each backlogCut.shown as g ('item' in g ? g.item.id : g.project)}{#if 'item' in g}{@render card(g.item)}{/if}{/each}
 				{@render showMore()}
-				{#if !waiting.length}<p class="empty">{m.board_backlog_empty()}</p>{/if}
+				{#if settled && !waiting.length}<p class="empty">{m.board_backlog_empty()}</p>{/if}
 			</section>
 		{:else if board.lanes}
 			<div class="lanes">
