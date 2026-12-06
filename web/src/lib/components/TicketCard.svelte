@@ -8,6 +8,7 @@
 	import Icon from './Icon.svelte';
 	import LabelChip from './LabelChip.svelte';
 	import Tooltip from './Tooltip.svelte';
+	import { labelName } from '#lib/labels.js';
 
 	/**
 	 * One ticket on the board. Simple: project, title, due date and priority. Detailed: the notes, labels,
@@ -54,15 +55,22 @@
 	// what holds it back: its own waits and those of what it sits in (its parent, its project)
 	const waiting = $derived(data.ws.blockers(t.id));
 	const waitTitles = $derived(waiting.map((id) => data.nameOf(id)).join(', '));
-	// the waits still holding it back are the red chip's; the rest (done, so no longer holding) stay here
-	const after = $derived(data.waitsOf(t.id).filter((id) => !waiting.includes(id)).map((id) => ({ id, title: data.nameOf(id) })));
 	const kids = $derived(data.kidsByParent.get(t.id) ?? []);
 	const kidsDone = $derived(kids.filter((k) => k.status === 'done' || k.done_at).length);
 	const labels = $derived(data.labelsOf(t.id));
+	/** One row of tags: the first few, then +N (never past +9) with every name in its tooltip. */
+	const TAGS = 2;
+	const extra = $derived(labels.slice(TAGS));
+	const extraNames = $derived(extra.map((l) => labelName(l)).join(', '));
 	const logged = $derived(data.loggedByItem.get(t.id) ?? 0);
 	const pct = $derived(Math.min(100, Math.round((logged / Math.max(1, t.est_minutes)) * 100)));
 	const timeText = $derived(m.card_logged({ done: fmtMinutes(logged), est: fmtMinutes(t.est_minutes) }));
 </script>
+
+{#snippet waitsTip()}
+	<div class="h"><Icon name="lock" size={12} />{m.tip_waits_heading()}</div>
+	<ul>{#each waiting as w (w)}<li>{data.nameOf(w)}</li>{/each}</ul>
+{/snippet}
 
 <div
 	class="tk"
@@ -88,6 +96,8 @@
 	<div class="head">
 		{#if !bare}<span class="who"><ProjectTag {project} /></span>{/if}
 		<span class="when">
+			<!-- detailed, a wait is the red lock up here (with how many), and the tooltip names them -->
+			{#if waiting.length && detailed}<Tooltip tip={waitsTip}><span class="lock" role="img" aria-label={m.card_blocked({ titles: waitTitles })}><Icon name="lock" size={12} />{#if waiting.length > 1}<span class="num">{waiting.length}</span>{/if}</span></Tooltip>{/if}
 			{#if t.due_at}<span class="due num" class:late>{dayMonth(localDate(t.due_at))}</span>{/if}
 			<span class="p p{t.priority}">P{t.priority}</span>
 		</span>
@@ -95,19 +105,23 @@
 
 	<span class="t">{t.title}</span>
 
-	{#if waiting.length}
-		<Tooltip>
-			{#snippet tip()}
-				<div class="h"><Icon name="lock" size={12} />{m.tip_waits_heading()}</div>
-				<ul>{#each waiting as w (w)}<li>{data.nameOf(w)}</li>{/each}</ul>
-			{/snippet}
+	{#if waiting.length && !detailed}
+		<Tooltip tip={waitsTip}>
 			<span class="wait" role="img" aria-label={m.card_blocked({ titles: waitTitles })}><Icon name="lock" size={12} />{m.card_after_short({ title: data.nameOf(waiting[0]) })}{#if waiting.length > 1}<span class="num">+{waiting.length - 1}</span>{/if}</span>
 		</Tooltip>
 	{/if}
 
 	{#if detailed}
-		{#if t.notes}<p class="notes">{t.notes}</p>{/if}
-		{#if labels.length}<span class="labels">{#each labels as l (l.id)}<LabelChip label={l} />{/each}</span>{/if}
+		<div class="desc">
+			<span class="dl">{m.card_description()}</span>
+			{#if t.notes}<p class="notes">{t.notes}</p>{:else}<p class="notes none">{m.card_no_description()}</p>{/if}
+		</div>
+		{#if labels.length}
+			<span class="tags">
+				{#each labels.slice(0, TAGS) as l (l.id)}<LabelChip label={l} />{/each}
+				{#if extra.length}<Tooltip text={extraNames}><span class="more num">+{Math.min(9, extra.length)}</span></Tooltip>{/if}
+			</span>
+		{/if}
 		{#if short}<span class="short" role="status">{m.card_short({ time: fmtMinutes(short.minutes), date: t.due_at ? dayMonth(localDate(t.due_at)) : '' })}</span>{/if}
 		<div class="foot">
 			<Tooltip text={timeText}><span class="bar" role="img" aria-label={timeText}><b style="width: {pct}%"></b></span></Tooltip>
@@ -125,7 +139,6 @@
 				<span class="sp"></span>
 				{#if kids.length}<Tooltip text={m.card_subtasks({ done: kidsDone, total: kids.length })}><span class="num">{kidsDone}/{kids.length}</span></Tooltip>{/if}
 			</span>
-			{#if after.length}<span class="labels">{#each after as a (a.id)}<Tooltip text={m.card_after({ title: a.title })}><span class="chip">{m.card_after_short({ title: a.title })}</span></Tooltip>{/each}</span>{/if}
 		</div>
 	{/if}
 
@@ -302,22 +315,43 @@
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
-	.labels {
+	/* one row: the tags past the first two are the +N */
+	.tags {
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
+		align-items: center;
+		gap: 5px;
+		overflow: hidden;
+	}
+	.more {
+		flex: none;
+		color: var(--muted);
+		font-size: 12px;
+		cursor: default;
+	}
+	/* a wait: the red lock, with how many things it waits on */
+	.lock {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		color: var(--danger);
+		font-size: 12px;
+	}
+	/* the description: a quiet label, a rule under it, then the notes (or the note that there are none) */
+	.desc {
+		display: flex;
+		flex-direction: column;
 		gap: 5px;
 	}
-	.chip {
-		max-width: 100%;
-		padding: 0 7px;
-		border: 1px solid var(--control-line);
-		border-radius: 6px;
-		color: var(--muted);
+	.dl {
+		padding-bottom: 4px;
+		border-bottom: 1px solid var(--line);
+		color: var(--faint);
 		font-size: 11.5px;
-		line-height: 18px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	}
+	.none {
+		font-style: italic;
+		color: var(--faint);
 	}
 	.short {
 		padding: 4px 8px 4px 10px;
@@ -360,9 +394,13 @@
 	.sp {
 		flex: 1;
 	}
+	/* the dots are small: the tooltip (the difficulty, written out) answers anywhere around them */
 	.dots {
 		display: inline-flex;
 		gap: 3px;
+		padding: 6px 4px;
+		margin: -6px -4px;
+		cursor: default;
 	}
 	.dots i {
 		width: 6px;

@@ -284,6 +284,7 @@ test('a class schedule pasted from an AI becomes busy time and adds its projects
 	await page.getByRole('button', { name: 'Save schedule' }).click();
 	await expect(page.locator('#set-cal').getByText('Schedule', { exact: true })).toBeVisible();
 	await expect(page.getByText('8 busy days')).toBeVisible();
+	await page.goto('/organize/projects'); // the projects list lives under Organize
 	await expect(page.getByRole('button', { name: 'Delete SOEN 384' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete ENGR 371' })).toBeVisible();
 });

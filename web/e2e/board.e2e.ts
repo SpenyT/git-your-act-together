@@ -222,7 +222,7 @@ test('a project card keeps its name in view while its cards scroll by', async ({
 	const beta = { id: crypto.randomUUID(), code: 'BETA', name: 'Beta' };
 	expect((await db.from('projects').insert([alpha, beta])).error).toBeNull();
 	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
-	const items = Array.from({ length: 24 }, (_, i) => ({ project_id: i < 12 ? alpha.id : beta.id, title: `Card ${i + 1}`, due_at: due, est_minutes: 30, difficulty: 2 }));
+	const items = Array.from({ length: 24 }, (_, i) => ({ project_id: i < 12 ? alpha.id : beta.id, title: `Card ${i + 1}`, due_at: due, est_minutes: 30, difficulty: 2, created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString() })); // (distinct times: equal ones sort by id)
 	expect((await db.from('items').insert(items)).error).toBeNull();
 	await page.goto('/board');
 	await page.getByRole('button', { name: 'Detailed' }).click();
@@ -237,8 +237,150 @@ test('a project card keeps its name in view while its cards scroll by', async ({
 	await expect.poll(() => under('ALPHA')).toBeLessThanOrEqual(1);
 	await expect(head('ALPHA')).toBeInViewport();
 	// further down, past Alpha's last card, Beta's name has taken the place
-	await page.locator('.cols').evaluate((e) => e.scrollTo(0, 1500));
+	await page.locator('.cols').evaluate((e) => {
+		const beta = [...e.querySelectorAll('.pc')].find((c) => c.textContent?.includes('BETA'))!;
+		e.scrollTo(0, e.scrollTop + beta.getBoundingClientRect().top - e.getBoundingClientRect().top + 150);
+	});
 	await expect.poll(() => under('BETA')).toBeLessThanOrEqual(1);
 	// (Alpha's has gone up out of the scroll box: above where the column names end)
 	expect(await under('ALPHA')).toBeLessThan(-30);
+});
+
+// Editing a ticket's text must not take it off the board: only a removed date or project does that.
+for (const [inProject, detailed, width, pinned] of [[false, false, 1600, false], [true, false, 1600, false], [false, true, 1600, false], [true, true, 1600, false], [false, false, 1100, false], [true, true, 1100, false], [false, false, 1600, true], [true, true, 1600, true]] as const) {
+	test(`a ticket edited in its panel stays on the board (${inProject ? 'in a project card' : 'loose'}, ${detailed ? 'detailed' : 'simple'}, ${width}px${pinned ? ', pinned' : ''})`, async ({ account: { page, db } }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.addInitScript(([d, pin]) => localStorage.setItem('board', JSON.stringify({ detailed: d, pinned: pin })), [detailed, pinned] as const);
+		const p = { id: crypto.randomUUID(), code: 'KEEP', name: 'Keep' };
+		expect((await db.from('projects').insert(p)).error).toBeNull();
+		const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+		expect((await db.from('items').insert([{ project_id: inProject ? p.id : null, title: 'Stay put', due_at: due, est_minutes: 30, difficulty: 2 }, { project_id: inProject ? p.id : null, title: 'Other one', due_at: due, est_minutes: 30, difficulty: 2 }])).error).toBeNull();
+		await page.goto('/board');
+		const todo = page.getByRole('region', { name: 'To do' });
+		await todo.getByText('Stay put').click();
+		const panel = page.getByRole('complementary', { name: 'Stay put' });
+		await panel.getByLabel('Notes').fill('A description');
+		await panel.getByLabel('Title').click(); // leaving the notes saves them
+		await expect(panel.getByLabel('Notes')).toHaveValue('A description');
+		await page.waitForTimeout(1500); // the save reaches the server and comes back
+		await expect(page.locator('.tk', { hasText: 'Stay put' })).toHaveCount(1);
+		await panel.getByLabel('Title').fill('Stay put, renamed');
+		await panel.getByLabel('Notes').click();
+		await page.waitForTimeout(1500);
+		await expect(page.locator('.tk', { hasText: 'Stay put, renamed' })).toHaveCount(1);
+		// and it is still there once the panel is closed
+		await page.keyboard.press('Escape');
+		await expect(page.locator('.tk', { hasText: 'Stay put, renamed' })).toBeVisible();
+	});
+}
+
+// Picking a label from the panel's menu must not close the panel: it once closed it, and the ticket was lost.
+for (const width of [1600, 1100]) {
+	test(`adding a label to an edited ticket keeps its panel open (${width}px)`, async ({ account: { page, db } }) => {
+		await page.setViewportSize({ width, height: 900 });
+		const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+		expect((await db.from('items').insert({ title: 'Label me', due_at: due, est_minutes: 30, difficulty: 2, notes: 'seed' })).error).toBeNull();
+		await page.goto('/board');
+		await page.getByRole('region', { name: 'To do' }).getByText('Label me').click();
+		const panel = page.getByRole('complementary', { name: 'Label me' });
+		await panel.getByLabel('Notes').fill('seed and a much longer description that goes on and on');
+		await panel.getByRole('button', { name: 'Add a label' }).click();
+		await page.getByRole('option', { name: 'Assignment' }).click();
+		await expect(panel).toBeVisible();
+		await expect(panel.getByLabel('Notes')).toHaveValue('seed and a much longer description that goes on and on');
+		await expect(panel.getByText('Assignment')).toBeVisible();
+	});
+}
+
+// The keys inside an open menu belong to the menu: Esc closes it, the arrows walk it, letters jump to an option.
+test('keys in the label menu do not act on the board', async ({ account: { page, db } }) => {
+	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+	const base = { due_at: due, est_minutes: 30, difficulty: 2 };
+	expect((await db.from('items').insert([{ ...base, title: 'Label me', priority: 1 }, { ...base, title: 'Another one', priority: 2 }])).error).toBeNull();
+	await page.goto('/board');
+	await page.getByRole('region', { name: 'To do' }).getByText('Label me').click();
+	const panel = page.getByRole('complementary', { name: 'Label me' });
+	await panel.getByRole('button', { name: 'Add a label' }).click();
+	const menu = page.getByRole('listbox', { name: 'Add a label' });
+	await expect(menu).toBeVisible();
+	await page.keyboard.press('ArrowDown'); // walks the menu, not the board
+	await page.keyboard.press('c'); // jumps to "Assignment", is not "new ticket"
+	await expect(panel).toBeVisible();
+	await page.keyboard.press('Escape'); // closes the menu only
+	await expect(menu).toBeHidden();
+	await expect(panel).toBeVisible();
+	await expect(page.getByRole('complementary', { name: 'New ticket' })).toHaveCount(0);
+});
+
+// The server returns at most 1000 rows a request. An edited row moves to the end of the table, so on a board
+// of more than 1000 tickets an edited one dropped out of what loaded, and its panel closed.
+test('a ticket edited on a board of more than 1000 tickets stays on it', async ({ account: { page, db } }) => {
+	const soon = new Date(Date.now() + 2 * 86_400_000).toISOString();
+	const later = new Date(Date.now() + 9 * 86_400_000).toISOString();
+	const rows = [{ title: 'Edit me', due_at: soon, est_minutes: 30, difficulty: 2, notes: 'seed' }, ...Array.from({ length: 1010 }, (_, i) => ({ title: `Filler ${i}`, due_at: later, est_minutes: 30, difficulty: 2 }))];
+	for (let i = 0; i < rows.length; i += 200) expect((await db.from('items').insert(rows.slice(i, i + 200))).error).toBeNull();
+	await page.goto('/board');
+	await page.getByRole('region', { name: 'To do' }).getByText('Edit me').click();
+	const panel = page.getByRole('complementary', { name: 'Edit me' });
+	await panel.getByLabel('Notes').fill('seed and a longer description');
+	await panel.getByLabel('Title').click(); // leaving the notes saves them
+	await page.waitForTimeout(2500); // the save reaches the server and the board reloads
+	await expect(panel).toBeVisible();
+	await expect(page.getByRole('region', { name: 'To do' }).getByText('Edit me')).toBeVisible();
+	// and the next visit still loads it, with every one of the 1011 tickets
+	await page.reload();
+	await expect(page.getByRole('region', { name: 'To do' }).getByText('Edit me')).toBeVisible();
+	expect(await page.evaluate(async () => (await import('/src/lib/state/data.svelte.ts')).data.items.length)).toBe(1011);
+});
+
+// The detailed card (D1 on the board-cards decision page): a Description block, one row of tags then +N, and a wait
+// as the red lock beside the date; a simple card that is selected opens up the same way.
+test('a detailed card: its description, two tags then +N, and a wait as the lock by the date', async ({ account: { page, db } }) => {
+	await page.addInitScript(() => localStorage.setItem('board', JSON.stringify({ detailed: true })));
+	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+	const base = { due_at: due, est_minutes: 30, difficulty: 2 };
+	const made = await db.from('items').insert([{ ...base, title: 'Written up', notes: 'The whole plan' }, { ...base, title: 'Bare one' }, { ...base, title: 'Held back' }]).select('id, title');
+	const id = (t: string) => made.data!.find((r) => r.title === t)!.id;
+	const long = 'Reading group, second term';
+	// an item's labels load in label id order, so the ids are made to sort as `order` does
+	const order = ['Alpha', long, 'Gamma', 'Beta'];
+	const labels = await db.from('labels').insert(order.map((name, i) => ({ id: i + crypto.randomUUID().slice(1), name, color: '#6E8BFF' }))).select('id, name');
+	expect(labels.error).toBeNull();
+	const byName = (n: string) => labels.data!.find((l) => l.name === n)!.id;
+	expect((await db.from('item_labels').insert(order.map((n) => ({ item_id: id('Written up'), label_id: byName(n) })))).error).toBeNull();
+	expect((await db.from('deps').insert({ item_id: id('Held back'), on_item: id('Bare one') })).error).toBeNull();
+	await page.goto('/board');
+	const todo = page.getByRole('region', { name: 'To do' });
+	const tip = page.getByRole('tooltip').filter({ visible: true });
+
+	const written = todo.locator('.tk', { hasText: 'Written up' });
+	await expect(written.getByText('Description')).toBeVisible();
+	await expect(written.getByText('The whole plan')).toBeVisible();
+	await expect(todo.locator('.tk', { hasText: 'Bare one' }).getByText('No description')).toBeVisible();
+	// two tags, then +2 whose tooltip names the rest
+	await expect(written.locator('.tags .lb')).toHaveCount(2);
+	await written.getByText('+2').hover();
+	await expect(tip).toHaveText(/Gamma, Beta/);
+	// a long name ends in an ellipsis, and its tooltip has all of it
+	await page.mouse.move(5, 5);
+	await expect(tip).toHaveCount(0);
+	const longChip = written.locator('.lb', { hasText: 'Reading group' });
+	expect(await longChip.locator('.nm').evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+	await longChip.hover();
+	await expect(tip.filter({ hasText: long })).toBeVisible();
+	// waiting: the lock sits by the date, and the written wait chip is the simple card's
+	const held = todo.locator('.tk', { hasText: 'Held back' });
+	await expect(held.locator('.when .lock')).toBeVisible();
+	await expect(held.locator('.wait')).toHaveCount(0);
+});
+
+test('a simple card opens up to its details while it is selected', async ({ account: { page, db } }) => {
+	const due = new Date(Date.now() + 7 * 86_400_000).toISOString();
+	expect((await db.from('items').insert([{ title: 'Pick me', notes: 'Inside', due_at: due, est_minutes: 30, difficulty: 2 }, { title: 'Not me', due_at: due, est_minutes: 30, difficulty: 2 }])).error).toBeNull();
+	await page.goto('/board');
+	const todo = page.getByRole('region', { name: 'To do' });
+	await expect(todo.locator('.tk', { hasText: 'Pick me' }).getByText('Description')).toHaveCount(0);
+	await todo.getByText('Pick me').click();
+	await expect(todo.locator('.tk', { hasText: 'Pick me' }).getByText('Description')).toBeVisible();
+	await expect(todo.locator('.tk', { hasText: 'Not me' }).getByText('Description')).toHaveCount(0);
 });

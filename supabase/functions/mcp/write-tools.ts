@@ -34,7 +34,7 @@ export function describeLayouts(saved: { desktop?: unknown; phone?: unknown } | 
 // the app's palette (web/src/lib/state/data.svelte.ts), for projects created here
 const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
 const labelList = z
-	.array(z.string().trim().min(1).max(100))
+	.array(z.string().trim().min(1).max(32))
 	.max(20)
 	.describe("Labels: exam, assignment, reading, deliverable or other, or any name of the user's own (made if new). An exam label ends study the day before. Inner items get their parents' labels too.");
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;

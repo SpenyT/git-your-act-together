@@ -116,11 +116,34 @@ test('the board opens a busy account without a long task (50 ms)', async ({ acco
 		w.long = [];
 		new PerformanceObserver((l) => l.getEntries().forEach((e) => w.long.push(e.duration))).observe({ type: 'longtask' });
 	});
-	await page.getByRole('link', { name: 'Board' }).first().click();
+	// a DOM click: Playwright's own click works out every accessible name on the page first, a long task of its own
+	await page.evaluate(() => (document.querySelector('a[href^="/board"]') as HTMLElement).click());
 	await expect(page.locator('.tk').first()).toBeVisible();
 	await page.waitForTimeout(400);
 	const long = await page.evaluate(() => (window as unknown as { long: number[] }).long);
 	expect(Math.max(0, ...long), 'longest task opening the board').toBeLessThan(50);
+});
+
+// Opening the timeline scanned every item once per row (its subtasks, its project), asked the engine for
+// each row's waits, and built every route at once: a freeze on a busy account.
+test('the timeline opens a busy account without a long task (50 ms)', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	// watching from the page's first script: an observer added later missed the freeze
+	await page.addInitScript(() => {
+		const w = window as unknown as { long: { at: number; ms: number }[] };
+		w.long = [];
+		new PerformanceObserver((l) => l.getEntries().forEach((e) => w.long.push({ at: e.startTime, ms: e.duration }))).observe({ type: 'longtask', buffered: true });
+	});
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+	await page.waitForTimeout(3000);
+	const from = await page.evaluate(() => performance.now());
+	// a plain DOM click: Playwright's own click walks the page for its trace, a long task of its own (as on the board)
+	await page.evaluate(() => (document.querySelector('a[href="/timeline"]') as HTMLElement).click());
+	await expect(page.locator('.track').first()).toBeVisible();
+	await page.waitForTimeout(1000);
+	const long = await page.evaluate((t) => (window as unknown as { long: { at: number; ms: number }[] }).long.filter((e) => e.at >= t).map((e) => e.ms), from);
+	expect(Math.max(0, ...long), 'longest task opening the timeline').toBeLessThan(50);
 });
 
 // On a wide screen the ticket panel slides in beside the board, and the board narrows with it: smooth only
@@ -155,4 +178,39 @@ test('opening a ticket on a busy board keeps every frame under 50 ms', async ({ 
 	await page.waitForTimeout(1000);
 	const gaps = await page.evaluate(() => (window as unknown as { gaps: number[] }).gaps.slice(1));
 	expect(Math.max(0, ...gaps), 'longest frame while the panel opens').toBeLessThan(50);
+});
+
+// Dragging a node on a busy chart: the node follows the pointer, the wax is drawn, and nothing re-lays out the other rows.
+test('dragging a node on a busy timeline keeps every frame under 50 ms', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.locator('a[href="/timeline"]').first().click();
+	await expect(page.locator('.track button.st').first()).toBeVisible();
+	await page.waitForTimeout(2500);
+	const box = (await page.locator('.track button.st').first().boundingBox())!;
+	const day = parseFloat(await page.locator('.tl').evaluate((el) => getComputedStyle(el).getPropertyValue('--day'))) || 42;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.evaluate(() => {
+		const w = window as unknown as { gaps: number[]; on: boolean };
+		w.gaps = [];
+		w.on = true;
+		let last = performance.now();
+		const tick = (now: number) => {
+			w.gaps.push(now - last);
+			last = now;
+			if (w.on) requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + day, y, { steps: 10 });
+	await page.mouse.move(x + 3 * day, y, { steps: 20 });
+	await page.mouse.up();
+	await page.waitForTimeout(1000);
+	const gaps = await page.evaluate(() => {
+		const w = window as unknown as { gaps: number[]; on: boolean };
+		w.on = false;
+		return w.gaps.slice(1);
+	});
+	expect(Math.max(0, ...gaps), 'longest frame while a node is dragged').toBeLessThan(50);
 });
