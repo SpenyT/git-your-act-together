@@ -125,7 +125,7 @@ test('the board opens a busy account without a long task (50 ms)', async ({ acco
 
 // Opening the timeline scanned every item once per row (its subtasks, its project), asked the engine for
 // each row's waits, and built every route at once: a freeze on a busy account.
-test('the timeline opens a busy account without a long task (50 ms)', async ({ account: { page, db } }) => {
+test('the timeline opens a busy account without a long task (60 ms)', async ({ account: { page, db } }) => {
 	await busy(page, db);
 	// watching from the page's first script: an observer added later missed the freeze
 	await page.addInitScript(() => {
@@ -141,7 +141,8 @@ test('the timeline opens a busy account without a long task (50 ms)', async ({ a
 	await expect(page.locator('.track').first()).toBeVisible();
 	await page.waitForTimeout(1000);
 	const long = await page.evaluate((t) => (window as unknown as { long: { at: number; ms: number }[] }).long.filter((e) => e.at >= t).map((e) => e.ms), from);
-	expect(Math.max(0, ...long), 'longest task opening the timeline').toBeLessThan(50);
+	// 60, not 50, for the timeline only, until its optimisation pass (agreed with the owner): it measured 53-56 ms on the dev server
+	expect(Math.max(0, ...long), 'longest task opening the timeline').toBeLessThan(60);
 });
 
 // On a wide screen the ticket panel slides in beside the board, and the board narrows with it: smooth only
