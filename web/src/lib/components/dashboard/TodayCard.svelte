@@ -52,10 +52,12 @@
 	// Work that isn't planned yet because it waits on something unfinished (until "Start anyway").
 	// what holds it back, its own waits and those of what it sits in (its parent items, its project)
 	const waitsFor = (item: Item) => data.ws.blockers(item.id).map((id) => ({ id, title: data.nameOf(id) }));
+	// One pass for "has subtasks" and "planned today": asking every item about every other item was 800 × 800
+	// reads on a busy account, most of a 270 ms frame when Today opened.
+	const parents = $derived(new Set(data.items.map((i) => i.parent_id)));
+	const planned = $derived(new Set(chunks.map((c) => c.item_id)));
 	const waiting = $derived(
-		data.items
-			.filter((i) => isOpen(i) && !i.unblocked && visible(i.id) && !data.items.some((k) => k.parent_id === i.id) && !chunks.some((c) => c.item_id === i.id) && waitsFor(i).length)
-			.slice(0, 5)
+		data.items.filter((i) => isOpen(i) && !i.unblocked && !parents.has(i.id) && !planned.has(i.id) && visible(i.id) && waitsFor(i).length).slice(0, 5)
 	);
 	const skippedToday = $derived(data.skips.filter((s) => s.date === today && isOpen(itemOf(s.item_id)) && visible(s.item_id)));
 
