@@ -40,7 +40,7 @@
 			<Tooltip text={m.next_done()}><button class="btn btn-ghost icon-btn" aria-label={m.today_mark_done({ title: item.title, time: fmtMinutes(next.minutes) })} onclick={() => data.logWork(item.id, next.minutes)}>
 				<Icon name="check" size={15} />
 			</button></Tooltip>
-			<a class="btn btn-primary" href="/study?item={item.id}" aria-label={m.next_start_label({ title: item.title })}><Icon name="play" size={15} />{m.next_start()}</a>
+			<a class="btn btn-primary" href="/study?item={item.id}" aria-label={m.next_start_label({ title: item.title })}><Icon name="play" size={15} /><span class="lbl">{m.next_start()}</span></a>
 			</div>
 		</div>
 	{:else}
@@ -57,7 +57,7 @@
 		min-width: 0;
 	}
 	.main {
-		flex: 1 1 220px;
+		flex: 1 1 140px;
 		min-width: 0;
 	}
 	.acts {
@@ -92,5 +92,12 @@
 	.none {
 		margin: 0;
 		color: var(--muted);
+	}
+	/* a narrow tile keeps its row on one line: the time and the button's word go, the actions stay */
+	@container (max-width: 340px) {
+		.min,
+		.lbl {
+			display: none;
+		}
 	}
 </style>

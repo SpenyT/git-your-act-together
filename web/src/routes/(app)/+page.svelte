@@ -319,6 +319,12 @@
 	.body {
 		height: 100%;
 		min-width: 0;
+		container-type: inline-size; /* cards adapt to their tile's width (@container), not the window's */
+	}
+	/* where the tile's height is fixed, to its height too: a short tile makes a card compact. Not the commit
+	   line, an opened list or a phone, whose tile is as tall as the card. */
+	.tiles:not(.fit) .tile:not(.open, [data-card='commit']) .body {
+		container-type: size;
 	}
 	/* The card fills its tile and never scrolls: a list with more than fits folds behind "View more" (Fold). */
 	.body > :global(*) {
