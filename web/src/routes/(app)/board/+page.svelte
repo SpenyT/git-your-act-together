@@ -200,6 +200,8 @@
 		if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
 		const key = e.key.toLowerCase();
 		const t = e.target as Element;
+		// the keys inside an open menu are the menu's (arrows walk it, letters jump, Esc closes it)
+		if (t.closest?.('[role="listbox"]')) return;
 		if (typing(t) || t.closest?.('dialog')) {
 			// Escape leaves a field and then closes the panel (the field has saved on blur)
 			if (e.key === 'Escape' && t.closest?.('.panel')) (t as HTMLElement).blur();
