@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { getLocale } from '#lib/i18n.js';
 	import { kindLabel } from '#lib/labels.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
@@ -14,7 +13,7 @@
 	import { expoOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { projectColor } from '#lib/color.js';
-	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
+	import { addDays, dayMonth, daysBetween, fmtMinutes, localDate, monthName, narrowWeekday, parseDay, relativeDay, shortWeekday } from '#lib/date.js';
 	import type { Item } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
@@ -195,8 +194,14 @@
 		}
 	}
 
+	// the page opens with its day header only, and works out its rows a frame later: both in one task was a freeze on a busy account
+	let settled = $state(false);
+	$effect(() => {
+		const r = requestAnimationFrame(() => setTimeout(() => (settled = true)));
+		return () => cancelAnimationFrame(r);
+	});
 	const rows = $derived(
-		data.projects
+		(settled ? data.projects : [])
 			.filter((c) => !c.parent_id && filters.visible(c.id))
 			.map((project) => {
 				// a row per top-level project, with what is in its sub-projects too
@@ -222,16 +227,18 @@
 	);
 
 	// ---- Rows arrive in batches, more as the chart scrolls near its end: building every route at once froze a busy chart ----
-	const FIRST = 14; // a screenful
-	const STEP = 12;
-	// the first frame builds only the top rows; the rest of the first batch follows a frame later
-	let settled = $state(false);
-	$effect(() => {
-		const r = requestAnimationFrame(() => setTimeout(() => (settled = true)));
-		return () => cancelAnimationFrame(r);
-	});
+	const FIRST = 5; // the first batch, built in the frame after the header
+	const STEP = 8;
 	let more = $state<number | null>(null);
-	const limit = $derived(more ?? (settled ? FIRST : 8));
+	// and the routes themselves come in a task after that one: working out every row and drawing the first ones together was another
+	let drawn = $state(false);
+	$effect(() => {
+		if (!settled || drawn) return;
+		void rows.length;
+		const t = setTimeout(() => (drawn = true));
+		return () => clearTimeout(t);
+	});
+	const limit = $derived(more ?? (drawn ? FIRST : 0));
 	/** The rows to build: the first `limit` lines, a project cut short if it straddles the line. */
 	const cut = $derived.by(() => {
 		const out: typeof rows = [];
@@ -248,7 +255,7 @@
 	$effect(() => {
 		void limit; // observe again after each batch: a mark still in view asks for the next one
 		if (!sentinel) return;
-		const seen = new IntersectionObserver((e) => e[0].isIntersecting && (more = limit + STEP), { rootMargin: '800px 0px' });
+		const seen = new IntersectionObserver((e) => drawn && e[0].isIntersecting && (more = limit + STEP), { rootMargin: '800px 0px' });
 		seen.observe(sentinel);
 		return () => seen.disconnect();
 	});
@@ -705,7 +712,7 @@
 		<FilterChips />
 	</header>
 
-	{#if !rows.length}
+	{#if settled && !rows.length}
 		<div class="card empty">
 			<p>{data.items.length ? m.tl_nothing_left() : m.tl_no_deadlines()}</p>
 			<button class="btn btn-primary" onclick={() => (ui.adding = true)}>{m.tl_add_item()}</button>
@@ -721,7 +728,7 @@
 					{#each dates as d, i (d)}
 						<button type="button" class="day" class:we={isWeekend(d)} class:now={i === 0} class:off={offDays.has(d)} onclick={(e) => openDay(e.currentTarget, i)} in:fade|local={{ duration: fadeMs() }}>
 							{#if i === 0 || d.endsWith('-01')}<b class="mon">{monthName(d)}</b>{/if}
-							<span class="wd">{parseDay(d).toLocaleDateString(getLocale(), { weekday: 'narrow' })}</span>
+							<span class="wd">{narrowWeekday(d)}</span>
 							<span class="dn num">{parseDay(d).getDate()}</span><span class="sr-only">{m.tl_day_open_aria({ date: dayMonth(d) })}</span>
 							</button>
 					{/each}
