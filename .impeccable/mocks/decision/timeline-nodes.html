@@ -81,6 +81,10 @@
 	.wall.on { opacity:.9; }
 	.trk.blockedzone .gh { border-color:#ff6b6b99; }
 	.tl.g2 .gh.grey { border-color:#4a505b; background:repeating-linear-gradient(135deg,transparent 0 3px,rgb(160 166 176/.42) 3px 4.5px); }
+	.barw.relb { box-shadow:0 0 0 2px var(--surface), 0 0 0 4px color-mix(in srgb,var(--c) 55%,transparent); }
+	.dot.req { outline:2px solid var(--accent); outline-offset:2px; }
+	.trk.ldim .lane { opacity:.3; transition:opacity .2s; }
+	.lava { position:absolute; left:0; top:0; z-index:4; pointer-events:none; overflow:visible; }
 	.gap { top:-1px; height:0; border-top:2px dashed var(--c); pointer-events:none; transition:left .35s var(--ease), width .35s var(--ease); }
 	.barw.sel { box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 38%,transparent); }
 	.due { top:-4px; width:8px; height:8px; margin-left:-4px; border-radius:50%; background:var(--c); cursor:ew-resize; z-index:2; transition:left .35s var(--ease), transform .3s var(--spring); }
@@ -216,8 +220,8 @@ function mount(host, cfg) {
 	host.innerHTML = '';
 	host.classList.add('tl'); host.style.setProperty('--W', W + 'px'); host.style.setProperty('--N', N);
 	if (cfg.dayHead) host.classList.add('sticky', 'scroll');
-	if (cfg.wait === "greygap") host.classList.add("g2");
-	const G2 = cfg.wait === 'greygap';
+	const G2 = cfg.wait === 'greygap' || cfg.wait === 'greygap2', G3 = cfg.wait === 'greygap2';
+	if (G2) host.classList.add("g2");
 	const hd = document.createElement('div'); hd.className = 'hd';
 	const tagD = cfg.dayHead ? 'button' : 'span';
 	hd.innerHTML = `<span></span><div class="days">${Array.from({ length: N }, (_, i) => `<${tagD} ${cfg.dayHead ? `data-day="${i}" aria-expanded="false" aria-label="Tasks on day ${i ? DATE0 + i : 'today'}"` : ''} class="dh ${(DATE0 + i - 7) % 7 > 4 ? 'we' : ''} ${i ? '' : 'now'}">${i ? DATE0 + i : 'Today'}</${tagD}>`).join('')}</div>`;
@@ -249,7 +253,7 @@ function mount(host, cfg) {
 		trk.addEventListener('pointerdown', (ev) => onDown(ev, r));
 	}
 	const popHost = cfg.dayHead ? host.closest('.stage') : host; let pop = null, reqT = 0;
-	function clearSel() { for (const q of rows) { const x = els[q.id]; x.rw.classList.remove('dim', 'lit'); x.bar.classList.remove('sel'); x.rel.textContent = ''; } }
+	function clearSel() { for (const q of rows) { const x = els[q.id]; x.rw.classList.remove('dim', 'lit'); x.bar.classList.remove('sel', 'relb'); x.rel.textContent = ''; x.trk.classList.remove('ldim'); x.dots.forEach((d) => d.classList.remove('req')); } }
 	function closePop() { clearTimeout(reqT); pop?.remove(); pop = null; clearSel(); host.querySelectorAll('.hl').forEach((h) => h.classList.remove('on')); host.querySelectorAll('.dh[aria-expanded=true]').forEach((b) => b.setAttribute('aria-expanded', 'false')); host.querySelectorAll('.lockb.on').forEach((b) => b.classList.remove('on')); }
 	// focus leaving the popover (a press anywhere else, or Escape) closes it
 	document.addEventListener('pointerdown', (ev) => { if (pop && !pop.contains(ev.target) && !ev.target.closest('.dot, .barw, .lockb, .dh')) closePop(); }, true);
@@ -269,15 +273,52 @@ function mount(host, cfg) {
 		}
 		g.innerHTML = `<svg width="1" height="1" style="overflow:visible;position:absolute;left:0;top:0"><path d="${d}" fill="${r.color}"/></svg>`;
 	}
+	const rOf = (q) => { const m = total(q); return m > 80 ? 12 : m > 45 ? 10 : 8; };
+	function lavaRun(e, r, o) {
+		// a lava lamp: the dots (ring and dark centre) are drawn as metaballs. They fuse slowly when they meet, a neck thins as they part,
+		// and when it snaps both blobs wobble. o = { others:[{x,r}], src:{x,r,rT}|null, mov:{x,r,r0} }
+		const NS = 'http://www.w3.org/2000/svg', id = 'lv' + ++uid, slow = cfg.lava === 'slow';
+		const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'lava'); svg.setAttribute('width', N * W); svg.setAttribute('height', 46);
+		svg.innerHTML = `<defs><filter id="${id}" x="-2%" y="-60%" width="104%" height="220%"><feGaussianBlur stdDeviation="${slow ? 3.6 : 3}"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter></defs><g filter="url(#${id})" fill="${r.color}"></g><g filter="url(#${id})" fill="#131519"></g>`;
+		e.trk.append(svg); e.dots.forEach((d) => (d.style.visibility = 'hidden'));
+		const [go, gi] = svg.querySelectorAll('g');
+		const L = { tx: o.mov.x, mx: o.mov.x, mr: o.mov.r0 ?? o.mov.r, mrT: o.mov.r, sr: o.src?.r ?? 0, srT: o.src?.rT ?? 0, nr: 0, ripple: 0, settle: false, done: null, t: 0 };
+		const reach = (slow ? 1.9 : 1.35) * W, kD = slow ? .13 : .2, kS = slow ? .045 : .075;
+		const c = (x, rad) => (rad > 0 ? `<circle cx="${x.toFixed(1)}" cy="23" r="${rad.toFixed(2)}"/>` : '');
+		const tick = () => {
+			L.t++;
+			L.mx += (L.tx - L.mx) * (L.settle ? kS : kD); L.mr += (L.mrT - L.mr) * .12; L.sr += (L.srT - L.sr) * .12;
+			const wob = 1 + .18 * L.ripple * Math.sin(L.t * .5); L.ripple *= .94;
+			let out = o.others.map((p) => c(p.x, p.r + .8)).join(''), inn = o.others.map((p) => c(p.x, p.r - 1.4)).join('');
+			out += c(L.mx, L.mr * wob + .8); inn += c(L.mx, L.mr * wob - 1.4);
+			if (o.src) {
+				const d = Math.abs(L.mx - o.src.x), nr = d < reach ? 4.4 * Math.pow(1 - d / reach, .8) : 0;
+				if (L.nr > .6 && nr === 0) L.ripple = 1;
+				L.nr = nr;
+				const sw = 1 + .18 * L.ripple * Math.sin(L.t * .5 + 1.6);
+				out += c(o.src.x, L.sr * sw + .8); inn += c(o.src.x, L.sr * sw - 1.4);
+				for (let i = 1; i < 6; i++) { const f = i / 6; out += c(o.src.x + (L.mx - o.src.x) * f, nr * (1 - .4 * Math.sin(Math.PI * f))); }
+			}
+			go.innerHTML = out; gi.innerHTML = inn;
+			if (L.settle && Math.abs(L.mx - L.tx) < .5 && L.ripple < .05) { svg.remove(); e.dots.forEach((d) => (d.style.visibility = '')); L.done?.(); return; }
+			requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+		return L;
+	}
 	function gooOff(e) { e.lane.querySelector('.goo')?.remove(); }
 	function place(p, x, y) { popHost.append(p); const b = popHost.getBoundingClientRect(); p.style.left = Math.max(4, Math.min(x - b.left, b.width - p.offsetWidth - 4)) + 'px'; p.style.top = y - b.top + 'px'; }
 	function openReqs(r, anchor, arm) {
 		closePop(); pop = document.createElement('div'); pop.className = 'pop';
 		if (cfg.lockBridge) { pop.onmouseenter = () => clearTimeout(reqT); pop.onmouseleave = arm; }
-		for (const a of r.after) if (byId[a]) els[a].rw.classList.add('lit');
+		for (const a of r.after) if (byId[a]) {
+			if (!cfg.r3) { els[a].rw.classList.add('lit'); continue; }
+			// round 3: light the blocker's own bar and its last task, not its whole row
+			const q = byId[a], ls = q.s.find((z) => z.d === lastWork(q)); els[a].bar.classList.add('relb'); if (ls) els[a].dots.get(ls.id)?.classList.add('req');
+		}
 		const open = r.after.map((a) => byId[a]).filter((b) => b && lastWork(b) >= minDay(r) - 1 && waitEnd(r) === lastWork(b));
 		pop.innerHTML = `<h5>Waits on</h5><ul class="reqs">${r.after.map((a) => `<li class="${byId[a] && lastWork(byId[a]) < 0 ? 'met' : ''}">${LOCK(12)}<span class="nm">${byId[a]?.title}</span><span class="m">not done yet</span></li>`).join('')}</ul>`;
-		const b = anchor.getBoundingClientRect(); place(pop, b.left, b.bottom + 6);
+		const b = anchor.getBoundingClientRect(); cfg.r3 ? place(pop, els[r.id].trk.getBoundingClientRect().left + 10, b.top - 6) : place(pop, b.left, b.bottom + 6);
 	}
 
 	// ---- layout: every element's position comes from the data; CSS transitions glide it ----
@@ -286,7 +327,13 @@ function mount(host, cfg) {
 			const e = els[r.id];
 			const sd = r.s.map((s) => s.d), first = sd.length ? Math.min(...sd) : r.due, lw = sd.length ? Math.max(...sd) : r.due;
 			const cx = (d) => (d + 0.5) * W;
-			if (G2 && e.gh) {
+			if (G3 && e.gh) {
+				// grey to the middle of the blocker's last real task, then a coloured hatch to the middle of this item's first task
+				const g = (Math.min(r.baseWait, minDay(r)) - .5) * W;
+				e.gh.style.width = Math.max(0, g) + 'px';
+				e.gh2.style.left = g + 'px'; e.gh2.style.width = Math.max(0, Math.max(cx(first), (minDay(r) - .5) * W) - g) + 'px';
+				e.gap.style.width = '0px';
+			} else if (G2 && e.gh) {
 				// grey while the blocker is not done; a coloured hatch for days a later-pushed blocker adds; then a dashed run in the item's colour until its work starts
 				const base = Math.min(r.baseWait, minDay(r));
 				e.gh.style.width = base * W + 'px';
@@ -300,7 +347,8 @@ function mount(host, cfg) {
 			if (e.due) {
 				// the expected date: a small filled dot while it falls within the work, a pinch / flag / diamond when the work ends before it
 				const inside = r.due >= first && r.due <= lw;
-				e.due.className = 'due ' + (inside ? 'in' : 'out'); e.due.innerHTML = inside ? '' : DUE_OUT[cfg.due] || DUE_OUT.pinch;
+				const pt = cfg.due === 'dot';
+				e.due.className = 'due ' + (inside ? 'in' : pt ? 'pt' : 'out'); e.due.innerHTML = inside || pt ? '' : DUE_OUT[cfg.due] || DUE_OUT.pinch;
 				e.due.style.left = cx(r.due) + 'px'; e.due.setAttribute('aria-label', `${r.title} expected ${DAYNAMES[r.due % 7]} Dec ${DATE0 + r.due}`);
 			}
 			const seen = new Set();
@@ -386,6 +434,7 @@ function mount(host, cfg) {
 				drag.el.classList.add('dragging'); drag.el.style.transform = `translateX(${px}px)`;
 				e.trk.querySelectorAll('.hl').forEach((h) => { h.style.left = drag.target * W + 'px'; h.classList.add('on'); });
 				if (cfg.peel === 'blob') goo(e, r, r.s.map((q) => ({ x: (q.d + .5) * W + (q === s ? px : 0) })));
+					if (cfg.peel === 'lava') { drag.L ||= lavaRun(e, r, { others: r.s.filter((q) => q !== s).map((q) => ({ x: (q.d + .5) * W, r: rOf(q) })), src: null, mov: { x: (s.d + .5) * W, r: rOf(s) } }); drag.L.tx = (s.d + .5) * W + px; }
 					// squeeze: an end dot pulled inward draws the sessions it passes over along with it
 				const lo = Math.min(...r.s.map((q) => q.d)), hi = Math.max(...r.s.map((q) => q.d));
 				for (const q of r.s) {
@@ -409,6 +458,10 @@ function mount(host, cfg) {
 			if (!d.moved) { click(d, ev); return; }
 			if (d.kind === 'day') return;
 			if (d.kind === 'due') { d.el.classList.remove('dragging'); d.el.style.transform = ''; r.due = d.target; layout(); return; }
+			if (d.L) { d.L.settle = true; d.L.tx = (d.target + .5) * W; d.L.done = () => finishUp(d); return; }
+			finishUp(d);
+		};
+		const finishUp = (d) => {
 			gooOff(e);
 			// release: the data moves, the elements spring and glide to it
 			e.dots.forEach((x) => { x.classList.remove('dragging', 'pull'); x.classList.add('sprung'); });
@@ -430,11 +483,11 @@ function mount(host, cfg) {
 		e.trk.addEventListener('pointermove', move); e.trk.addEventListener('pointerup', up); e.trk.addEventListener('pointercancel', up);
 	}
 	function click(d, ev) {
-		const r = d.r, e = els[r.id]; closePop();
+		const r = d.r, e = els[r.id], wasSel = e.bar.classList.contains('sel'); closePop();
 		if (d.kind === 'dot' && cfg.popover) openNode(r, d.sid, e.dots.get(d.sid));
-		else if (d.kind === 'bar' && cfg.barSelect) selectBar(r);
+		else if (d.kind === 'bar' && cfg.barSelect) { if (!(cfg.r3 && wasSel)) selectBar(r); }
 		else if (d.kind === 'bar' && cfg.barPop) openBar(r, e.bar, ev);
-		else if (d.kind === 'day' && cfg.dayPop) openDay(d.day0, ev);
+		else if (d.kind === 'day' && cfg.dayPop && !cfg.dayHead) openDay(d.day0, ev);
 	}
 
 	// ---- the popovers, and dragging a task out of one ----
@@ -458,7 +511,8 @@ function mount(host, cfg) {
 			// select the bar: its tasks by day then project, and the items it waits on or blocks lit up
 			closePop();
 			const upR = r.after.map((a) => byId[a]).filter(Boolean), down = rows.filter((q) => q.after.includes(r.id)), related = upR.length || down.length;
-			for (const q of rows) { const x = els[q.id], rel = q === r || upR.includes(q) || down.includes(q); x.rw.classList.toggle('dim', !!related && !rel); if (q !== r && rel) { x.rw.classList.add('lit'); x.rel.textContent = upR.includes(q) ? `${r.title} waits on this` : `waits on ${r.title}`; } }
+			if (cfg.r3) for (const q of rows) { const x = els[q.id], rel = q === r || upR.includes(q) || down.includes(q); x.trk.classList.toggle('ldim', !!related && !rel); if (q !== r && rel) x.bar.classList.add('relb'); }
+			else for (const q of rows) { const x = els[q.id], rel = q === r || upR.includes(q) || down.includes(q); x.rw.classList.toggle('dim', !!related && !rel); if (q !== r && rel) { x.rw.classList.add('lit'); x.rel.textContent = upR.includes(q) ? `${r.title} waits on this` : `waits on ${r.title}`; } }
 			els[r.id].bar.classList.add('sel');
 			const days = [...new Set(r.s.map((s) => s.d))].sort((a, b) => a - b);
 			pop = document.createElement('div'); pop.className = 'pop';
@@ -469,7 +523,7 @@ function mount(host, cfg) {
 			const b = els[r.id].bar.getBoundingClientRect(); place(pop, b.left, b.bottom + 12); bind(pop);
 		}
 		function openDay(day, ev) {
-			host.querySelectorAll('.hl').forEach((h) => { h.style.left = day * W + 'px'; h.classList.add('on'); });
+			if (!cfg.noColHl) host.querySelectorAll('.hl').forEach((h) => { h.style.left = day * W + 'px'; h.classList.add('on'); });
 		const list = rows.flatMap((r) => r.s.filter((s) => s.d === day).map((s) => ({ r, s })));
 		const projects = [...new Set(list.map((x) => x.r.code))];
 		pop = document.createElement('div'); pop.className = 'pop';
@@ -480,7 +534,7 @@ function mount(host, cfg) {
 	function peel(ev, li, p) {
 			// the task is pulled out of its dot along the line only (never up or down); in blob mode the two dots are joined by a stretching neck that pinches off
 			const r = byId[li.dataset.r], sid = li.dataset.sid, ti = +li.dataset.ti, e = els[r.id];
-			const s = r.s.find((q) => q.id === sid), single = s.t.length === 1, blob = cfg.peel === 'blob';
+			const s = r.s.find((q) => q.id === sid), single = s.t.length === 1, blob = cfg.peel === 'blob', lava = cfg.peel === 'lava'; let L;
 			const share = s.t[ti].m / total(s), snap = snapshot();
 			const sx = ev.clientX, sy = ev.clientY; let started = false, f, tl, target = s.d, fxl = (s.d + .5) * W;
 			const srcEl = e.dots.get(sid);
@@ -488,8 +542,9 @@ function mount(host, cfg) {
 				if (!started && Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return;
 				if (!started) {
 					started = true; li.classList.add('src'); p.classList.add('fade');
-					f = document.createElement('i'); f.className = 'fdot' + (blob ? ' inlane' : ''); f.style.setProperty('--c', r.color);
-					if (blob) { e.lane.append(f); f.style.left = fxl + 'px'; } else document.body.append(f);
+					if (lava) L = lavaRun(e, r, { others: r.s.filter((q) => q !== s).map((q) => ({ x: (q.d + .5) * W, r: rOf(q) })), src: single ? null : { x: fxl, r: rOf(s), rT: rOf(s) * (1 - .3 * share) }, mov: single ? { x: fxl, r: rOf(s) } : { x: fxl, r0: 2, r: 6 + 3 * share } });
+					else { f = document.createElement('i'); f.className = 'fdot' + (blob ? ' inlane' : ''); f.style.setProperty('--c', r.color);
+					if (blob) { e.lane.append(f); f.style.left = fxl + 'px'; } else document.body.append(f); }
 					if (cfg.peel === 'split' && !single) { srcEl.classList.add('shrunk'); tl = document.createElement('i'); tl.className = 'tetherl'; tl.style.setProperty('--c', r.color); document.body.append(tl); }
 					if (single) srcEl.classList.add('dragging');
 					if (blob && !single) srcEl.classList.add('dragging');
@@ -498,7 +553,8 @@ function mount(host, cfg) {
 				target = Math.max(minDay(r), Math.min(N - 1, Math.round(wantedDay)));
 				const xl = Math.max(W / 2, Math.min(N * W - W / 2, m.clientX - rect.left));
 				fxl = v.tension > 0 ? (minDay(r) + .5) * W + v.off : xl;
-				if (blob) {
+				if (lava) L.tx = fxl;
+				else if (blob) {
 					f.style.left = fxl + 'px';
 					const home = (s.d + .5) * W;
 					if (single) srcEl.style.transform = `translateX(${fxl - home}px)`;
@@ -519,12 +575,13 @@ function mount(host, cfg) {
 				setHeld(r, 0); e.trk.querySelectorAll('.hl').forEach((h) => h.classList.remove('on'));
 				closePop();
 				const finish = () => {
-					f.remove(); tl?.remove(); gooOff(e);
+					f?.remove(); tl?.remove(); gooOff(e);
 					srcEl.classList.remove('shrunk', 'dragging'); srcEl.classList.add('sprung'); srcEl.style.transform = '';
 					if (target !== s.d) { single ? merge(r, sid, target) : merge(r, sid, target, ti); }
 					layout(); afterMove(r, snap); setTimeout(() => e.dots.forEach((x) => x.classList.remove('sprung')), 500);
 				};
-				if (blob) {
+				if (lava) { L.settle = true; L.tx = (target + .5) * W; L.done = finish; }
+				else if (blob) {
 					// the new dot glides onto its day and the necks pull the two bubbles into one
 					f.classList.add('settle'); f.style.left = (target + .5) * W + 'px';
 					const xs = r.s.filter((q) => !(single && q === s)).map((q) => ({ x: (q.d + .5) * W }));
@@ -545,6 +602,7 @@ function mount(host, cfg) {
 					const first = Math.min(...q.s.map((z) => z.d)); e.gh2.style.transition = e.gap.style.transition = 'none';
 					e.gh2.style.left = q.baseWait * W + 'px'; e.gh2.style.width = Math.max(0, w - q.baseWait) * W + 'px';
 					e.gap.style.left = w * W + 'px'; e.gap.style.width = Math.max(0, (first + .5) * W - w * W) + 'px';
+					if (G3) { const g = (q.baseWait - .5) * W; e.gh2.style.left = g + 'px'; e.gh2.style.width = Math.max(0, Math.max((first + .5) * W, (w - .5) * W) - g) + 'px'; e.gap.style.width = '0px'; }
 				} else { e.gh.style.transition = 'none'; e.gh.style.width = w * W + 'px'; }
 				e.dots.forEach((d, id) => d.classList.toggle('conflict', q.s.find((z) => z.id === id).d < w));
 			}
@@ -651,7 +709,12 @@ const V = [
 { id:'b2', round:2, group:'Round 2 · E · Select a bar', sub:'Click a bar between its dots (don’t drag). Click elsewhere or press Esc to deselect.', title:'B2 · Selected bar: tasks by day then project, dependencies lit', note:'The bar gets a halo and a popover opens: the items it waits on and the ones it blocks (with the day they end or start), then every task grouped by day and then project, draggable. Rows that aren’t related fade; related rows are tinted and say how they are linked. The grip marks are gone, and dragging the bar leaves the expected date where it is.', live:{ rows:['essay','lab5','lab6','logo'], wait:'greygap', lockBridge:true, due:'pinch', barDrag:true, noGrip:true, barSelect:true, popover:true, peel:'blob', goo:'g5', squeeze:'tail', elastic:{ max:.8, k:.65, band:true } }, hint:'Try Lab 5 (it waits on Essay and blocks Lab 6).' },
 { id:'e4', round:2, group:'Round 2 · F · Elastic at 0.8 of a day', sub:'Drag Lab 5 (a dot, or the bar) left into the hatch.', title:'E4 · Soft elastic, 0.8 day, thinning band', note:'Your pick from round 1 with the maximum stretch set to 0.8 of a day. The red band thins as it stretches, the lock chip says what it is waiting for, and release springs it back to the first allowed day.', live:{ rows:['essay','lab5'], wait:'greygap', lockBridge:true, due:'pinch', barDrag:true, noGrip:true, elastic:{ max:.8, k:.65, band:true } }, hint:'' },
 { id:'r4', round:2, group:'Round 2 · G · Replan around it? (toast, redesigned, with undo)', sub:'Drag Essay’s last dot or its bar to the right, past Dec 14.', title:'R4 · Sheet with a segmented choice and an undo button', note:'A docked sheet at the bottom: an icon, what happened ("Essay now ends …") and who is affected, an undo button (the arrow icon) that puts everything back, a segmented choice with one line under it explaining the selected choice and how many sessions would move, then No and Replan. The grey stays where Essay used to end; the days it was pushed over fill with Lab 5’s colour, and the dashed run shrinks. Esc is No.', live:{ rows:['essay','lab5','lab6'], wait:'greygap', due:'pinch', barDrag:true, noGrip:true, push:'sheet' }, hint:'Pinned sessions have a small lime dot.' },
-{ id:'r5', round:2, group:'Round 2 · G · Replan around it? (toast, redesigned, with undo)', title:'R5 · Sheet with the three choices spelled out', note:'Same sheet, but the choices are three rows with a radio, a name, a one-line explanation and, on the right, how many sessions each would move. Easier to compare; taller.', live:{ rows:['essay','lab5','lab6'], wait:'greygap', due:'pinch', barDrag:true, noGrip:true, push:'sheet2' }, hint:'' }
+{ id:'r5', round:2, group:'Round 2 · G · Replan around it? (toast, redesigned, with undo)', title:'R5 · Sheet with the three choices spelled out', note:'Same sheet, but the choices are three rows with a radio, a name, a one-line explanation and, on the right, how many sessions each would move. Easier to compare; taller.', live:{ rows:['essay','lab5','lab6'], wait:'greygap', due:'pinch', barDrag:true, noGrip:true, push:'sheet2' }, hint:'' },
+
+// ---------------- Round 3 (your notes on round 2). Appended; earlier rounds and Saved untouched. ----------------
+{ id:'v1', round:3, group:'Round 3 · B · Lava lamp', sub:'Click a dot with a number and drag a task sideways; or drag any dot onto another.', title:'V1 · Lava: rings and dark centres fuse, then pinch off with a ripple', note:'The dots themselves become wax: as two meet, their rings touch first and then the dark centres flow together until there is one. Pulling a task out, the source shrinks, a neck stretches and thins, and when it snaps both blobs wobble. The drop drifts slowly into place and merges.', live:{ rows:['essay','logo','quiz'], r3:true, wait:'greygap2', due:'dot', popover:true, peel:'lava', elastic:{ max:.9, k:.7, band:true } }, hint:'Essay, Dec 9 has two tasks. Try dragging Draft logo’s Dec 9 dot onto Dec 10.' },
+{ id:'v2', round:3, group:'Round 3 · B · Lava lamp', title:'V2 · Slower, stickier wax', note:'Same, with a heavier blur, a neck that holds for about two days, and a slower drift into place. More lava lamp, a little less snappy.', live:{ rows:['essay','logo','quiz'], r3:true, wait:'greygap2', due:'dot', popover:true, peel:'lava', lava:'slow', elastic:{ max:.9, k:.7, band:true } }, hint:'' },
+{ id:'x1', round:3, group:'Round 3 · Everything you locked in, together', sub:'Every decision so far in one chart. The replan sheet is R4 until you pick R4 or R5.', title:'X1 · The locked-in timeline', note:'Waiting: grey hatch to the middle of the blocker’s last real task (not its expected date), then a hatch in the item’s colour to the middle of its own first task. Lock: the list opens beside the lock, over the chart, so no label is covered, and it lights the bar and the last task it waits on, not the row. Expected date: a small dot. Day header: sticky; clicking a number opens the day; the chart columns can’t be selected. Bar: click to select (the related bars get a ring, the others fade), click it again to deselect. Elastic: 0.9 of a day. Drag-out: lava (V1).', live:{ rows:['essay','lab5','lab6','logo','quiz','read'], r3:true, wait:'greygap2', lockBridge:true, due:'dot', dayHead:true, noColHl:true, dayPop:true, popover:true, peel:'lava', barDrag:true, noGrip:true, barSelect:true, push:'sheet', elastic:{ max:.9, k:.7, band:true } }, hint:'Hover a lock; click Lab 5’s bar twice; drag Essay’s last dot past Dec 14 for the replan sheet.' }
 ];
 
 // ---- gallery: Saved persists in localStorage; Save never removes from Variants ------------------
