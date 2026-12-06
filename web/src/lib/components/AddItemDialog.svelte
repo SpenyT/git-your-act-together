@@ -9,6 +9,7 @@
 	import Select from './Select.svelte';
 	import { projectOptions } from '#lib/projects.js';
 	import LabelPicker from './LabelPicker.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()];
 	const NEW = '__new';
@@ -294,7 +295,7 @@
 				<legend class="label">{m.item_difficulty({ level: LEVELS[difficulty - 1] })}</legend>
 				<div class="levels">
 					{#each LEVELS as l, i (l)}
-						<label title={l}><input type="radio" name="difficulty" value={i + 1} bind:group={difficulty} aria-label={l} /><i class:on={i < difficulty}></i></label>
+						<Tooltip text={l}><label><input type="radio" name="difficulty" value={i + 1} bind:group={difficulty} aria-label={l} /><i class:on={i < difficulty}></i></label></Tooltip>
 					{/each}
 				</div>
 			</fieldset>

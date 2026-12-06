@@ -8,6 +8,7 @@
 	import { weekHours } from '#lib/metrics.js';
 	import { dayMonth, fmtMinutes, parseDay, shortWeekday } from '#lib/date.js';
 	import Num from '../Num.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const today = $derived(data.today);
 	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
@@ -32,18 +33,19 @@
 		<span class="meta"><Num value={done} format={fmtMinutes} /> {m.week_done_suffix({ time: fmtMinutes(left) })}</span>
 	</div>
 
-	<div class="chart" class:intro={ui.intro} role="img" aria-label={m.week_chart({ done: fmtMinutes(done), left: fmtMinutes(left) })}>
+	<div class="chart" class:intro={ui.intro} role="group" aria-label={m.week_chart({ done: fmtMinutes(done), left: fmtMinutes(left) })}>
 		<div class="grid" aria-hidden="true">
 			<span style="bottom: 100%">{fmtMinutes(top)}</span>
 			<span style="bottom: 50%">{fmtMinutes(top / 2)}</span>
 		</div>
+		<Tooltip cells="[data-tip]">
 		{#each days as d, i (d.date)}
 			<div
 				class="col"
 				class:today={d.date === today}
 				class:past={d.date < today}
 				style="--i: {i}"
-				title={m.week_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, done: fmtMinutes(d.done), planned: fmtMinutes(d.planned), available: fmtMinutes(d.capacity) })}
+				data-tip={m.week_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, done: fmtMinutes(d.done), planned: fmtMinutes(d.planned), available: fmtMinutes(d.capacity) })}
 			>
 				<div class="plot">
 					{#if d.capacity}<i class="cap" style="height: {h(d.capacity)}"></i>{/if}
@@ -55,6 +57,7 @@
 				<span class="lbl">{parseDay(d.date).toLocaleDateString(getLocale(), { weekday: 'narrow' })}<b class="num">{parseDay(d.date).getDate()}</b></span>
 			</div>
 		{/each}
+		</Tooltip>
 	</div>
 
 	<p class="legend" aria-hidden="true">

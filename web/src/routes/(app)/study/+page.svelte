@@ -29,6 +29,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import StudyTodo from '#lib/components/StudyTodo.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const s = $derived(data.study);
 	const now = $derived(s.started_at ? ui.now : Date.now()); // the layout ticks ui.now while running
@@ -170,7 +171,7 @@
 				<button class="btn" onclick={exitFocus}><Icon name="x" size={16} />{m.timer_focus_exit()}</button>
 			</div>
 		{:else}
-			<button class="btn btn-ghost icon-btn fm-btn" aria-label={m.timer_focus_mode()} title={m.timer_focus_mode()} onclick={() => (focusMode = true)}><Icon name="focus" size={18} /></button>
+			<Tooltip text={m.timer_focus_mode()}><button class="btn btn-ghost icon-btn fm-btn" aria-label={m.timer_focus_mode()} onclick={() => (focusMode = true)}><Icon name="focus" size={18} /></button></Tooltip>
 		{/if}
 		<div class="stage" class:dark={focusMode}>
 

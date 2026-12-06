@@ -4,7 +4,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { tooltipProblems } from './tooltip-rule.mjs';
 
 const BAD = [
 	[/\.(skip|only|fixme)\(|\b(xit|xdescribe|fit|fdescribe)\(/, 'skipped or focused test: fix the test instead'],
@@ -25,6 +26,8 @@ function scan(text, label) {
 }
 
 const run = (cmd, cwd) => spawnSync(cmd, { cwd, shell: true, encoding: 'utf8' });
+/** Tooltip rule over whole files (a native title can sit on a line the diff does not show): paths are repo-relative. */
+const tooltips = (root, files) => files.filter((f) => f.endsWith('.svelte') && existsSync(join(root, f))).flatMap((f) => tooltipProblems(f, readFileSync(join(root, f), 'utf8')));
 const fail = (lines) => (console.error(lines.join('\n')), process.exit(2));
 const payload = () => {
 	try {
@@ -46,6 +49,10 @@ if (mode === 'diff') {
 		else if (line.startsWith('+') && !line.startsWith('+++') && !SKIP.test(file)) found.push(...scan(line.slice(1), file));
 	}
 	if (found.length) fail(['Guard: a change weakens a check.', ...found]);
+	const root = run('git rev-parse --show-toplevel', process.cwd()).stdout.trim();
+	const names = (run(`git diff --name-only --diff-filter=AM ${arg ?? 'origin/main'}...HEAD`, root).stdout ?? '').split(/\r?\n/).filter(Boolean);
+	const tips = tooltips(root, names);
+	if (tips.length) fail(['Guard: hints go through <Tooltip>, not title=.', ...tips]);
 }
 
 if (mode === 'edit') {
@@ -55,6 +62,11 @@ if (mode === 'edit') {
 	if (![2, 1].some((n) => SKIP.test(path.split('/').slice(-n).join('/')))) {
 		const found = scan(String(t.new_string ?? t.content ?? ''), path.split('/').pop());
 		if (found.length) fail(['Guard: this edit weakens a check. Fix the cause instead.', ...found]);
+	}
+	if (path.endsWith('.svelte') && existsSync(path)) {
+		const root = run('git rev-parse --show-toplevel', dirname(path)).stdout.trim();
+		const tips = tooltips(root, [path.slice(root.length + 1)]);
+		if (tips.length) fail(['Guard: hints go through <Tooltip>, not title=.', ...tips]);
 	}
 }
 
@@ -81,6 +93,9 @@ if (mode === 'stop') {
 	const changed = [run('git status --porcelain', cwd).stdout, mine ? run('git diff --name-only origin/dev...HEAD', cwd).stdout : ''].join('\n');
 	const steps = [];
 	if (/(^|\s)web\//m.test(changed)) {
+		const all = (run('git ls-files web/src', cwd).stdout ?? '').split(/\r?\n/).filter(Boolean);
+		const tips = tooltips(cwd, all);
+		if (tips.length) fail(['Gate: hints go through <Tooltip>, not title=.', ...tips]);
 		if (!existsSync(`${cwd}/web/node_modules`)) fail(['Gate: web/node_modules is missing in this worktree. Run npm ci in web/.']);
 		steps.push(['lint', 'npm --prefix web run lint'], ['unit tests', 'npm --prefix web test'], ['svelte-check', 'npm --prefix web run check']);
 	}

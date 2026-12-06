@@ -15,6 +15,7 @@
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const SHOWN = 3;
 	const today = $derived(data.today);
@@ -100,12 +101,12 @@
 		</div>
 		<div class="tools">
 			<FilterChips />
-			<button class="btn" onclick={() => ((importOpened = true), importDialog.showModal())} title={m.cal_import_title()}>
+			<Tooltip text={m.cal_import_title()}><button class="btn" onclick={() => ((importOpened = true), importDialog.showModal())}>
 				<Icon name="calendar" size={15} />{m.nav_import()}
-			</button>
-			<button class="btn" onclick={exportIcs} title={m.cal_export_title()}>
+			</button></Tooltip>
+			<Tooltip text={m.cal_export_title()}><button class="btn" onclick={exportIcs}>
 				<Icon name="import" size={15} />{m.cal_export()}
-			</button>
+			</button></Tooltip>
 		</div>
 	</header>
 
@@ -178,9 +179,10 @@
 							<div class="meter"><i class:full={(day?.used ?? 0) > cap} style="width: {Math.min(100, ((day?.used ?? 0) / cap) * 100)}%"></i></div>
 						{/if}
 						{#each dues as it (it.id)}
-							<p class="due" style="--c: {inkOf(it.id)}" title={it.title}><i></i><span>{it.title}</span></p>
+							<Tooltip text={it.title}><p class="due" style="--c: {inkOf(it.id)}"><i></i><span>{it.title}</span></p></Tooltip>
 						{/each}
 						{#each chunks.slice(0, SHOWN) as c (c.item_id + c.pinned)}
+							<Tooltip text={m.cal_pill_title({ title: itemOf(c.item_id)?.title ?? '', time: fmtMinutes(c.minutes), pinned: c.pinned ? m.cal_pill_pinned_dot() : '' })}>
 							<span
 								class="pill"
 								class:pinned={c.pinned}
@@ -188,7 +190,6 @@
 								draggable="true"
 								role="img"
 								aria-label={`${itemOf(c.item_id)?.title}, ${fmtMinutes(c.minutes)}${c.pinned ? m.cal_pill_pinned() : ''}`}
-								title={m.cal_pill_title({ title: itemOf(c.item_id)?.title ?? '', time: fmtMinutes(c.minutes), pinned: c.pinned ? m.cal_pill_pinned_dot() : '' })}
 								ondragstart={(e) => {
 									drag = { itemId: c.item_id, from: d, minutes: c.minutes, pinned: c.pinned };
 									e.dataTransfer?.setData('text/plain', itemOf(c.item_id)?.title ?? '');
@@ -196,8 +197,9 @@
 								}}
 								ondragend={() => ((drag = null), (over = null))}
 							>
-								<i></i><span class="pt" title={itemOf(c.item_id)?.title}>{itemOf(c.item_id)?.title}</span><b class="num">{fmtMinutes(c.minutes)}</b>{#if c.pinned}<Icon name="pin" size={11} />{/if}
+								<i></i><span class="pt">{itemOf(c.item_id)?.title}</span><b class="num">{fmtMinutes(c.minutes)}</b>{#if c.pinned}<Icon name="pin" size={11} />{/if}
 							</span>
+							</Tooltip>
 						{/each}
 						{#if chunks.length > SHOWN}<span class="more">{m.cal_more({ count: chunks.length - SHOWN })}</span>{/if}
 						{#if past && doneByDate.get(d)}<span class="done num">{m.cal_cell_done({ time: fmtMinutes(doneByDate.get(d)!) })}</span>{/if}

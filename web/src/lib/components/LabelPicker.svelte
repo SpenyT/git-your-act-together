@@ -6,6 +6,7 @@
 	import LabelChip from '#lib/components/LabelChip.svelte';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import Select from './Select.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	// The labels on one item or project: each can apply inside too (cascade). `onchange` fires on every change.
 	let { value = $bindable([]), onchange }: { value?: LabelPick[]; onchange?: (v: LabelPick[]) => void } = $props();
@@ -34,7 +35,7 @@
 		{#if l}
 			<span class="pick">
 				<LabelChip label={l} />
-				<label class="casc" title={m.label_cascade_tip()}>
+				<Tooltip text={m.label_cascade_tip()}><label class="casc">
 					<input
 						type="checkbox"
 						checked={p.cascade}
@@ -42,7 +43,7 @@
 						onchange={() => set(value.map((q) => (q.label_id === p.label_id ? { ...q, cascade: !q.cascade } : q)))}
 					/>
 					{m.label_cascade()}
-				</label>
+				</label></Tooltip>
 				<button type="button" class="mini" aria-label={m.label_remove({ name: labelName(l) })} onclick={() => set(value.filter((q) => q.label_id !== p.label_id))}
 					><Icon name="x" size={12} /></button
 				>

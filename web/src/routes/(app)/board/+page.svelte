@@ -6,6 +6,8 @@
 	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
 	import { typing } from '#lib/shortcuts.js';
+	import { escapeTip } from '#lib/tooltip.js';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 	import { addDays } from '#lib/date.js';
 	import { canWaitOn, comparator, DEFAULT_DRAFT, groupByProject, matches, SORTS, take, type Group, type Draft, type Sort } from '#lib/board.js';
 	import type { Row } from '#lib/supabase.js';
@@ -194,6 +196,7 @@
 	let goUntil = 0;
 	let prioUntil = 0;
 	function onkeydown(e: KeyboardEvent) {
+		if (escapeTip(e)) return; // Esc belongs to an open tooltip first
 		if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
 		const key = e.key.toLowerCase();
 		const t = e.target as Element;
@@ -252,28 +255,28 @@
 			<h1>{m.nav_board()}</h1>
 			<p class="sub num">{backlog ? m.board_sub_backlog({ count: waiting.length }) : m.board_sub({ count: planner.length })}</p>
 		</div>
-		<button class="pin" class:on={board.pinned} aria-pressed={board.pinned} title={m.board_pin()} aria-label={m.board_pin()} onclick={() => (saveBoard({ pinned: !board.pinned }), board.pinned || close())}><Icon name="panel-right" size={16} /></button>
+		<Tooltip text={m.board_pin()}><button class="pin" class:on={board.pinned} aria-pressed={board.pinned} aria-label={m.board_pin()} onclick={() => (saveBoard({ pinned: !board.pinned }), board.pinned || close())}><Icon name="panel-right" size={16} /></button></Tooltip>
 	</header>
 
 	<FilterChips />
 
 	<div class="bar">
-		<label class="find" title={`${m.board_filter()} (/)`}>
+		<Tooltip text={m.board_filter()} shortcut="/"><label class="find">
 			<Icon name="search" size={14} />
 			<input bind:this={queryInput} bind:value={query} name="q" type="search" placeholder={m.board_filter()} aria-label={m.board_filter()} maxlength="80" />
-		</label>
-		<div class="sort" title={m.board_sort()}>
+		</label></Tooltip>
+		<div class="sort">
 			<Select ariaLabel={m.board_sort()} value={board.sort} options={sortOptions} onchange={(v) => saveBoard({ sort: v })} maxVisible={6} />
 		</div>
 		<div class="seg" role="group" aria-label={m.board_density()}>
-			<button class:on={!board.detailed} aria-pressed={!board.detailed} title={`${m.board_simple_tip()} (V)`} onclick={() => saveBoard({ detailed: false })}>{m.board_simple()}</button>
-			<button class:on={board.detailed} aria-pressed={board.detailed} title={`${m.board_detailed_tip()} (V)`} onclick={() => saveBoard({ detailed: true })}>{m.board_detailed()}</button>
+			<Tooltip text={m.board_simple_tip()} shortcut="V"><button class:on={!board.detailed} aria-pressed={!board.detailed} onclick={() => saveBoard({ detailed: false })}>{m.board_simple()}</button></Tooltip>
+			<Tooltip text={m.board_detailed_tip()} shortcut="V"><button class:on={board.detailed} aria-pressed={board.detailed} onclick={() => saveBoard({ detailed: true })}>{m.board_detailed()}</button></Tooltip>
 		</div>
 		{#if !backlog}
-			<button class="toggle" class:on={board.lanes} aria-pressed={board.lanes} title={m.board_lanes_tip()} onclick={() => saveBoard({ lanes: !board.lanes })}>{m.board_lanes()}</button>
+			<Tooltip text={m.board_lanes_tip()}><button class="toggle" class:on={board.lanes} aria-pressed={board.lanes} onclick={() => saveBoard({ lanes: !board.lanes })}>{m.board_lanes()}</button></Tooltip>
 		{/if}
 		<span class="sp"></span>
-		<button class="btn btn-primary" title={`${m.board_new()} (C)`} onclick={() => startDraft()}><Icon name="plus" size={16} />{m.board_new()} <kbd>C</kbd></button>
+		<button class="btn btn-primary" onclick={() => startDraft()}><Icon name="plus" size={16} />{m.board_new()} <kbd>C</kbd></button>
 	</div>
 
 	{#snippet card(t: Ticket, bare = false)}
@@ -328,9 +331,15 @@
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 		<h2 onclick={(e) => clickColumn(e, s)}>
 			{label(s)}
-			<span class="n num" class:wip={s === 'doing' && n > WIP} title={s === 'doing' && n > WIP ? m.board_wip({ max: WIP }) : undefined}>{n}</span>
+			{#if s === 'doing' && n > WIP}
+				<!-- the red count is a focus stop so the keyboard reaches the tip that explains it -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<Tooltip text={m.board_wip({ max: WIP })}><span class="n num wip" role="img" tabindex="0" aria-label="{n}: {m.board_wip({ max: WIP })}">{n}</span></Tooltip>
+			{:else}
+				<span class="n num">{n}</span>
+			{/if}
 			<span class="sp"></span>
-			<button class="add" aria-label={m.board_new_in({ status: label(s) })} title={m.board_new_in({ status: label(s) })} onclick={() => startDraft(s)}><Icon name="plus" size={14} /></button>
+			<Tooltip text={m.board_new_in({ status: label(s) })}><button class="add" aria-label={m.board_new_in({ status: label(s) })} onclick={() => startDraft(s)}><Icon name="plus" size={14} /></button></Tooltip>
 		</h2>
 	{/snippet}
 

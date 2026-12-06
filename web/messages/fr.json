@@ -1416,5 +1416,7 @@
 	"ticket_keys_priority": "Changer la priorité",
 	"ticket_keys_due": "Fixer l’échéance",
 	"ticket_keys_new": "Nouveau ticket",
-	"ticket_moved": "{title} déplacé vers {status}"
+	"ticket_moved": "{title} déplacé vers {status}",
+	"tip_difficulty_of": "{n} sur 5",
+	"tip_waits_heading": "En attente de"
 }

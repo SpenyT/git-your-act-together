@@ -14,6 +14,7 @@
 	import ProjectTag from '../ProjectTag.svelte';
 	import Num from '../Num.svelte';
 	import Icon from '../Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const ms = () => (prefersReducedMotion.current ? 0 : 420);
 	// A ticked task travels to the Done group (and back when unticked); the rest slide into place.
@@ -128,11 +129,11 @@
 						<p class="m"><ProjectTag project={data.projectById.get(item?.project_id ?? '')} /><span class:urgent={d.urgent}>{d.text}</span></p>
 					</div>
 					<span class="min num">{fmtMinutes(c.minutes)}</span>
-					<a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label={m.today_work_on({ title: item?.title ?? '' })} title={m.today_work_on_title()}><Icon name="play" size={15} /></a>
+					<Tooltip text={m.today_work_on_title()}><a class="btn btn-ghost icon-btn study" href="/study?item={c.item_id}" aria-label={m.today_work_on({ title: item?.title ?? '' })}><Icon name="play" size={15} /></a></Tooltip>
 					{#if c.pinned}
 						<span></span>
 					{:else}
-						<button class="btn btn-ghost icon-btn study" aria-label={m.today_skip({ title: label(item) })} title={m.today_skip_title()} onclick={() => skipToday(c.item_id)}><Icon name="right" size={15} /></button>
+						<Tooltip text={m.today_skip_title()}><button class="btn btn-ghost icon-btn study" aria-label={m.today_skip({ title: label(item) })} onclick={() => skipToday(c.item_id)}><Icon name="right" size={15} /></button></Tooltip>
 					{/if}
 				</li>
 			{/each}

@@ -5,6 +5,7 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { projectColor } from '#lib/color.js';
 	import Icon from '#lib/components/Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	// up to this many projects the chips all fit; past it they sit in a searchable list
 	const INLINE = 6;
@@ -40,9 +41,9 @@
 	<div class="filters" role="group" aria-label={m.filter_label()}>
 		<button class="f" aria-pressed={!active.length} onclick={() => filters.set([])}>{m.filter_all()}</button>
 		{#each chips as c (c.id)}
-			<button class="f" aria-pressed={active.includes(c.id)} onclick={() => filters.toggle(c.id)} title={c.name}>
+			<Tooltip text={c.name}><button class="f" aria-pressed={active.includes(c.id)} onclick={() => filters.toggle(c.id)}>
 				<i style="background: {projectColor(c.color)}"></i>{c.code}
-			</button>
+			</button></Tooltip>
 		{/each}
 		{#if many}
 			<button bind:this={trigger} class="f more" popovertarget={uid} aria-haspopup="listbox">{m.filter_pick()}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg></button>

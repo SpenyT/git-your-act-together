@@ -87,7 +87,8 @@ test('a new ticket: a click on a column sets its status, "Create another" keeps 
 	const doing = page.getByRole('region', { name: 'Doing' });
 
 	// the column's + says what it does
-	await expect(page.getByRole('button', { name: 'New ticket in Doing' })).toHaveAttribute('title', 'New ticket in Doing');
+	await page.getByRole('button', { name: 'New ticket in Doing' }).focus();
+	await expect(page.getByRole('tooltip').filter({ visible: true })).toHaveText('New ticket in Doing');
 
 	await page.keyboard.press('c');
 	const draft = page.getByRole('complementary', { name: 'New ticket' });
@@ -98,7 +99,7 @@ test('a new ticket: a click on a column sets its status, "Create another" keeps 
 	await draft.getByLabel('Create another').check();
 	// the locks appear with it: priority is kept for the next ticket, status and project already are
 	const lock = draft.getByRole('button', { name: /Keep Priority for the next ticket/ });
-	await expect(lock).toHaveAttribute('title', /Keep Priority/);
+	await expect(lock).toHaveAttribute('aria-label', /Keep Priority/);
 	await lock.click();
 	await draft.getByRole('button', { name: 'P1', exact: true }).click();
 	await draft.getByLabel('Title').fill('First');
@@ -141,8 +142,10 @@ test('waits reach across projects: a project holds back every item in it, and Af
 	await todo.getByText('Essay').click();
 	const panel = page.getByRole('complementary', { name: 'Essay' });
 	// After shows the wait it takes on from its project too, read-only: it is changed on PHIL
-	const via = panel.getByRole('group', { name: 'After' }).getByTitle('Comes from PHIL; change it there');
+	const via = panel.getByRole('group', { name: 'After' }).locator('.via');
 	await expect(via).toContainText('Warm-up');
+	await via.hover();
+	await expect(page.getByRole('tooltip').filter({ visible: true })).toHaveText('Comes from PHIL; change it there');
 	await expect(panel.getByRole('button', { name: 'Stop waiting on Warm-up' })).toHaveCount(0);
 	await panel.getByRole('combobox', { name: 'Search tickets to wait on' }).fill('TEST');
 	await panel.getByRole('option', { name: /project\s*TEST 101/ }).click();
@@ -169,16 +172,16 @@ test('a new ticket starts with no project, and a project can be set on it afterw
 
 	await page.keyboard.press('c');
 	const draft = page.getByRole('complementary', { name: 'New ticket' });
-	await expect(draft.getByRole('button', { name: 'Project', exact: true })).toContainText('No project');
+	await expect(draft.getByRole('button', { name: /^Project/ })).toContainText('No project');
 	await draft.getByLabel('Title').fill('Loose end');
 	await draft.getByRole('button', { name: 'Create ticket' }).click();
 	await expect(todo.getByText('Loose end')).toBeVisible();
 
 	// it is now open as a ticket: give it the project
 	const panel = page.getByRole('complementary', { name: 'Loose end' });
-	await panel.getByRole('button', { name: 'Project', exact: true }).click();
+	await panel.getByRole('button', { name: /^Project/ }).click();
 	await page.getByRole('option').filter({ hasNotText: 'No project' }).first().click();
-	await expect(panel.getByRole('button', { name: 'Project', exact: true })).not.toContainText('No project');
+	await expect(panel.getByRole('button', { name: /^Project/ })).not.toContainText('No project');
 });
 
 // A long board scrolls inside its columns, never the page, and each column holds its cards: a column

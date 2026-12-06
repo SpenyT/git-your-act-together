@@ -11,6 +11,7 @@
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { redoLast, ui, undoLast } from '#lib/state/ui.svelte.js';
 	import { GO_MS, MOD, goTo, typing } from '#lib/shortcuts.js';
+	import { escapeTip } from '#lib/tooltip.js';
 	import Shortcuts from '#lib/components/Shortcuts.svelte';
 	import type { Component } from 'svelte';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
@@ -141,6 +142,7 @@
 	// Ctrl+Z) or under a dialog.
 	let goUntil = 0;
 	function onkeydown(e: KeyboardEvent) {
+		if (escapeTip(e)) return; // Esc belongs to an open tooltip first
 		// Ctrl+K opens the search from anywhere, a text field included (it means nothing there)
 		if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && !(e.target as Element).closest?.('dialog')) {
 			e.preventDefault();

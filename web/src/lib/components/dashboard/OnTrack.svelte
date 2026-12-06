@@ -8,6 +8,7 @@
 	import { projectColor } from '#lib/color.js';
 	import { dayMonth, daysBetween, fmtMinutes, localDate, parseDay, shortWeekday } from '#lib/date.js';
 	import ProjectTag from '../ProjectTag.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const LIMIT = 6;
 	const today = $derived(data.today);
@@ -71,26 +72,28 @@
 					</span>
 
 					<div class="lane">
+						<Tooltip cells="[data-tip]">
 						<div
 							class="runway"
 							class:intro={ui.intro}
 							style="width: {(n / span) * 100}%; --n: {n}"
-							role="img"
+							role="group"
 							aria-label={m.track_runway_label({ days: f.days.length, date: dayMonth(f.lastDay), planned: fmtMinutes(f.placed), finish: f.finish ? m.track_runway_finish({ day: shortWeekday(f.finish) }) : '', others: fmtMinutes(f.others), free: fmtMinutes(f.free), short: f.short ? m.track_runway_short({ time: fmtMinutes(f.short) }) : '' })}
 						>
 							{#each f.days as d (d.date)}
 								<span
 									class="day"
 									class:off={!d.capacity}
-									title={m.track_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, own: fmtMinutes(d.own), others: fmtMinutes(d.others), free: fmtMinutes(Math.max(0, d.capacity - d.own - d.others)) })}
+									data-tip={m.track_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, own: fmtMinutes(d.own), others: fmtMinutes(d.others), free: fmtMinutes(Math.max(0, d.capacity - d.own - d.others)) })}
 								>
 									<i class="own" style="height: {pct(d.own, d.capacity)}%; background: {ink}"></i>
 									<i class="others" style="height: {pct(d.others, d.capacity)}%"></i>
 								</span>
 							{/each}
-							{#if f.short}<span class="day over" title={m.track_short_title({ time: fmtMinutes(f.short) })}></span>{/if}
-							{#if fin >= 0}<i class="finish" style="--at: {fin + 1}" title={m.track_finish_title({ day: `${shortWeekday(f.finish!)} ${dayMonth(f.finish!)}` })}></i>{/if}
+							{#if f.short}<span class="day over" data-tip={m.track_short_title({ time: fmtMinutes(f.short) })}></span>{/if}
+							{#if fin >= 0}<i class="finish" style="--at: {fin + 1}" data-tip={m.track_finish_title({ day: `${shortWeekday(f.finish!)} ${dayMonth(f.finish!)}` })}></i>{/if}
 						</div>
+						</Tooltip>
 						<!-- every runway starts today (stated in the legend); only its end is labelled -->
 						<div class="axis num" style="width: {(n / span) * 100}%" aria-hidden="true">
 							{(data.isExam(f.item.id) ? m.track_axis_exam : m.track_axis_due)({ day: `${shortWeekday(due)} ${parseDay(due).getDate()}` })}

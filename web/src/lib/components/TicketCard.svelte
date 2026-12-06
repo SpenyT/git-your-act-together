@@ -7,6 +7,7 @@
 	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
 	import LabelChip from './LabelChip.svelte';
+	import Tooltip from './Tooltip.svelte';
 
 	/**
 	 * One ticket on the board. Simple: project, title, due date and priority. Detailed: the notes, labels,
@@ -56,6 +57,7 @@
 	// the waits still holding it back are the red chip's; the rest (done, so no longer holding) stay here
 	const after = $derived(data.waitsOf(t.id).filter((id) => !waiting.includes(id)).map((id) => ({ id, title: data.nameOf(id) })));
 	const kids = $derived(data.kidsByParent.get(t.id) ?? []);
+	const kidsDone = $derived(kids.filter((k) => k.status === 'done' || k.done_at).length);
 	const labels = $derived(data.labelsOf(t.id));
 	const logged = $derived(data.loggedByItem.get(t.id) ?? 0);
 	const pct = $derived(Math.min(100, Math.round((logged / Math.max(1, t.est_minutes)) * 100)));
@@ -87,14 +89,20 @@
 		{#if !bare}<span class="who"><ProjectTag {project} /></span>{/if}
 		<span class="when">
 			{#if t.due_at}<span class="due num" class:late>{dayMonth(localDate(t.due_at))}</span>{/if}
-			<span class="p p{t.priority}" title={m.card_priority({ p: t.priority })}>P{t.priority}</span>
+			<span class="p p{t.priority}">P{t.priority}</span>
 		</span>
 	</div>
 
 	<span class="t">{t.title}</span>
 
 	{#if waiting.length}
-		<span class="wait" title={m.card_blocked({ titles: waitTitles })} role="img" aria-label={m.card_blocked({ titles: waitTitles })}><Icon name="lock" size={12} />{m.card_after_short({ title: data.nameOf(waiting[0]) })}{#if waiting.length > 1}<span class="num">+{waiting.length - 1}</span>{/if}</span>
+		<Tooltip>
+			{#snippet tip()}
+				<div class="h"><Icon name="lock" size={12} />{m.tip_waits_heading()}</div>
+				<ul>{#each waiting as w (w)}<li>{data.nameOf(w)}</li>{/each}</ul>
+			{/snippet}
+			<span class="wait" role="img" aria-label={m.card_blocked({ titles: waitTitles })}><Icon name="lock" size={12} />{m.card_after_short({ title: data.nameOf(waiting[0]) })}{#if waiting.length > 1}<span class="num">+{waiting.length - 1}</span>{/if}</span>
+		</Tooltip>
 	{/if}
 
 	{#if detailed}
@@ -102,21 +110,27 @@
 		{#if labels.length}<span class="labels">{#each labels as l (l.id)}<LabelChip label={l} />{/each}</span>{/if}
 		{#if short}<span class="short" role="status">{m.card_short({ time: fmtMinutes(short.minutes), date: t.due_at ? dayMonth(localDate(t.due_at)) : '' })}</span>{/if}
 		<div class="foot">
-			<span class="bar" title={timeText} role="img" aria-label={timeText}><b style="width: {pct}%"></b></span>
+			<Tooltip text={timeText}><span class="bar" role="img" aria-label={timeText}><b style="width: {pct}%"></b></span></Tooltip>
 			<span class="nums">
-				<span class="num" title={timeText}>{fmtMinutes(logged)} / {fmtMinutes(t.est_minutes)}</span>
-				<span class="dots" title={m.item_difficulty({ level: LEVELS[t.difficulty - 1]?.() ?? t.difficulty })} role="img" aria-label={m.item_difficulty({ level: LEVELS[t.difficulty - 1]?.() ?? t.difficulty })}>
-					{#each [1, 2, 3, 4, 5] as i (i)}<i class:on={i <= t.difficulty}></i>{/each}
-				</span>
+				<span class="num">{fmtMinutes(logged)} / {fmtMinutes(t.est_minutes)}</span>
+				<Tooltip>
+					{#snippet tip()}
+						<div class="h"><span class="big">{#each [1, 2, 3, 4, 5] as i (i)}<i class:on={i <= t.difficulty}></i>{/each}</span>{LEVELS[t.difficulty - 1]?.() ?? t.difficulty}</div>
+						<div class="sub">{m.tip_difficulty_of({ n: t.difficulty })} · {timeText}</div>
+					{/snippet}
+					<span class="dots" role="img" aria-label={m.item_difficulty({ level: LEVELS[t.difficulty - 1]?.() ?? t.difficulty })}>
+						{#each [1, 2, 3, 4, 5] as i (i)}<i class:on={i <= t.difficulty}></i>{/each}
+					</span>
+				</Tooltip>
 				<span class="sp"></span>
-				{#if kids.length}<span class="num" title={m.card_subtasks({ done: kids.filter((k) => k.status === 'done' || k.done_at).length, total: kids.length })}>{kids.filter((k) => k.status === 'done' || k.done_at).length}/{kids.length}</span>{/if}
+				{#if kids.length}<Tooltip text={m.card_subtasks({ done: kidsDone, total: kids.length })}><span class="num">{kidsDone}/{kids.length}</span></Tooltip>{/if}
 			</span>
-			{#if after.length}<span class="labels">{#each after as a (a.id)}<span class="chip" title={m.card_after({ title: a.title })}>{m.card_after_short({ title: a.title })}</span>{/each}</span>{/if}
+			{#if after.length}<span class="labels">{#each after as a (a.id)}<Tooltip text={m.card_after({ title: a.title })}><span class="chip">{m.card_after_short({ title: a.title })}</span></Tooltip>{/each}</span>{/if}
 		</div>
 	{/if}
 
 	{#if pickup}
-		<button class="pick" title={m.board_pickup_tip()} onclick={(e) => (e.stopPropagation(), onpickup?.())}>{m.board_pickup()}</button>
+		<Tooltip text={m.board_pickup_tip()}><button class="pick" onclick={(e) => (e.stopPropagation(), onpickup?.())}>{m.board_pickup()}</button></Tooltip>
 	{/if}
 </div>
 
