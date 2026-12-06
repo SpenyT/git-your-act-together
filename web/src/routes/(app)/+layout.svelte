@@ -17,6 +17,7 @@
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
 	import LabelDialog from '#lib/components/LabelDialog.svelte';
+	import SubNav from '#lib/components/SubNav.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import { clock, elapsed, expire, phaseMs, remaining } from '#lib/timer.js';
 	import { ring } from '#lib/sound.js';
@@ -59,6 +60,7 @@
 		{ href: '/timeline', label: m.nav_timeline, icon: 'timeline' },
 		{ href: '/board', label: m.nav_board, icon: 'board', phone: false },
 		{ href: '/import', label: m.nav_import, icon: 'import', phone: false },
+		{ href: '/organize', label: m.nav_organize, icon: 'organize', phone: false },
 		{ href: '/settings', label: m.nav_settings, icon: 'settings' }
 	];
 	// Under Settings while it is open: each group jumps to its first card.
@@ -69,6 +71,7 @@
 		{ hash: 'set-export', label: m.set_group_data },
 		{ hash: 'set-account', label: m.set_account }
 	];
+	const link = (s: { hash: string; label: () => string }) => ({ href: `/settings#${s.hash}`, label: s.label(), current: ui.settingsAt === s.hash });
 	// Under Board while it is open: My board and the Backlog are separate pages of one tab.
 	const BOARD_SUB = [
 		{ view: '', label: m.board_mine },
@@ -224,17 +227,13 @@
 					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
 				{#if n.href === '/board' && current('/board')}
-					<div class="sub" transition:slide={slideOpts}>
-						{#each BOARD_SUB as s (s.view)}
-							<a href={boardHref(s.view)} aria-current={(page.url.searchParams.get('view') ?? '') === s.view ? 'location' : undefined}>{s.label()}</a>
-						{/each}
+					<div transition:slide={slideOpts}>
+						<SubNav items={BOARD_SUB.map((s) => ({ href: boardHref(s.view), label: s.label(), current: (page.url.searchParams.get('view') ?? '') === s.view }))} />
 					</div>
 				{/if}
 				{#if n.href === '/settings' && current('/settings')}
-					<div class="sub" transition:slide={slideOpts}>
-						{#each SETTINGS_SUB as s (s.hash)}
-							<a href="/settings#{s.hash}" aria-current={ui.settingsAt === s.hash ? 'location' : undefined}>{s.label()}</a>
-						{/each}
+					<div transition:slide={slideOpts}>
+						<SubNav items={SETTINGS_SUB.map(link)} />
 					</div>
 				{/if}
 			{/each}
@@ -579,22 +578,6 @@
 		}
 		.side nav a[aria-current='page'] :global(svg) {
 			color: var(--accent-text);
-		}
-		/* the Settings groups, under the Settings link, lined up with its label */
-		.sub {
-			display: flex;
-			flex-direction: column;
-			gap: 2px;
-			margin: 2px 0 4px 18px;
-			padding-left: 8px;
-			border-left: 1px solid var(--line);
-		}
-		.side nav .sub a {
-			height: 30px;
-			font-size: 13px;
-		}
-		.side nav .sub a[aria-current='location'] {
-			color: var(--text);
 		}
 		.account-row {
 			margin-top: auto;

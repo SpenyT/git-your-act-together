@@ -9,10 +9,6 @@
 	import { DEFAULT_DAILY_MINUTES } from '#lib/state/plan-input.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
-	import ProjectTag from '#lib/components/ProjectTag.svelte';
-	import ProjectDialog from '#lib/components/ProjectDialog.svelte';
-	import LabelChip from '#lib/components/LabelChip.svelte';
-	import { labelName } from '#lib/labels.js';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import ConnectedApps from '#lib/components/ConnectedApps.svelte';
 	import EncryptionCard from '#lib/components/EncryptionCard.svelte';
@@ -24,8 +20,6 @@
 	import { matches } from '#lib/search.js';
 	import { settingsSections } from '#lib/settings-index.js';
 	import { page } from '$app/state';
-	import { projectTree } from '#lib/projects.js';
-	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	// Monday-first week; 2026-11-29 is a Sunday, so addDays(SUNDAY, wd) lands on weekday wd.
 	const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -57,6 +51,13 @@
 	// Search: what each card is about (its headings and help, a few words people would type for it, and
 	// your own project and calendar names), folded once per change, so a keystroke only compares strings.
 	let q = $state('');
+	// SvelteKit scrolls to a #card itself, instantly; while this page is open the browser glides there instead
+	// (not left on for other pages, where a new page must start at the top at once).
+	$effect(() => {
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		document.documentElement.style.scrollBehavior = 'smooth';
+		return () => document.documentElement.style.removeProperty('scroll-behavior');
+	});
 	// A link to a card (from the search) scrolls there and lights it for a moment.
 	$effect(() => {
 		const id = page.url.hash.slice(1);
@@ -82,7 +83,7 @@
 		};
 	});
 	// Scroll spy: the last card whose top has passed the top of the page says which group the sidebar lights.
-	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-projects': 'set-hours', 'set-labels': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
+	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
 	function spy() {
 		if (pinned) return;
 		const cards = [...document.querySelectorAll<HTMLElement>('section[id^="set-"]')];
@@ -119,18 +120,6 @@
 	const about = $derived<Record<string, string>>(Object.fromEntries(settingsSections().map((s) => [s.id, s.hay])));
 	const visible = (id: string) => matches(q, about[id]);
 	const none = $derived(!Object.keys(about).some(visible));
-
-	let editing = $state<{ open: boolean; id?: string }>({ open: false });
-	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
-	/** The items in a project and the projects inside it: what deleting it takes with it. */
-	const itemCount = (projectId: string) => {
-		const inside = new Set(data.ws.projectSubtree(projectId));
-		return data.tickets.filter((i) => inside.has(i.project_id ?? '')).length;
-	};
-	function removeProject(id: string, code: string) {
-		const n = itemCount(id);
-		if (confirm(n ? m.set_delete_project_items({ code, count: n }) : m.set_delete_project({ code }))) void data.deleteProject(id);
-	}
 
 	async function signOut() {
 		await data.signOut();
@@ -285,59 +274,6 @@
 			<section id="set-cal" class="card" aria-labelledby="cal-h" use:smoothHeight={{ clip: true }}>
 				<div class="card-h"><h2 id="cal-h">{m.cal_your_calendars()}</h2><span class="meta">{data.calendars.length}</span></div>
 				<CalendarSources />
-			</section>
-		{/if}
-
-		{#if visible('projects')}
-			<section id="set-projects" class="card" aria-labelledby="projects-h" use:smoothHeight={{ clip: true }}>
-				<div class="card-h">
-					<h2 id="projects-h">{m.projects_title()}</h2>
-					<span class="end"
-						><span class="meta">{data.projects.length}</span>
-						<Tooltip text={m.proj_new()}><button class="btn btn-ghost icon-btn" aria-label={m.proj_new()} onclick={() => (editing = { open: true })}><Icon name="plus" size={16} /></button></Tooltip
-					></span>
-				</div>
-				{#if data.projects.length}
-					<ul class="list">
-						{#each projectTree(data.projects) as { project: c, depth } (c.id)}
-							<li style:--depth={depth || null}>
-								<span class="code"><ProjectTag project={c} /></span>
-								<button class="v edit" aria-label={m.proj_edit_code({ code: c.code })} onclick={() => (editing = { open: true, id: c.id })}
-									>{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></button
-								>
-								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => removeProject(c.id, c.code)}><Icon name="trash" size={16} /></button>
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<p class="help">{m.set_projects_help()}</p>
-				{/if}
-			</section>
-		{/if}
-
-		<ProjectDialog bind:open={editing.open} project={editingProject} />
-
-		{#if visible('labels')}
-			<section id="set-labels" class="card" aria-labelledby="labels-h" use:smoothHeight={{ clip: true }}>
-				<div class="card-h">
-					<h2 id="labels-h">{m.labels_title()}</h2>
-					<span class="end"
-						><span class="meta">{data.labels.length}</span>
-						<Tooltip text={m.label_new_title()}><button class="btn btn-ghost icon-btn" aria-label={m.label_new_title()} onclick={() => (ui.label = {})}><Icon name="plus" size={16} /></button></Tooltip
-					></span>
-				</div>
-				<p class="help">{m.labels_help()}</p>
-				<ul class="list">
-					{#each data.labels as l (l.id)}
-						<li>
-							<span class="code"><LabelChip label={l} /></span>
-							<button class="v edit" aria-label={m.label_edit_name({ name: labelName(l) })} onclick={() => (ui.label = { id: l.id })}
-								>{l.note ?? ''} <small>{m.set_item_count({ count: data.itemLabels.filter((x) => x.label_id === l.id).length })}</small></button
-							>
-							<span></span>
-						</li>
-					{/each}
-				</ul>
 			</section>
 		{/if}
 
@@ -577,8 +513,6 @@
 		padding: 0;
 	}
 	.list li {
-		/* a sub-project sits in under the one it belongs to */
-		padding-inline-start: calc(var(--depth, 0) * 20px);
 		display: grid;
 		grid-template-columns: auto 1fr auto;
 		gap: 12px;
@@ -591,35 +525,6 @@
 	}
 	.v {
 		color: var(--muted);
-	}
-	/* same hierarchy as the dashboard: code bold, name muted */
-	.code :global(.tag) {
-		color: var(--text);
-		font-size: 13.5px;
-		font-weight: 600;
-	}
-	.edit {
-		min-height: 46px;
-		padding: 0;
-		border: 0;
-		background: none;
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
-	.edit:hover {
-		color: var(--text);
-	}
-	.end {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.v small {
-		margin-left: 6px;
-		font-size: 12.5px;
-		color: var(--faint);
-		white-space: nowrap;
 	}
 	.btn-danger {
 		color: var(--danger);
