@@ -25,7 +25,7 @@ test('the timeline draws waits as a hatched bar, opens a day from a node, and mo
 	const warm = page.locator('[data-line]').filter({ has: page.locator('button.st') }).first();
 	const node = warm.locator('button.st').first();
 	await page.locator('.scale button.day').first().click();
-	const day = page.locator('.daypop:not(.nodepop)');
+	const day = page.locator('.daypop:not(.nodepop):not(.barpop)');
 	await expect(day).toBeVisible();
 	await expect(day).toContainText('planned');
 	await expect(day.locator('.grp').first()).toBeVisible();
@@ -315,4 +315,67 @@ test('a task pulled out of a node moves alone, as wax that divides and merges, a
 	await expect(page.getByRole('status')).toContainText('Moved');
 	await expect(page.locator('svg.lava')).toHaveCount(0); // it ends, and the nodes are back
 	await expect(page.locator('.track.lava')).toHaveCount(0);
+});
+
+/** The point on a route's bar between its first two nodes: on the bar, not on a node. */
+async function onBar(page: Page, title: string, days: number[]) {
+	const a = (await node(page, title, days[0]).boundingBox())!;
+	const b = (await node(page, title, days[1]).boundingBox())!;
+	return { x: (a.x + a.width + b.x) / 2, y: a.y + a.height / 2 };
+}
+
+test('dragging the bar moves all of its work the same number of days, as one undo step', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 31');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	// the plan spreads the work up to its deadline: squeeze it first, so there is room to move the whole bar a day earlier
+	const first = await nodes(page, 'Report');
+	expect(first.length).toBeGreaterThan(2);
+	const squeezed = await dragNode(page, 'Report', first[0], first[2] - first[0]);
+	await squeezed.release();
+	await expect.poll(async () => (await nodes(page, 'Report'))[0]).toBe(first[2]);
+	await page.waitForTimeout(1200);
+	const start = await nodes(page, 'Report');
+	expect(start.length).toBeGreaterThan(1);
+	const day = squeezed.day;
+	await node(page, 'Report', start[0]).scrollIntoViewIfNeeded();
+	const at = await onBar(page, 'Report', start);
+	const pins = page.waitForResponse((r) => r.url().includes('/rest/v1/pins') && r.request().method() === 'POST');
+	await page.mouse.move(at.x, at.y);
+	await page.mouse.down();
+	await page.mouse.move(at.x - day / 2, at.y, { steps: 5 });
+	await page.mouse.move(at.x - day, at.y, { steps: 5 });
+	await page.mouse.up();
+	expect((await pins).ok()).toBe(true);
+	await expect(page.getByRole('status')).toContainText('Moved Report');
+	await expect.poll(async () => (await nodes(page, 'Report')).join()).toBe(start.map((d) => d - 1).join());
+	// one step: a single Ctrl+Z puts every session back
+	await blur(page);
+	await page.keyboard.press('Control+z');
+	await expect.poll(async () => (await nodes(page, 'Report')).join()).toBe(start.join());
+});
+
+test('clicking a bar selects it and lists its tasks by day; clicking it again unselects', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await line(page).fill('"Report" 6h dec 31');
+	await line(page).press('Enter');
+	await expect(page.getByRole('complementary', { name: 'git log' })).toContainText('add: Report');
+	await page.getByRole('link', { name: 'Timeline' }).first().click();
+	await page.waitForTimeout(1800);
+
+	const start = await nodes(page, 'Report');
+	await node(page, 'Report', start[0]).scrollIntoViewIfNeeded();
+	const at = await onBar(page, 'Report', start);
+	await page.mouse.click(at.x, at.y);
+	const pop = page.locator('.barpop');
+	await expect(pop).toBeVisible();
+	await expect(pop.locator('.grp')).toHaveCount(start.length); // a group per day, each with its project
+	await expect(page.locator('.line.sel')).toHaveCount(1);
+	await page.mouse.click(at.x, at.y);
+	await expect(pop).toBeHidden();
+	await expect(page.locator('.line.sel')).toHaveCount(0);
 });

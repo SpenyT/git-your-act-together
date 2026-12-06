@@ -598,6 +598,7 @@
 	"tl_reqs": "Waits on",
 	"tl_req_done": "done",
 	"tl_req_open": "not done yet",
+	"tl_bar_holds": "Holds up",
 	"tl_node_only": "Only task here: dragging it moves the whole dot.",
 	"tl_day_open_aria": "Show the tasks on {date}",
 	"sound_chime": "Soft chime",

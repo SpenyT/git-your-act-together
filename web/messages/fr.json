@@ -599,6 +599,7 @@
 	"tl_reqs": "En attente de",
 	"tl_req_done": "terminé",
 	"tl_req_open": "pas encore terminé",
+	"tl_bar_holds": "Retient",
 	"tl_node_only": "Seule tâche ici : la faire glisser déplace le point entier.",
 	"tl_day_open_aria": "Voir les tâches du {date}",
 	"sound_chime": "Carillon doux",

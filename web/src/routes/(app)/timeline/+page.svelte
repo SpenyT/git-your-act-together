@@ -119,10 +119,13 @@
 	let lockPinned = $state<string | null>(null);
 	const lockOf = $derived(lockPinned ?? lockHover);
 	/** The item, what holds it up, and what it holds up (the projects among them light their own rows). */
+	// a selected bar ties in what it waits on and what waits on it the same way a lock does
+	let sel = $state<string | null>(null);
+	const focus = $derived(lockOf ?? sel);
 	const lit = $derived.by(() => {
-		if (!lockOf) return null;
-		const out = new Set([lockOf, ...blockers(lockOf)]);
-		for (const [id, on] of blockersOf) if (on.includes(lockOf)) out.add(id);
+		if (!focus) return null;
+		const out = new Set([focus, ...blockers(focus)]);
+		for (const [id, on] of blockersOf) if (on.includes(focus)) out.add(id);
 		return out;
 	});
 	// what it waits on shows in a popover: above the chart, so a row's own bounds never clip it
@@ -242,7 +245,7 @@
 	);
 
 	// ---- Rows arrive in batches, more as the chart scrolls near its end: building every route at once froze a busy chart ----
-	const FIRST = 24; // a tall screenful
+	const FIRST = 18; // a screenful
 	const STEP = 30;
 	// the first frame builds only the top rows; the rest of the first batch follows a frame later
 	let settled = $state(false);
@@ -312,7 +315,7 @@
 		nodeAt = { x: Math.max(8, Math.min(r.left - 8, innerWidth - 340)), y: Math.min(r.bottom + 10, innerHeight - 260) };
 		npop?.showPopover();
 	}
-	const closePops = () => [npop, pop].forEach((p) => p?.matches(':popover-open') && p.hidePopover());
+	const closePops = () => [npop, pop, bpop].forEach((p) => p?.matches(':popover-open') && p.hidePopover());
 	/** Each open item's line (its own route), to find the route a day's task belongs to. */
 	const lineOf = $derived(new Map(rows.flatMap((r) => r.items.map((l) => [l.item.id, l] as const))));
 	/** The route a task is drawn on: its own, or its parent's summary. */
@@ -345,9 +348,8 @@
 	 */
 	/** Why these moves can't happen, or null: not before today, not after the last day the work can happen. */
 	function refusal(moves: Move[]): string | null {
-		const to = moves[0].to;
-		if (to < today) return m.tl_move_before_today();
-		if (moves.some((x) => !canPin(data.itemById.get(x.id)!, to, today, data.isExam(x.id)))) return m.tl_move_past_due();
+		if (moves.some((x) => x.to < today)) return m.tl_move_before_today();
+		if (moves.some((x) => !canPin(data.itemById.get(x.id)!, x.to, today, data.isExam(x.id)))) return m.tl_move_past_due();
 		return null;
 	}
 	function move(moves: Move[], title: string): boolean {
@@ -468,6 +470,92 @@
 		waxStop();
 	}
 
+	// ---- The bar itself: drag it to move all of its work the same number of days; click it to select it and see its tasks ----
+	let bdrag: { it: Line; first: number; x0: number; dx: number; moved: boolean; track: HTMLElement; wasSel: boolean } | null = null;
+	let bpop = $state<HTMLElement>();
+	let barAt = $state({ x: 0, y: 0 });
+	const selLine = $derived(sel ? lineOf.get(sel) : undefined);
+	/** The selected route's work by day, each day with its tasks. */
+	const barDays = $derived(selLine ? selLine.st.map((s) => ({ i: s.i, tasks: sessionsOn(selLine, s.i, '') })) : []);
+	const heldUp = $derived(sel ? [...blockersOf].filter(([, on]) => on.includes(sel!)).map(([id]) => id) : []);
+	// one listener on the whole chart, not five on every bar: a busy chart has hundreds
+	const lineAt = (e: Event) => {
+		const bar = (e.target as Element).closest?.('.line');
+		const id = bar?.closest<HTMLElement>('.track')?.dataset.line;
+		return bar && id ? { bar: bar as HTMLElement, it: lineOf.get(id) } : null;
+	};
+	function tlDown(e: PointerEvent) {
+		const hit = lineAt(e);
+		if (hit?.it) barDown(e, hit.it, hit.bar);
+	}
+	function tlClick(e: MouseEvent) {
+		const hit = lineAt(e);
+		if (hit?.it) barClick(e, hit.it);
+	}
+	function barDown(e: PointerEvent, it: Line, bar: HTMLElement) {
+		afterDrag = false;
+		pressedSel = sel === it.item.id;
+		if (e.button !== 0 || !it.st.length) return;
+		bar.setPointerCapture(e.pointerId);
+		bdrag = { it, first: Math.min(...it.st.map((s) => s.i)), x0: e.clientX, dx: 0, moved: false, track: bar.closest('.track')!, wasSel: sel === it.item.id };
+		addEventListener('pointermove', barMove);
+		addEventListener('pointerup', barUp);
+		addEventListener('pointercancel', barCancel);
+	}
+	function barMove(e: PointerEvent) {
+		const d = bdrag;
+		if (!d) return;
+		d.dx = e.clientX - d.x0;
+		if (Math.abs(d.dx) > 5) d.moved = true;
+		if (d.moved) d.track.style.setProperty('--bar', `${pull(d.it, d.first, d.dx)}px`); // the nodes and the bar slide together; the deadline stays
+	}
+	/** A click on the bar selects it and opens its tasks; a second click unselects. */
+	function barClick(e: MouseEvent, it: Line) {
+		if (afterDrag) {
+			afterDrag = false;
+			return;
+		}
+		if (pressedSel) return; // the press already dismissed its list
+		sel = it.item.id;
+		barAt = { x: Math.max(8, Math.min(e.clientX - 20, innerWidth - 340)), y: Math.min(e.clientY + 14, innerHeight - 300) };
+		bpop?.showPopover();
+	}
+	let pressedSel = false;
+	async function barUp() {
+		removeBar();
+		const d = bdrag;
+		bdrag = null;
+		if (!d) return;
+		if (!d.moved) return; // a plain click selects (onclick: a popover opened during the press would be dismissed by it)
+		afterDrag = true;
+		const by = Math.round(d.dx / dayWidth());
+		const shift = d.it.blocked ? Math.max(by, firstAllowed(d.it.waitUntil) - d.first) : by;
+		const moves = shift ? d.it.st.flatMap((s) => sessionsOn(d.it, s.i, addDays(today, s.i + shift))) : [];
+		const bad = moves.length ? refusal(moves) : null;
+		if (moves.length && !bad && move(moves, label(d.it.item))) {
+			// the data has moved: hand the nodes back in the frame after Svelte has drawn them, so nothing glides twice
+			await tick();
+			d.track.classList.add('nobar');
+			d.track.style.removeProperty('--bar');
+			requestAnimationFrame(() => d.track.classList.remove('nobar'));
+			return;
+		}
+		if (bad) warn(bad);
+		d.track.classList.add('springbar');
+		d.track.style.removeProperty('--bar');
+		setTimeout(() => d.track.classList.remove('springbar'), 500);
+	}
+	function removeBar() {
+		removeEventListener('pointermove', barMove);
+		removeEventListener('pointerup', barUp);
+		removeEventListener('pointercancel', barCancel);
+	}
+	function barCancel() {
+		removeBar();
+		bdrag?.track.style.removeProperty('--bar');
+		bdrag = null;
+	}
+
 	// ---- A task pulled out of a node (or out of a day's list) along its route: the node divides, and the new one merges where it lands ----
 	function peelDown(e: PointerEvent, task: { id: string; minutes: number; pinned: boolean }, it: Line, i: number) {
 		const track = tl?.querySelector<HTMLElement>(`[data-line="${it.item.id}"]`);
@@ -555,7 +643,7 @@
 		</div>
 	{:else}
 		<div class="scroller card" tabindex="-1">
-			<div class="tl" class:intro={ui.intro} style="--days: {span}" bind:this={tl}>
+			<div class="tl" class:intro={ui.intro} style="--days: {span}" bind:this={tl} role="presentation" onpointerdown={tlDown} onclick={tlClick}>
 				<div class="daygrid" aria-hidden="true">
 					{#each dates as d, i (d)}<i class:now={i === 0} in:fade|local={{ duration: fadeMs() }}></i>{/each}
 				</div>
@@ -624,6 +712,7 @@
 							transition:slide|local={glide()}
 							class:sub={it.sub}
 							class:waiting={it.blocked}
+							class:dim={!!sel && !isLit(it.item)}
 							class:lit={isLit(it.item)}
 							data-line={it.item.id}
 							style="--c: {r.color}; --s: {it.start}; --e: {it.end}; --l: {it.last}; --w: {it.waitUntil}; --row: {ri * 3 + ii}"
@@ -634,7 +723,7 @@
 								<i class="wait"></i>
 								<i class="wait own"></i>
 							{/if}
-							<i class="line" class:tied={isLit(it.item) && lockOf !== it.item.id}></i>
+							<i class="line" class:tied={isLit(it.item) && focus !== it.item.id} class:sel={sel === it.item.id}></i>
 							<i class="tail"></i>
 							{#if it.short}<i class="over"></i>{/if}
 							{#each it.st as s (s.i)}
@@ -643,7 +732,7 @@
 									type="button"
 									class="st"
 									class:pin={s.pinned}
-									class:req={!!lockOf && it.item.id !== lockOf && s.i === it.last && blockers(lockOf).some((b) => b === it.item.id || b === it.item.project_id || b === data.rootOf(it.item.project_id))}
+									class:req={!!focus && it.item.id !== focus && s.i === it.last && blockers(focus).some((b) => b === it.item.id || b === it.item.project_id || b === data.rootOf(it.item.project_id))}
 									class:dragging
 									class:spring={spring === it.item.id + ':' + s.i}
 									data-i={s.i}
@@ -684,6 +773,35 @@
 					</li>
 				{/each}
 			</ul>
+		{/if}
+	</div>
+	<div bind:this={bpop} popover class="daypop barpop" style:left="{barAt.x}px" style:top="{barAt.y}px" aria-label={selLine ? label(selLine.item) : ''} ontoggle={(e) => e.newState === 'closed' && !bpop?.matches(':popover-open') && (sel = null)}>
+		{#if selLine}
+			<div class="dh">
+				<b>{label(selLine.item)}</b>
+				<span class="num">{fmtMinutes(barDays.reduce((n, d) => n + d.tasks.reduce((k, t) => k + t.minutes, 0), 0))}</span>
+			</div>
+			{#if selLine.blocked}
+				<p class="tie"><b>{m.tl_reqs()}</b> {blockers(selLine.item.id).map((id) => data.nameOf(id)).join(', ')}</p>
+			{/if}
+			{#if heldUp.length}
+				<p class="tie"><b>{m.tl_bar_holds()}</b> {heldUp.map((id) => data.nameOf(id)).join(', ')}</p>
+			{/if}
+			{#each barDays as d (d.i)}
+				{@const here = selLine}
+				<div class="grp"><b>{dayMonth(addDays(today, d.i))}</b> <ProjectTag project={data.projectById.get(here.item.project_id ?? '')} /></div>
+				<ul>
+					{#each d.tasks as t (t.id)}
+						<li class="peel" onpointerdown={(e) => peelDown(e, t, here, d.i)}>
+							<div class="dm">
+								<span class="grip" aria-hidden="true">⋮⋮</span>
+								<span class="nm">{data.itemById.get(t.id) ? label(data.itemById.get(t.id)!) : ''}</span>
+								<span class="num">{fmtMinutes(t.minutes)}</span>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/each}
 		{/if}
 	</div>
 	<div bind:this={npop} popover class="daypop nodepop" style:left="{nodeAt.x}px" style:top="{nodeAt.y}px" aria-label={nodeOf ? `${label(nodeOf.it.item)}, ${dayMonth(addDays(today, nodeOf.i))}` : ''}>
@@ -1240,6 +1358,40 @@
 		white-space: nowrap;
 	}
 	/* a lock is lit: the bar it waits on gets a ring, and the node where that work ends is marked; nothing else changes */
+	/* the bar is a handle: drag it to move everything, click it to select */
+	.line {
+		translate: var(--bar); /* unset: none, so a resting node makes no layer of its own */
+		cursor: grab;
+	}
+	.line::before {
+		content: '';
+		position: absolute;
+		inset: -9px 0;
+	}
+	.line.sel {
+		box-shadow:
+			0 0 0 2px var(--surface),
+			0 0 0 4px var(--c);
+	}
+	.track.dim .line,
+	.track.dim .st {
+		opacity: 0.3;
+	}
+	.track:global(.springbar) .st,
+	.track:global(.springbar) .line {
+		transition:
+			translate 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+			left 0.5s var(--ease-out-expo);
+	}
+	.track:global(.nobar) .st,
+	.track:global(.nobar) .line {
+		transition: none;
+	}
+	.tie {
+		margin: 0 4px 4px;
+		color: var(--muted);
+		font-size: 12.5px;
+	}
 	.line.tied {
 		box-shadow:
 			0 0 0 2px var(--surface),
@@ -1272,6 +1424,7 @@
 		cursor: grab;
 		touch-action: none;
 		transform: translate(calc(-50% + var(--dx, 0px)), -50%);
+		translate: var(--bar); /* unset: none, so a resting node makes no layer of its own */
 	}
 	button.st::before {
 		content: '';
