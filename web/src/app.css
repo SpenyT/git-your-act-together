@@ -128,6 +128,9 @@
 }
 
 html {
+	/* The scrollbar's track is always there: pages that scroll and pages that don't would otherwise differ in width, and a tab
+	   change shifted everything sideways as the bar came and went. (scrollbar-gutter: stable does not reserve it for the page itself.) */
+	overflow-y: scroll;
 	-webkit-text-size-adjust: 100%;
 	-webkit-tap-highlight-color: transparent;
 	background: var(--bg);
