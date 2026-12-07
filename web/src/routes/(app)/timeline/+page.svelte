@@ -377,6 +377,19 @@
 		return () => seen.disconnect();
 	});
 
+	// The scrollbar's thumb is sized by what is built, so it would shrink with every batch. The room the rows still to come
+	// will take is held under the chart instead, guessed from the rows already built: the thumb starts near its final size.
+	let reserve = $state(0);
+	$effect(() => {
+		void limit;
+		const bar = sentinel?.parentElement;
+		const first = bar?.parentElement?.querySelector('.label, .project-label');
+		if (!bar || !first) return void (reserve = 0);
+		const lines = (list: typeof rows) => list.reduce((n, r) => n + r.shown.length, 0);
+		const built = lines(cut);
+		reserve = built ? Math.round(((bar.getBoundingClientRect().top - first.getBoundingClientRect().top) / built) * (lines(rows) - built)) : 0;
+	});
+
 	const span = $derived(Math.max(MIN_DAYS, ...rows.flatMap((r) => r.shown.map((i) => i.end + 4))));
 	const dates = $derived(weekly ? Array.from({ length: 7 }, (_, i) => addDays(today, i - back)) : Array.from({ length: span }, (_, i) => addDays(today, i)));
 	// in a week view the seven days share the chart's width
@@ -431,11 +444,15 @@
 	let nodeOf = $state<{ it: Line; i: number } | null>(null);
 	let nodeAt = $state({ x: 0, y: 0 });
 	const nodeTasks = $derived(nodeOf ? sessionsOn(nodeOf.it, nodeOf.i, '') : []);
+	let pressedNode = false;
 	function click(e: MouseEvent, it: Line, s: Station) {
+		const again = pressedNode;
+		pressedNode = false;
 		if (afterDrag) {
 			afterDrag = false;
 			return;
 		}
+		if (again) return; // its list was open: the press dismissed it, and the click leaves it closed
 		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
 		nodeOf = { it, i: s.i };
 		nodeAt = { x: Math.max(8, Math.min(r.left - 8, innerWidth - 340)), y: Math.min(r.bottom + 10, innerHeight - 260) };
@@ -651,6 +668,7 @@
 	function down(e: PointerEvent, it: Line, s: Station) {
 		afterDrag = false;
 		if (e.button !== 0) return;
+		pressedNode = !!npop?.matches(':popover-open') && nodeOf?.it.item.id === it.item.id && nodeOf.i === s.i;
 		const node = e.currentTarget as HTMLElement;
 		node.setPointerCapture(e.pointerId);
 		drag = { it, s, from: s.i, x0: e.clientX, dx: 0, moved: false, track: node.closest('.track') };
@@ -1045,7 +1063,7 @@
 					{/each}
 				{/each}
 
-				{#if cutShort}<div class="more-rows" bind:this={sentinel} aria-hidden="true"></div>{/if}
+				{#if cutShort}<div class="more-rows" style:height={reserve ? reserve + 'px' : null} aria-hidden="true"><i bind:this={sentinel}></i></div>{/if}
 
 				{#each dates as d, i (d)}
 					{#if offDays.has(d)}<i class="offcol" style="--i: {i}" aria-hidden="true"></i>{/if}
@@ -1662,6 +1680,10 @@
 		grid-column: 1 / -1;
 		height: 1px;
 	}
+	.more-rows i {
+		display: block;
+		height: 1px;
+	}
 	.offcol {
 		position: absolute;
 		top: 0;
@@ -1857,7 +1879,7 @@
 	/* the bar is a handle: drag it to move everything, click it to select */
 	.line {
 		translate: var(--bar); /* unset: none, so a resting node makes no layer of its own */
-		cursor: grab;
+		cursor: pointer;
 	}
 	.line::before {
 		content: '';
@@ -1917,7 +1939,7 @@
 		padding: 0;
 		margin: 0;
 		font: inherit;
-		cursor: grab;
+		cursor: pointer;
 		touch-action: none;
 		transform: translate(calc(-50% + var(--dx, 0px)), -50%);
 		translate: var(--bar); /* unset: none, so a resting node makes no layer of its own */
@@ -1946,7 +1968,6 @@
 	}
 	button.st.dragging {
 		z-index: 5;
-		cursor: grabbing;
 		transition: none;
 		box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
 	}
@@ -2019,7 +2040,7 @@
 		border-top: 0;
 	}
 	.daypop li.peel {
-		cursor: grab;
+		cursor: pointer;
 		touch-action: none;
 	}
 	.daypop li.peel:hover {
