@@ -520,10 +520,7 @@
 		border-radius: 5px;
 		background: var(--raised);
 		font-size: 11px;
-		cursor: grab;
-	}
-	.pill:active {
-		cursor: grabbing;
+		cursor: pointer;
 	}
 	.pill i {
 		flex: none;

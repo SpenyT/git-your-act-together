@@ -92,3 +92,29 @@ test('the invisible file input never takes the pointer, so the browser cannot sh
 	await page.getByText('Import .ics file').hover();
 	await expect(tip(page)).toHaveCount(0);
 });
+
+test('a tooltip goes when what it points at moves, and comes back on the next focus', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	// focus, not the pointer: a pointer would leave the moved trigger by itself, and the tip with it
+	const detailed = page.getByRole('button', { name: 'Detailed' });
+	await detailed.focus();
+	await expect(tip(page)).toBeVisible();
+	await detailed.evaluate((el) => ((el.closest('[role="group"]') as HTMLElement).style.transform = 'translateX(40px)'));
+	await expect(tip(page)).toHaveCount(0);
+	await expect(detailed).toBeFocused();
+	await page.getByRole('group', { name: 'Card size' }).getByRole('button').first().focus();
+	await detailed.focus();
+	await expect(tip(page).filter({ hasText: /Detailed cards/ })).toBeVisible();
+});
+
+test('a tooltip focused as the page fades in stays open (the fade shifts it a few px)', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	// straight away: the page is still moving into place
+	await page.getByRole('button', { name: 'New ticket in Doing' }).focus();
+	await page.waitForTimeout(700);
+	await expect(tip(page)).toHaveText('New ticket in Doing');
+});

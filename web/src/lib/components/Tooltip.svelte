@@ -40,25 +40,39 @@
 		cols?: number;
 	} = $props();
 
+	/** A trigger wider than this anchors its tip at the pointer. */
+	const WIDE = 160;
+	/** How far (px) its trigger may move before a tip goes: the page's own fade-in shifts everything a few px (6 at most). */
+	const DRIFT = 12;
 	const id = $props.id();
 	let wrap = $state<HTMLElement>();
 	let pop = $state<HTMLElement>();
 	let open = $state(false);
 	let below = $state(false);
 	let notch = $state(14);
+	// Where the pointer came in: a wide trigger (a progress bar the width of a card) puts its tip there, not at its middle.
+	let pointerX: number | null = null;
 	let active = $state<HTMLElement>();
 	const shown = $derived(cells ? (active?.dataset.tip ?? '') : text);
 	// no text, no tip: a caller may pass an optional hint
 	const off = $derived(!tip && !cells && !text);
 
-	const ctl = createTip((o) => {
-		open = o;
-		if (o) pop?.showPopover();
-		else if (pop?.matches(':popover-open')) pop.hidePopover();
-	});
+	// Nothing but the wrapper is built until the trigger is first hovered, focused or long-pressed: a busy page holds
+	// hundreds of tips, and building every one's popover and controller cost more than half of the calendar's render.
+	// Cell mode is one tip for a whole group, and names its cells for a screen reader from the start.
+	let armed = $state(false);
+	const live = $derived(armed || !!cells);
+	let tipCtl: ReturnType<typeof createTip> | undefined;
+	const ctl = () =>
+		(tipCtl ??= ((armed = true),
+		createTip((o) => {
+			open = o;
+			// the popover itself is shown once it exists (see the effect below): on a first visit it is built in this very update
+			if (!o && pop?.matches(':popover-open')) pop.hidePopover();
+		})));
 	// A trigger that goes away with its tip open (a button that moves the ticket) must not leave it in the registry,
 	// or the next Esc would be spent on a tip nobody can see.
-	$effect(() => () => ctl.close());
+	$effect(() => () => tipCtl?.close());
 	const trigger = () => (cells ? active : (wrap?.firstElementChild as HTMLElement | null)) ?? null;
 	const cellOf = (n: EventTarget | null) => (cells && n instanceof Element ? (n.closest(cells) as HTMLElement | null) : null);
 	const all = () => (cells && wrap ? [...wrap.querySelectorAll<HTMLElement>(cells)] : []);
@@ -92,7 +106,7 @@
 	// or a screen reader would say it twice.
 	$effect(() => {
 		const el = trigger();
-		if (!el) return;
+		if (!el || !live) return;
 		if (cells || (text !== undefined && el.getAttribute('aria-label') === text)) return;
 		el.setAttribute('aria-describedby', id);
 		return () => el.removeAttribute('aria-describedby');
@@ -106,10 +120,11 @@
 		pop.style.maxWidth = `${Math.min(280, innerWidth - 16)}px`;
 		const { width: w, height: h } = pop.getBoundingClientRect();
 		below = t.top - 10 - h < 8;
-		const left = Math.min(Math.max(8, t.left + t.width / 2 - 24), innerWidth - w - 8);
+		const mid = pointerX !== null && t.width > WIDE ? Math.min(Math.max(pointerX, t.left), t.right) : t.left + t.width / 2;
+		const left = Math.min(Math.max(8, mid - 24), innerWidth - w - 8);
 		pop.style.left = `${left}px`;
 		pop.style.top = `${below ? t.bottom + 10 : t.top - 10 - h}px`;
-		notch = Math.min(Math.max(10, t.left + t.width / 2 - left - 4), w - 18);
+		notch = Math.min(Math.max(10, mid - left - 4), w - 18);
 	}
 
 	const mine = (n: EventTarget | null) => n instanceof Node && (!!wrap?.contains(n) || !!pop?.contains(n));
@@ -123,23 +138,31 @@
 		if (off || e.pointerType !== 'touch') return;
 		held = false;
 		clearTimeout(press);
-		press = setTimeout(() => ((held = true), ctl.tap()), 500);
+		press = setTimeout(() => ((held = true), ctl().tap()), 500);
 	}
 	const up = () => clearTimeout(press);
 
 	$effect(() => {
-		if (!open) return;
+		if (!open || !pop) return;
+		if (!pop.matches(':popover-open')) pop.showPopover();
 		place();
 		const onkey = (e: KeyboardEvent) => escapeTip(e);
-		const away = (e: PointerEvent) => !mine(e.target) && ctl.outside();
+		const away = (e: PointerEvent) => !mine(e.target) && ctl().outside();
 		addEventListener('keydown', onkey, true);
 		addEventListener('pointerdown', away, true);
-		addEventListener('scroll', place, true);
 		addEventListener('resize', place);
+		// What it points at moved (a scroll, a card sliding to another column, a list re-sorting): a tip left behind
+		// would point at nothing, so it goes. It comes back with the next hover or focus.
+		const at = trigger()?.getBoundingClientRect();
+		let frame = requestAnimationFrame(function watch() {
+			const now = trigger()?.getBoundingClientRect();
+			if (at && now && (Math.abs(now.left - at.left) > DRIFT || Math.abs(now.top - at.top) > DRIFT)) return ctl().close();
+			frame = requestAnimationFrame(watch);
+		});
 		return () => {
+			cancelAnimationFrame(frame);
 			removeEventListener('keydown', onkey, true);
 			removeEventListener('pointerdown', away, true);
-			removeEventListener('scroll', place, true);
 			removeEventListener('resize', place);
 		};
 	});
@@ -151,22 +174,24 @@
 	role="presentation"
 	onpointerover={(e) => {
 		if (off || e.pointerType === 'touch') return;
+		pointerX = e.clientX;
 		if (cells) {
 			const c = cellOf(e.target);
 			if (c) {
 				active = c;
-				ctl.enterTrigger();
-			} else ctl.leaveTrigger();
-		} else if (!within(e.relatedTarget)) ctl.enterTrigger();
+				ctl().enterTrigger();
+			} else ctl().leaveTrigger();
+		} else if (!within(e.relatedTarget)) ctl().enterTrigger();
 	}}
-	onpointerout={(e) => e.pointerType !== 'touch' && !within(e.relatedTarget) && ctl.leaveTrigger()}
+	onpointerout={(e) => e.pointerType !== 'touch' && !within(e.relatedTarget) && ctl().leaveTrigger()}
 	onfocusin={(e) => {
 		if (off) return;
+		pointerX = null;
 		if (cells) active = cellOf(e.target) ?? active;
-		ctl.focus();
+		ctl().focus();
 		if (cells) place();
 	}}
-	onfocusout={() => ctl.blur()}
+	onfocusout={() => ctl().blur()}
 	onkeydown={arrows}
 	onpointerdown={down}
 	onpointerup={up}
@@ -177,7 +202,7 @@
 	{@render children()}
 </span>
 
-<div
+{#if live}<div
 	bind:this={pop}
 	{id}
 	class="tip"
@@ -186,12 +211,12 @@
 	style:--nx="{notch}px"
 	popover="manual"
 	role="tooltip"
-	onpointerenter={() => ctl.enterTip()}
-	onpointerleave={() => ctl.leaveTip()}
+	onpointerenter={() => ctl().enterTip()}
+	onpointerleave={() => ctl().leaveTip()}
 >
 	<!-- only while open: a board of cards would otherwise hold a hidden copy of every tip in the page -->
 	{#if open}{#if tip}{@render tip()}{:else}{shown}{#if shortcut}<kbd>{shortcut}</kbd>{/if}{/if}{/if}
-</div>
+</div>{/if}
 
 <style>
 	.tt {

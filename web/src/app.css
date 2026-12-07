@@ -128,6 +128,9 @@
 }
 
 html {
+	/* The scrollbar's track is always there: pages that scroll and pages that don't would otherwise differ in width, and a tab
+	   change shifted everything sideways as the bar came and went. (scrollbar-gutter: stable does not reserve it for the page itself.) */
+	overflow-y: scroll;
 	-webkit-text-size-adjust: 100%;
 	-webkit-tap-highlight-color: transparent;
 	background: var(--bg);
@@ -387,24 +390,12 @@ input[type='date'].input:invalid::-webkit-datetime-edit {
 	color: var(--muted);
 }
 
-/* Page transitions (see the (app) layout) and the theme's circular reveal. */
-@keyframes page-out {
-	to {
-		opacity: 0;
-		transform: translateY(-4px);
-	}
-}
+/* A page fading in (see the (app) layout) and the theme's circular reveal. */
 @keyframes page-in {
 	from {
 		opacity: 0;
-		transform: translateY(6px);
+		transform: translateY(-6px);
 	}
-}
-::view-transition-old(page) {
-	animation: page-out 0.14s ease-in both;
-}
-::view-transition-new(page) {
-	animation: page-in 0.32s var(--ease-out-expo) both;
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {

@@ -225,3 +225,36 @@ test('dragging a node on a busy timeline keeps every frame under 50 ms', async (
 	});
 	expect(Math.max(0, ...gaps), 'longest frame while a node is dragged').toBeLessThan(50);
 });
+
+// A view transition holds back every frame until the new page is built (hundreds of ms on a busy account),
+// so a tab change must not start one: the page fades in with a CSS animation instead.
+test('changing tab on a desktop starts no view transition', async ({ signedIn: page }) => {
+	await page.evaluate(() => {
+		(window as unknown as { vt: number }).vt = 0;
+		document.startViewTransition = () => {
+			(window as unknown as { vt: number }).vt++;
+			return undefined as never;
+		};
+	});
+	const nav = page.getByRole('navigation', { name: 'Main' }).first();
+	for (const name of ['Calendar', 'Timeline', 'Today']) {
+		await nav.getByRole('link', { name }).click();
+		await expect(page).toHaveURL(name === 'Today' ? /\/$/ : new RegExp(name.toLowerCase()));
+	}
+	expect(await page.evaluate(() => (window as unknown as { vt: number }).vt)).toBe(0);
+});
+
+// A busy board holds hundreds of tooltips. Building each one's popover up front was most of a page's render
+// (the calendar's Tooltips alone: 160 ms at 4x CPU); now a tip is built the first time its trigger is hovered or focused.
+test('a busy board builds no tooltip until one is asked for', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.evaluate(() => (document.querySelector('a[href^="/board"]') as HTMLElement).click());
+	await expect(page.locator('.tk').first()).toBeVisible();
+	await page.getByRole('button', { name: 'Detailed' }).click(); // the cards with their hints
+	await page.waitForTimeout(400);
+	const tips = page.locator('[role="tooltip"]');
+	expect(await page.locator('.tk .tt').count(), 'hints on the cards').toBeGreaterThan(20);
+	expect(await tips.count(), 'tooltips built before any hover').toBeLessThan(5);
+	await page.locator('.tk .tt > *').first().hover(); // a card's first hint, whichever it is
+	await expect(page.locator('[role="tooltip"]:popover-open')).toHaveCount(1);
+});

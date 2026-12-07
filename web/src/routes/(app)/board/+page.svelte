@@ -100,6 +100,20 @@
 		seen.observe(sentinel);
 		return () => seen.disconnect();
 	});
+	// The scrollbar's thumb is sized by what is built, so it would shrink with every batch. The room the cards still to come
+	// will take is held under the columns instead, guessed from the cards already built: the thumb starts near its final size.
+	// That space is what the observer watches: while any of it is near the screen (a jump to the end of the bar), cards keep coming.
+	let reserve = $state(0);
+	$effect(() => {
+		void limit;
+		const bar = sentinel;
+		const host = bar?.parentElement;
+		const first = backlog ? host?.firstElementChild : host?.querySelector('.zone');
+		if (!bar || !first || board.lanes) return void (reserve = 0);
+		const built = bar.getBoundingClientRect().top - first.getBoundingClientRect().top - 8; // 8: the grid's gap
+		const left = backlog ? waiting.length - limit : Math.max(0, ...cols.map((c) => c.all.length - limit));
+		reserve = Math.round((built / limit) * left);
+	});
 	/** The cards left out below the line, everywhere on the page. */
 	const hidden = $derived.by(() => {
 		const over = (list: unknown[]) => Math.max(0, list.length - limit);
@@ -310,7 +324,7 @@
 	{/snippet}
 
 	{#snippet showMore()}
-		{#if hidden}<div class="more-bar" bind:this={sentinel} aria-hidden="true"></div>{/if}
+		{#if hidden}<div class="more-bar" style:height={reserve ? reserve + 'px' : null} bind:this={sentinel} aria-hidden="true"></div>{/if}
 	{/snippet}
 
 	{#snippet zone(s: Status, list: Ticket[])}
@@ -514,7 +528,7 @@
 		display: grid;
 		/* the four statuses, and a row under them for Show more */
 		grid-template-columns: repeat(4, minmax(190px, 1fr));
-		grid-template-rows: auto 1px;
+		grid-template-rows: auto auto;
 		gap: 8px;
 		overflow-x: auto;
 		min-width: 0;
@@ -578,6 +592,9 @@
 		grid-column: 1 / -1;
 		grid-row: 2;
 		height: 1px;
+	}
+	.backlog .more-bar {
+		grid-row: auto;
 	}
 	.zone.over {
 		outline: 1.5px dashed var(--accent-text);
@@ -672,6 +689,11 @@
 		.heads,
 		.cells {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+		/* the columns never need a sideways scroll here, so a frame mid-slide (the panel's padding) can't flash its bar */
+		.cols,
+		.lanes {
+			overflow-x: hidden;
 		}
 	}
 	@media (min-width: 1280px) {
