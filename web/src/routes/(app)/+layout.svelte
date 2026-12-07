@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { goto, onNavigate, preloadCode } from '$app/navigation';
+	import { goto, preloadCode } from '$app/navigation';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
 	import { slide } from 'svelte/transition';
@@ -96,19 +96,6 @@
 		q.delete('view');
 		return q.size ? `${href}?${q}` : href;
 	};
-
-	// Cross-fade between pages (not on filter changes, which stay on the same page).
-	onNavigate((nav) => {
-		// Not on a phone: the snapshots make every tab change slower there, and the bars should not blink.
-		if (!document.startViewTransition || nav.from?.url.pathname === nav.to?.url.pathname) return;
-		if (!matchMedia('(min-width: 900px)').matches) return;
-		return new Promise((resolve) => {
-			document.startViewTransition(async () => {
-				resolve();
-				await nav.complete;
-			});
-		});
-	});
 
 	// The study timer runs here, so it rings and moves on to the break from any page.
 	$effect(() => {
@@ -530,9 +517,9 @@
 
 	/* desktop: fixed sidebar */
 	@media (min-width: 900px) {
-		/* the cross-fade between pages is for desktop only: on a phone a tab change is instant */
-		main {
-			view-transition-name: page;
+		/* a new page fades in (desktop only: on a phone a tab change is instant). No view transition: it freezes the whole screen until the page is built. */
+		main > :global(*) {
+			animation: page-in 0.32s var(--ease-out-expo);
 		}
 		.shell {
 			display: grid;

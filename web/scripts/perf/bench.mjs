@@ -199,6 +199,39 @@ async function navigate(page, cdp, to, { hover = 0, net } = {}) {
 	return { latency: r.ms, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), ...(net ? { js: net.scripts() - js0 } : {}), gaps: r.gaps };
 }
 
+/**
+ * The sidebar's submenu while a nav click opens or closes it: the height of everything under the nav links on every frame.
+ * `lag`: click to the first frame that moved; `steps`: frames that moved it (a smooth 280 ms slide is about 17);
+ * `stalls`: frames over 33 ms inside the slide; `jump`: the biggest single-frame change, in % of the whole travel.
+ */
+async function submenu(page, to) {
+	return page.evaluate(async ({ href, ready }) => {
+		const w = /** @type {any} */ (window);
+		const height = () => [...document.querySelectorAll('aside nav > div')].reduce((s, d) => s + d.offsetHeight, 0);
+		const t0 = performance.now();
+		const frames = [{ t: 0, h: height() }];
+		let on = true;
+		const tick = (now) => {
+			frames.push({ t: now - t0, h: height() });
+			if (on) requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+		const a = /** @type {HTMLElement} */ (document.querySelector(`nav a[href^="${href}"]${href === '/' ? '[href="/"]' : ''}`));
+		a.click();
+		const latency = await w.__until(ready, t0, 30_000, href);
+		await new Promise((r) => setTimeout(r, 700));
+		on = false;
+		const moved = frames.map((f, i) => (i && f.h !== frames[i - 1].h ? i : 0)).filter(Boolean);
+		if (!moved.length) return { latency, lag: 0, steps: 0, slideMs: 0, stalls: 0, maxGap: 0, jump: 0 };
+		const [a0, a1] = [moved[0], moved[moved.length - 1]];
+		const win = frames.slice(a0 - 1, a1 + 1);
+		const gaps = win.slice(1).map((f, i) => f.t - win[i].t);
+		const travel = Math.abs(frames[a1].h - frames[0].h) || 1;
+		const jump = Math.max(...moved.map((i) => Math.abs(frames[i].h - frames[i - 1].h))) / travel;
+		return { latency, lag: frames[a0].t, steps: moved.length, slideMs: frames[a1].t - frames[a0].t, stalls: gaps.filter((g) => g > 33).length, maxGap: Math.max(...gaps), jump: Math.round(jump * 100) };
+	}, to);
+}
+
 /** A fresh browser opens Today, then visits each tab for the first time: is its code already there? */
 async function firstVisits(browser, base, profile, hash, hover) {
 	const { ctx, page, cdp, net } = await open(browser, base, profile);
@@ -348,6 +381,10 @@ async function bench() {
 			if (only.has('cold')) add('load/cold', cold);
 			if (only.has('warm')) add('load/warm', await step(cdp, 'warm', () => load(page, cdp, net, () => page.reload({ waitUntil: 'commit' }))));
 			if (only.has('nav')) for (const p of PAGES) add(`nav/${p.name}`, await step(cdp, p.name, () => navigate(page, cdp, p)));
+			if (only.has('submenu')) {
+				// Today has no submenu: board opens one, organize swaps it, Today closes it
+				for (const [name, i] of [['open-board', 0], ['swap-organize', 3], ['close-today', 5]]) add(`submenu/${name}`, await submenu(page, PAGES[i]));
+			}
 			if (only.has('scroll')) {
 				await navigate(page, cdp, PAGES[0]);
 				add('scroll/board', await step(cdp, 'scroll-board', () => scroll(page, cdp, '.cols')));
@@ -393,6 +430,7 @@ async function bench() {
 /** Columns per kind of scenario (lower is better for all). ms unless named; bytes in KB. */
 const COLS = {
 	load: ['ready', 'fcp', 'lcp', 'cls', 'longest', 'tbt', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'requests', 'bytes'],
+	submenu: ['latency', 'lag', 'steps', 'slideMs', 'stalls', 'maxGap', 'jump'],
 	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'scrolls', 'js']
 };
 const fmt = (v) => (v == null ? '–' : Math.abs(v) < 1 && v !== 0 ? v.toFixed(3) : Math.round(v).toString());
@@ -402,7 +440,7 @@ const read = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, DIR), 'utf8'));
 function table(r, prev) {
 	const out = [`## ${prev ? `${prev.label} → ` : ''}${r.label} (${r.profile} profile, ${r.runs} runs, ${r.items} items; medians, lower is better)`];
 	for (const [kind, cols] of Object.entries(COLS)) {
-		const rows = Object.entries(r.scenarios).filter(([n]) => (kind === 'load') === (n.startsWith('load/') || n.endsWith('/load')));
+		const rows = Object.entries(r.scenarios).filter(([n]) => (n.startsWith('submenu/') ? 'submenu' : n.startsWith('load/') || n.endsWith('/load') ? 'load' : 'other') === kind);
 		if (!rows.length) continue;
 		out.push('', `| ${kind === 'load' ? 'load' : 'scenario'} | ${cols.join(' | ')} |`, `|---|${cols.map(() => '---:').join('|')}|`);
 		for (const [name, s] of rows) {

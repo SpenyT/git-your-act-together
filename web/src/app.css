@@ -387,24 +387,12 @@ input[type='date'].input:invalid::-webkit-datetime-edit {
 	color: var(--muted);
 }
 
-/* Page transitions (see the (app) layout) and the theme's circular reveal. */
-@keyframes page-out {
-	to {
-		opacity: 0;
-		transform: translateY(-4px);
-	}
-}
+/* A page fading in (see the (app) layout) and the theme's circular reveal. */
 @keyframes page-in {
 	from {
 		opacity: 0;
 		transform: translateY(6px);
 	}
-}
-::view-transition-old(page) {
-	animation: page-out 0.14s ease-in both;
-}
-::view-transition-new(page) {
-	animation: page-in 0.32s var(--ease-out-expo) both;
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
