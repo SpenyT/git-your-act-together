@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "agent-loops": {
+      "commit": "c6b68980dfd19825eb7e5a072a4fd91ce436ace1",
+      "computedHash": "8577c82ea98108b32b88ade02aaecbddb21a278166638eac2e679c6855574412",
+      "skillPath": "packages/diagnostics/skills/agent-loops/SKILL.md",
+      "source": "solidjs/solid",
+      "sourceType": "github"
+    },
+    "reactivity-diagnostics": {
+      "commit": "c6b68980dfd19825eb7e5a072a4fd91ce436ace1",
+      "computedHash": "c7971ef7dbc5ca1b417f80177e2f36bc6e039afe460a4a48ab37147dcc845550",
+      "skillPath": "packages/solid/skills/reactivity-diagnostics/SKILL.md",
+      "source": "solidjs/solid",
+      "sourceType": "github"
+    },
+    "solid-2.0": {
+      "commit": "c6b68980dfd19825eb7e5a072a4fd91ce436ace1",
+      "computedHash": "634a7ed28608d53a06256221f631c58932b8382dc56ae7a7101bf96e0b8fdf38",
+      "skillPath": "packages/solid/skills/solid-2.0/SKILL.md",
+      "source": "solidjs/solid",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
