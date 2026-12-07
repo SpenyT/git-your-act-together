@@ -42,6 +42,8 @@
 
 	/** A trigger wider than this anchors its tip at the pointer. */
 	const WIDE = 160;
+	/** How far (px) its trigger may move before a tip goes: the page's own fade-in shifts everything a few px (6 at most). */
+	const DRIFT = 12;
 	const id = $props.id();
 	let wrap = $state<HTMLElement>();
 	let pop = $state<HTMLElement>();
@@ -154,7 +156,7 @@
 		const at = trigger()?.getBoundingClientRect();
 		let frame = requestAnimationFrame(function watch() {
 			const now = trigger()?.getBoundingClientRect();
-			if (at && now && (Math.abs(now.left - at.left) > 1 || Math.abs(now.top - at.top) > 1)) return ctl().close();
+			if (at && now && (Math.abs(now.left - at.left) > DRIFT || Math.abs(now.top - at.top) > DRIFT)) return ctl().close();
 			frame = requestAnimationFrame(watch);
 		});
 		return () => {

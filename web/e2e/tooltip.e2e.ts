@@ -108,3 +108,13 @@ test('a tooltip goes when what it points at moves, and comes back on the next fo
 	await detailed.focus();
 	await expect(tip(page).filter({ hasText: /Detailed cards/ })).toBeVisible();
 });
+
+test('a tooltip focused as the page fades in stays open (the fade shifts it a few px)', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	// straight away: the page is still moving into place
+	await page.getByRole('button', { name: 'New ticket in Doing' }).focus();
+	await page.waitForTimeout(700);
+	await expect(tip(page)).toHaveText('New ticket in Doing');
+});

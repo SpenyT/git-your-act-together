@@ -95,17 +95,18 @@
 	$effect(() => {
 		void limit;
 		if (!sentinel) return;
-		const root = wide ? sentinel.parentElement!.parentElement : null;
+		const root = wide ? sentinel.parentElement : null;
 		const seen = new IntersectionObserver((e) => e[0].isIntersecting && (more = limit + STEP), { root, rootMargin: '800px 0px' });
 		seen.observe(sentinel);
 		return () => seen.disconnect();
 	});
 	// The scrollbar's thumb is sized by what is built, so it would shrink with every batch. The room the cards still to come
 	// will take is held under the columns instead, guessed from the cards already built: the thumb starts near its final size.
+	// That space is what the observer watches: while any of it is near the screen (a jump to the end of the bar), cards keep coming.
 	let reserve = $state(0);
 	$effect(() => {
 		void limit;
-		const bar = sentinel?.parentElement;
+		const bar = sentinel;
 		const host = bar?.parentElement;
 		const first = backlog ? host?.firstElementChild : host?.querySelector('.zone');
 		if (!bar || !first || board.lanes) return void (reserve = 0);
@@ -323,7 +324,7 @@
 	{/snippet}
 
 	{#snippet showMore()}
-		{#if hidden}<div class="more-bar" style:height={reserve ? reserve + 'px' : null} aria-hidden="true"><i bind:this={sentinel}></i></div>{/if}
+		{#if hidden}<div class="more-bar" style:height={reserve ? reserve + 'px' : null} bind:this={sentinel} aria-hidden="true"></div>{/if}
 	{/snippet}
 
 	{#snippet zone(s: Status, list: Ticket[])}
@@ -594,10 +595,6 @@
 	}
 	.backlog .more-bar {
 		grid-row: auto;
-	}
-	.more-bar i {
-		display: block;
-		height: 1px;
 	}
 	.zone.over {
 		outline: 1.5px dashed var(--accent-text);

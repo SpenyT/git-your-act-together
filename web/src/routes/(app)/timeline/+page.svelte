@@ -382,7 +382,7 @@
 	let reserve = $state(0);
 	$effect(() => {
 		void limit;
-		const bar = sentinel?.parentElement;
+		const bar = sentinel;
 		const first = bar?.parentElement?.querySelector('.label, .project-label');
 		if (!bar || !first) return void (reserve = 0);
 		const lines = (list: typeof rows) => list.reduce((n, r) => n + r.shown.length, 0);
@@ -1063,7 +1063,7 @@
 					{/each}
 				{/each}
 
-				{#if cutShort}<div class="more-rows" style:height={reserve ? reserve + 'px' : null} aria-hidden="true"><i bind:this={sentinel}></i></div>{/if}
+				{#if cutShort}<div class="more-rows" style:height={reserve ? reserve + 'px' : null} bind:this={sentinel} aria-hidden="true"></div>{/if}
 
 				{#each dates as d, i (d)}
 					{#if offDays.has(d)}<i class="offcol" style="--i: {i}" aria-hidden="true"></i>{/if}
@@ -1678,10 +1678,6 @@
 	/* under the rows: when it comes near, more rows come in */
 	.more-rows {
 		grid-column: 1 / -1;
-		height: 1px;
-	}
-	.more-rows i {
-		display: block;
 		height: 1px;
 	}
 	.offcol {
