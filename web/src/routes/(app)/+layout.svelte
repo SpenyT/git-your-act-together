@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { goto, preloadCode } from '$app/navigation';
+	import { afterNavigate, goto, onNavigate, preloadCode } from '$app/navigation';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
 	import { slide } from 'svelte/transition';
@@ -88,7 +88,15 @@
 		else q.delete('view');
 		return '/board' + (q.size ? `?${q}` : '');
 	};
-	const current = (href: string) => (href === '/organize' ? page.url.pathname.startsWith('/organize') : page.url.pathname === href);
+	// Where the nav shows we are: the page being opened, from the click on. The page itself comes with the navigation's
+	// own commit, after it has been built (100-250 ms on a busy account), and the nav only changed with it: no sign of the click until then.
+	let going = $state<string | null>(null);
+	const at = $derived(going ?? page.url.pathname);
+	const current = (href: string) => (href === '/organize' ? at.startsWith('/organize') : at === href);
+	onNavigate((nav) => {
+		if (nav.to && nav.to.url.pathname !== nav.from?.url.pathname) going = nav.to.url.pathname;
+	});
+	afterNavigate(() => (going = null));
 	// Keep the project filter when moving between Today and Timeline (the Board's own view stays on the Board).
 	const withFilter = (href: string) => {
 		if (!['/', '/calendar', '/timeline'].includes(href)) return href;
