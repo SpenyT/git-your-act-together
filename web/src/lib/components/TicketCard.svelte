@@ -369,10 +369,15 @@
 		padding-top: 8px;
 		border-top: 1px solid var(--line);
 	}
+	/* 3px of bar in a 12px band the pointer counts as being on (the transparent border is hit-tested, not painted;
+	   the negative margin keeps the layout where it was) */
 	.bar {
+		box-sizing: content-box;
 		height: 3px;
-		border-radius: 2px;
-		background: var(--line);
+		border: 4.5px solid transparent;
+		margin: -4.5px 0;
+		border-radius: 6px;
+		background: var(--line) padding-box;
 		overflow: hidden;
 	}
 	.bar b {

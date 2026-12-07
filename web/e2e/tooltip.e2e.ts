@@ -92,3 +92,19 @@ test('the invisible file input never takes the pointer, so the browser cannot sh
 	await page.getByText('Import .ics file').hover();
 	await expect(tip(page)).toHaveCount(0);
 });
+
+test('a tooltip goes when what it points at moves, and comes back on the next focus', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	// focus, not the pointer: a pointer would leave the moved trigger by itself, and the tip with it
+	const detailed = page.getByRole('button', { name: 'Detailed' });
+	await detailed.focus();
+	await expect(tip(page)).toBeVisible();
+	await detailed.evaluate((el) => ((el.closest('[role="group"]') as HTMLElement).style.transform = 'translateX(40px)'));
+	await expect(tip(page)).toHaveCount(0);
+	await expect(detailed).toBeFocused();
+	await page.getByRole('group', { name: 'Card size' }).getByRole('button').first().focus();
+	await detailed.focus();
+	await expect(tip(page).filter({ hasText: /Detailed cards/ })).toBeVisible();
+});

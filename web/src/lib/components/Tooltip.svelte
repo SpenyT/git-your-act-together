@@ -40,12 +40,16 @@
 		cols?: number;
 	} = $props();
 
+	/** A trigger wider than this anchors its tip at the pointer. */
+	const WIDE = 160;
 	const id = $props.id();
 	let wrap = $state<HTMLElement>();
 	let pop = $state<HTMLElement>();
 	let open = $state(false);
 	let below = $state(false);
 	let notch = $state(14);
+	// Where the pointer came in: a wide trigger (a progress bar the width of a card) puts its tip there, not at its middle.
+	let pointerX: number | null = null;
 	let active = $state<HTMLElement>();
 	const shown = $derived(cells ? (active?.dataset.tip ?? '') : text);
 	// no text, no tip: a caller may pass an optional hint
@@ -114,10 +118,11 @@
 		pop.style.maxWidth = `${Math.min(280, innerWidth - 16)}px`;
 		const { width: w, height: h } = pop.getBoundingClientRect();
 		below = t.top - 10 - h < 8;
-		const left = Math.min(Math.max(8, t.left + t.width / 2 - 24), innerWidth - w - 8);
+		const mid = pointerX !== null && t.width > WIDE ? Math.min(Math.max(pointerX, t.left), t.right) : t.left + t.width / 2;
+		const left = Math.min(Math.max(8, mid - 24), innerWidth - w - 8);
 		pop.style.left = `${left}px`;
 		pop.style.top = `${below ? t.bottom + 10 : t.top - 10 - h}px`;
-		notch = Math.min(Math.max(10, t.left + t.width / 2 - left - 4), w - 18);
+		notch = Math.min(Math.max(10, mid - left - 4), w - 18);
 	}
 
 	const mine = (n: EventTarget | null) => n instanceof Node && (!!wrap?.contains(n) || !!pop?.contains(n));
@@ -143,12 +148,19 @@
 		const away = (e: PointerEvent) => !mine(e.target) && ctl().outside();
 		addEventListener('keydown', onkey, true);
 		addEventListener('pointerdown', away, true);
-		addEventListener('scroll', place, true);
 		addEventListener('resize', place);
+		// What it points at moved (a scroll, a card sliding to another column, a list re-sorting): a tip left behind
+		// would point at nothing, so it goes. It comes back with the next hover or focus.
+		const at = trigger()?.getBoundingClientRect();
+		let frame = requestAnimationFrame(function watch() {
+			const now = trigger()?.getBoundingClientRect();
+			if (at && now && (Math.abs(now.left - at.left) > 1 || Math.abs(now.top - at.top) > 1)) return ctl().close();
+			frame = requestAnimationFrame(watch);
+		});
 		return () => {
+			cancelAnimationFrame(frame);
 			removeEventListener('keydown', onkey, true);
 			removeEventListener('pointerdown', away, true);
-			removeEventListener('scroll', place, true);
 			removeEventListener('resize', place);
 		};
 	});
@@ -160,6 +172,7 @@
 	role="presentation"
 	onpointerover={(e) => {
 		if (off || e.pointerType === 'touch') return;
+		pointerX = e.clientX;
 		if (cells) {
 			const c = cellOf(e.target);
 			if (c) {
@@ -171,6 +184,7 @@
 	onpointerout={(e) => e.pointerType !== 'touch' && !within(e.relatedTarget) && ctl().leaveTrigger()}
 	onfocusin={(e) => {
 		if (off) return;
+		pointerX = null;
 		if (cells) active = cellOf(e.target) ?? active;
 		ctl().focus();
 		if (cells) place();
