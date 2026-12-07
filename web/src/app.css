@@ -391,7 +391,7 @@ input[type='date'].input:invalid::-webkit-datetime-edit {
 @keyframes page-in {
 	from {
 		opacity: 0;
-		transform: translateY(6px);
+		transform: translateY(-6px);
 	}
 }
 ::view-transition-old(root),
