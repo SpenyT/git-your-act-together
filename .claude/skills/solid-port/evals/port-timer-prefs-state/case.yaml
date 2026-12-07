@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: port-timer-prefs-state
+expected_outcome: |
+  A Solid 2 version of the timer prefs module that keeps the same exports and behaviour, uses a store written through its draft setter, and comes with a unit test that carries over the old behaviour.

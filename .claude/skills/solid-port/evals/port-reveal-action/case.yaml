@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: port-reveal-action
+expected_outcome: |
+  The three actions become ref callbacks with cleanup, the shared IntersectionObservers and reduced-motion skip are kept, and nothing uses the removed `use:` directive.

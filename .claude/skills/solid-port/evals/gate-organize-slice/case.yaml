@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: gate-organize-slice
+expected_outcome: |
+  The run follows the slice performance gate: both apps built and benched back to back with 10 runs on the same profile for the organize scenarios, compared, and judged against the noise band from the committed A/A comparison.

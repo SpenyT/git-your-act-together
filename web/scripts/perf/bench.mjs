@@ -7,6 +7,8 @@
 //   node scripts/perf/bench.mjs --compare before after    (a markdown table of medians and deltas)
 //
 // Options: --runs 5, --profile mid|low|none, --only cold,warm,nav,scroll,interact,first, --headed.
+// --app <folder> (default web): which app's build to serve, e.g. web-solid while it is being ported.
+// --tabs board,timeline,…: limit the per-tab scenarios (nav, first) to tabs the app already has (default: all).
 // `first`: a first visit to each tab in a fresh browser, after Today: once with a plain click (keyboard and touch
 // never hover) and once hovering 150 ms first (what a mouse gets); `js` counts the scripts downloaded meanwhile.
 // --dwell <ms>: how much longer than the load's own 1.5 s settle the visitor stays on Today before the first tab.
@@ -21,6 +23,7 @@
 // Performance domain. Medians across runs; frame gaps are pooled.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { preview } from 'vite';
@@ -38,10 +41,13 @@ const { values: args, positionals } = parseArgs({
 		cpu: { type: 'string' },
 		dwell: { type: 'string', default: '0' },
 		inclusive: { type: 'string' },
-		headed: { type: 'boolean', default: false }
+		headed: { type: 'boolean', default: false },
+		app: { type: 'string', default: 'web' },
+		tabs: { type: 'string' }
 	}
 });
 const DIR = new URL('../../.perf/', import.meta.url);
+const ROOT = fileURLToPath(new URL(`../../../${args.app}/`, import.meta.url));
 
 /**
  * Throttling profiles. `mid` is a mid-range laptop on a decent mobile connection (DevTools' "Fast 4G" and
@@ -52,6 +58,9 @@ const PROFILES = {
 	mid: { cpu: 4, net: { latency: 60, downloadThroughput: (9_000_000 / 8) | 0, uploadThroughput: (1_500_000 / 8) | 0 } },
 	low: { cpu: 6, net: { latency: 150, downloadThroughput: (1_600_000 / 8) | 0, uploadThroughput: (750_000 / 8) | 0 } }
 };
+
+/** `--tabs`: only these tabs in the per-tab scenarios, so an app that has some of them can be benched. */
+const tabs = (pages) => (args.tabs ? pages.filter((p) => args.tabs.split(',').includes(p.name)) : pages);
 
 /** Each page of the app, how to reach it from the nav, and what shows once it is ready. */
 const PAGES = [
@@ -238,7 +247,7 @@ async function firstVisits(browser, base, profile, hash, hover) {
 	const { ctx, page, cdp, net } = await open(browser, base, profile);
 	const out = { load: await load(page, cdp, net, () => page.goto(hash, { waitUntil: 'commit' })) };
 	await page.waitForTimeout(Number(args.dwell));
-	for (const p of PAGES.slice(0, 5)) out[p.name] = await navigate(page, cdp, p, { hover, net });
+	for (const p of tabs(PAGES.slice(0, 5))) out[p.name] = await navigate(page, cdp, p, { hover, net });
 	await ctx.close();
 	return out;
 }
@@ -363,7 +372,7 @@ async function bench() {
 	const creds = JSON.parse(readFileSync(new URL('account.json', DIR), 'utf8'));
 	const { url, key } = env();
 
-	const server = await preview({ preview: { port: Number(args.port), strictPort: true }, logLevel: 'error' });
+	const server = await preview({ root: ROOT, preview: { port: Number(args.port), strictPort: true }, logLevel: 'error' });
 	const base = `http://localhost:${args.port}`;
 	const browser = await chromium.launch({ headless: !args.headed });
 	/** @type {Record<string, Record<string, number[]>>} */
@@ -381,7 +390,7 @@ async function bench() {
 			const cold = await step(cdp, 'cold', () => load(page, cdp, net, () => page.goto(hash, { waitUntil: 'commit' })));
 			if (only.has('cold')) add('load/cold', cold);
 			if (only.has('warm')) add('load/warm', await step(cdp, 'warm', () => load(page, cdp, net, () => page.reload({ waitUntil: 'commit' }))));
-			if (only.has('nav')) for (const p of PAGES) add(`nav/${p.name}`, await step(cdp, p.name, () => navigate(page, cdp, p)));
+			if (only.has('nav')) for (const p of tabs(PAGES)) add(`nav/${p.name}`, await step(cdp, p.name, () => navigate(page, cdp, p)));
 			if (only.has('submenu')) {
 				// Today has no submenu: board opens one, organize swaps it, Today closes it
 				for (const [name, i] of [['open-board', 0], ['swap-organize', 3], ['close-today', 5]]) add(`submenu/${name}`, await submenu(page, PAGES[i]));
@@ -406,7 +415,7 @@ async function bench() {
 				for (const [name, hover] of [['first', 0], ['first-hover', 150]]) {
 					const v = await firstVisits(browser, base, profile, await session(url, key, creds), hover);
 					add(`${name}/load`, v.load);
-					for (const p of PAGES.slice(0, 5)) add(`${name}/${p.name}`, v[p.name]);
+					for (const p of tabs(PAGES.slice(0, 5))) add(`${name}/${p.name}`, v[p.name]);
 				}
 			}
 			process.stdout.write(`run ${run + 1}/${args.runs} done\n`);
