@@ -4,18 +4,18 @@
 	import { untrack } from 'svelte';
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault } from '#lib/state/vault.svelte.js';
-	import { validateImport, type Kind } from '#lib/engine/index.js';
-	import { addSub, addWait, importPrompt, issueMessage, knownOf, mineOf, mineRefs, moveSub, newCourses, newRow, PRESETS, rowMinutes, toReviewRows, toSave, type Parts, type ReviewRow, type ReviewSub, type Scenario } from '#lib/import.js';
-	import { courseColor } from '#lib/color.js';
+	import { BUILTIN, validateImport } from '#lib/engine/index.js';
+	import { addSub, addWait, importPrompt, issueMessage, knownOf, mineOf, mineRefs, moveSub, newProjects, newRow, PRESETS, rowMinutes, toReviewRows, toSave, type Parts, type ReviewRow, type ReviewSub, type Scenario } from '#lib/import.js';
+	import { projectColor } from '#lib/color.js';
 	import { addDays, fmtMinutes } from '#lib/date.js';
 	import { notify, warn } from '#lib/state/ui.svelte.js';
 	import ReviewWaits from '#lib/components/ReviewWaits.svelte';
 	import { smoothHeight } from '#lib/animate.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
-	const KINDS: Kind[] = ['exam', 'assignment', 'reading', 'project', 'other'];
-	const kindOptions = $derived(KINDS.map((k) => ({ value: k, label: kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1) })));
+	const kindOptions = $derived(BUILTIN.map((k) => ({ value: k, label: kindLabel(k)[0].toLocaleUpperCase() + kindLabel(k).slice(1) })));
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()].map((l, i) => `${i + 1} · ${l}`);
 	const levelOptions = LEVELS.map((label, i) => ({ value: i + 1, label }));
 	const norm = (s: string) => s.trim().toLowerCase();
@@ -40,7 +40,7 @@
 	let scenario = $state<Scenario>('syllabus');
 	// with encryption on, listing the student's titles in a prompt would carry them off the device in plain text
 	let parts = $state<Parts>({ ...PRESETS.syllabus, mine: vault.status !== 'on' });
-	let course = $state('');
+	let project = $state('');
 	let target = $state('');
 	let date = $state('');
 	function choose(s: Scenario) {
@@ -55,7 +55,7 @@
 	// 1. The prompt
 	// the student's open items by the short refs the prompt gives them; a reply can add subtasks to them or wait for them
 	const refs = $derived(mineRefs(data.items));
-	const prompt = $derived(importPrompt(data.today, { scenario, parts, course: course.trim(), target: target.trim(), date, mine: mineOf(data.courses, refs) }));
+	const prompt = $derived(importPrompt(data.today, { scenario, parts, project: project.trim(), target: target.trim(), date, mine: mineOf(data.projects, refs, (id) => data.kindOf(id)) }));
 	let promptEl: HTMLPreElement;
 	let copied = $state(false);
 	async function copy() {
@@ -72,13 +72,13 @@
 	// 2. The reply, validated in WASM on every keystroke
 	let text = $state('');
 	const result = $derived(text.trim() ? validateImport(text, knownOf(refs)) : null);
-	const found = $derived(result?.courses.reduce((s, c) => s + c.items.length, 0) ?? 0);
+	const found = $derived(result?.projects.reduce((s, c) => s + c.items.length, 0) ?? 0);
 
 	// 3. Editable review rows, rebuilt whenever the pasted reply changes
 	let rows = $state<ReviewRow[]>([]);
 	$effect(() => {
 		const r = result;
-		rows = r ? untrack(() => toReviewRows(r, data.courses, data.items, refs)) : [];
+		rows = r ? untrack(() => toReviewRows(r, data.projects, data.items, refs, (id) => data.kindOf(id))) : [];
 	});
 	const chosen = $derived(rows.filter((r) => r.include));
 	const totalMin = $derived(chosen.reduce((s, r) => s + rowMinutes(r), 0));
@@ -90,12 +90,12 @@
 			const g = m.get(norm(r.code));
 			if (g) g.rows.push(r);
 			else {
-				const course = r.existingCourseId ? data.courseById.get(r.existingCourseId) : undefined;
+				const project = r.existingProjectId ? data.projectById.get(r.existingProjectId) : undefined;
 				m.set(norm(r.code), {
 					code: r.code,
-					name: r.courseName,
-					existing: !!r.existingCourseId,
-					color: course ? courseColor(course.color) : null,
+					name: r.projectName,
+					existing: !!r.existingProjectId,
+					color: project ? projectColor(project.color) : null,
 					rows: [r]
 				});
 			}
@@ -103,18 +103,18 @@
 		return [...m.values()];
 	});
 
-	// ---- editing the review: course, waits, subtasks, rows
-	const courseOptions = $derived.by(() => {
+	// ---- editing the review: project, waits, subtasks, rows
+	const projectOptions = $derived.by(() => {
 		const list = new Map<string, { code: string; name: string; id: string | null }>();
-		for (const c of data.courses) if (!c.archived) list.set(norm(c.code), { code: c.code, name: c.name, id: c.id });
-		for (const r of rows) if (!list.has(norm(r.code))) list.set(norm(r.code), { code: r.code, name: r.courseName, id: r.existingCourseId });
+		for (const c of data.projects) if (!c.archived) list.set(norm(c.code), { code: c.code, name: c.name, id: c.id });
+		for (const r of rows) if (!list.has(norm(r.code))) list.set(norm(r.code), { code: r.code, name: r.projectName, id: r.existingProjectId });
 		return [...list.values()];
 	});
-	const courseSelect = $derived(courseOptions.map((c) => ({ value: c.code, label: c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code })));
+	const projectSelect = $derived(projectOptions.map((c) => ({ value: c.code, label: c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code })));
 	function moveTo(r: ReviewRow, code: string) {
-		const c = courseOptions.find((x) => x.code === code);
+		const c = projectOptions.find((x) => x.code === code);
 		if (!c) return;
-		[r.courseName, r.existingCourseId, r.duplicate] = [c.name, c.id, false]; // the duplicate check was against the old course
+		[r.projectName, r.existingProjectId, r.duplicate] = [c.name, c.id, false]; // the duplicate check was against the old project
 	}
 
 	/** What `owner` could still wait for: other rows and their subtasks (not its own item or subtasks), and your own items. */
@@ -127,7 +127,7 @@
 			if (!mine && !has(r.ref)) out.push({ value: `r:${r.key}`, label: `${r.code} · ${r.title || m.imp_untitled()}`, group: m.imp_wait_this() });
 			for (const s of r.subtasks) if (s !== owner && !(mine && !parent) && !has(s.ref)) out.push({ value: `s:${s.key}`, label: `↳ ${s.title || m.imp_untitled()}`, group: m.imp_wait_this() });
 		}
-		for (const [ref, i] of refs) if (!has(ref) && i.id !== home.existingItemId) out.push({ value: `k:${ref}`, label: `${data.courseById.get(i.course_id)?.code ?? ''} · ${i.title}`, group: m.imp_wait_mine() });
+		for (const [ref, i] of refs) if (!has(ref) && i.id !== home.existingItemId) out.push({ value: `k:${ref}`, label: `${data.projectById.get(i.project_id)?.code ?? ''} · ${i.title}`, group: m.imp_wait_mine() });
 		return out;
 	}
 	function addTo(owner: ReviewRow | ReviewSub, value: string) {
@@ -144,51 +144,46 @@
 		notify(m.imp_row_removed({ title: r.title || m.imp_untitled() }), () => rows.splice(Math.min(at, rows.length), 0, r));
 	}
 	const addItem = (code: string) => {
-		const c = courseOptions.find((x) => x.code === code);
+		const c = projectOptions.find((x) => x.code === code);
 		if (c) rows.push(newRow(c, addDays(data.today, 7)));
 	};
-	// by hand: a course of yours that isn't in the review yet, or a new one
-	let pickCourse = $state('');
+	// by hand: a project of yours that isn't in the review yet, or a new one
+	let pickProject = $state('');
 	let newCode = $state('');
 	let newName = $state('');
-	const notYet = $derived(courseOptions.filter((c) => c.id && !rows.some((r) => norm(r.code) === norm(c.code))));
-	function addNewCourse() {
+	const notYet = $derived(projectOptions.filter((c) => c.id && !rows.some((r) => norm(r.code) === norm(c.code))));
+	function addNewProject() {
 		const code = newCode.trim();
 		if (!code) return;
-		const mine = data.courses.find((c) => norm(c.code) === norm(code));
+		const mine = data.projects.find((c) => norm(c.code) === norm(code));
 		rows.push(newRow(mine ? { code: mine.code, name: mine.name, id: mine.id } : { code, name: newName.trim() || code, id: null }, addDays(data.today, 7)));
 		[newCode, newName] = ['', ''];
 	}
 
 	let saving = $state(false);
-	let done = $state<{ items: number; courses: number } | null>(null);
+	let done = $state<{ items: number; projects: number } | null>(null);
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		saving = true;
 		try {
-			const ids = new Map(data.courses.map((c) => [norm(c.code), c.id]));
-			const create = newCourses(rows).map((c) => ({ ...c, id: crypto.randomUUID() }));
+			const ids = new Map(data.projects.map((c) => [norm(c.code), c.id]));
+			const create = newProjects(rows).map((c) => ({ ...c, id: crypto.randomUUID() }));
 			for (const c of create) ids.set(norm(c.code), c.id);
-			// Items reference their course, so new courses are saved first.
+			// Items reference their project, so new projects are saved first.
 			if (create.length) {
-				await data.addCourses(create);
+				await data.addProjects(create);
 				if (data.error) return;
 			}
 			const picked = chosen;
-			// branches are made on the way (a branch that exists is reused), items follow, then the waits
-			const lanes = new Map<string, string>();
-			const branchId = (code: string, name: string) => {
-				const key = `${norm(code)}|${norm(name)}`;
-				if (!lanes.has(key)) lanes.set(key, data.addBranch(ids.get(norm(code))!, name));
-				return lanes.get(key)!;
-			};
-			const { items, waits } = toSave(rows, (code) => ids.get(norm(code))!, branchId, new Map([...refs].map(([ref, i]) => [ref, i.id])));
+			// sub-projects are made on the way (one that exists is reused), items follow, then the waits
+			const projectId = (code: string, sub: string | null) => (sub ? data.subProject(ids.get(norm(code))!, sub) : ids.get(norm(code))!);
+			const { items, waits } = toSave(rows, projectId, new Map([...refs].map(([ref, i]) => [ref, i.id])));
 			await data.addItems(items);
 			if (data.error) return;
 			await data.addDeps(waits);
 			if (data.error) return;
-			done = { items: picked.length, courses: new Set(picked.map((r) => norm(r.code))).size };
+			done = { items: picked.length, projects: new Set(picked.map((r) => norm(r.code))).size };
 			text = '';
 			if (manual) rows = [];
 		} finally {
@@ -209,7 +204,7 @@
 		<section class="card done" role="status">
 			<span class="ok"><Icon name="check" size={18} /></span>
 			<div class="dt">
-				<h2>{m.imp_added({ count: done.items, courses: m.imp_courses({ count: done.courses }) })}</h2>
+				<h2>{m.imp_added({ count: done.items, projects: m.imp_projects({ count: done.projects }) })}</h2>
 				<p>{m.imp_in_plan()}</p>
 			</div>
 			<a class="btn btn-primary" href="/">{m.imp_see_today()}</a>
@@ -234,10 +229,10 @@
 		</div>
 		{#if aboutOne && !manual}
 			<div class="about">
-				<label class="f"><span>{m.imp_scn_course()}</span><input class="input" bind:value={course} list="known-codes" maxlength="24" placeholder="MATH 221" autocomplete="off" /></label>
+				<label class="f"><span>{m.imp_scn_code()}</span><input class="input" bind:value={project} list="known-codes" maxlength="24" placeholder="MATH 221" autocomplete="off" /></label>
 				<label class="f wide"><span>{targetLabel}</span><input class="input" bind:value={target} maxlength="120" autocomplete="off" /></label>
 				<label class="f"><span>{dateLabel}</span><input class="input" type="date" bind:value={date} /></label>
-				<datalist id="known-codes">{#each data.courses as c (c.id)}<option value={c.code}></option>{/each}</datalist>
+				<datalist id="known-codes">{#each data.projects as c (c.id)}<option value={c.code}></option>{/each}</datalist>
 			</div>
 		{/if}
 		{#if !manual && parts.mine && vault.status === 'on'}<p class="note" role="note">{m.imp_mine_note()}</p>{/if}
@@ -273,7 +268,7 @@
 				{#if !result}
 					<span class="muted">{m.imp_waiting()}</span>
 				{:else if found && !result.errors.length}
-					<span class="good"><Icon name="check" size={14} />{m.imp_found({ items: m.imp_items({ count: found }), courses: m.imp_courses({ count: result.courses.length }) })}</span>
+					<span class="good"><Icon name="check" size={14} />{m.imp_found({ items: m.imp_items({ count: found }), projects: m.imp_projects({ count: result.projects.length }) })}</span>
 				{:else if found}
 					<span class="warn">{m.imp_found_partial({ items: m.imp_items({ count: found }), count: result.errors.length })}</span>
 				{:else}
@@ -291,11 +286,11 @@
 			</div>
 
 			{#if manual}
-				<div class="addcourse">
-					<span class="coursepick"><Select bind:value={pickCourse} ariaLabel={m.imp_manual_pick()} options={[{ value: '', label: m.imp_manual_pick(), disabled: true }, ...notYet.map((c) => ({ value: c.code, label: c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code }))]} onchange={(code) => { addItem(code); pickCourse = ''; }} /></span>
+				<div class="addproject">
+					<span class="projectpick"><Select bind:value={pickProject} ariaLabel={m.imp_manual_pick()} options={[{ value: '', label: m.imp_manual_pick(), disabled: true }, ...notYet.map((c) => ({ value: c.code, label: c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code }))]} onchange={(code) => { addItem(code); pickProject = ''; }} /></span>
 					<input class="input" bind:value={newCode} placeholder="MATH 221" maxlength="24" autocomplete="off" aria-label={m.imp_manual_code()} />
 					<input class="input" bind:value={newName} placeholder={m.imp_manual_name()} maxlength="80" autocomplete="off" aria-label={m.imp_manual_name()} />
-					<button type="button" class="btn" disabled={!newCode.trim()} onclick={addNewCourse}>{m.imp_manual_add()}</button>
+					<button type="button" class="btn" disabled={!newCode.trim()} onclick={addNewProject}>{m.imp_manual_add()}</button>
 				</div>
 			{/if}
 
@@ -316,7 +311,7 @@
 				<div class="group">
 					<p class="gh">
 						<i style="background: {g.color ?? 'var(--line-strong)'}"></i><b>{g.code}</b><span class="gn">{g.name}</span>
-						<span class="badge" class:new={!g.existing}>{g.existing ? m.imp_existing_course() : m.imp_new_course()}</span>
+						<span class="badge" class:new={!g.existing}>{g.existing ? m.imp_existing_project() : m.imp_new_project()}</span>
 						<span class="bulk">
 							<button type="button" class="btn btn-ghost small" aria-label={m.imp_all_label({ code: g.code })} onclick={() => g.rows.forEach((r) => (r.include = true))}>{m.imp_all()}</button>
 							<button type="button" class="btn btn-ghost small" aria-label={m.imp_none_label({ code: g.code })} onclick={() => g.rows.forEach((r) => (r.include = false))}>{m.imp_none()}</button>
@@ -333,7 +328,7 @@
 							<input class="input" type="date" bind:value={r.date} required={r.include} aria-label={m.item_due_date()} />
 							<input class="input" type="time" bind:value={r.time} aria-label={m.imp_due_time()} />
 							{#if r.subtasks.length}
-								<span class="hrs"><input class="input" value={Math.round((rowMinutes(r) / 60) * 100) / 100} readonly title={m.imp_hours_sum()} aria-label={m.imp_hours_sum()} /></span>
+								<span class="hrs"><Tooltip text={m.imp_hours_sum()}><input class="input" value={Math.round((rowMinutes(r) / 60) * 100) / 100} readonly aria-label={m.imp_hours_sum()} /></Tooltip></span>
 							{:else}
 								<span class="hrs"><input class="input" type="number" bind:value={r.hours} min="0.5" max="200" step="0.5" required={r.include} inputmode="decimal" aria-label={m.imp_hours_needed()} /></span>
 							{/if}
@@ -347,7 +342,7 @@
 							{/if}
 							<div class="tools">
 								{#if !r.existingItemId}
-									<span class="coursepick"><Select bind:value={r.code} ariaLabel={m.imp_course_of()} options={courseSelect} onchange={(c) => moveTo(r, c)} /></span>
+									<span class="projectpick"><Select bind:value={r.code} ariaLabel={m.imp_project_of()} options={projectSelect} onchange={(c) => moveTo(r, c)} /></span>
 								{/if}
 								<ReviewWaits after={r.after} options={targets(r)} titleOf={titleOfRef} onadd={(v) => addTo(r, v)} onremove={(a) => dropWait(r, a)} />
 								<button type="button" class="btn btn-ghost small" onclick={() => addSub(r)}><Icon name="plus" size={14} />{m.imp_add_sub()}</button>
@@ -437,14 +432,14 @@
 		outline: 2px solid var(--accent-text);
 		outline-offset: 2px;
 	}
-	.addcourse {
+	.addproject {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		margin-bottom: 8px;
 	}
-	.addcourse .input {
+	.addproject .input {
 		width: 170px;
 		max-width: 100%;
 		min-height: 34px;
@@ -820,11 +815,11 @@
 		align-items: center;
 		gap: 6px 10px;
 	}
-	.coursepick {
+	.projectpick {
 		width: 200px;
 		max-width: 100%;
 	}
-	.coursepick :global(button.input) {
+	.projectpick :global(button.input) {
 		min-height: 28px;
 		padding: 2px 26px 2px 10px;
 		font-size: 12.5px;

@@ -214,7 +214,7 @@
 	onpointerdown={down}
 >
 	<div class="top">
-		<span class="grip" title={m.layout_drag({ card: name })}>
+		<span class="grip">
 			<svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><g fill="currentColor"><circle cx="2.5" cy="2.5" r="1.3" /><circle cx="7.5" cy="2.5" r="1.3" /><circle cx="2.5" cy="7" r="1.3" /><circle cx="7.5" cy="7" r="1.3" /><circle cx="2.5" cy="11.5" r="1.3" /><circle cx="7.5" cy="11.5" r="1.3" /></g></svg>
 			<b>{name}</b>
 		</span>
@@ -225,7 +225,7 @@
 	</div>
 	<div class="foot">
 		{#key `${cell.w}x${cell.h}:${shake}`}<span class="size" class:shake={no}>{cell.w} × {cell.h}</span>{/key}
-		<span class="resize" title={m.layout_resize({ card: name })} onpointerdown={grab} onpointermove={stretch} onpointerup={release} onpointercancel={release} role="presentation">
+		<span class="resize" onpointerdown={grab} onpointermove={stretch} onpointerup={release} onpointercancel={release} role="presentation">
 			<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M10 4 4 10M10 8 8 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
 		</span>
 	</div>
@@ -239,7 +239,7 @@
 		border: 2px dashed color-mix(in srgb, var(--accent-text) 45%, transparent);
 		border-radius: 12px;
 		background: color-mix(in srgb, var(--accent) 5%, transparent);
-		cursor: grab;
+		cursor: move;
 		outline: none;
 		touch-action: pan-y;
 		user-select: none;
@@ -254,7 +254,6 @@
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-text) 22%, transparent);
 	}
 	:global(.lift) .chrome {
-		cursor: grabbing;
 		border-style: solid;
 	}
 	/* the card's own header sits under this strip, so the controls never run into its text */

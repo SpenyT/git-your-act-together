@@ -1,5 +1,5 @@
 // Dashboard metrics, derived from the plan and stored rows. Pure functions: no state, no I/O.
-import type { Plan } from './engine/index.js';
+import type { Load, Plan } from './engine/index.js';
 import type { Row } from './supabase.js';
 import { addDays, localDate, parseDay } from './date.js';
 
@@ -15,10 +15,13 @@ export function weekStart(day: string): string {
 	return addDays(day, -((parseDay(day).getDay() + 6) % 7));
 }
 
-/** Last day work on an item can happen: the day before an exam, else the due date; never before today. */
-export function lastWorkDay(item: Item, today: string): string {
+/** Is this exam study (an exam, or part of one)? The engine knows: `data.isExam`. */
+type IsExam = (id: string) => boolean;
+
+/** Last day work on an item can happen: the day before exam study's exam, else the due date; never before today. */
+export function lastWorkDay(item: Pick<Item, 'due_at'>, today: string, exam: boolean): string {
 	const due = localDate(item.due_at);
-	const end = item.kind === 'exam' ? addDays(due, -1) : due;
+	const end = exam ? addDays(due, -1) : due;
 	return end < today ? today : end;
 }
 
@@ -90,7 +93,7 @@ export const TIGHT_MINUTES = 60;
  * Per open deadline: how the time before it is split between this item, everything else, and
  * what's still free, plus any shortfall. Sorted by due date.
  */
-export function forecast(plan: Plan, items: Item[], logs: Log[], today: string): Forecast[] {
+export function forecast(plan: Plan, items: Item[], logs: Log[], today: string, isExam: IsExam): Forecast[] {
 	const logged = loggedByItem(logs);
 	const short = new Map(plan.overloaded.map((o) => [o.item_id, o.minutes]));
 	const planDays = plan.days;
@@ -123,7 +126,7 @@ export function forecast(plan: Plan, items: Item[], logs: Log[], today: string):
 	return items
 		.filter((i) => !i.done_at && (logged.get(i.id) ?? 0) < i.est_minutes)
 		.map((item) => {
-			const lastDay = lastWorkDay(item, today);
+			const lastDay = lastWorkDay(item, today, isExam(item.id));
 			const end = daysThrough(lastDay);
 			const mine = ownByItem.get(item.id);
 			const capacity = capacityTo[end];
@@ -152,28 +155,20 @@ export function forecast(plan: Plan, items: Item[], logs: Log[], today: string):
 		.sort((a, b) => a.item.due_at.localeCompare(b.item.due_at));
 }
 
-export interface CourseProgress {
-	course: Row<'courses'>;
+export interface ProjectProgress {
+	project: Row<'projects'>;
 	estimated: number;
 	done: number;
 	pct: number;
 	open: number;
 }
 
-/** Logged time against estimates per course. Items marked done count as fully done. */
-export function courseProgress(courses: Row<'courses'>[], items: Item[], logs: Log[]): CourseProgress[] {
-	const logged = loggedByItem(logs);
-	return courses.map((course) => {
-		const its = items.filter((i) => i.course_id === course.id);
-		const estimated = sum(its.map((i) => i.est_minutes));
-		const done = sum(its.map((i) => (i.done_at ? i.est_minutes : Math.min(logged.get(i.id) ?? 0, i.est_minutes))));
-		return {
-			course,
-			estimated,
-			done,
-			pct: estimated ? Math.round((done / estimated) * 100) : 0,
-			open: its.filter((i) => !i.done_at && (logged.get(i.id) ?? 0) < i.est_minutes).length
-		};
+/** Progress per project from the engine's totals (`data.facts.projects`): done is what no longer remains, so items marked done count fully and each minute counts once. */
+export function projectProgress(projects: Row<'projects'>[], totals: Record<string, Load>): ProjectProgress[] {
+	return projects.map((project) => {
+		const t = totals[project.id] ?? { est: 0, logged: 0, remaining: 0, open: 0 };
+		const done = t.est - t.remaining;
+		return { project, estimated: t.est, done, pct: t.est ? Math.round((done / t.est) * 100) : 0, open: t.open };
 	});
 }
 
@@ -186,7 +181,7 @@ export interface WeekLoad {
 }
 
 /** Planned vs available time in rolling 7-day windows starting today (so day one of the week is never "already over"). */
-export function workloadAhead(plan: Plan, items: Item[], today: string, capacity: Capacity, weeks = 4): WeekLoad[] {
+export function workloadAhead(plan: Plan, items: Item[], today: string, capacity: Capacity, isExam: IsExam, weeks = 4): WeekLoad[] {
 	const byId = new Map(items.map((i) => [i.id, i]));
 	return Array.from({ length: weeks }, (_, w) => {
 		const start = addDays(today, w * 7);
@@ -200,7 +195,7 @@ export function workloadAhead(plan: Plan, items: Item[], today: string, capacity
 				plan.overloaded
 					.filter((o) => {
 						const item = byId.get(o.item_id);
-						const last = item && lastWorkDay(item, today);
+						const last = item && lastWorkDay(item, today, isExam(item.id));
 						return !!last && last >= start && last <= end;
 					})
 					.map((o) => o.minutes)

@@ -1,32 +1,41 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import type { Plan } from '../engine/index.js';
+import { data } from './data.svelte.js';
 
-/** The plan with only the visible courses' work in it (day capacity unchanged), for filtered views. */
-export function scopePlan(plan: Plan, courseOf: (itemId: string) => string | null | undefined): Plan {
+/** The plan with only the visible projects' work in it (day capacity unchanged), for filtered views. */
+export function scopePlan(plan: Plan, projectOf: (itemId: string) => string | null | undefined): Plan {
 	if (!filters.ids.length) return plan;
 	return {
 		...plan,
 		days: plan.days.map((d) => {
-			const chunks = d.chunks.filter((c) => filters.visible(courseOf(c.item_id)));
+			const chunks = d.chunks.filter((c) => filters.visible(projectOf(c.item_id)));
 			return { ...d, chunks, used: chunks.reduce((s, c) => s + c.minutes, 0) };
 		}),
-		overloaded: plan.overloaded.filter((o) => filters.visible(courseOf(o.item_id)))
+		overloaded: plan.overloaded.filter((o) => filters.visible(projectOf(o.item_id)))
 	};
 }
 
-/** Course filter kept in the URL (?c=id,id), so a filtered view survives reloads and can be bookmarked. */
+let parsed: { c: string; ids: string[] } = { c: '', ids: [] };
+
+/** Project filter kept in the URL (?c=id,id), so a filtered view survives reloads and can be bookmarked. */
 export const filters = {
 	get ids(): string[] {
-		return page.url.searchParams.get('c')?.split(',').filter(Boolean) ?? [];
+		// asked once per ticket by every filtered view: parsed again only when the URL's filter changes
+		const c = page.url.searchParams.get('c') ?? '';
+		if (c !== parsed.c) parsed = { c, ids: c.split(',').filter(Boolean) };
+		return parsed.ids;
 	},
-	visible(courseId: string | null | undefined): boolean {
+	/** Shown when no filter is set, or when the project or one it sits in is picked. */
+	visible(projectId: string | null | undefined): boolean {
 		const ids = this.ids;
-		return !ids.length || (!!courseId && ids.includes(courseId));
+		if (!ids.length) return true;
+		for (let p = projectId, n = 0; p && n < 4; p = data.projectById.get(p)?.parent_id, n++) if (ids.includes(p)) return true;
+		return false;
 	},
-	toggle(courseId: string) {
+	toggle(projectId: string) {
 		const ids = this.ids;
-		this.set(ids.includes(courseId) ? ids.filter((i) => i !== courseId) : [...ids, courseId]);
+		this.set(ids.includes(projectId) ? ids.filter((i) => i !== projectId) : [...ids, projectId]);
 	},
 	set(ids: string[]) {
 		const url = new URL(page.url.href);

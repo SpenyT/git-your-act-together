@@ -5,18 +5,21 @@
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
 	import { forecast, type Forecast } from '#lib/metrics.js';
-	import { courseColor } from '#lib/color.js';
+	import { projectColor } from '#lib/color.js';
 	import { dayMonth, daysBetween, fmtMinutes, localDate, parseDay, shortWeekday } from '#lib/date.js';
-	import CourseTag from '../CourseTag.svelte';
+	import ProjectTag from '../ProjectTag.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
+	import Fold from './Fold.svelte';
 
-	const LIMIT = 6;
+	// What is drawn: every row has a runway of tooltip cells, so a busy account (hundreds of tickets) draws the
+	// nearest deadlines and counts the rest. The counts above and the shared day scale still use every row.
+	const LIMIT = 12;
 	const today = $derived(data.today);
-	const courseOf = (id: string) => data.itemById.get(id)?.course_id;
+	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const rows = $derived(
-		forecast(scopePlan(data.plan, courseOf), data.items.filter((i) => filters.visible(i.course_id)), data.logs, today)
+		forecast(scopePlan(data.plan, projectOf), data.items.filter((i) => filters.visible(i.project_id)), data.logs, today, (id) => data.isExam(id))
 	);
-	let all = $state(false);
-	const shown = $derived(all ? rows : rows.slice(0, LIMIT));
+	const shown = $derived(rows.slice(0, LIMIT));
 	const count = (s: Forecast['status']) => rows.filter((r) => r.status === s).length;
 	// Every runway shares one day scale, so a deadline 2 days out is visibly shorter than one 2 weeks out.
 	const cells = (f: Forecast) => f.days.length + (f.short ? 1 : 0);
@@ -49,11 +52,12 @@
 			<span><i class="k short"></i>{m.track_legend_short()}</span>
 			<span><i class="k fin"></i>{m.track_legend_finish()}</span>
 		</p>
+		<Fold>
 		<ul class="rows">
 			{#each shown as f, i (f.item.id)}
 				{@const due = localDate(f.item.due_at)}
-				{@const course = data.courseById.get(f.item.course_id)}
-				{@const ink = course ? courseColor(course.color) : 'var(--text)'}
+				{@const project = data.projectById.get(f.item.project_id)}
+				{@const ink = project ? projectColor(project.color) : 'var(--text)'}
 				{@const n = cells(f)}
 				{@const fin = f.finish ? f.days.findIndex((d) => d.date === f.finish) : -1}
 				<li class="row {f.status}" style="--i: {i}">
@@ -62,7 +66,7 @@
 					</span>
 					<div class="main">
 						<p class="t"><button class="edit-link" onclick={() => (ui.editing = f.item.id)}>{f.item.title}</button></p>
-						<p class="m"><CourseTag {course} /><span class="kind">{kindLabel(f.item.kind)}</span></p>
+						<p class="m"><ProjectTag {project} /><span class="kind">{kindLabel(data.kindOf(f.item.id))}</span></p>
 						<p class="p num">{m.track_progress({ pct: f.pct, time: fmtMinutes(f.remaining) })}</p>
 					</div>
 					<span class="status num">
@@ -71,43 +75,48 @@
 					</span>
 
 					<div class="lane">
+						<Tooltip cells="[data-tip]">
 						<div
 							class="runway"
 							class:intro={ui.intro}
 							style="width: {(n / span) * 100}%; --n: {n}"
-							role="img"
+							role="group"
 							aria-label={m.track_runway_label({ days: f.days.length, date: dayMonth(f.lastDay), planned: fmtMinutes(f.placed), finish: f.finish ? m.track_runway_finish({ day: shortWeekday(f.finish) }) : '', others: fmtMinutes(f.others), free: fmtMinutes(f.free), short: f.short ? m.track_runway_short({ time: fmtMinutes(f.short) }) : '' })}
 						>
 							{#each f.days as d (d.date)}
 								<span
 									class="day"
 									class:off={!d.capacity}
-									title={m.track_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, own: fmtMinutes(d.own), others: fmtMinutes(d.others), free: fmtMinutes(Math.max(0, d.capacity - d.own - d.others)) })}
+									data-tip={m.track_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, own: fmtMinutes(d.own), others: fmtMinutes(d.others), free: fmtMinutes(Math.max(0, d.capacity - d.own - d.others)) })}
 								>
 									<i class="own" style="height: {pct(d.own, d.capacity)}%; background: {ink}"></i>
 									<i class="others" style="height: {pct(d.others, d.capacity)}%"></i>
 								</span>
 							{/each}
-							{#if f.short}<span class="day over" title={m.track_short_title({ time: fmtMinutes(f.short) })}></span>{/if}
-							{#if fin >= 0}<i class="finish" style="--at: {fin + 1}" title={m.track_finish_title({ day: `${shortWeekday(f.finish!)} ${dayMonth(f.finish!)}` })}></i>{/if}
+							{#if f.short}<span class="day over" data-tip={m.track_short_title({ time: fmtMinutes(f.short) })}></span>{/if}
+							{#if fin >= 0}<i class="finish" style="--at: {fin + 1}" data-tip={m.track_finish_title({ day: `${shortWeekday(f.finish!)} ${dayMonth(f.finish!)}` })}></i>{/if}
 						</div>
+						</Tooltip>
 						<!-- every runway starts today (stated in the legend); only its end is labelled -->
 						<div class="axis num" style="width: {(n / span) * 100}%" aria-hidden="true">
-							{(f.item.kind === 'exam' ? m.track_axis_exam : m.track_axis_due)({ day: `${shortWeekday(due)} ${parseDay(due).getDate()}` })}
+							{(data.isExam(f.item.id) ? m.track_axis_exam : m.track_axis_due)({ day: `${shortWeekday(due)} ${parseDay(due).getDate()}` })}
 						</div>
 					</div>
 				</li>
 			{/each}
 		</ul>
-		{#if rows.length > LIMIT}
-			<button class="btn btn-ghost more" onclick={() => (all = !all)}>{all ? m.track_show_fewer() : m.track_show_all({ count: rows.length })}</button>
-		{/if}
+		{#if rows.length > LIMIT}<p class="rest">{m.fold_rest({ count: rows.length - LIMIT })}</p>{/if}
+		</Fold>
 	{:else}
 		<p class="none">{filters.ids.length ? m.track_none_filtered() : m.track_none()}</p>
 	{/if}
 </section>
 
 <style>
+	.card {
+		display: flex;
+		flex-direction: column;
+	}
 	.counts {
 		display: flex;
 		gap: 12px;
@@ -154,7 +163,7 @@
 		height: 10px;
 		border-radius: 2px;
 	}
-	/* "this task" is drawn in each course's own ink, so the key shows several */
+	/* "this task" is drawn in each project's own ink, so the key shows several */
 	.k.own {
 		background: conic-gradient(#6e8bff 0 33%, #f07ab0 0 66%, #3cc8c8 0);
 	}
@@ -260,7 +269,7 @@
 		color: var(--danger);
 	}
 
-	/* The runway: one cell per day from today to the deadline, filled with this task (course ink)
+	/* The runway: one cell per day from today to the deadline, filled with this task (project ink)
 	   and other work; empty space is free time. The tick marks where this task finishes. */
 	.lane {
 		grid-area: lane;
@@ -338,9 +347,11 @@
 		}
 	}
 
-	.more {
-		margin-top: 8px;
-		width: 100%;
+	.rest {
+		margin: 8px 0 0;
+		font-size: 12.5px;
+		color: var(--faint);
+		text-align: center;
 	}
 	.none {
 		margin: 0;

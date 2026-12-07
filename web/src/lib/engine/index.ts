@@ -1,15 +1,61 @@
 // Typed wrapper over the Rust/WASM engine (built by `npm run build:wasm` into ./pkg).
-import init, { plan as wasmPlan, validate_import, sha1 as wasmSha1, derive_key, CommitContext } from './pkg/engine.js';
+import init, { validate_import, sha1 as wasmSha1, derive_key, CommitContext, Workspace } from './pkg/engine.js';
 
-export type Kind = 'exam' | 'assignment' | 'reading' | 'project' | 'other';
+/** The built-in labels every workspace has (labels.key). Only exam changes the plan. */
+export const BUILTIN = ['exam', 'assignment', 'reading', 'deliverable', 'other'] as const;
+export type Kind = (typeof BUILTIN)[number];
 
+/** The shape of the work, as the engine reads it (engine/src/workspace.rs). */
+export interface Snapshot {
+	projects: { id: string; parent_id: string | null }[];
+	items: {
+		id: string;
+		project_id: string | null;
+		parent_id: string | null;
+		/** Local "YYYY-MM-DD"; null for a backlog item, which is never planned. */
+		due: string | null;
+		est: number;
+		/** Minutes logged on the item itself. */
+		logged: number;
+		done: boolean;
+		difficulty: number;
+		unblocked: boolean;
+	}[];
+	/** [item, waits on] */
+	deps: [string, string][];
+	/** `key`: a built-in label ("exam" …); null for the user's own. */
+	labels: { id: string; key: string | null }[];
+	/** Which label is on which item or project; `cascade`: it applies to everything inside too. */
+	labelled: { owner: string; label: string; cascade: boolean }[];
+}
+
+/** Why a change to the shape is refused (a message key: `rule_<code>`). */
+export const RULES = ['self_ref', 'tree_cycle', 'too_deep', 'own_tree', 'dep_cycle', 'unknown'] as const;
+export type Rule = (typeof RULES)[number];
+
+/** Minutes for an item with everything inside it, or a project with everything in it; each counted once. */
+export interface Load {
+	est: number;
+	logged: number;
+	remaining: number;
+	/** Leaves still to do: not done, with time left. */
+	open: number;
+}
+
+export interface Rollup {
+	/** `labels`: every label that applies (its own, then those reaching down from parents and projects). */
+	items: Record<string, Load & { depth: number; exam: boolean; labels: string[]; root_project: string | null }>;
+	projects: Record<string, Load>;
+	project_labels: Record<string, string[]>;
+}
+
+/** The planner's days. The workspace fills in the items. */
 export interface PlanInput {
 	/** Local "YYYY-MM-DD" */
 	today: string;
 	/** Minutes available per weekday, index 0 = Sunday */
 	weekly: number[];
 	overrides?: Record<string, number>;
-	items: { id: string; due: string; remaining: number; difficulty: number; kind: Kind; deps?: string[]; unblocked?: boolean }[];
 	pins?: { item_id: string; date: string; minutes: number }[];
 	/** Days an item must not be planned on ("skip for now"). */
 	skips?: { item_id: string; date: string }[];
@@ -28,6 +74,8 @@ export interface Plan {
 	overloaded: { item_id: string; minutes: number; reason: 'capacity' | 'waiting' }[];
 	/** Items that wait on each other in a loop (their waits are ignored). */
 	cyclic: string[];
+	/** Waits on open work with no due date: the planner can't order around them. */
+	unplanned_waits: { item_id: string; waits_on: string }[];
 }
 
 export interface ImportSubtask {
@@ -52,7 +100,7 @@ export interface ImportItem {
 	notes: string | null;
 	/** Lowercase name other items point at. */
 	ref: string | null;
-	/** A lane of work inside the course. */
+	/** A lane of work inside the project. */
 	branch: string | null;
 	/** Refs of items this waits for (they exist in the same reply). */
 	after: string[];
@@ -72,12 +120,12 @@ export interface KnownItem {
 /** Something wrong with, or fixed in, a syllabus reply: a code the page turns into a sentence, and its values. */
 export interface ImportIssue {
 	code: string;
-	/** Where it happened (course, item number `n`, `title`, subtask `sub`) and what it got. */
+	/** Where it happened (project, item number `n`, `title`, subtask `sub`) and what it got. */
 	args: Record<string, string>;
 }
 
 export interface ImportResult {
-	courses: { code: string; name: string; items: ImportItem[] }[];
+	projects: { code: string; name: string; items: ImportItem[] }[];
 	/** Things that stopped an item or piece from being imported. */
 	errors: ImportIssue[];
 	/** Things that were fixed or dropped on the way, with the rest imported. */
@@ -87,10 +135,9 @@ export interface ImportResult {
 /** What the commit line knows about the student's data (see engine/src/commit.rs). */
 export interface CommitContextInput {
 	today: string;
-	head: { course: string | null; branch: string | null };
-	courses: { id: string; code: string }[];
-	branches: { id: string; course_id: string; name: string }[];
-	items: { id: string; title: string; course_id: string; parent_id: string | null; branch_id: string | null; due: string; kind: string; hash: string; done: boolean }[];
+	head: { project: string | null };
+	projects: { id: string; code: string; parent_id: string | null }[];
+	items: { id: string; title: string; project_id: string; parent_id: string | null; due: string; kind: string; hash: string; done: boolean }[];
 	deps: [string, string][];
 	/** Lowercase, accent-free words in the app's language and English. */
 	names: { weekdays: string[][]; months: string[][]; relative: Record<string, number>; kinds: Record<string, string[]> };
@@ -107,11 +154,11 @@ export interface CommitDiag {
 
 /** One row of the menu under the commit line. */
 export interface CommitSuggestion {
-	kind: 'command' | 'option' | 'item' | 'course' | 'branch' | 'kind' | 'date' | 'duration' | 'difficulty';
+	kind: 'command' | 'option' | 'item' | 'project' | 'kind' | 'date' | 'duration' | 'difficulty';
 	/** Replaces start..end of the line; it carries its own trailing space or open quote. */
 	insert: string;
 	label: string;
-	/** The item / course / branch it stands for. */
+	/** The item or project it stands for. */
 	id: string | null;
 	/** An option's key, a resolved date, a kind's key … */
 	value: string | null;
@@ -127,27 +174,26 @@ export interface CommitCompletion {
 }
 
 export interface CommitParse {
-	action: 'empty' | 'commit' | 'checkout' | 'branch' | 'merge';
+	action: 'empty' | 'commit' | 'checkout' | 'merge';
 	title: string;
 	/** Effective values: what was typed, else the default that will be used. */
 	minutes: number;
 	due: string;
-	course_id: string | null;
-	/** A course that will be created (its code) when the line names one you don't have. */
-	new_course: string | null;
+	project_id: string | null;
+	/** A project that will be created (its code) when the line names one you don't have. */
+	new_project: string | null;
+	/** The project the new one goes inside (`@MATH221/labs`, labs new); null: a top-level project. */
+	new_project_in: string | null;
 	kind: string;
 	difficulty: number;
 	parent_id: string | null;
-	branch_id: string | null;
-	/** A branch that will be created. */
-	new_branch: string | null;
 	/** Items it waits on (commit) or the source of a merge. */
 	after: string[];
 	/** merge: the item that will wait. */
 	item_id: string | null;
-	/** Which of minutes / due / course / kind / difficulty / parent / branch were typed. */
+	/** Which of minutes / due / project / kind / difficulty / parent were typed. */
 	explicit: string[];
-	/** Where each part was typed (UTF-16 offsets): title, course, minutes, due, kind, difficulty, parent, after, branch. */
+	/** Where each part was typed (UTF-16 offsets): title, project, minutes, due, kind, difficulty, parent, after. */
 	spans: Record<string, [number, number]>;
 	diagnostics: CommitDiag[];
 }
@@ -157,7 +203,34 @@ let ready: Promise<unknown> | undefined;
 export const initEngine = (loadFetch: typeof fetch = fetch) =>
 	(ready ??= init({ module_or_path: loadFetch(new URL('./pkg/engine_bg.wasm', import.meta.url)) }));
 
-export const plan = (input: PlanInput): Plan => JSON.parse(wasmPlan(JSON.stringify(input)));
+/**
+ * The engine's view of the work: build one per change of the data, then ask it for the plan, the
+ * totals, and whether a change keeps the rules. Freed by the garbage collector (built with
+ * --weak-refs); call free() to let go of it sooner.
+ */
+export function workspace(snapshot: Snapshot) {
+	const ws = new Workspace(JSON.stringify(snapshot));
+	return {
+		plan: (input: PlanInput): Plan => JSON.parse(ws.plan(JSON.stringify(input))),
+		rollup: (): Rollup => JSON.parse(ws.rollup()),
+		/** Why `child` (null: a new item) can't go under `parent`; null if it can. */
+		canNest: (child: string | null, parent: string) => (ws.can_nest(child ?? undefined, parent) ?? null) as Rule | null,
+		/** Why `waiter` can't wait on `on` (each an item or a project id); null if it can. */
+		canWait: (waiter: string, on: string) => (ws.can_wait(waiter, on) ?? null) as Rule | null,
+		/** Every item and project `waiter` can't wait on. */
+		notWaitable: (waiter: string): Set<string> => new Set(ws.not_waitable(waiter)),
+		/** The unfinished items and projects holding `id` back: its own waits, then those of what it sits in. */
+		blockers: (id: string): string[] => ws.blockers(id),
+		/** The item and everything inside it. */
+		subtree: (id: string): string[] => ws.subtree(id),
+		/** Why project `child` (null: a new one) can't go inside `parent`; null if it can. */
+		canNestProject: (child: string | null, parent: string) => (ws.can_nest_project(child ?? undefined, parent) ?? null) as Rule | null,
+		/** The project and every project inside it. */
+		projectSubtree: (id: string): string[] => ws.project_subtree(id),
+		free: () => ws.free()
+	};
+}
+export type EngineWorkspace = ReturnType<typeof workspace>;
 /** A commit-line reader for this data. Call free() when the data changes or the page goes away. */
 export function commitContext(input: CommitContextInput) {
 	const ctx = new CommitContext(JSON.stringify(input));

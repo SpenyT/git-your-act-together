@@ -9,12 +9,13 @@
 	import { toIcs } from '#lib/ics.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { lastWorkDay } from '#lib/metrics.js';
-	import { courseColor } from '#lib/color.js';
+	import { projectColor } from '#lib/color.js';
 	import { dayMonth, fmtMinutes, localDate, longWeekday, parseDay } from '#lib/date.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
-	import CourseTag from '#lib/components/CourseTag.svelte';
+	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const SHOWN = 3;
 	const today = $derived(data.today);
@@ -24,16 +25,16 @@
 	const monthLabel = $derived(parseDay(month).toLocaleDateString(getLocale(), { month: 'long', year: 'numeric' }));
 
 	const itemOf = (id: string) => data.itemById.get(id);
-	const courseOf = (id: string) => itemOf(id)?.course_id;
+	const projectOf = (id: string) => itemOf(id)?.project_id;
 	const inkOf = (id: string) => {
-		const c = data.courseById.get(courseOf(id) ?? '');
-		return c ? courseColor(c.color) : 'var(--muted)';
+		const c = data.projectById.get(projectOf(id) ?? '');
+		return c ? projectColor(c.color) : 'var(--muted)';
 	};
-	const byDate = $derived(new Map(scopePlan(data.plan, courseOf).days.map((d) => [d.date, d])));
+	const byDate = $derived(new Map(scopePlan(data.plan, projectOf).days.map((d) => [d.date, d])));
 	const dueByDate = $derived.by(() => {
 		const m = new Map<string, typeof data.items>();
 		for (const i of data.items) {
-			if (i.done_at || !filters.visible(i.course_id)) continue;
+			if (i.done_at || !filters.visible(i.project_id)) continue;
 			const d = localDate(i.due_at);
 			m.set(d, [...(m.get(d) ?? []), i]);
 		}
@@ -41,7 +42,7 @@
 	});
 	const doneByDate = $derived.by(() => {
 		const m = new Map<string, number>();
-		for (const l of data.logs) if (filters.visible(courseOf(l.item_id))) m.set(l.date, (m.get(l.date) ?? 0) + l.minutes);
+		for (const l of data.logs) if (filters.visible(projectOf(l.item_id))) m.set(l.date, (m.get(l.date) ?? 0) + l.minutes);
 		return m;
 	});
 
@@ -50,7 +51,7 @@
 	let over = $state<string | null>(null);
 	function allowed(date: string) {
 		const item = drag && itemOf(drag.itemId);
-		return !!item && date !== drag!.from && canPin(item, date, today);
+		return !!item && date !== drag!.from && canPin(item, date, today, data.isExam(item.id));
 	}
 	function drop(e: DragEvent, date: string) {
 		e.preventDefault();
@@ -72,17 +73,17 @@
 	// its contents mount on first open, so Google's script (~100 KB) loads only for someone who imports
 	let importOpened = $state(false);
 
-	/** Download upcoming study sessions and deadlines (for the courses shown) as an .ics file. */
+	/** Download upcoming study sessions and deadlines (for the projects shown) as an .ics file. */
 	function exportIcs() {
-		const code = (itemId: string) => data.courseById.get(courseOf(itemId) ?? '')?.code ?? '';
+		const code = (itemId: string) => data.projectById.get(projectOf(itemId) ?? '')?.code ?? '';
 		const sessions = [...byDate.values()]
 			.filter((d) => d.date >= today)
 			.flatMap((d) =>
-				d.chunks.map((c) => ({ itemId: c.item_id, date: d.date, title: itemOf(c.item_id)?.title ?? '', minutes: c.minutes, course: code(c.item_id) }))
+				d.chunks.map((c) => ({ itemId: c.item_id, date: d.date, title: itemOf(c.item_id)?.title ?? '', minutes: c.minutes, project: code(c.item_id) }))
 			);
 		const deadlines = data.items
-			.filter((i) => !i.done_at && filters.visible(i.course_id) && localDate(i.due_at) >= today)
-			.map((i) => ({ itemId: i.id, at: i.due_at, title: i.title, kind: i.kind, course: code(i.id) }));
+			.filter((i) => !i.done_at && filters.visible(i.project_id) && localDate(i.due_at) >= today)
+			.map((i) => ({ itemId: i.id, at: i.due_at, title: i.title, kind: data.isExam(i.id) ? 'exam' : '', project: code(i.id) }));
 		const url = URL.createObjectURL(new Blob([toIcs(sessions, deadlines)], { type: 'text/calendar;charset=utf-8' }));
 		const a = Object.assign(document.createElement('a'), { href: url, download: `${m.cal_export_file()}-${today}.ics` });
 		a.click();
@@ -100,12 +101,12 @@
 		</div>
 		<div class="tools">
 			<FilterChips />
-			<button class="btn" onclick={() => ((importOpened = true), importDialog.showModal())} title={m.cal_import_title()}>
+			<Tooltip text={m.cal_import_title()}><button class="btn" onclick={() => ((importOpened = true), importDialog.showModal())}>
 				<Icon name="calendar" size={15} />{m.nav_import()}
-			</button>
-			<button class="btn" onclick={exportIcs} title={m.cal_export_title()}>
+			</button></Tooltip>
+			<Tooltip text={m.cal_export_title()}><button class="btn" onclick={exportIcs}>
 				<Icon name="import" size={15} />{m.cal_export()}
-			</button>
+			</button></Tooltip>
 		</div>
 	</header>
 
@@ -178,9 +179,10 @@
 							<div class="meter"><i class:full={(day?.used ?? 0) > cap} style="width: {Math.min(100, ((day?.used ?? 0) / cap) * 100)}%"></i></div>
 						{/if}
 						{#each dues as it (it.id)}
-							<p class="due" style="--c: {inkOf(it.id)}" title={it.title}><i></i><span>{it.title}</span></p>
+							<Tooltip text={it.title}><p class="due" style="--c: {inkOf(it.id)}"><i></i><span>{it.title}</span></p></Tooltip>
 						{/each}
 						{#each chunks.slice(0, SHOWN) as c (c.item_id + c.pinned)}
+							<Tooltip text={m.cal_pill_title({ title: itemOf(c.item_id)?.title ?? '', time: fmtMinutes(c.minutes), pinned: c.pinned ? m.cal_pill_pinned_dot() : '' })}>
 							<span
 								class="pill"
 								class:pinned={c.pinned}
@@ -188,7 +190,6 @@
 								draggable="true"
 								role="img"
 								aria-label={`${itemOf(c.item_id)?.title}, ${fmtMinutes(c.minutes)}${c.pinned ? m.cal_pill_pinned() : ''}`}
-								title={m.cal_pill_title({ title: itemOf(c.item_id)?.title ?? '', time: fmtMinutes(c.minutes), pinned: c.pinned ? m.cal_pill_pinned_dot() : '' })}
 								ondragstart={(e) => {
 									drag = { itemId: c.item_id, from: d, minutes: c.minutes, pinned: c.pinned };
 									e.dataTransfer?.setData('text/plain', itemOf(c.item_id)?.title ?? '');
@@ -196,8 +197,9 @@
 								}}
 								ondragend={() => ((drag = null), (over = null))}
 							>
-								<i></i><span class="pt" title={itemOf(c.item_id)?.title}>{itemOf(c.item_id)?.title}</span><b class="num">{fmtMinutes(c.minutes)}</b>{#if c.pinned}<Icon name="pin" size={11} />{/if}
+								<i></i><span class="pt">{itemOf(c.item_id)?.title}</span><b class="num">{fmtMinutes(c.minutes)}</b>{#if c.pinned}<Icon name="pin" size={11} />{/if}
 							</span>
+							</Tooltip>
 						{/each}
 						{#if chunks.length > SHOWN}<span class="more">{m.cal_more({ count: chunks.length - SHOWN })}</span>{/if}
 						{#if past && doneByDate.get(d)}<span class="done num">{m.cal_cell_done({ time: fmtMinutes(doneByDate.get(d)!) })}</span>{/if}
@@ -225,7 +227,7 @@
 				<p class="lbl">{m.cal_due()}</p>
 				<ul class="list">
 					{#each dueByDate.get(selected) ?? [] as it (it.id)}
-						<li><CourseTag course={data.courseById.get(it.course_id)} /><button class="edit-link t" onclick={() => (ui.editing = it.id)}>{it.title}</button><span class="kind">{kindLabel(it.kind)}</span></li>
+						<li><ProjectTag project={data.projectById.get(it.project_id)} /><button class="edit-link t" onclick={() => (ui.editing = it.id)}>{it.title}</button><span class="kind">{kindLabel(data.kindOf(it.id))}</span></li>
 					{/each}
 				</ul>
 			{/if}
@@ -251,10 +253,10 @@
 											type="date"
 											value={selected}
 											min={today}
-											max={item ? lastWorkDay(item, today) : undefined}
+											max={item ? lastWorkDay(item, today, data.isExam(item.id)) : undefined}
 											onchange={(e) => {
 												const to = e.currentTarget.value;
-												if (item && to && canPin(item, to, today)) {
+												if (item && to && canPin(item, to, today, data.isExam(item.id))) {
 													data.pinSession(c.item_id, selected, to, c.minutes, c.pinned);
 													selected = to;
 													if (to.slice(0, 7) !== month.slice(0, 7)) month = shiftMonth(to, 0);
@@ -518,10 +520,7 @@
 		border-radius: 5px;
 		background: var(--raised);
 		font-size: 11px;
-		cursor: grab;
-	}
-	.pill:active {
-		cursor: grabbing;
+		cursor: pointer;
 	}
 	.pill i {
 		flex: none;
@@ -588,7 +587,7 @@
 		gap: 10px;
 		padding: 6px 0;
 	}
-	/* the course tag keeps its width (it used to shrink and print over a long title) */
+	/* the project tag keeps its width (it used to shrink and print over a long title) */
 	.list li > :global(.tag) {
 		flex: none;
 	}

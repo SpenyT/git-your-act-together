@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -14,6 +15,8 @@ export default defineConfig(({ mode }) => {
 		// ical.js is only imported lazily (calendar import); pre-bundle it so the dev server doesn't
 		// discover it mid-session and reload every open page.
 		optimizeDeps: { include: ['ical.js'] },
+		// vitest stubs CSS to empty; scrollbar.test.ts reads app.css as text.
+		test: { css: { include: [/app\.css/] } },
 		plugins: [
 			// Translations: messages/{locale}.json compile to typed functions in src/lib/paraglide.
 			// Locale = the saved choice, else the browser's language, else English. Adding a language is

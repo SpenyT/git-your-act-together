@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type Browser, type Page } from '@playwright/test';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { CARD_IDS, shape } from '../src/lib/components/dashboard/cards.js';
 
 /** Supabase URL and anon key: from the environment (CI), else web/.env.local. */
 function env() {
@@ -23,9 +24,15 @@ function env() {
 // The first page of a test is a cold start on the dev server: in CI, with every core running a test, its ~200
 // unbundled modules alone took about 5 s (traces of PR #17), so the sign-in waits allow more than the default 5 s.
 // They are setup, not a speed check: frame timing has its own test (perf.e2e.ts).
-const FIRST_PAGE = { timeout: 15_000 };
+export const FIRST_PAGE = { timeout: 15_000 };
 
-export const test = base.extend<{ signedIn: Page; unasked: { page: Page; db: SupabaseClient; creds: Creds } }>({
+export const test = base.extend<{ signedIn: Page; account: { page: Page; db: SupabaseClient }; unasked: { page: Page; db: SupabaseClient; creds: Creds } }>({
+	// signedIn, plus the same user's API client, to write data the way the app would
+	account: async ({ page }, use) => {
+		const { db } = await signUp(page, true);
+		await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible(FIRST_PAGE);
+		await use({ page, db });
+	},
 	// Already answered the encryption question (skipped), so the app opens straight to Today.
 	signedIn: async ({ page }, use) => {
 		await signUp(page, true);
@@ -65,6 +72,10 @@ async function signUp(page: Page, asked: boolean) {
 	if (asked) {
 		const r = await db.from('vault').insert({ user_id: data.user!.id });
 		if (r.error) throw new Error(`vault row failed: ${r.error.message}`);
+		// Today starts short for a new account; the tests arrange every card, so they begin with every card on
+		const all = (device: 'desktop' | 'phone') => CARD_IDS.map((id) => ({ id, ...shape(id, device).def }));
+		const l = await db.from('layouts').upsert({ user_id: data.user!.id, desktop: all('desktop'), phone: all('phone') });
+		if (l.error) throw new Error(`layout row failed: ${l.error.message}`);
 	}
 	const s = data.session;
 	await page.goto(hashUrl(s));
@@ -80,13 +91,13 @@ export function dayFromToday(days: number) {
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Add the first item for a fresh user through the New item dialog ("N"), creating its course. */
+/** Add the first item for a fresh user through the New item dialog ("N"), creating its project. */
 export async function addFirstItem(page: Page, title: string, code = 'TEST 101') {
 	await page.keyboard.press('n');
 	const dialog = page.getByRole('dialog', { name: 'New item' });
 	await expect(dialog).toBeVisible();
 	await dialog.getByLabel('Title').fill(title);
-	await dialog.getByLabel('Course code').fill(code); // a fresh user has no courses, so "New course" is preselected
+	await dialog.getByLabel('Project code').fill(code); // a fresh user has no projects, so "New project" is preselected
 	await dialog.getByRole('button', { name: 'Add to plan' }).click();
 	await expect(dialog).toBeHidden();
 }

@@ -41,7 +41,7 @@ test('turning it on stores text encrypted, and another browser needs the passphr
 	await addFirstItem(page, 'Secret essay', 'SEC 101');
 	await expect(page.getByText('Secret essay').first()).toBeVisible(); // it still reads normally here
 	await expect.poll(() => titles(db)).toEqual([expect.stringMatching(/^e1\./)]); // but the server holds ciphertext
-	expect((await db.from('courses').select('code, name')).data?.[0].code).toMatch(/^e1\./);
+	expect((await db.from('projects').select('code, name')).data?.[0].code).toMatch(/^e1\./);
 
 	// a browser without the key is asked for the passphrase
 	const other = await elsewhere(page, browser);
@@ -333,7 +333,7 @@ test('a rotation cut short resumes on the next load', async ({ unasked: { page, 
 	await turnOn(page);
 	await addFirstItem(page, 'Secret essay');
 	await startRotation(page, PASS, NEXT);
-	// the courses are done, then the connection drops before the items are written
+	// the projects are done, then the connection drops before the items are written
 	await page.route('**/rest/v1/items*', (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(page.getByText('Something went wrong. Try again.')).toBeVisible();

@@ -9,13 +9,14 @@
 	import { dayMonth, fmtMinutes } from '#lib/date.js';
 	import Num from '../Num.svelte';
 
-	const courseOf = (id: string) => data.itemById.get(id)?.course_id;
+	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const weeks = $derived(
 		workloadAhead(
-			scopePlan(data.plan, courseOf),
-			data.items.filter((i) => filters.visible(i.course_id)),
+			scopePlan(data.plan, projectOf),
+			data.items.filter((i) => filters.visible(i.project_id)),
 			data.today,
-			(d) => capacityOn(data, d)
+			(d) => capacityOn(data, d),
+			(id) => data.isExam(id)
 		)
 	);
 	const planned = $derived(weeks.reduce((s, w) => s + w.planned + w.short, 0));
@@ -54,14 +55,26 @@
 </section>
 
 <style>
+	.card {
+		display: flex;
+		flex-direction: column;
+	}
 	.weeks {
+		flex: 1 1 0;
+		min-height: 0;
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
 		gap: 12px;
 	}
+	.wk {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
 	.plot {
 		position: relative;
-		height: 142px;
+		flex: 1;
+		min-height: 36px;
 		border-bottom: 1px solid var(--line-strong);
 	}
 	.cap {

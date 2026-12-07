@@ -6,8 +6,8 @@
 // Deliberately absent: deleting anything, end-to-end encryption, the passphrase, connecting
 // calendars (their address is a secret), and the account itself. Those stay in the app.
 import { z } from 'npm:zod@3';
-import { type Kit, must, ToolError } from './kit.ts';
-import type { Row } from './plan.ts';
+import { type Kit, must, refused, ToolError } from './kit.ts';
+import { type Row, waitRefusal } from './plan.ts';
 import { daysBetween, LOCAL_TIME, MAX_DUE_DAYS, zonedToUtc } from './time.ts';
 import { CARD_IDS, type CardId, COLUMNS, type Device, resolveLayout, shape, type Slot } from './vendor/cards.ts';
 
@@ -31,16 +31,61 @@ export function describeLayouts(saved: { desktop?: unknown; phone?: unknown } | 
 	);
 }
 
-// the app's palette (web/src/lib/state/data.svelte.ts), for courses created here
+// the app's palette (web/src/lib/state/data.svelte.ts), for projects created here
 const PALETTE = ['#6E8BFF', '#F07AB0', '#3CC8C8', '#B18CFF', '#59B8F5', '#FF8A65', '#D9C27A'];
-const KINDS = ['exam', 'assignment', 'reading', 'project', 'other'] as const;
+const labelList = z
+	.array(z.string().trim().min(1).max(32))
+	.max(20)
+	.describe("Labels: exam, assignment, reading, deliverable or other, or any name of the user's own (made if new). An exam label ends study the day before. Inner items get their parents' labels too.");
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A label name as it is matched: any case; "project" is what deliverable was once called. */
+const norm = (name: string) => {
+	const n = name.trim().toLowerCase();
+	return n === 'project' ? 'deliverable' : n;
+};
 
 const when = z.string().regex(LOCAL_TIME, 'Use YYYY-MM-DD or YYYY-MM-DDTHH:MM, in the user\'s own time zone.');
 const day = z.string().regex(DAY, 'Use YYYY-MM-DD.');
 const itemId = z.string().uuid().describe('An item id from list_items.');
+/** A project by id or by path ("MATH 221/labs"; a bare code finds a top-level project first, then the one sub-project with it). */
+function findProject(projects: Row[], ref: string): Row | undefined {
+	if (UUID.test(ref)) return projects.find((c) => c.id === ref.toLowerCase());
+	const same = (c: Row, code: string) => c.code.trim().toLowerCase() === code.trim().toLowerCase();
+	const parts = ref.split('/');
+	if (parts.length === 1) {
+		const any = projects.filter((c) => same(c, ref));
+		return any.find((c) => !c.parent_id) ?? (any.length === 1 ? any[0] : undefined);
+	}
+	let up: Row | undefined;
+	for (const code of parts) {
+		up = projects.find((c) => (c.parent_id ?? null) === (up?.id ?? null) && same(c, code));
+		if (!up) return undefined;
+	}
+	return up;
+}
+const projectRef = z.string().trim().min(1).max(130);
+const waitList = z.array(projectRef).max(20);
+const WAITS = 'Item ids, project ids or project paths such as "MATH 221/labs" (from list_items). Waiting on a project means waiting on all its unfinished work.';
+type Node = { id: string; project: boolean };
+/** What each waits_on entry names: an item (by id) or a project (by id or path). */
+function waitTargets(items: Row[], projects: Row[], refs: string[]): Node[] {
+	const out = new Map<string, Node>();
+	for (const ref of refs) {
+		const id = ref.toLowerCase();
+		if (UUID.test(ref) && items.some((i) => i.id === id)) out.set(id, { id, project: false });
+		else {
+			const p = findProject(projects, ref);
+			if (!p) throw new ToolError(`There is no item or project "${ref}". Use list_items for the ids.`);
+			out.set(p.id, { id: p.id, project: true });
+		}
+	}
+	return [...out.values()];
+}
+/** The deps rows for `waiter` waiting on each of `on`. */
+const depRows = (waiter: Node, on: Node[]) =>
+	on.map((t) => ({ item_id: waiter.project ? null : waiter.id, project_id: waiter.project ? waiter.id : null, on_item: t.project ? null : t.id, on_project: t.project ? t.id : null }));
 
 /** 90 → "1h 30", 120 → "2h", 45 → "45m": how the app words a duration in the log. */
 const duration = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${m}m`);
@@ -57,6 +102,16 @@ export function registerWriteTools(kit: Kit) {
 		if (daysBetween(today, kit.day(at)) > MAX_DUE_DAYS) throw new ToolError(`"${text}" is more than three years away. Is the year a typo?`);
 		return at.toISOString();
 	}
+	/** Label ids for names (built-in keys or the user's own names, any case), making the user's own that are new. */
+	async function labelIds(have: Row[], names: string[]): Promise<Map<string, string>> {
+		const ids = new Map<string, string>();
+		for (const l of have) ids.set(norm(l.key ?? l.name ?? ''), l.id);
+		const fresh = [...new Set(names.map(norm))].filter((n) => !ids.has(n));
+		const made = fresh.map((n) => ({ id: crypto.randomUUID(), name: names.find((x) => norm(x) === n)!.trim() }));
+		if (made.length) must(await ctx.db.from('labels').insert(await Promise.all(made.map((l) => out('labels', l)))));
+		for (const l of made) ids.set(norm(l.name), l.id);
+		return ids;
+	}
 	const realDay = (text: string) => {
 		if (!zonedToUtc(text, 'UTC')) throw new ToolError(`"${text}" is not a real date.`);
 		return text;
@@ -64,19 +119,21 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'add_items',
-		'Add deadlines (exams, assignments, readings, projects) to the plan, creating a course the first time its code is used. Safe to retry: an item with the same course, title and due date is skipped. The reply says what no longer fits before its deadline.',
+		'Add deadlines (exams, assignments, readings, deliverables) to the plan, creating a project the first time its code is used. Safe to retry: an item with the same project, title and due date is skipped. The reply says what no longer fits before its deadline.',
 		{
 			items: z
 				.array(
 					z.object({
-						course: z.string().trim().min(1).max(40).describe('Course code such as "SOEN 384", or a course id from list_items. A new code creates the course.'),
-						course_name: z.string().trim().max(200).optional().describe('Full name, used only when the course is new.'),
+						project: projectRef.optional().describe('Project code such as "SOEN 384", a path to a sub-project such as "SOEN 384/labs" (at most three levels), or a project id from list_items. What is new is created. Not needed with parent_id.'),
+						parent_id: z.string().uuid().optional().describe("Put it inside this item (from list_items), in its project. Items nest at most three levels deep; the parent's estimate becomes the total of what is inside it."),
+						project_name: z.string().trim().max(200).optional().describe('Full name, used only when the project is new.'),
 						title: z.string().trim().min(1).max(300),
-						kind: z.enum(KINDS).default('assignment'),
+						labels: labelList.optional(),
 						due: when.describe('Deadline in the user\'s own time zone; a bare date means 23:59 that day.'),
 						estimate_minutes: z.number().int().min(1).max(60000).describe('Total working time needed, in minutes.'),
 						difficulty: z.number().int().min(1).max(5).default(3).describe('1 easy to 5 hard; harder work starts earlier.'),
-						notes: z.string().max(10000).optional()
+						notes: z.string().max(10000).optional(),
+						waits_on: waitList.optional().describe(`What it waits on: it is planned after that work. ${WAITS}`)
 					})
 				)
 				.min(1)
@@ -84,40 +141,71 @@ export function registerWriteTools(kit: Kit) {
 		},
 		async ({ items }) => {
 			const { data } = await load();
-			const byCode = new Map<string, Row>(data.courses.map((c) => [c.code.trim().toLowerCase(), c]));
-			const byId = new Map<string, Row>(data.courses.map((c) => [c.id, c]));
+			const all: Row[] = [...data.projects];
+			const byId = new Map<string, Row>(data.projects.map((c) => [c.id, c]));
 			const created: Row[] = [];
-			const course = (ref: string, name?: string): Row => {
-				const known = UUID.test(ref) ? byId.get(ref.toLowerCase()) : byCode.get(ref.toLowerCase());
+			/** The project a ref names, made (with whatever it sits in) if it is new. */
+			const project = (ref: string, name?: string): Row => {
+				const known = findProject(all, ref);
 				if (known) return known;
-				if (UUID.test(ref)) throw new ToolError(`There is no course with id ${ref}.`);
-				const c = { id: crypto.randomUUID(), code: ref.slice(0, 40), name: name || ref, color: PALETTE[(data.courses.length + created.length) % PALETTE.length] };
-				created.push(c);
-				byCode.set(c.code.toLowerCase(), c);
-				return c;
+				if (UUID.test(ref)) throw new ToolError(`There is no project with id ${ref}.`);
+				const parts = ref.split('/').map((p) => p.trim());
+				if (parts.length > 3 || parts.some((p) => !p)) throw new ToolError(`"${ref}" is not a project path: give up to three codes joined by "/".`);
+				let up: Row | undefined;
+				for (const [n, code] of parts.entries()) {
+					const here: Row | undefined = findProject(all, parts.slice(0, n + 1).join('/'));
+					if (here) {
+						up = here;
+						continue;
+					}
+					// a sub-project takes the colour of the one it sits in
+					const c: Row = { id: crypto.randomUUID(), code: code.slice(0, 40), name: (n === parts.length - 1 && name) || code, color: up?.color ?? PALETTE[(data.projects.length + created.length) % PALETTE.length], parent_id: up?.id ?? null };
+					created.push(c);
+					all.push(c);
+					up = c;
+				}
+				return up!;
 			};
 			// the database writes a time as +00:00 and dueAt() as Z: compare them as instants
-			const have = new Set(data.items.map((i) => `${i.course_id}|${i.title.trim().toLowerCase()}|${i.due_at ? new Date(i.due_at).toISOString() : ''}`));
+			const have = new Set(data.items.map((i) => `${i.project_id}|${i.title.trim().toLowerCase()}|${i.due_at ? new Date(i.due_at).toISOString() : ''}`));
 			const skipped: string[] = [];
 			const rows: Row[] = [];
+			const wanted = new Map<string, string[]>();
+			const waits = new Map<string, string[]>();
 			for (const i of items) {
-				const c = course(i.course, i.course_name);
-				const row = { id: crypto.randomUUID(), course_id: c.id, kind: i.kind, title: i.title, due_at: dueAt(i.due), est_minutes: i.estimate_minutes, difficulty: i.difficulty, notes: i.notes ?? null };
-				const key = `${row.course_id}|${row.title.toLowerCase()}|${row.due_at}`;
+				const pid = i.parent_id?.toLowerCase();
+				const parent = pid ? data.items.find((x) => x.id === pid) : undefined;
+				if (i.parent_id && !parent) throw new ToolError(`There is no item with id ${i.parent_id}.`);
+				if (!parent && !i.project) throw new ToolError(`Give a project or a parent_id for "${i.title}".`);
+				const c = parent ? byId.get(parent.project_id) : project(i.project!, i.project_name);
+				const row = { id: crypto.randomUUID(), project_id: c?.id ?? null, parent_id: parent?.id ?? null, title: i.title, due_at: dueAt(i.due), est_minutes: i.estimate_minutes, difficulty: i.difficulty, notes: i.notes ?? null };
+				const key = `${row.project_id}|${row.title.toLowerCase()}|${row.due_at}`;
 				if (have.has(key)) skipped.push(row.title);
-				else rows.push(row);
+				else {
+					rows.push(row);
+					wanted.set(row.id, i.labels ?? []);
+					if (i.waits_on?.length) waits.set(row.id, i.waits_on);
+				}
 				have.add(key);
 			}
-			if (created.length) must(await ctx.db.from('courses').insert(await Promise.all(created.map((c) => out('courses', c)))));
+			// every wait is checked against the work as it will be, before anything is written
+			const deps = [...waits].flatMap(([id, refs]) => depRows({ id, project: false }, waitTargets(data.items, all, refs)));
+			const bad = deps.length && waitRefusal({ ...data, projects: all, items: [...data.items, ...rows] }, ctx.tz, deps.map((d) => [d.item_id!, (d.on_item ?? d.on_project)!]));
+			if (bad) throw refused(bad);
+			if (created.length) must(await ctx.db.from('projects').insert(await Promise.all(created.map((c) => out('projects', c)))));
 			if (rows.length) {
 				must(await ctx.db.from('items').insert(await Promise.all(rows.map((r) => out('items', r)))));
+				if (deps.length) must(await ctx.db.from('deps').insert(deps));
+				const ids = await labelIds(data.labels, [...wanted.values()].flat());
+				const tagged = [...wanted].flatMap(([item_id, names]) => [...new Set(names.map((n) => ids.get(norm(n))!))].map((label_id) => ({ item_id, label_id })));
+				if (tagged.length) must(await ctx.db.from('item_labels').insert(tagged));
 				await commit(rows.length === 1 ? `add: ${rows[0].title}` : `add: ${rows.length} items`, rows.length === 1 ? rows[0].id : null);
 			}
-			const code = new Map([...data.courses, ...created].map((c) => [c.id, c.code]));
+			const code = new Map([...data.projects, ...created].map((c) => [c.id, c.code]));
 			return {
-				added: rows.map((r) => ({ id: r.id, title: r.title, course: code.get(r.course_id), due: r.due_at })),
+				added: rows.map((r) => ({ id: r.id, title: r.title, project: code.get(r.project_id), due: r.due_at })),
 				already_existed: skipped,
-				created_courses: created.map((c) => c.code),
+				created_projects: created.map((c) => c.code),
 				...(await status())
 			};
 		},
@@ -126,7 +214,7 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'update_item',
-		'Change an item: its title, notes, deadline, estimate, difficulty or kind, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it.',
+		'Change an item: its title, notes, deadline, estimate, difficulty, labels, project, parent or what it waits on, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it. Marking an item done marks what is inside it done too.',
 		{
 			item_id: itemId,
 			title: z.string().trim().min(1).max(300).optional(),
@@ -134,11 +222,13 @@ export function registerWriteTools(kit: Kit) {
 			due: when.optional(),
 			estimate_minutes: z.number().int().min(1).max(60000).optional().describe('Not for an item split into subtasks: its estimate is their total.'),
 			difficulty: z.number().int().min(1).max(5).optional(),
-			kind: z.enum(KINDS).optional(),
 			done: z.boolean().optional(),
 			status: z.enum(['todo', 'doing', 'review', 'done']).optional().describe('The board column. done and status=done are the same thing.'),
 			priority: z.number().int().min(1).max(4).optional().describe('1 is the most urgent.'),
-			labels: z.array(z.string().trim().min(1).max(30)).max(20).optional().describe('Replaces the ticket labels.')
+			labels: labelList.optional().describe('Replaces the labels put on this item itself.'),
+			project_id: z.string().uuid().nullable().optional().describe("Move it, and what is inside it, to this project (an id from list_items); null for no project. Not for an item inside another: it stays in its parent's project."),
+			parent_id: z.string().uuid().nullable().optional().describe("Put it inside this item (it joins that item's project); null takes it out. Items nest at most three levels deep."),
+			waits_on: waitList.optional().describe(`Replaces what it waits on; [] waits on nothing. ${WAITS}`)
 		},
 		async (a) => {
 			const { data } = await load();
@@ -149,25 +239,40 @@ export function registerWriteTools(kit: Kit) {
 			if (a.notes !== undefined) patch.notes = a.notes;
 			if (a.due !== undefined) patch.due_at = dueAt(a.due);
 			if (a.difficulty !== undefined) patch.difficulty = a.difficulty;
-			if (a.kind !== undefined) patch.kind = a.kind;
-			// status and done_at say the same thing: setting one sets the other
+			// the database sets done_at from the status (and closes or reopens the items around it)
 			const column = a.status ?? (a.done === undefined ? undefined : a.done ? 'done' : it.status === 'done' ? 'todo' : it.status); // not `status`: that is the helper below
-			if (column !== undefined) {
-				patch.status = column;
-				patch.done_at = column === 'done' ? (it.done_at ?? new Date().toISOString()) : null;
-			}
+			if (column !== undefined) patch.status = column;
 			if (a.priority !== undefined) patch.priority = a.priority;
-			if (a.labels !== undefined) patch.labels = [...new Set(a.labels)];
-			let parentTotal: number | null = null;
 			if (a.estimate_minutes !== undefined) {
-				if (data.items.some((i) => i.parent_id === it.id)) throw new ToolError('This item is split into subtasks, so its estimate is their total. Change a subtask instead.');
+				if (data.items.some((i) => i.parent_id === it.id)) throw new ToolError('This item is split into sub-items, so its estimate is their total. Change one of them instead.');
 				patch.est_minutes = a.estimate_minutes;
-				// a subtask's parent always shows the sum of its subtasks
-				if (it.parent_id) parentTotal = data.items.filter((i) => i.parent_id === it.parent_id).reduce((s, i) => s + (i.id === it.id ? a.estimate_minutes! : i.est_minutes), 0);
 			}
-			if (!Object.keys(patch).length) throw new ToolError('Nothing to change: give at least one field besides item_id.');
-			must(await ctx.db.from('items').update(await out('items', patch)).eq('id', it.id));
-			if (parentTotal !== null) must(await ctx.db.from('items').update({ est_minutes: parentTotal }).eq('id', it.parent_id));
+			if (a.project_id !== undefined) {
+				if (a.project_id && !data.projects.some((c) => c.id === a.project_id!.toLowerCase())) throw new ToolError(`There is no project with id ${a.project_id}.`);
+				if (it.parent_id && a.parent_id === undefined) throw new ToolError('This item is inside another, so it stays in its project. Give parent_id null to take it out first.');
+				patch.project_id = a.project_id?.toLowerCase() ?? null;
+			}
+			if (a.parent_id !== undefined) {
+				if (a.parent_id && !data.items.some((i) => i.id === a.parent_id!.toLowerCase())) throw new ToolError(`There is no item with id ${a.parent_id}.`);
+				patch.parent_id = a.parent_id?.toLowerCase() ?? null;
+			}
+			if (!Object.keys(patch).length && a.labels === undefined && a.waits_on === undefined) throw new ToolError('Nothing to change: give at least one field besides item_id.');
+			const deps = a.waits_on && depRows({ id: it.id, project: false }, waitTargets(data.items, data.projects, a.waits_on));
+			const bad = deps?.length && waitRefusal({ ...data, deps: data.deps.filter((d) => d.item_id !== it.id) }, ctx.tz, deps.map((d) => [it.id, (d.on_item ?? d.on_project)!]));
+			if (bad) throw refused(bad);
+			if (Object.keys(patch).length) must(await ctx.db.from('items').update(await out('items', patch)).eq('id', it.id));
+			if (deps) {
+				must(await ctx.db.from('deps').delete().eq('item_id', it.id));
+				if (deps.length) must(await ctx.db.from('deps').insert(deps));
+				patch.waits_on = a.waits_on;
+			}
+			if (a.labels !== undefined) {
+				const ids = await labelIds(data.labels, a.labels);
+				must(await ctx.db.from('item_labels').delete().eq('item_id', it.id));
+				const tagged = [...new Set(a.labels.map((n) => ids.get(norm(n))!))].map((label_id) => ({ item_id: it.id, label_id }));
+				if (tagged.length) must(await ctx.db.from('item_labels').insert(tagged));
+				patch.labels = a.labels;
+			}
 			const verb = a.done === true ? 'done' : a.done === false && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
 			await commit(`${verb}: ${a.title ?? it.title}`, it.id);
 			return { updated: { id: it.id, title: a.title ?? it.title, fields: Object.keys(patch) }, ...(await status()) };
@@ -249,23 +354,47 @@ export function registerWriteTools(kit: Kit) {
 	);
 
 	tool(
-		'update_course',
-		"Rename a course or change its code or colour. Only the fields you give change. `archived` only hides the course from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
+		'update_project',
+		"Change a project: its code, name, colour, note, labels, the project it sits in, or what it waits on (every item in it then waits too). Only the fields you give change. `archived` only hides the project from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
 		{
-			course_id: z.string().uuid().describe('A course id from list_items.'),
+			project_id: z.string().uuid().describe('A project id from list_items.'),
 			code: z.string().trim().min(1).max(40).optional(),
 			name: z.string().trim().min(1).max(200).optional(),
 			color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour such as #6E8BFF.').optional(),
-			archived: z.boolean().optional()
+			note: z.string().max(2000).nullable().optional().describe('What the project is about; null clears it.'),
+			archived: z.boolean().optional(),
+			parent: projectRef.nullable().optional().describe('Put it inside this project (an id or a path such as "MATH 221"); null makes it top-level. Projects nest at most three levels deep.'),
+			labels: labelList.optional().describe('Replaces the labels put on this project itself. They apply to its items too.'),
+			waits_on: waitList.optional().describe(`Replaces what the project waits on; [] waits on nothing. ${WAITS}`)
 		},
-		async ({ course_id, ...patch }) => {
-			const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-			if (!Object.keys(set).length) throw new ToolError('Nothing to change: give at least one field besides course_id.');
-			await kit.guard();
-			const r = await ctx.db.from('courses').update(await out('courses', set)).eq('id', course_id).select('id, code, name, color, archived');
+		async ({ project_id, parent, labels, waits_on, ...patch }) => {
+			const set: Row = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+			if (!Object.keys(set).length && parent === undefined && labels === undefined && waits_on === undefined) throw new ToolError('Nothing to change: give at least one field besides project_id.');
+			const { data } = await load();
+			const id = project_id.toLowerCase();
+			if (!data.projects.some((c) => c.id === id)) throw new ToolError('There is no such project. Use list_items for the ids.');
+			if (parent !== undefined) {
+				const up = parent === null ? null : findProject(data.projects, parent);
+				if (up === undefined) throw new ToolError(`There is no project "${parent}". Use list_items for the projects.`);
+				set.parent_id = up?.id ?? null;
+			}
+			const deps = waits_on && depRows({ id, project: true }, waitTargets(data.items, data.projects, waits_on));
+			const bad = deps?.length && waitRefusal({ ...data, deps: data.deps.filter((d) => d.project_id !== id) }, ctx.tz, deps.map((d) => [id, (d.on_item ?? d.on_project)!]));
+			if (bad) throw refused(bad);
+			if (Object.keys(set).length) must(await ctx.db.from('projects').update(await out('projects', set)).eq('id', id));
+			if (deps) {
+				must(await ctx.db.from('deps').delete().eq('project_id', id));
+				if (deps.length) must(await ctx.db.from('deps').insert(deps));
+			}
+			if (labels !== undefined) {
+				const ids = await labelIds(data.labels, labels);
+				must(await ctx.db.from('project_labels').delete().eq('project_id', id));
+				const tagged = [...new Set(labels.map((n) => ids.get(norm(n))!))].map((label_id) => ({ project_id: id, label_id }));
+				if (tagged.length) must(await ctx.db.from('project_labels').insert(tagged));
+			}
+			const r = await ctx.db.from('projects').select('id, code, name, color, note, archived, parent_id').eq('id', id).single();
 			must(r);
-			if (!r.data?.length) throw new ToolError('There is no such course. Use list_items for the ids.');
-			return { course: await kit.readable('courses', r.data[0]) }; // what was stored, opened if it is sealed
+			return { project: await kit.readable('projects', r.data!), ...(labels !== undefined && { labels }), ...(waits_on !== undefined && { waits_on: deps!.map((d) => d.on_item ?? d.on_project) }) }; // what was stored, opened if it is sealed
 		},
 		rewrite
 	);

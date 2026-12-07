@@ -9,10 +9,13 @@
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
 	import { canWaitOn, nextDraft, type Draft, type Lockable } from '#lib/board.js';
 	import { localDate, fmtMinutes } from '#lib/date.js';
-	import { courseColor } from '#lib/color.js';
-	import CourseTag from './CourseTag.svelte';
+	import { projectColor } from '#lib/color.js';
+	import ProjectTag from './ProjectTag.svelte';
 	import Icon from './Icon.svelte';
 	import Select from './Select.svelte';
+	import { projectOptions } from '#lib/projects.js';
+	import LabelPicker from './LabelPicker.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	type Status = (typeof STATUSES)[number];
 
@@ -52,44 +55,45 @@
 		onpick: (on: boolean) => void;
 	} = $props();
 
+	const LEVELS = [m.item_level_light, m.item_level_easy, m.item_level_medium, m.item_level_hard, m.item_level_hardest];
 	const t = $derived(id ? data.ticketById.get(id) : undefined);
 	// the draft is always there when there is no id; this keeps the template free of null checks
 	const d = $derived(draft as Draft);
 
 	const toDay = (iso: string | null | undefined) => (iso ? localDate(iso) : '');
 	const toIso = (day: string) => (day ? new Date(`${day}T23:59`).toISOString() : null);
-	const parseLabels = (s: string) => [...new Set(s.split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean))].slice(0, 20);
 	const label = (s: Status) => ({ todo: m.status_todo, doing: m.status_doing, review: m.status_review, done: m.status_done })[s]();
 
 	// the fields that are being typed in hold their own text, and take the ticket's again when another one is picked
 	let title = $state('');
 	let notes = $state('');
-	let labels = $state('');
 	let est = $state(60);
 	// (read through primitives, so a refresh that brings the same values back leaves what is being typed alone)
 	const tTitle = $derived(t?.title ?? '');
 	const tNotes = $derived(t?.notes ?? '');
-	const tLabels = $derived(t?.labels.join(', ') ?? '');
-	const tEst = $derived(t?.est_minutes ?? 60);
+	/** A ticket with sub-items: its estimate is theirs added up, kept by the database. */
+	const holds = $derived(!!t && data.tickets.some((i) => i.parent_id === t.id));
+	const tEst = $derived(t ? (holds ? (data.facts.items[t.id]?.est ?? t.est_minutes) : t.est_minutes) : 60);
 	$effect(() => void (title = tTitle));
 	$effect(() => void (notes = tNotes));
-	$effect(() => void (labels = tLabels));
 	$effect(() => void (est = tEst));
 
 	const short = $derived(t ? data.plan.overloaded.find((o) => o.item_id === t.id) : undefined);
-	const course = $derived(data.courseById.get(t?.course_id ?? d?.course ?? ''));
+	const project = $derived(data.projectById.get(t?.project_id ?? d?.project ?? ''));
 
 	function set(patch: Record<string, unknown>) {
 		if (id) onchange(id, patch);
 	}
 
 	/** What it waits on: saved for a ticket, picked so far for a draft. */
-	const after = $derived(id ? data.deps.filter((x) => x.item_id === id).map((x) => x.depends_on) : (d?.after ?? []));
-	const titleOf = (tid: string) => data.ticketById.get(tid)?.title ?? '';
-	/** The colour of a ticket's course, for the edge of its chip (as on the board's cards). */
+	const after = $derived(id ? data.waitsOf(id) : (d?.after ?? []));
+	/** What it waits on through what it sits in (its parent, its project): shown, but changed there. */
+	const inherited = $derived(id ? data.inheritedWaits(id).filter((w) => !after.includes(w.on)) : []);
+	const titleOf = (tid: string) => data.nameOf(tid);
+	/** The colour of a ticket's project (or of the project itself), for the edge of its chip (as on the board's cards). */
 	const edge = (tid: string) => {
-		const c = data.courseById.get(data.ticketById.get(tid)?.course_id ?? '');
-		return `--c: ${c ? courseColor(c.color) : 'var(--line-strong)'}`;
+		const c = data.projectById.get(tid) ?? data.projectById.get(data.ticketById.get(tid)?.project_id ?? '');
+		return `--c: ${c ? projectColor(c.color) : 'var(--line-strong)'}`;
 	};
 	function stopWaiting(tid: string) {
 		if (id) void data.removeDep(id, tid);
@@ -106,10 +110,11 @@
 	let hi = $state(0);
 	const found = $derived.by(() => {
 		const q = find.trim().toLowerCase();
-		return data.tickets
-			.filter((c) => !after.includes(c.id) && canWaitOn(c, id, data.tickets, data.deps))
-			.filter((c) => !q || `${data.courseById.get(c.course_id)?.code ?? ''} ${c.title}`.toLowerCase().includes(q))
-			.slice(0, 8);
+		const refused = id ? data.ws.notWaitable(id) : null;
+		// tickets first, then projects (waiting on one waits on all its unfinished work)
+		const tickets = data.tickets.filter((c) => !after.includes(c.id) && canWaitOn(c, refused)).map((c) => ({ id: c.id, code: data.projectById.get(c.project_id)?.code ?? '', title: c.title }));
+		const projects = data.waitableProjects(id ?? null, after, id ? null : d?.project).map(({ project: p }) => ({ id: p.id, code: m.wait_kind_project(), title: data.pathOf(p.id) }));
+		return [...tickets, ...projects].filter((c) => !q || `${c.code} ${c.title}`.toLowerCase().includes(q)).slice(0, 8);
 	});
 	function findKey(e: KeyboardEvent) {
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -134,24 +139,24 @@
 
 	const NEW = '__new';
 	let newCode = $state('');
-	const creatingCourse = $derived(!id && d.course === NEW);
+	const creatingProject = $derived(!id && d.project === NEW);
 
 	async function create(another = board.another) {
 		const text = d.title.trim();
-		if (!text || (creatingCourse && !newCode.trim())) return;
-		if (creatingCourse) {
+		if (!text || (creatingProject && !newCode.trim())) return;
+		if (creatingProject) {
 			const code = newCode.trim();
-			const existing = data.courses.find((c) => c.code.toLowerCase() === code.toLowerCase());
+			const existing = data.projects.find((c) => c.code.toLowerCase() === code.toLowerCase());
 			const cid = existing?.id ?? crypto.randomUUID();
-			// the ticket references the course, so the course is saved first
-			if (!existing) await data.addCourses([{ id: cid, code, name: code }]);
+			// the ticket references the project, so the project is saved first
+			if (!existing) await data.addProjects([{ id: cid, code, name: code }]);
 			if (data.error) return;
-			d.course = cid;
+			d.project = cid;
 			newCode = '';
 		}
 		const newId = crypto.randomUUID();
 		void data.addItems([
-			{ id: newId, course_id: d.course || null, kind: 'other', title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: parseLabels(d.labels) }
+			{ id: newId, project_id: d.project || null, title: text, due_at: toIso(d.due), est_minutes: Math.max(5, d.est || 60), difficulty: 3, notes: d.notes.trim() || null, status: d.status, priority: d.priority, labels: d.labels }
 		]);
 		for (const w of d.after) void data.addDep(newId, w);
 		if (another) {
@@ -182,7 +187,7 @@
 	{#if locking}
 		{@const on = board.locks.includes(k)}
 		{@const tip = on ? m.ticket_lock_on({ field: name }) : m.ticket_lock_off({ field: name })}
-		<button type="button" class="lockb" class:on aria-pressed={on} aria-label={tip} title={tip} onclick={() => toggleLock(k)}><Icon name="lock" size={13} /></button>
+		<Tooltip text={tip}><button type="button" class="lockb" class:on aria-pressed={on} aria-label={tip} onclick={() => toggleLock(k)}><Icon name="lock" size={13} /></button></Tooltip>
 	{/if}
 {/snippet}
 
@@ -199,9 +204,9 @@
 		}}
 	>
 		<div class="top">
-			<CourseTag {course} />
+			<ProjectTag {project} />
 			<span class="sp"></span>
-			<button class="btn btn-ghost icon-btn" aria-label={m.ticket_close()} title={`${m.ticket_close()} (Esc)`} onclick={onhide}><Icon name="x" size={16} /></button>
+			<Tooltip text={`${m.ticket_close()} (Esc)`}><button class="btn btn-ghost icon-btn" aria-label={m.ticket_close()} onclick={onhide}><Icon name="x" size={16} /></button></Tooltip>
 		</div>
 
 		<input
@@ -229,14 +234,14 @@
 
 		<div class="fields" class:locks={locking}>
 			{#if id && t}
-				<span class="l">{m.ticket_course()}</span>
-				<Select ariaLabel={m.ticket_course()} value={t.course_id ?? ''} options={[{ value: '', label: m.course_none() }, ...data.courses.filter((c) => !c.archived || c.id === t.course_id).map((c) => ({ value: c.id, label: c.name, course: c }))]} onchange={(v) => v !== (t.course_id ?? '') && set({ course_id: v || null, branch_id: null })} />
+				<span class="l">{m.ticket_project()}</span>
+				<Select ariaLabel={m.ticket_project()} disabled={!!t.parent_id} value={t.project_id ?? ''} options={[{ value: '', label: m.project_none() }, ...projectOptions(data.projects, t.project_id)]} onchange={(v) => v !== (t.project_id ?? '') && set({ project_id: v || null })} />
 			{:else}
-				<span class="l">{m.ticket_course()}</span>
-				<Select ariaLabel={m.ticket_course()} bind:value={d.course} options={[{ value: '', label: m.course_none() }, ...data.courses.filter((c) => !c.archived).map((c) => ({ value: c.id, label: c.name, course: c })), { value: NEW, label: m.item_new_course() }]} />
-				{@render lock('course', m.ticket_course())}
-				{#if creatingCourse}
-					<label class="l" for="tp-newcode">{m.item_course_code()}</label>
+				<span class="l">{m.ticket_project()}</span>
+				<Select ariaLabel={m.ticket_project()} bind:value={d.project} options={[{ value: '', label: m.project_none() }, ...projectOptions(data.projects), { value: NEW, label: m.item_new_project() }]} />
+				{@render lock('project', m.ticket_project())}
+				{#if creatingProject}
+					<label class="l" for="tp-newcode">{m.item_project_code()}</label>
 					<input id="tp-newcode" class="input" bind:value={newCode} maxlength="24" placeholder="MATH 221" autocomplete="off" />
 					{#if locking}<span></span>{/if}
 				{/if}
@@ -253,7 +258,7 @@
 			<span class="l" id="tp-prio">{m.ticket_priority()}</span>
 			<div class="seg" role="group" aria-labelledby="tp-prio">
 				{#each PRIORITIES as p (p)}
-					<button type="button" class:on={prio === p} class:p1={p === 1 && prio === 1} aria-pressed={prio === p} title={m.card_priority({ p })} onclick={() => (id ? set({ priority: p }) : (d.priority = p))}>P{p}</button>
+					<button type="button" class:on={prio === p} class:p1={p === 1 && prio === 1} aria-pressed={prio === p} onclick={() => (id ? set({ priority: p }) : (d.priority = p))}>P{p}</button>
 				{/each}
 			</div>
 			{@render lock('priority', m.ticket_priority())}
@@ -296,7 +301,7 @@
 						<ul id="tp-found" class="found" role="listbox" aria-label={m.ticket_after_search()}>
 							{#each found as c, i (c.id)}
 								<li role="option" aria-selected={i === hi} class:on={i === hi} style={edge(c.id)} onpointerdown={(e) => (e.preventDefault(), pickFound(c.id))} onpointermove={() => (hi = i)}>
-									<span class="fc">{data.courseById.get(c.course_id)?.code}</span>{c.title}
+									<span class="fc">{c.code}</span>{c.title}
 								</li>
 							{:else}
 								<li class="none" role="presentation">{m.ticket_after_none()}</li>
@@ -304,41 +309,51 @@
 						</ul>
 					{/if}
 				</div>
-				{#if after.length}<div class="tags">
+				{#if after.length || inherited.length}<div class="tags">
 				{#each after as a (a)}
-					<span class="chip tag" style={edge(a)}>{titleOf(a)}<button type="button" aria-label={m.ticket_after_remove({ title: titleOf(a) })} title={m.ticket_after_remove({ title: titleOf(a) })} onclick={() => stopWaiting(a)}><Icon name="x" size={11} /></button></span>
+					<span class="chip tag" style={edge(a)}>{titleOf(a)}<Tooltip text={m.ticket_after_remove({ title: titleOf(a) })}><button type="button" aria-label={m.ticket_after_remove({ title: titleOf(a) })} onclick={() => stopWaiting(a)}><Icon name="x" size={11} /></button></Tooltip></span>
+				{/each}
+				{#each inherited as w (w.from + w.on)}
+					<Tooltip text={m.ticket_after_inherited({ name: titleOf(w.from) })}><span class="chip tag via" style={edge(w.on)}>{titleOf(w.on)}<span class="from">{m.ticket_after_via({ name: titleOf(w.from) })}</span></span></Tooltip>
 				{/each}
 				</div>{/if}
-				<button type="button" class="chip add" class:on={picking} aria-pressed={picking} title={picking ? m.ticket_after_done() : m.ticket_after_add_tip()} onclick={() => onpick(!picking)}>
+				<Tooltip text={picking ? m.ticket_after_done() : m.ticket_after_add_tip()}><button type="button" class="chip add" class:on={picking} aria-pressed={picking} onclick={() => onpick(!picking)}>
 					{picking ? m.ticket_after_done() : `+ ${m.ticket_after_add()}`}
-				</button>
+				</button></Tooltip>
 			</div>
 			{@render lock('after', m.ticket_after())}
 			{#if picking}<p class="hint pick" role="status">{m.ticket_after_hint()}</p>{/if}
 
 			<label for="tp-est">{m.ticket_estimate()}</label>
 			<div class="due">
+				<Tooltip text={holds ? m.item_hours_sum() : undefined}>
 				<input
 					id="tp-est"
 					class="input num"
 					type="number"
 					min="5"
 					step="5"
+					readonly={holds}
 					bind:value={() => (id ? est : d.est), (v) => (id ? (est = v) : (d.est = v))}
-					onchange={() => id && est >= 5 && est !== t?.est_minutes && set({ est_minutes: Math.round(est) })}
+					onchange={() => id && !holds && est >= 5 && est !== t?.est_minutes && set({ est_minutes: Math.round(est) })}
 				/>
+				</Tooltip>
 				<span class="unit">min</span>
 			</div>
 			{@render lock('est', m.ticket_estimate())}
 
-			<label for="tp-labels">{m.ticket_labels()}</label>
-			<input
-				id="tp-labels"
-				class="input"
-				placeholder={m.ticket_labels_ph()}
-				bind:value={() => (id ? labels : d.labels), (v) => (id ? (labels = v) : (d.labels = v))}
-				onblur={() => id && set({ labels: parseLabels(labels) })}
-			/>
+			{#if t}
+				<!-- shown as on the card, where its dots carry a tooltip: this is the copy anyone can always reach -->
+				<span class="l">{m.board_sort_difficulty()}</span>
+				<span class="diff"><span class="dots" aria-hidden="true">{#each [1, 2, 3, 4, 5] as i (i)}<i class:on={i <= t.difficulty}></i>{/each}</span>{LEVELS[t.difficulty - 1]?.() ?? t.difficulty}</span>
+			{/if}
+
+			<span class="l">{m.ticket_labels()}</span>
+			{#if id}
+				<LabelPicker value={data.ownLabels(id)} onchange={(v) => data.setLabels({ item: id }, v)} />
+			{:else}
+				<LabelPicker bind:value={d.labels} />
+			{/if}
 			{@render lock('labels', m.ticket_labels())}
 		</div>
 
@@ -357,16 +372,16 @@
 
 		{#if !id}
 			<div class="create">
-				<label class="another" title={m.ticket_another_tip()}>
+				<Tooltip text={m.ticket_another_tip()}><label class="another">
 					<input type="checkbox" name="another" checked={board.another} onchange={(e) => saveBoard({ another: e.currentTarget.checked })} />
 					{m.ticket_another()}
-				</label>
+				</label></Tooltip>
 				<span class="sp"></span>
-				<button class="btn btn-primary" disabled={!d.title.trim() || (creatingCourse && !newCode.trim())} onclick={() => create()}>{m.ticket_create()}</button>
+				<button class="btn btn-primary" disabled={!d.title.trim() || (creatingProject && !newCode.trim())} onclick={() => create()}>{m.ticket_create()}</button>
 			</div>
-			{#if !data.courses.length}<p class="hint wide">{m.board_no_course()}</p>{/if}
+			{#if !data.projects.length}<p class="hint wide">{m.board_no_project()}</p>{/if}
 		{:else}
-			<button class="btn btn-ghost del" title={m.ticket_delete()} onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
+			<button class="btn btn-ghost del" onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
 		{/if}
 
 		<dl class="keys">
@@ -434,6 +449,26 @@
 	}
 	.hint.wide {
 		margin: 0;
+	}
+	.diff {
+		grid-column: 2 / -1;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-size: 13px;
+	}
+	.diff .dots {
+		display: inline-flex;
+		gap: 3px;
+	}
+	.diff .dots i {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--line-strong);
+	}
+	.diff .dots i.on {
+		background: var(--text);
 	}
 	.due {
 		display: flex;
@@ -551,6 +586,16 @@
 	.chip.tag,
 	.found li[role='option'] {
 		border-left: 3px solid var(--c);
+	}
+	/* taken on from its parent or project: no remove, it is changed there */
+	.chip.via {
+		border-style: dashed;
+		border-left-style: solid;
+	}
+	.chip.via .from {
+		color: var(--faint);
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.chip button {
 		display: grid;

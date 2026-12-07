@@ -1,20 +1,23 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { goto, onNavigate } from '$app/navigation';
+	import { afterNavigate, goto, onNavigate, preloadCode } from '$app/navigation';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
 	import { slide } from 'svelte/transition';
-	import { expoOut } from 'svelte/easing';
+	import { sineInOut } from 'svelte/easing';
 	import { data } from '#lib/state/data.svelte.js';
 	import { vault } from '#lib/state/vault.svelte.js';
 	import VaultGate from '#lib/components/VaultGate.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { redoLast, ui, undoLast } from '#lib/state/ui.svelte.js';
 	import { GO_MS, MOD, goTo, typing } from '#lib/shortcuts.js';
+	import { escapeTip } from '#lib/tooltip.js';
 	import Shortcuts from '#lib/components/Shortcuts.svelte';
 	import type { Component } from 'svelte';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
+	import LabelDialog from '#lib/components/LabelDialog.svelte';
+	import SubNav from '#lib/components/SubNav.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import { clock, elapsed, expire, phaseMs, remaining } from '#lib/timer.js';
 	import { ring } from '#lib/sound.js';
@@ -57,6 +60,7 @@
 		{ href: '/timeline', label: m.nav_timeline, icon: 'timeline' },
 		{ href: '/board', label: m.nav_board, icon: 'board', phone: false },
 		{ href: '/import', label: m.nav_import, icon: 'import', phone: false },
+		{ href: '/organize', label: m.nav_organize, icon: 'organize', phone: false },
 		{ href: '/settings', label: m.nav_settings, icon: 'settings' }
 	];
 	// Under Settings while it is open: each group jumps to its first card.
@@ -66,6 +70,12 @@
 		{ hash: 'set-apps', label: m.set_apps_title },
 		{ hash: 'set-export', label: m.set_group_data },
 		{ hash: 'set-account', label: m.set_account }
+	];
+	const link = (s: { hash: string; label: () => string }) => ({ href: `/settings#${s.hash}`, label: s.label(), current: ui.settingsAt === s.hash });
+	// Under Organize while it is open: one page per kind of thing you manage.
+	const ORGANIZE_SUB = [
+		{ href: '/organize/projects', label: m.projects_title, icon: 'folder' as const },
+		{ href: '/organize/labels', label: m.labels_title, icon: 'tag' as const }
 	];
 	// Under Board while it is open: My board and the Backlog are separate pages of one tab.
 	const BOARD_SUB = [
@@ -78,27 +88,22 @@
 		else q.delete('view');
 		return '/board' + (q.size ? `?${q}` : '');
 	};
-	const current = (href: string) => page.url.pathname === href;
-	// Keep the course filter when moving between Today and Timeline (the Board's own view stays on the Board).
+	// Where the nav shows we are: the page being opened, from the click on. The page itself comes with the navigation's
+	// own commit, after it has been built (100-250 ms on a busy account), and the nav only changed with it: no sign of the click until then.
+	let going = $state<string | null>(null);
+	const at = $derived(going ?? page.url.pathname);
+	const current = (href: string) => (href === '/organize' ? at.startsWith('/organize') : at === href);
+	onNavigate((nav) => {
+		if (nav.to && nav.to.url.pathname !== nav.from?.url.pathname) going = nav.to.url.pathname;
+	});
+	afterNavigate(() => (going = null));
+	// Keep the project filter when moving between Today and Timeline (the Board's own view stays on the Board).
 	const withFilter = (href: string) => {
 		if (!['/', '/calendar', '/timeline'].includes(href)) return href;
 		const q = new URLSearchParams(page.url.search);
 		q.delete('view');
 		return q.size ? `${href}?${q}` : href;
 	};
-
-	// Cross-fade between pages (not on filter changes, which stay on the same page).
-	onNavigate((nav) => {
-		// Not on a phone: the snapshots make every tab change slower there, and the bars should not blink.
-		if (!document.startViewTransition || nav.from?.url.pathname === nav.to?.url.pathname) return;
-		if (!matchMedia('(min-width: 900px)').matches) return;
-		return new Promise((resolve) => {
-			document.startViewTransition(async () => {
-				resolve();
-				await nav.complete;
-			});
-		});
-	});
 
 	// The study timer runs here, so it rings and moves on to the break from any page.
 	$effect(() => {
@@ -123,6 +128,21 @@
 		return clock(ms);
 	});
 
+	// Once the app has started (data in, first page drawn, the browser idle), every tab's code is fetched in the
+	// background, so a first visit to a tab doesn't wait on the network. Not sooner: it would compete with start-up.
+	$effect(() => {
+		if (!data.loaded) return;
+		// route ids, not paths (a path silently preloads nothing); typed, so a renamed route fails the check
+		const ids = ['/(app)/study', '/(app)/calendar', '/(app)/timeline', '/(app)/board', '/(app)/import', '/(app)/organize/projects', '/(app)/organize/labels', '/(app)/settings'] as const;
+		const go = () => ids.forEach((id) => void preloadCode(id));
+		if (typeof requestIdleCallback === 'undefined') {
+			const t = setTimeout(go, 1000);
+			return () => clearTimeout(t);
+		}
+		const id = requestIdleCallback(go, { timeout: 3000 });
+		return () => cancelIdleCallback(id);
+	});
+
 	// Entrance motion belongs to the first screen of the session only.
 	$effect(() => {
 		const t = setTimeout(() => (ui.intro = false), 1600);
@@ -140,6 +160,7 @@
 	// Ctrl+Z) or under a dialog.
 	let goUntil = 0;
 	function onkeydown(e: KeyboardEvent) {
+		if (escapeTip(e)) return; // Esc belongs to an open tooltip first
 		// Ctrl+K opens the search from anywhere, a text field included (it means nothing there)
 		if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && !(e.target as Element).closest?.('dialog')) {
 			e.preventDefault();
@@ -148,7 +169,8 @@
 		}
 		// holding Shift for a capital letter is not a key press of its own: it must not end a pending G
 		if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph'].includes(e.key)) return;
-		if (e.defaultPrevented || e.isComposing || typing(e.target) || (e.target as Element).closest?.('dialog')) return;
+		// (a menu that is open owns its keys: arrows walk it, letters jump to an option, Esc closes it)
+		if (e.defaultPrevented || e.isComposing || typing(e.target) || (e.target as Element).closest?.('dialog, [role="listbox"]')) return;
 		const key = e.key.toLowerCase();
 		if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || key === 'y')) {
 			e.preventDefault();
@@ -174,9 +196,11 @@
 		if (ui.focusCommit && page.url.pathname !== '/') goto(withFilter('/'));
 	}
 	// the submenu slides open and shut; none of it for someone who asked for less motion
+	// Even at both ends: an ease-out on height covers most of the distance in its first two frames (a pop, then a
+	// crawl), and played backwards to close it crawls, then snaps shut.
 	const slideOpts = {
 		duration: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280,
-		easing: expoOut
+		easing: sineInOut
 	};
 </script>
 
@@ -221,17 +245,18 @@
 					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
 				{#if n.href === '/board' && current('/board')}
-					<div class="sub" transition:slide={slideOpts}>
-						{#each BOARD_SUB as s (s.view)}
-							<a href={boardHref(s.view)} aria-current={(page.url.searchParams.get('view') ?? '') === s.view ? 'location' : undefined}>{s.label()}</a>
-						{/each}
+					<div class="subwrap" transition:slide={slideOpts}>
+						<SubNav items={BOARD_SUB.map((s) => ({ href: boardHref(s.view), label: s.label(), current: (page.url.searchParams.get('view') ?? '') === s.view }))} />
+					</div>
+				{/if}
+				{#if n.href === '/organize' && current('/organize')}
+					<div class="subwrap" transition:slide={slideOpts}>
+						<SubNav items={ORGANIZE_SUB.map((s) => ({ href: s.href, label: s.label(), icon: s.icon, current: page.url.pathname === s.href }))} />
 					</div>
 				{/if}
 				{#if n.href === '/settings' && current('/settings')}
-					<div class="sub" transition:slide={slideOpts}>
-						{#each SETTINGS_SUB as s (s.hash)}
-							<a href="/settings#{s.hash}" aria-current={ui.settingsAt === s.hash ? 'location' : undefined}>{s.label()}</a>
-						{/each}
+					<div class="subwrap" transition:slide={slideOpts}>
+						<SubNav items={SETTINGS_SUB.map(link)} />
 					</div>
 				{/if}
 			{/each}
@@ -252,7 +277,11 @@
 		{#if data.loaded}
 			{@render children()}
 		{:else if failed}
-			<p class="failed">{m.err_body()} <button class="btn btn-primary" onclick={() => location.reload()}>{m.err_reload()}</button></p>
+			<div class="failed" role="alert">
+				<h1>{m.err_title()}</h1>
+				<p>{m.err_body()}</p>
+				<button class="btn btn-primary" onclick={() => location.reload()}>{m.err_reload()}</button>
+			</div>
 		{:else}
 			<Skeleton />
 		{/if}
@@ -293,6 +322,7 @@
 	{/if}
 
 	<AddItemDialog />
+	<LabelDialog />
 	<Shortcuts />
 	{#if Search}<Search />{/if}
 
@@ -307,6 +337,16 @@
 </div>
 
 <style>
+	/* slide() clips its box; the rail's top stub reaches 3px above the branch, so the box covers it (net layout zero)
+	   and the stub slides with the rest instead of popping in at the end / out at the start */
+	.subwrap {
+		padding-top: 3px;
+		margin-top: -3px;
+		pointer-events: none;
+	}
+	.subwrap > :global(*) {
+		pointer-events: auto;
+	}
 	.shell {
 		min-height: 100dvh;
 	}
@@ -495,9 +535,9 @@
 
 	/* desktop: fixed sidebar */
 	@media (min-width: 900px) {
-		/* the cross-fade between pages is for desktop only: on a phone a tab change is instant */
-		main {
-			view-transition-name: page;
+		/* a new page fades in (desktop only: on a phone a tab change is instant). No view transition: it freezes the whole screen until the page is built. */
+		main > :global(*) {
+			animation: page-in 0.32s var(--ease-out-expo);
 		}
 		.shell {
 			display: grid;
@@ -572,22 +612,6 @@
 		.side nav a[aria-current='page'] :global(svg) {
 			color: var(--accent-text);
 		}
-		/* the Settings groups, under the Settings link, lined up with its label */
-		.sub {
-			display: flex;
-			flex-direction: column;
-			gap: 2px;
-			margin: 2px 0 4px 18px;
-			padding-left: 8px;
-			border-left: 1px solid var(--line);
-		}
-		.side nav .sub a {
-			height: 30px;
-			font-size: 13px;
-		}
-		.side nav .sub a[aria-current='location'] {
-			color: var(--text);
-		}
 		.account-row {
 			margin-top: auto;
 			justify-content: flex-start;
@@ -605,5 +629,25 @@
 			bottom: 24px;
 			max-width: 420px;
 		}
+	}
+	/* the data could not load: one calm block, centred in the page, with the way out under it */
+	.failed {
+		display: grid;
+		justify-items: start;
+		gap: 10px;
+		max-width: 400px;
+		margin: 18vh auto 0;
+		padding: 0 16px;
+	}
+	.failed h1 {
+		margin: 0;
+		font-size: 24px;
+		font-weight: 650;
+		letter-spacing: -0.02em;
+	}
+	.failed p {
+		margin: 0 0 8px;
+		color: var(--muted);
+		line-height: 1.5;
 	}
 </style>

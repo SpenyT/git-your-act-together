@@ -4,7 +4,7 @@
 import type { McpServer } from 'npm:@modelcontextprotocol/sdk@1.32.2/server/mcp.js';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
-import { computePlan, dayIn, loadData, timeIn, type Data, type Plan, type Row } from './plan.ts';
+import { computePlan, dayIn, loadData, timeIn, type Data, type Facts, type Plan, type Row } from './plan.ts';
 import { openRow, sealRow, type Table } from './vendor/vault.ts';
 import { TITLES } from './meta.ts';
 
@@ -25,19 +25,31 @@ export class ToolError extends Error {}
 const sha1 = async (text: string) =>
 	[...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** What an item or course is called in answers. */
-export const labeller = ({ courses, items }: Data) => {
-	const course = new Map(courses.map((c) => [c.id, c]));
+/** What an item or project is called in answers. */
+export const labeller = ({ projects, items }: Data) => {
+	const project = new Map(projects.map((c) => [c.id, c]));
 	const item = new Map(items.map((i) => [i.id, i]));
 	return (id: string) => {
 		const i = item.get(id) as Row | undefined;
-		return { item_id: id, title: i?.title ?? null, course: course.get(i?.course_id)?.code ?? null };
+		return { item_id: id, title: i?.title ?? null, project: project.get(i?.project_id)?.code ?? null };
 	};
 };
 
+/** The ground rules the engine and the database keep (supabase/migrations/20261218000000_rules.sql, 20261220000000_deps.sql), by the code they refuse with. */
+const RULES: Record<string, string> = {
+	tree_cycle: 'That would put something inside itself or inside something it contains.',
+	too_deep: 'Items and projects nest at most three levels deep.',
+	self_ref: 'Nothing can wait on itself.',
+	own_tree: 'Nothing can wait on what it is inside (its parent item, its project) or on what is inside it.',
+	dep_cycle: 'That wait would close a loop: what it would wait on already waits on it, directly or through a project.'
+};
+
+/** A refusal, by its rule code, as a tool error in plain words. */
+export const refused = (code: string) => new ToolError(RULES[code] ?? `Could not save: ${code}`);
+
 /** Turns a failed write into a tool error that says what the database objected to. */
 export function must(r: { error: { message: string } | null }) {
-	if (r.error) throw new ToolError(`Could not save: ${r.error.message}`);
+	if (r.error) throw refused(r.error.message);
 }
 
 export type Kit = ReturnType<typeof makeKit>;
@@ -63,13 +75,13 @@ export function makeKit(server: McpServer, ctx: Ctx) {
 	const out = <T extends object>(table: Table, row: T): Promise<T> | T => (sealing ? sealRow(sealing, ctx.userId, table, row) : row);
 	const readable = (table: Table, row: Row): Promise<Row> => (sealing ? openRow(sealing, ctx.userId, table, row) : Promise.resolve(row));
 
-	let cached: Promise<{ data: Data; plan: Plan }> | undefined;
-	/** The user's rows and plan, loaded once per request (call invalidate() after a write). */
+	let cached: Promise<{ data: Data; plan: Plan; facts: Facts }> | undefined;
+	/** The user's rows, plan and totals, loaded once per request (call invalidate() after a write). */
 	const load = () =>
 		(cached ??= (async () => {
 			await guard();
 			const data = await loadData(ctx.db, readable);
-			return { data, plan: computePlan(data, today, ctx.tz) };
+			return { data, ...computePlan(data, today, ctx.tz) };
 		})());
 	const invalidate = () => (cached = undefined);
 

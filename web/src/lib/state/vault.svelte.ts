@@ -346,11 +346,11 @@ class Vault {
 
 	/**
 	 * For a user who lost both the passphrase and the recovery key: delete what can no longer
-	 * be read (courses with their items, calendars, the change log) and the vault, and start over.
+	 * be read (projects with their items, calendars, the change log) and the vault, and start over.
 	 * The account stays.
 	 */
 	async reset() {
-		for (const table of ['courses', 'calendars', 'commits'] as const) check(await supabase.from(table).delete().eq('user_id', this.userId));
+		for (const table of ['projects', 'calendars', 'commits'] as const) check(await supabase.from(table).delete().eq('user_id', this.userId));
 		check(await supabase.from('vault_passkeys').delete().eq('user_id', this.userId));
 		check(await supabase.from('vault').delete().eq('user_id', this.userId)); // takes wrapped_previous with it
 		await cache.drop(this.userId);

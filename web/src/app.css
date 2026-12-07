@@ -38,6 +38,7 @@
 	--line: #262a31;
 	--line-strong: #343943;
 	--control-line: #343943;
+	--scroll-thumb: #636974; /* line-strong's grey, light enough for 3:1 on page, panels and raised (WCAG 1.4.11) */
 	--text: #e8eaed;
 	--muted: #8b919a;
 	--faint: #80868f; /* tertiary text: still ≥4.5:1 on panels */
@@ -68,6 +69,7 @@
 	--line: #d3d8df;
 	--line-strong: #b9c0ca; /* dividers, hatching, empty chart tracks */
 	--control-line: #8a919c; /* edges of buttons and fields: ~3:1 on white (WCAG 1.4.11) */
+	--scroll-thumb: #7b828d; /* 3:1 or more on white, the page and raised */
 	--text: #0f1114;
 	--muted: #505762;
 	--faint: #5f6670; /* tertiary text: ≥4.5:1 on the page background and on hover */
@@ -92,11 +94,43 @@
 :root {
 	--hatch-danger: repeating-linear-gradient(135deg, var(--danger) 0 2px, transparent 2px 6px);
 	--hatch-faint: repeating-linear-gradient(135deg, var(--line-strong) 0 1.5px, transparent 1.5px 6px);
-	scrollbar-color: var(--line-strong) transparent;
-	scrollbar-width: thin;
+}
+
+/* Scrollbars: a graphite pill with no arrow buttons. Chrome and Edge only take the ::-webkit-scrollbar rules
+   where scrollbar-color and scrollbar-width are unset, and both are inherited, so they are set for Firefox
+   alone. Forced colours keep the system scrollbar. */
+@supports not selector(::-webkit-scrollbar) {
+	:root {
+		scrollbar-color: var(--scroll-thumb) transparent;
+		scrollbar-width: thin;
+	}
+}
+@media (forced-colors: none) {
+	::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
+	::-webkit-scrollbar-button {
+		display: none;
+	}
+	::-webkit-scrollbar-track,
+	::-webkit-scrollbar-corner {
+		background: transparent;
+	}
+	::-webkit-scrollbar-thumb {
+		background: var(--scroll-thumb);
+		border: 2px solid transparent;
+		background-clip: padding-box;
+		border-radius: 999px;
+		min-height: 32px;
+		min-width: 32px;
+	}
 }
 
 html {
+	/* The scrollbar's track is always there: pages that scroll and pages that don't would otherwise differ in width, and a tab
+	   change shifted everything sideways as the bar came and went. (scrollbar-gutter: stable does not reserve it for the page itself.) */
+	overflow-y: scroll;
 	-webkit-text-size-adjust: 100%;
 	-webkit-tap-highlight-color: transparent;
 	background: var(--bg);
@@ -356,24 +390,12 @@ input[type='date'].input:invalid::-webkit-datetime-edit {
 	color: var(--muted);
 }
 
-/* Page transitions (see the (app) layout) and the theme's circular reveal. */
-@keyframes page-out {
-	to {
-		opacity: 0;
-		transform: translateY(-4px);
-	}
-}
+/* A page fading in (see the (app) layout) and the theme's circular reveal. */
 @keyframes page-in {
 	from {
 		opacity: 0;
-		transform: translateY(6px);
+		transform: translateY(-6px);
 	}
-}
-::view-transition-old(page) {
-	animation: page-out 0.14s ease-in both;
-}
-::view-transition-new(page) {
-	animation: page-in 0.32s var(--ease-out-expo) both;
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -403,4 +425,48 @@ input[type='date'].input:invalid::-webkit-datetime-edit {
 		animation-iteration-count: 1 !important;
 		transition-duration: 0.01ms !important;
 	}
+}
+
+/* The message under a field that was refused (validity.ts): Tooltip.svelte's surface and notch, with a danger icon. */
+.field-problem {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	max-width: min(320px, calc(100vw - 16px));
+	padding: 8px 12px 8px 10px;
+	border: 1px solid var(--line-strong);
+	border-radius: 8px;
+	background: var(--raised);
+	color: var(--text);
+	box-shadow: var(--shadow-pop);
+	font-size: 12.5px;
+	line-height: 1.4;
+	overflow: visible;
+}
+.field-problem svg {
+	flex: none;
+	margin-top: 1px;
+	color: var(--danger);
+}
+.field-problem::after {
+	content: '';
+	position: absolute;
+	left: var(--nx, 16px);
+	top: -5px;
+	width: 8px;
+	height: 8px;
+	background: var(--raised);
+	border: solid var(--line-strong);
+	border-width: 1px 0 0 1px;
+	transform: rotate(45deg);
+}
+.field-problem:not(:popover-open) {
+	display: none;
+}
+input[aria-invalid='true'],
+select[aria-invalid='true'] {
+	border-color: var(--danger);
 }

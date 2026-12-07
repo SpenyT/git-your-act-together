@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_IDS, COLUMNS, GAP, ROW, UNIT, defaults, move, nudge, remove, resize, resolveLayout, restore, reset, rowSpan, shape, visible, type Device, type Slot } from './cards.js';
+import { CARD_IDS, COLUMNS, GAP, ROW, UNIT, defaults, move, nudge, remove, resize, resolveLayout, restore, reset, rowSpan, shape, visible, type CardId, type Device, type Slot } from './cards.js';
 
 const ids = (l: Slot[]) => l.map((s) => s.id);
 
@@ -20,7 +20,14 @@ describe('the default layout', () => {
 	it('fills the 12 columns of the desktop grid exactly, in two stacks like the page always was', () => {
 		const l = defaults('desktop');
 		expect(l.find((s) => s.id === 'commit')!.w + l.find((s) => s.id === 'log')!.w).toBe(12);
-		expect(l.find((s) => s.id === 'today')!.w + l.find((s) => s.id === 'week')!.w).toBe(12);
+		expect(l.find((s) => s.id === 'today')!.w + l.find((s) => s.id === 'track')!.w).toBe(12);
+	});
+	it('is two stacks of equal height that fit one screen (12 rows), so dense packing leaves no hole', () => {
+		const l = visible(defaults('desktop'));
+		const h = (ids: CardId[]) => ids.reduce((n, id) => n + l.find((s) => s.id === id)!.h, 0);
+		expect(h(['commit', 'next', 'today'])).toBe(12);
+		expect(h(['log', 'due', 'track'])).toBe(12);
+		expect(l.map((s) => s.id).sort()).toEqual(['commit', 'due', 'log', 'next', 'today', 'track']);
 	});
 	it('is two columns wide on a phone', () => {
 		for (const s of defaults('phone')) expect(s.w).toBeLessThanOrEqual(2);
@@ -88,6 +95,14 @@ describe('changing a layout', () => {
 		expect(l.at(-1)).toMatchObject({ id: 'year', ...shape('year', 'desktop').def });
 		expect(l.at(-1)!.off).toBeFalsy();
 	});
+	it('the default page is short: the alert, the next things to do and the plan; the extras start off', () => {
+		for (const device of ['desktop', 'phone'] as Device[]) {
+			const on = visible(defaults(device)).map((s) => s.id);
+			expect(on).toEqual(expect.arrayContaining(['commit', 'next', 'today', 'track']));
+			for (const extra of ['ring', 'streak', 'timer', 'week', 'projects', 'load', 'year'] as const) expect(on).not.toContain(extra);
+		}
+	});
+
 	it('reset is the default', () => {
 		expect(reset('phone')).toEqual(defaults('phone'));
 	});

@@ -55,7 +55,7 @@
 	});
 
 	const chosen = $derived(rows.filter((r) => r.include));
-	const known = $derived(new Set(data.courses.map((c) => norm(c.code))));
+	const known = $derived(new Set(data.projects.map((c) => norm(c.code))));
 	const missing = $derived([...new Map(chosen.filter((r) => !known.has(norm(r.code))).map((r) => [norm(r.code), r])).values()]);
 	const rangeOk = $derived(!!from && !!to && from <= to && daysBetween(from, to) <= 366);
 	const byDate = $derived(rangeOk ? scheduleBusy(chosen, from, to) : {});
@@ -64,7 +64,7 @@
 
 	function save() {
 		const add = missing.filter((r) => !skipCodes.includes(norm(r.code))).map((r) => ({ code: r.code, name: r.name ?? r.code }));
-		if (add.length) void data.addCourses(add);
+		if (add.length) void data.addProjects(add);
 		const same = data.calendars.find((c) => !c.url && !c.url_sealed && (c.name === NAME || LEGACY_NAMES.includes(c.name))); // re-import replaces
 		void data.saveCalendar({ name: NAME, url_sealed: null }, byDate, same?.id);
 		notify((same ? m.sched_updated : m.sched_imported)({ days: m.days_count({ count: days }) }));
@@ -108,7 +108,7 @@
 				</div>
 				{#if missing.length}
 					<fieldset class="new">
-						<legend>{m.sched_add_courses()}</legend>
+						<legend>{m.sched_add_projects()}</legend>
 						{#each missing as r (r.code)}
 							<label>
 								<input

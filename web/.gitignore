@@ -30,3 +30,6 @@ src/lib/engine/pkg
 test-results
 playwright-report
 blob-report
+
+# perf benchmark: seeded account and results (scripts/perf)
+.perf/

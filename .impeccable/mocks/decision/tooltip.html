@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tooltip: variants</title>
+<style>
+	:root { --bg:#0b0c0e; --surface:#131519; --raised:#1b1e23; --hover:#1f2329; --line:#262a31; --line-strong:#343943; --text:#e8eaed; --muted:#8b919a; --faint:#80868f; --accent:#c8f65d; --on-accent:#0b0c0e; --ok:#3dd68c; --warn:#f5b54a; --danger:#ff6b6b; --pop:0 18px 48px rgb(0 0 0/.55),0 2px 6px rgb(0 0 0/.4); }
+	* { box-sizing:border-box; }
+	body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 Geist, ui-sans-serif, system-ui, sans-serif; }
+	header { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:14px 24px; background:#0b0c0eee; border-bottom:1px solid var(--line); }
+	h1 { margin:0; font-size:16px; font-weight:600; }
+	.tabs { display:flex; gap:2px; padding:3px; border:1px solid var(--line); border-radius:9px; }
+	.tabs button { font:inherit; color:var(--muted); background:none; border:0; border-radius:7px; padding:5px 12px; cursor:pointer; }
+	.tabs button[aria-pressed=true] { background:var(--raised); color:var(--text); }
+	.hint { color:var(--faint); font-size:13px; margin-left:auto; }
+	button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+	main { padding:20px 24px 60px; display:grid; grid-template-columns:1fr; gap:16px; max-width:1180px; margin:0 auto; }
+	h2.grp { margin:10px 0 0; font-size:13px; font-weight:600; color:var(--muted); }
+	.card { border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden; }
+	.stage { padding:22px 20px 18px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:26px 18px; align-items:end; }
+	.slot { display:flex; flex-direction:column; align-items:flex-start; gap:8px; min-width:0; }
+	.slot > small { color:var(--faint); font-size:11px; order:3; }
+	.meta { display:flex; gap:12px; align-items:flex-start; padding:12px 16px; border-top:1px solid var(--line); }
+	.meta div { flex:1; } .meta b { font-weight:600; } .meta small { color:var(--faint); margin-left:6px; font-size:12px; }
+	.meta p { margin:3px 0 0; color:var(--muted); font-size:13px; }
+	.save { font:inherit; font-size:13px; font-weight:600; border-radius:8px; padding:6px 12px; cursor:pointer; border:1px solid var(--line-strong); background:none; color:var(--text); }
+	.saved .save { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+	.empty { color:var(--faint); text-align:center; padding:80px 0; }
+	.reroll { font:inherit; font-size:13px; font-weight:600; border-radius:8px; padding:6px 12px; cursor:pointer; border:1px solid var(--line-strong); background:none; color:var(--text); }
+
+	/* triggers: the board's own atoms */
+	.dots { display:inline-flex; gap:3px; padding:6px; margin:-6px; } .dots i { width:6px; height:6px; border-radius:50%; background:var(--line-strong); } .dots i.on { background:var(--muted); }
+	.ptag { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); } .ptag i { width:8px; height:8px; border-radius:2px; background:var(--c); }
+	.lb { padding:0 7px; border:1px solid var(--line); border-radius:999px; font-size:11px; line-height:16px; color:var(--muted); display:inline-flex; gap:5px; align-items:center; } .lb i { width:6px; height:6px; border-radius:50%; background:var(--c); }
+	.wait { display:inline-flex; align-items:center; gap:5px; color:var(--warn); font-size:12px; }
+	.num { font-variant-numeric:tabular-nums; }
+
+	/* ---- the tooltip (base) ---- */
+	.tip { position:relative; max-width:280px; padding:8px 10px; border:1px solid var(--line-strong); border-radius:8px; background:var(--raised); box-shadow:var(--pop); color:var(--text); font-size:12.5px; line-height:1.4; }
+	.tip .h { display:flex; align-items:center; gap:7px; font-weight:600; }
+	.tip .sub { color:var(--muted); margin-top:2px; }
+	.tip .big { display:inline-flex; gap:5px; } .tip .big i { width:10px; height:10px; border-radius:50%; background:var(--line-strong); } .tip .big i.on { background:var(--text); }
+	.tip ul { margin:4px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:3px; color:var(--muted); }
+	.tip li { display:flex; gap:6px; align-items:center; } .tip li i { width:7px; height:7px; border-radius:2px; background:var(--c); flex:none; }
+	kbd { font:inherit; font-size:11px; padding:0 5px; border:1px solid var(--line-strong); border-radius:4px; color:var(--muted); background:var(--bg); }
+	.swatch { width:8px; height:8px; border-radius:2px; background:var(--c); flex:none; }
+
+	/* A2 arrow */
+	.arrow::after { content:''; position:absolute; left:14px; bottom:-5px; width:8px; height:8px; background:var(--raised); border:solid var(--line-strong); border-width:0 1px 1px 0; transform:rotate(45deg); }
+	/* A3 ruled header */
+	.ruled { padding:0; overflow:hidden; } .ruled .hd { padding:6px 10px; border-bottom:1px solid var(--line); font-size:11px; color:var(--faint); text-transform:none; letter-spacing:0; } .ruled .bd { padding:8px 10px; }
+	/* A4 inverted */
+	.inv { background:var(--text); color:var(--bg); border-color:var(--text); } .inv .sub, .inv ul { color:#3a3f47; } .inv .big i { background:#c3c7cd; } .inv .big i.on { background:var(--bg); } .inv kbd { background:#d3d6db; border-color:#aeb3ba; color:#2b2f36; }
+	/* A5 compact */
+	.compact { padding:4px 8px; font-size:12px; border-radius:6px; }
+	/* A6 edge */
+	.edge { border-left:3px solid var(--c, var(--line-strong)); border-radius:4px 8px 8px 4px; }
+</style>
+</head>
+<body>
+<header>
+	<h1>Tooltip: variants</h1>
+	<div class="tabs" role="tablist"><button data-view="all" aria-pressed="true">Variants</button><button data-view="saved" aria-pressed="false">Saved <span id="count"></span></button></div>
+	<button class="reroll" id="reroll">Reroll (adds a round)</button>
+	<span class="hint">Every variant shows the four tips the board needs. Save keeps a copy under Saved.</span>
+</header>
+<main id="grid"></main>
+<script>
+const C = { math:'#6e8bff', phil:'#e58f5b', side:'#b58cf0' };
+const dots = (n) => `<span class="big">${[1,2,3,4,5].map((i)=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
+const LOCK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>';
+
+// the four contents, each wrapped by the variant's shell
+const BODY = {
+	plain: () => `Close <kbd>Esc</kbd>`,
+	difficulty: () => `<div class="h">${dots(4)} Hard</div><div class="sub">4 of 5 · <span class="num">2 h 30</span> estimated, <span class="num">45 min</span> logged</div>`,
+	tag: () => `<div class="h"><span class="swatch" style="--c:${C.math}"></span>MATH221/labs</div><div class="sub">Linear algebra: lab reports</div>`,
+	label: () => `<div class="h"><span class="swatch" style="--c:${C.side};border-radius:50%"></span>Needs review</div><div class="sub">Ask the TA before sending; formatting differs from the syllabus.</div>`,
+	waits: () => `<div class="h">${LOCK} Waiting on 3</div><ul><li><i style="--c:${C.phil}"></i>PHIL Essay draft</li><li><i style="--c:${C.math}"></i>MATH221 Lab 4</li><li><i style="--c:${C.side}"></i>SIDE Brief</li></ul>`
+};
+const TRIG = {
+	plain: '<button class="reroll" style="height:28px;padding:0 10px" tabindex="-1">✕</button>',
+	difficulty: '<span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>',
+	tag: `<span class="ptag" style="--c:${C.math}"><i></i>MATH221/labs</span>`,
+	label: `<span class="lb" style="--c:${C.side}"><i></i>Needs review</span>`,
+	waits: `<span class="wait">${LOCK}After Lab 4 <span class="num">+2</span></span>`
+};
+const KINDS = [['plain','Plain (anywhere)'],['difficulty','Difficulty (board)'],['tag','Project tag (board)'],['label','Label + note (board)']];
+const edgeOf = { tag:C.math, label:C.side, waits:C.phil, difficulty:'', plain:'' };
+
+function slot(kind, shellCls, wrap) {
+	const inner = BODY[kind]();
+	const body = wrap ? wrap(inner, kind) : inner;
+	const st = edgeOf[kind] ? ` style="--c:${edgeOf[kind]}"` : '';
+	return `<div class="slot"><div class="tip ${shellCls}"${st} role="tooltip">${body}</div>${TRIG[kind]}<small>${KINDS.find((k)=>k[0]===kind)?.[1] ?? 'Waits (board)'}</small></div>`;
+}
+function set(shellCls, wrap) { return KINDS.map((k)=>slot(k[0], shellCls, wrap)).join('') + ''; }
+const waitsRow = (shellCls, wrap) => slot('waits', shellCls, wrap);
+const stageFor = (shellCls, wrap) => set(shellCls, wrap) + waitsRow(shellCls, wrap);
+
+const HEAD = { plain:'Action', difficulty:'Difficulty', tag:'Project', label:'Label', waits:'Waiting on' };
+const ROUNDS = {
+	1: [
+		{ id:'a1', title:'A1 · Flat graphite', note:'The raised card colour, hairline, Pop elevation only on the floater. Bold first line, muted second. No arrow: placement is by distance.', html: stageFor('') },
+		{ id:'a2', title:'A2 · With a notch', note:'A1 plus a small arrow so the tip is tied to its trigger when two sit close (the dots next to the progress numbers).', html: stageFor('arrow') },
+		{ id:'a3', title:'A3 · Ruled header', note:'A small muted heading names the kind (Difficulty, Project, Label, Waiting on), then a hairline, then the content. Easier to scan, a little taller.', html: stageFor('ruled', (inner, k) => `<div class="hd">${HEAD[k]}</div><div class="bd">${inner}</div>`) },
+		{ id:'a4', title:'A4 · Inverted', note:'Light tip on the dark app: unmissable and the strongest contrast, but it breaks Graphite + Signal\'s "everything is graphite" calm.', html: stageFor('inv') },
+		{ id:'a5', title:'A5 · Compact', note:'Tight padding, smaller radius. Best for the plain action tips (many icon buttons). The rich ones lose some breathing room.', html: stageFor('compact') },
+		{ id:'a6', title:'A6 · Colour edge', note:'A 3px left edge in the project or label colour, matching the card stripe. The code is still written out, so colour is never the only signal.', html: stageFor('edge') }
+	]
+};
+let round = 1;
+const V = () => Object.entries(ROUNDS).flatMap(([r, vs]) => vs.map((v) => ({ ...v, round: +r })));
+
+const KEY = 'tooltip-saved';
+let saved; try { saved = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { saved = new Set(); }
+let view = 'all';
+const grid = document.getElementById('grid');
+function render() {
+	document.getElementById('count').textContent = saved.size ? `(${saved.size})` : '';
+	document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+	const list = V().filter((v) => view === 'all' || saved.has(v.id));
+	grid.innerHTML = list.length ? '' : '<p class="empty">Nothing saved yet. Hit Save on any variant under Variants.</p>';
+	let last = '';
+	for (const v of list) {
+		const grp = `Round ${v.round}`;
+		if (view === 'all' && grp !== last) { grid.insertAdjacentHTML('beforeend', `<h2 class="grp">${grp}</h2>`); last = grp; }
+		const el = document.createElement('div');
+		el.className = 'card' + (saved.has(v.id) ? ' saved' : '');
+		el.innerHTML = `<div class="stage">${v.html}</div><div class="meta"><div><b>${v.title}</b><small>Round ${v.round}</small><p>${v.note}</p></div><button class="save" aria-pressed="${saved.has(v.id)}">${saved.has(v.id) ? 'Saved' : 'Save'}</button></div>`;
+		el.querySelector('.save').onclick = () => { saved.has(v.id) ? saved.delete(v.id) : saved.add(v.id); try { localStorage.setItem(KEY, JSON.stringify([...saved])); } catch {} render(); };
+		grid.append(el);
+	}
+}
+// Reroll adds a round after the existing ones; nothing is removed.
+function addRound(n) {
+	const tweaks = [
+		['Dense + notch', 'arrow compact', null], ['Ruled + colour edge', 'ruled edge', (inner, k) => `<div class="hd">${HEAD[k]}</div><div class="bd">${inner}</div>`], ['Flat, wider radius', 'edge', null]
+	];
+	ROUNDS[n] = tweaks.map(([t, cls, wrap], i) => ({ id:`r${n}-${i}`, title:`R${n}.${i + 1} · ${t}`, note:'A mix of earlier ideas. Add your own notes in the thread.', html: stageFor(cls, wrap) }));
+}
+document.getElementById('reroll').onclick = () => { round += 1; addRound(round); try { localStorage.setItem(KEY + '-rounds', String(round)); } catch {} render(); };
+try { const n = Number(localStorage.getItem(KEY + '-rounds') || 1); for (let r = 2; r <= n; r++) { round = r; addRound(r); } } catch {}
+document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { view = b.dataset.view; render(); }));
+render();
+</script>
+</body>
+</html>

@@ -191,7 +191,7 @@ test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {
 
 	const reply = `Here you go!\n\`\`\`json\n${JSON.stringify({
 		version: 1,
-		courses: [
+		projects: [
 			{
 				code: 'CHEM 121',
 				name: 'General Chemistry',
@@ -206,9 +206,9 @@ test('a pasted AI reply imports into the plan', async ({ signedIn: page }) => {
 	await page.getByPlaceholder("Paste the AI's reply here…").fill(reply);
 
 	await expect(page.locator('#reply-status')).toHaveText(/Found 2 items; 1 couldn't be read/);
-	await expect(page.getByText('New course', { exact: true })).toBeVisible();
+	await expect(page.getByText('New project', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Add 2 items to plan' }).click();
-	await expect(page.getByRole('heading', { name: /Added 2 items from 1 course/ })).toBeVisible();
+	await expect(page.getByRole('heading', { name: /Added 2 items from 1 project/ })).toBeVisible();
 
 	await page.getByRole('link', { name: 'See today' }).click();
 	const deadlines = page.getByRole('region', { name: 'Deadlines' });
@@ -263,7 +263,7 @@ test('a focus run on the study timer logs itself when it ends, and survives a re
 	await expect(page.getByRole('list', { name: 'Done today' }).getByText('Problem set 3')).toBeVisible();
 });
 
-test('a class schedule pasted from an AI becomes busy time and adds its courses', async ({ signedIn: page }) => {
+test('a class schedule pasted from an AI becomes busy time and adds its projects', async ({ signedIn: page }) => {
 	await page.getByRole('link', { name: 'Settings' }).first().click();
 	await page.getByText('Import a schedule from a screenshot').click();
 	const reply = JSON.stringify({
@@ -284,6 +284,7 @@ test('a class schedule pasted from an AI becomes busy time and adds its courses'
 	await page.getByRole('button', { name: 'Save schedule' }).click();
 	await expect(page.locator('#set-cal').getByText('Schedule', { exact: true })).toBeVisible();
 	await expect(page.getByText('8 busy days')).toBeVisible();
+	await page.goto('/organize/projects'); // the projects list lives under Organize
 	await expect(page.getByRole('button', { name: 'Delete SOEN 384' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Delete ENGR 371' })).toBeVisible();
 });
@@ -316,7 +317,7 @@ test('Settings → Your data downloads everything, without account ids or calend
 	expect(download.suggestedFilename()).toMatch(/^git-your-act-together-data-\d{4}-\d{2}-\d{2}\.json$/);
 	const file = JSON.parse(readFileSync((await download.path())!, 'utf8'));
 	expect(file.data.items.map((i: { title: string }) => i.title)).toContain('Lab 1: Linked lists');
-	expect(file.data.courses.map((c: { code: string }) => c.code)).toContain('CHEM 121');
+	expect(file.data.projects.map((c: { code: string }) => c.code)).toContain('CHEM 121');
 	expect(JSON.stringify(file)).not.toContain('"user_id"');
 });
 
@@ -326,8 +327,8 @@ test('security.txt is published, as plain text, with a contact', async ({ reques
 	expect(await res.text()).toMatch(/^Contact: mailto:/m);
 });
 
-// A long title used to print over its course tag in the day panel (the tag shrank and overflowed).
-test('long deadline names wrap in the calendar panel without covering the course tag', async ({ signedIn: page }) => {
+// A long title used to print over its project tag in the day panel (the tag shrank and overflowed).
+test('long deadline names wrap in the calendar panel without covering the project tag', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	const line = page.getByRole('combobox', { name: /Commit a deadline/ });
 	await line.fill(`"Ch. 8.1-8.3, 8.5, 8.7: Confidence intervals (mean, variance, std dev), tolerance and prediction intervals" exam ${dayFromToday(3)}`);

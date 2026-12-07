@@ -6,13 +6,16 @@
 	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
 	import { typing } from '#lib/shortcuts.js';
+	import { escapeTip } from '#lib/tooltip.js';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 	import { addDays } from '#lib/date.js';
-	import { blockers, canWaitOn, comparator, DEFAULT_DRAFT, matches, SORTS, type Draft, type Sort } from '#lib/board.js';
+	import { canWaitOn, comparator, DEFAULT_DRAFT, groupByProject, matches, SORTS, take, type Group, type Draft, type Sort } from '#lib/board.js';
 	import type { Row } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
-	import CourseTag from '#lib/components/CourseTag.svelte';
+	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import ProjectCard from '#lib/components/ProjectCard.svelte';
 	import TicketCard from '#lib/components/TicketCard.svelte';
 	import TicketPanel, { STATUSES } from '#lib/components/TicketPanel.svelte';
 	import { fly } from 'svelte/transition';
@@ -33,22 +36,91 @@
 	const SORT_LABEL: Record<Sort, () => string> = {
 		priority: m.board_sort_priority,
 		due: m.board_sort_due,
-		course: m.board_sort_course,
+		project: m.board_sort_project,
 		difficulty: m.board_sort_difficulty,
 		estimate: m.board_sort_estimate,
 		added: m.board_sort_added
 	};
 	const sortOptions = SORTS.map((s) => ({ value: s, label: SORT_LABEL[s]() }));
-	const cmp = $derived(comparator(board.sort, (id) => data.courseById.get(id)?.code ?? ''));
+	const cmp = $derived(comparator(board.sort, (id) => data.projectById.get(id)?.code ?? ''));
 
+	// The board opens in three short tasks: its frame and column heads, then the columns worked out (every ticket
+	// filtered and sorted) with the top of each, then a screenful. All of it in the page's first task was a freeze.
+	let settled = $state(false);
+	$effect(() => {
+		const r = requestAnimationFrame(() => setTimeout(() => (settled = true)));
+		return () => cancelAnimationFrame(r);
+	});
+	let drawn = $state(false);
+	$effect(() => {
+		if (!settled || drawn) return;
+		const t = setTimeout(() => (drawn = true));
+		return () => clearTimeout(t);
+	});
 	/** Subtasks live inside their parent; the board lists the parents. */
-	const shown = $derived(data.tickets.filter((t) => !t.parent_id && filters.visible(t.course_id) && matches(t, query)));
+	const shown = $derived((settled ? data.tickets : []).filter((t) => !t.parent_id && filters.visible(t.project_id) && matches(t, query)));
 	const planner = $derived(shown.filter((t) => !!t.due_at).sort(cmp));
 	const waiting = $derived(shown.filter((t) => !t.due_at).sort(cmp));
 	const cols = $derived(STATUSES.map((s) => ({ s, all: planner.filter((t) => t.status === s) })));
+	/** A project that holds no other project is shown as one card holding its items. */
+	const isLeaf = (id: string) => !data.parentProjects.has(id);
 	/** The cards as j and k walk them. ponytail: in lanes the walk is by column, not lane by lane. */
 	const walk = (ci: number) => (backlog ? waiting : (cols[ci]?.all ?? []));
-	const lanes = $derived(data.courses.filter((c) => !c.archived && filters.visible(c.id) && planner.some((t) => t.course_id === c.id)));
+	/**
+	 * Every column shows the same number of cards, and more arrive as the board scrolls near its end:
+	 * rendering every card at once froze a busy board.
+	 */
+	const FIRST = 12; // a tall screenful
+	const STEP = 12;
+	let more = $state<number | null>(null);
+	// a new filter, sort or search starts the columns short again
+	$effect(() => {
+		void [query, filters.ids.join(), board.sort, backlog, board.lanes];
+		more = null;
+	});
+	const limit = $derived(more ?? (drawn ? FIRST : 4));
+	/** The cards a column shows: as many as every other column, and always as far as the selected card. */
+	const cut = (groups: Group<Ticket>[]) => take(groups, limit, (t) => t.id === sel);
+	const backlogCut = $derived(cut(waiting.map((item) => ({ item }))));
+	// a lane per top-level project, with what is in its sub-projects too
+	const roots = $derived(new Set(planner.map((t) => data.rootOf(t.project_id))));
+	const lanes = $derived(
+		data.projects
+			.filter((c) => !c.parent_id && !c.archived && filters.visible(c.id) && roots.has(c.id))
+			.map((c) => ({ c, cells: cols.map((col) => col.all.filter((t) => data.rootOf(t.project_id) === c.id)) }))
+	);
+	// near the end of what scrolls (the columns on a wide screen, else the page), the next cards come in;
+	// a new observer per step fires at once while the end is still in reach, so a tall screen fills itself
+	let sentinel = $state<HTMLElement>();
+	$effect(() => {
+		void limit;
+		if (!sentinel) return;
+		const root = wide ? sentinel.parentElement : null;
+		const seen = new IntersectionObserver((e) => e[0].isIntersecting && (more = limit + STEP), { root, rootMargin: '800px 0px' });
+		seen.observe(sentinel);
+		return () => seen.disconnect();
+	});
+	// The scrollbar's thumb is sized by what is built, so it would shrink with every batch. The room the cards still to come
+	// will take is held under the columns instead, guessed from the cards already built: the thumb starts near its final size.
+	// That space is what the observer watches: while any of it is near the screen (a jump to the end of the bar), cards keep coming.
+	let reserve = $state(0);
+	$effect(() => {
+		void limit;
+		const bar = sentinel;
+		const host = bar?.parentElement;
+		const first = backlog ? host?.firstElementChild : host?.querySelector('.zone');
+		if (!bar || !first || board.lanes) return void (reserve = 0);
+		const built = bar.getBoundingClientRect().top - first.getBoundingClientRect().top - 8; // 8: the grid's gap
+		const left = backlog ? waiting.length - limit : Math.max(0, ...cols.map((c) => c.all.length - limit));
+		reserve = Math.round((built / limit) * left);
+	});
+	/** The cards left out below the line, everywhere on the page. */
+	const hidden = $derived.by(() => {
+		const over = (list: unknown[]) => Math.max(0, list.length - limit);
+		if (backlog) return backlogCut.hidden;
+		if (board.lanes) return lanes.reduce((n, l) => n + l.cells.reduce((k, c) => k + over(c), 0), 0);
+		return cols.reduce((n, c) => n + over(c.all), 0);
+	});
 
 	// ---- Selection, the draft and the panel ----------------------------------------------------
 	let sel = $state<string | null>(null);
@@ -72,10 +144,10 @@
 		if (!open) picking = false;
 	});
 
-	/** A blank ticket: HEAD's course, and on My board a week out (a ticket needs a date to be on it). */
+	/** A blank ticket: HEAD's project, and on My board a week out (a ticket needs a date to be on it). */
 	function blank(status: Status = 'todo'): Draft {
-		const course = ui.head.course && data.courseById.has(ui.head.course) ? ui.head.course : '';
-		return { ...DEFAULT_DRAFT, after: [], course, status, due: backlog ? '' : addDays(data.today, 7) };
+		const project = ui.head.project && data.projectById.has(ui.head.project) ? ui.head.project : '';
+		return { ...DEFAULT_DRAFT, after: [], project, status, due: backlog ? '' : addDays(data.today, 7) };
 	}
 	const select = (id: string | null, due = false) => ((sel = id), (draft = null), (focusDue = due), (picking = false));
 	function startDraft(s: Status = 'todo') {
@@ -103,20 +175,16 @@
 	function change(id: string, patch: Record<string, unknown>) {
 		const t = data.ticketById.get(id);
 		if (!t) return;
-		const before: Record<string, unknown> = {};
-		const keys = new Set([...Object.keys(patch), ...('status' in patch ? ['done_at'] : [])]);
-		for (const k of keys) before[k] = t[k as keyof Ticket];
-		const after: Record<string, unknown> = { ...patch };
-		if ('status' in patch) after.done_at = patch.status === 'done' ? (t.done_at ?? new Date().toISOString()) : null;
 		const what = 'status' in patch ? m.ticket_moved({ title: t.title, status: label(patch.status as Status) }) : t.title;
-		void data.updateItem(id, after as Partial<Ticket>);
-		act(what, { undo: () => data.updateItem(id, before as Partial<Ticket>), redo: () => data.updateItem(id, after as Partial<Ticket>) });
+		let undo = data.changeItem(id, patch as Partial<Ticket>);
+		act(what, { undo: () => undo(), redo: () => (undo = data.changeItem(id, patch as Partial<Ticket>)) });
 	}
 
-	// ---- Clicking a card: open it, fill the draft's course, or pick it for After ------------------
-	const canPick = (t: Ticket) => canWaitOn(t, sel, data.tickets, data.deps);
+	// ---- Clicking a card: open it, fill the draft's project, or pick it for After ------------------
+	const refused = $derived(sel ? data.ws.notWaitable(sel) : null);
+	const canPick = (t: Ticket) => canWaitOn(t, refused);
 	/** What After holds right now, for the ticket or the draft being edited. */
-	const picked = $derived(sel ? data.deps.filter((d) => d.item_id === sel).map((d) => d.depends_on) : (draft?.after ?? []));
+	const picked = $derived(sel ? data.waitsOf(sel) : (draft?.after ?? []));
 	function clickCard(t: Ticket) {
 		if (picking) {
 			if (!canPick(t)) return;
@@ -127,10 +195,10 @@
 	}
 	/** Clicking a column while a draft is open starts it there. */
 	function clickColumn(e: MouseEvent, s: Status) {
-		if (draft && !(e.target as Element).closest('.tk, .add')) draft.status = s;
+		if (draft && !(e.target as Element).closest('.tk, .add, .pc')) draft.status = s;
 	}
 	/** Tickets outlined: what is picked while picking, else what the hovered ticket waits on. */
-	const ring = $derived(new Set(picking ? picked : hover ? blockers(hover, data.deps, data.ticketById) : []));
+	const ring = $derived(new Set(picking ? picked : hover ? data.ws.blockers(hover) : []));
 
 	// ---- Dragging (My board: across columns sets the status) ----------------------------------------
 	let drag = $state<string | null>(null);
@@ -149,9 +217,12 @@
 	let goUntil = 0;
 	let prioUntil = 0;
 	function onkeydown(e: KeyboardEvent) {
+		if (escapeTip(e)) return; // Esc belongs to an open tooltip first
 		if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
 		const key = e.key.toLowerCase();
 		const t = e.target as Element;
+		// the keys inside an open menu are the menu's (arrows walk it, letters jump, Esc closes it)
+		if (t.closest?.('[role="listbox"]')) return;
 		if (typing(t) || t.closest?.('dialog')) {
 			// Escape leaves a field and then closes the panel (the field has saved on blur)
 			if (e.key === 'Escape' && t.closest?.('.panel')) (t as HTMLElement).blur();
@@ -205,36 +276,37 @@
 	<header class="page-head">
 		<div>
 			<h1>{m.nav_board()}</h1>
-			<p class="sub num">{backlog ? m.board_sub_backlog({ count: waiting.length }) : m.board_sub({ count: planner.length })}</p>
+			<p class="sub num" style:visibility={settled ? null : "hidden"}>{backlog ? m.board_sub_backlog({ count: waiting.length }) : m.board_sub({ count: planner.length })}</p>
 		</div>
-		<button class="pin" class:on={board.pinned} aria-pressed={board.pinned} title={m.board_pin()} aria-label={m.board_pin()} onclick={() => (saveBoard({ pinned: !board.pinned }), board.pinned || close())}><Icon name="panel-right" size={16} /></button>
+		<Tooltip text={m.board_pin()}><button class="pin" class:on={board.pinned} aria-pressed={board.pinned} aria-label={m.board_pin()} onclick={() => (saveBoard({ pinned: !board.pinned }), board.pinned || close())}><Icon name="panel-right" size={16} /></button></Tooltip>
 	</header>
 
 	<FilterChips />
 
 	<div class="bar">
-		<label class="find" title={`${m.board_filter()} (/)`}>
+		<Tooltip text={m.board_filter()} shortcut="/"><label class="find">
 			<Icon name="search" size={14} />
 			<input bind:this={queryInput} bind:value={query} name="q" type="search" placeholder={m.board_filter()} aria-label={m.board_filter()} maxlength="80" />
-		</label>
-		<div class="sort" title={m.board_sort()}>
+		</label></Tooltip>
+		<div class="sort">
 			<Select ariaLabel={m.board_sort()} value={board.sort} options={sortOptions} onchange={(v) => saveBoard({ sort: v })} maxVisible={6} />
 		</div>
 		<div class="seg" role="group" aria-label={m.board_density()}>
-			<button class:on={!board.detailed} aria-pressed={!board.detailed} title={`${m.board_simple_tip()} (V)`} onclick={() => saveBoard({ detailed: false })}>{m.board_simple()}</button>
-			<button class:on={board.detailed} aria-pressed={board.detailed} title={`${m.board_detailed_tip()} (V)`} onclick={() => saveBoard({ detailed: true })}>{m.board_detailed()}</button>
+			<Tooltip text={m.board_simple_tip()} shortcut="V"><button class:on={!board.detailed} aria-pressed={!board.detailed} onclick={() => saveBoard({ detailed: false })}>{m.board_simple()}</button></Tooltip>
+			<Tooltip text={m.board_detailed_tip()} shortcut="V"><button class:on={board.detailed} aria-pressed={board.detailed} onclick={() => saveBoard({ detailed: true })}>{m.board_detailed()}</button></Tooltip>
 		</div>
 		{#if !backlog}
-			<button class="toggle" class:on={board.lanes} aria-pressed={board.lanes} title={m.board_lanes_tip()} onclick={() => saveBoard({ lanes: !board.lanes })}>{m.board_lanes()}</button>
+			<Tooltip text={m.board_lanes_tip()}><button class="toggle" class:on={board.lanes} aria-pressed={board.lanes} onclick={() => saveBoard({ lanes: !board.lanes })}>{m.board_lanes()}</button></Tooltip>
 		{/if}
 		<span class="sp"></span>
-		<button class="btn btn-primary" title={`${m.board_new()} (C)`} onclick={() => startDraft()}><Icon name="plus" size={16} />{m.board_new()} <kbd>C</kbd></button>
+		<button class="btn btn-primary" onclick={() => startDraft()}><Icon name="plus" size={16} />{m.board_new()} <kbd>C</kbd></button>
 	</div>
 
-	{#snippet card(t: Ticket)}
+	{#snippet card(t: Ticket, bare = false)}
 		<TicketCard
 			{t}
-			detailed={board.detailed}
+			{bare}
+			detailed={board.detailed || sel === t.id}
 			sel={sel === t.id}
 			dim={picking && !canPick(t)}
 			ring={ring.has(t.id)}
@@ -251,7 +323,12 @@
 		/>
 	{/snippet}
 
+	{#snippet showMore()}
+		{#if hidden}<div class="more-bar" style:height={reserve ? reserve + 'px' : null} bind:this={sentinel} aria-hidden="true"></div>{/if}
+	{/snippet}
+
 	{#snippet zone(s: Status, list: Ticket[])}
+		{@const shown = cut(groupByProject(list, isLeaf))}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div
 			class="zone"
@@ -265,7 +342,11 @@
 			ondragleave={(e) => !(e.currentTarget as Element).contains(e.relatedTarget as Node) && (over = null)}
 			ondrop={(e) => drop(e, s)}
 		>
-			{#each list as t (t.id)}{@render card(t)}{/each}
+			{#each shown.shown as g ('project' in g ? 'p:' + g.project : g.item.id)}
+				{#if 'project' in g}
+					<ProjectCard id={g.project}>{#each g.items as t (t.id)}{@render card(t, true)}{/each}</ProjectCard>
+				{:else}{@render card(g.item)}{/if}
+			{/each}
 		</div>
 	{/snippet}
 
@@ -273,33 +354,41 @@
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 		<h2 onclick={(e) => clickColumn(e, s)}>
 			{label(s)}
-			<span class="n num" class:wip={s === 'doing' && n > WIP} title={s === 'doing' && n > WIP ? m.board_wip({ max: WIP }) : undefined}>{n}</span>
+			{#if s === 'doing' && n > WIP}
+				<!-- the red count is a focus stop so the keyboard reaches the tip that explains it -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<Tooltip text={m.board_wip({ max: WIP })}><span class="n num wip" role="img" tabindex="0" aria-label="{n}: {m.board_wip({ max: WIP })}">{n}</span></Tooltip>
+			{:else}
+				<span class="n num">{n}</span>
+			{/if}
 			<span class="sp"></span>
-			<button class="add" aria-label={m.board_new_in({ status: label(s) })} title={m.board_new_in({ status: label(s) })} onclick={() => startDraft(s)}><Icon name="plus" size={14} /></button>
+			<Tooltip text={m.board_new_in({ status: label(s) })}><button class="add" aria-label={m.board_new_in({ status: label(s) })} onclick={() => startDraft(s)}><Icon name="plus" size={14} /></button></Tooltip>
 		</h2>
 	{/snippet}
 
 	<div class="work" class:open>
 		{#if backlog}
 			<section class="backlog" aria-label={m.board_backlog()}>
-				{#each waiting as t (t.id)}{@render card(t)}{/each}
-				{#if !waiting.length}<p class="empty">{m.board_backlog_empty()}</p>{/if}
+				{#each backlogCut.shown as g ('item' in g ? g.item.id : g.project)}{#if 'item' in g}{@render card(g.item)}{/if}{/each}
+				{@render showMore()}
+				{#if settled && !waiting.length}<p class="empty">{m.board_backlog_empty()}</p>{/if}
 			</section>
 		{:else if board.lanes}
 			<div class="lanes">
 				<div class="heads">
 					{#each cols as col (col.s)}<div class="hd">{@render head(col.s, col.all.length)}</div>{/each}
 				</div>
-				{#each lanes as c (c.id)}
+				{#each lanes as { c, cells } (c.id)}
 					<section class="lane" aria-label={c.code}>
-						<h3><CourseTag course={c} name /></h3>
+						<h3><ProjectTag project={c} name /></h3>
 						<div class="cells">
-							{#each cols as col (col.s)}
-								<div class="cell" aria-label={`${c.code} · ${label(col.s)}`} role="group">{@render zone(col.s, col.all.filter((t) => t.course_id === c.id))}</div>
+							{#each cols as col, i (col.s)}
+								<div class="cell" aria-label={`${c.code} · ${label(col.s)}`} role="group">{@render zone(col.s, cells[i])}</div>
 							{/each}
 						</div>
 					</section>
 				{/each}
+				{@render showMore()}
 			</div>
 		{:else}
 			<div class="cols">
@@ -309,6 +398,7 @@
 						{@render zone(col.s, col.all)}
 					</section>
 				{/each}
+				{@render showMore()}
 			</div>
 		{/if}
 
@@ -436,8 +526,9 @@
 	}
 	.cols {
 		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: minmax(190px, 1fr);
+		/* the four statuses, and a row under them for Show more */
+		grid-template-columns: repeat(4, minmax(190px, 1fr));
+		grid-template-rows: auto auto;
 		gap: 8px;
 		overflow-x: auto;
 		min-width: 0;
@@ -492,13 +583,26 @@
 		border-radius: 10px;
 		margin: 0 4px 4px;
 	}
+	/* a card with overflow: hidden may shrink to nothing in a full column: never let it */
+	.zone > :global(*) {
+		flex-shrink: 0;
+	}
+	/* under all the columns: when it comes near, more cards come in */
+	.more-bar {
+		grid-column: 1 / -1;
+		grid-row: 2;
+		height: 1px;
+	}
+	.backlog .more-bar {
+		grid-row: auto;
+	}
 	.zone.over {
 		outline: 1.5px dashed var(--accent-text);
 		outline-offset: -2px;
 		background: var(--accent-wash);
 	}
 
-	/* swimlanes: one row per course across the four statuses */
+	/* swimlanes: one row per project across the four statuses */
 	.lanes {
 		display: flex;
 		flex-direction: column;
@@ -578,8 +682,21 @@
 		max-height: 100%;
 		border-radius: 14px;
 	}
+	/* with the sidebar in place the four columns always share the width, panel open or not: no sideways scroll
+	   (a phone keeps full-width columns to swipe through) */
+	@media (min-width: 900px) {
+		.cols,
+		.heads,
+		.cells {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+		/* the columns never need a sideways scroll here, so a frame mid-slide (the panel's padding) can't flash its bar */
+		.cols,
+		.lanes {
+			overflow-x: hidden;
+		}
+	}
 	@media (min-width: 1280px) {
-		/* (not the backlog: its grid would reflow, and the cards swell, while the padding is mid-way) */
 		.board:not(.isbacklog) {
 			transition: padding-right 0.28s var(--ease-out-expo);
 		}
@@ -602,10 +719,52 @@
 			border-radius: 0;
 			border-width: 0 0 0 1px;
 		}
-		/* the columns fill what is left of the screen below the heading and filters, so only they scroll */
+		/* the page is exactly the screen and the columns fill what the heading and filters leave: only they scroll */
+		.board {
+			height: 100dvh;
+			box-sizing: border-box;
+		}
+		/* (body: outranks the app layout's own main rule whichever stylesheet loads last) */
+		:global(body main:has(.board)) {
+			padding-bottom: 0;
+		}
 		.work {
-			height: calc(100dvh - 240px);
-			min-height: 520px;
+			flex: 1;
+			grid-template-rows: minmax(0, 1fr);
+		}
+		/* sized by their cards: a fixed least height capped the columns at the box and the cards ran out of them
+		   (stretch still makes all four as tall as the longest, and at least the box) */
+		.col {
+			min-height: auto;
+		}
+		/* a project's header sticks just under the column names (see ProjectCard) */
+		.cols {
+			--stick-as: sticky;
+			--stick: 47px;
+		}
+		.lanes {
+			--stick-as: sticky;
+			--stick: 48px;
+		}
+		/* the column names stay in view while the cards scroll under them */
+		.col h2 {
+			position: sticky;
+			top: 0;
+			z-index: 2;
+			background: var(--surface);
+			/* the column's own top edge and corners, laid over it: stuck, it still looks like the top of the column */
+			margin: -1px -1px 0;
+			border: 1px solid var(--line);
+			border-bottom: 0;
+			border-radius: 12px 12px 0 0;
+			/* the page colour in the corners the rounding leaves, so cards scrolling under never show there */
+			box-shadow: 0 -12px 0 var(--bg);
+		}
+		.heads {
+			position: sticky;
+			top: 0;
+			z-index: 2;
+			background: var(--bg);
 		}
 		.cols,
 		.lanes,

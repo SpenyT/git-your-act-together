@@ -18,10 +18,10 @@ copyFileSync(join(lib, 'vault.ts'), join(out, 'vault.ts'));
 // the Today tiles' rules (pure, no imports), so a layout set by an assistant is one the app accepts
 copyFileSync(join(lib, 'components', 'dashboard', 'cards.ts'), join(out, 'cards.ts'));
 
-// plan-input.ts: Deno needs real file extensions, and the two type-only imports point at app
+// plan-input.ts: Deno needs real file extensions, and the type-only imports point at app
 // modules that aren't copied (the function has its own row types), so they become loose aliases.
 const planInput = readFileSync(join(lib, 'state', 'plan-input.ts'), 'utf8')
-	.replace("import type { PlanInput } from '../engine/index.js';", 'export type PlanInput = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any')
+	.replace("import type { PlanInput, Snapshot } from '../engine/index.js';", 'export type PlanInput = Record<string, any>; export type Snapshot = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- loose aliases: the function has its own row types')
 	.replace("import type { Row } from '../supabase.js';", 'type Row<_T extends string> = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any')
 	.replace("'../date-core.js'", "'./date-core.ts'");
 if (planInput.includes('../')) throw new Error('plan-input.ts has an import the vendor script does not rewrite');

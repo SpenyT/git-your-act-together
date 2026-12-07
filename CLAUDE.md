@@ -34,6 +34,7 @@ Run from the worktree root. Plain `npm`/`node` work for lint, vitest and scripts
 - French copy is standard French: no Quebec forms, no anglicisms.
 - No invisible characters (BOM, zero-width, raw nbsp) in files or commit messages.
 - No `Co-Authored-By` trailer in commits.
+- Hints use `<Tooltip>` (`web/src/lib/components/Tooltip.svelte`), never a native `title=`, and never a hand-made `role="tooltip"`. The guard (`scripts/tooltip-rule.mjs`, run by `guard.mjs` in CI and the Stop hook) fails it. A file is excused only by an entry with a reason in `scripts/tooltip-allow.json`. Plan: `docs/plans/tooltip-a11y.md`.
 - Every new table needs `select private.gate('<table>')` in its migration (`mcp-gate.test.ts` fails otherwise).
 
 ## Design mockups (impeccable)

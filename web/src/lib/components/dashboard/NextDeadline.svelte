@@ -6,7 +6,7 @@
 	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { forecast } from '#lib/metrics.js';
 	import { fmtMinutes, localDate, relativeDay } from '#lib/date.js';
-	import CourseTag from '../CourseTag.svelte';
+	import ProjectTag from '../ProjectTag.svelte';
 
 	// The nearest open deadline, counting down, and whether the plan still gets it done in time.
 	// A missed deadline doesn't hold the card: the next one coming shows, with a count of what's overdue.
@@ -17,7 +17,7 @@
 		return () => clearInterval(t);
 	});
 	const late = (x: { item: { due_at: string } }) => new Date(x.item.due_at).getTime() < now;
-	const all = $derived(forecast(data.plan, data.items, data.logs, data.today).filter((x) => filters.visible(x.item.course_id)));
+	const all = $derived(forecast(data.plan, data.items, data.logs, data.today, (id) => data.isExam(id)).filter((x) => filters.visible(x.item.project_id)));
 	const overdue = $derived(all.filter(late));
 	const f = $derived(all.find((x) => !late(x)) ?? overdue[0]);
 	const isLate = $derived(!!f && late(f));
@@ -27,9 +27,9 @@
 	function markDone() {
 		if (!f) return;
 		const { id, title } = f.item;
-		const at = new Date().toISOString();
-		void data.updateItem(id, { done_at: at });
-		act(m.item_marked_done_toast({ title }), { undo: () => data.updateItem(id, { done_at: null }), redo: () => data.updateItem(id, { done_at: at }) });
+		const done = { done_at: new Date().toISOString() };
+		let undo = data.changeItem(id, done);
+		act(m.item_marked_done_toast({ title }), { undo: () => undo(), redo: () => (undo = data.changeItem(id, done)) });
 	}
 	const status = $derived(f ? { 'on-track': m.track_status_on_track, tight: m.track_status_tight, short: m.track_status_short }[f.status]() : '');
 </script>
@@ -63,8 +63,8 @@
 		<div class="what">
 			<p class="t"><button class="edit-link" onclick={() => (ui.editing = f.item.id)}>{f.item.title}</button></p>
 			<p class="m">
-				<CourseTag course={data.courseById.get(f.item.course_id)} />
-				<span>{(f.item.kind === 'exam' ? m.due_exam : m.due_due)({ when: relativeDay(localDate(f.item.due_at), data.today) })}</span>
+				<ProjectTag project={data.projectById.get(f.item.project_id)} />
+				<span>{(data.isExam(f.item.id) ? m.due_exam : m.due_due)({ when: relativeDay(localDate(f.item.due_at), data.today) })}</span>
 				{#if f.short}<span class="short">{m.track_short_by({ time: fmtMinutes(f.short) })}</span>{/if}
 			</p>
 			{#if overdue.length && !isLate}
@@ -162,5 +162,23 @@
 	.none {
 		margin: 0;
 		color: var(--muted);
+	}
+	/* a short tile (4 rows): a smaller number and tighter spacing so nothing is cut */
+	@container (max-height: 250px) {
+		.count b {
+			font-size: 32px;
+		}
+		.count b.late {
+			font-size: 20px;
+		}
+		.prog {
+			margin-top: 6px;
+		}
+		.what {
+			padding-top: 2px;
+		}
+		.t {
+			margin-top: 2px;
+		}
 	}
 </style>

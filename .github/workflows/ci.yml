@@ -180,6 +180,7 @@ jobs:
           {
             echo "VITE_SUPABASE_URL=$API_URL"
             echo "VITE_SUPABASE_ANON_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
+            echo "SUPABASE_SERVICE_ROLE_KEY=${SECRET_KEY:-$SERVICE_ROLE_KEY}"
           } > web/.env.local
       - name: End-to-end tests
         run: npm run test:e2e -- ${{ matrix.args }}

@@ -25,12 +25,15 @@ export const load = async ({ url, fetch }) => {
 	// ended this session.
 	// The planner and the passphrase hashing run in WASM; only signed-in visitors need to fetch it.
 	const ready = (async () => {
-		await initEngine(fetch);
+		// The data, the engine and the vault are fetched side by side: the data needs only the session, and is
+		// decrypted and planned once the other two are in.
+		const rows = data.fetch();
+		rows.catch(() => undefined); // unused if the vault asks first; start() reports its own failure
 		// Optional encryption: the first sign-in asks about it, and a locked account asks for its
 		// passphrase. The layout shows that screen and starts the data itself once it's answered.
-		await vault.init(session.user.id);
+		await Promise.all([initEngine(fetch), vault.init(session.user.id)]);
 		if (vault.revoked) return false;
-		if (!vault.gated) await data.start(session.user.id);
+		if (!vault.gated) await data.start(session.user.id, rows);
 		return true;
 	})();
 	ready.catch(() => undefined); // the layout reports it; this only keeps it from being "unhandled" before then

@@ -8,13 +8,14 @@
 	import { weekHours } from '#lib/metrics.js';
 	import { dayMonth, fmtMinutes, parseDay, shortWeekday } from '#lib/date.js';
 	import Num from '../Num.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const today = $derived(data.today);
-	const courseOf = (id: string) => data.itemById.get(id)?.course_id;
+	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const days = $derived(
 		weekHours(
-			scopePlan(data.plan, courseOf),
-			data.logs.filter((l) => filters.visible(courseOf(l.item_id))),
+			scopePlan(data.plan, projectOf),
+			data.logs.filter((l) => filters.visible(projectOf(l.item_id))),
 			today,
 			(d) => capacityOn(data, d)
 		)
@@ -32,18 +33,19 @@
 		<span class="meta"><Num value={done} format={fmtMinutes} /> {m.week_done_suffix({ time: fmtMinutes(left) })}</span>
 	</div>
 
-	<div class="chart" class:intro={ui.intro} role="img" aria-label={m.week_chart({ done: fmtMinutes(done), left: fmtMinutes(left) })}>
+	<div class="chart" class:intro={ui.intro} role="group" aria-label={m.week_chart({ done: fmtMinutes(done), left: fmtMinutes(left) })}>
 		<div class="grid" aria-hidden="true">
 			<span style="bottom: 100%">{fmtMinutes(top)}</span>
 			<span style="bottom: 50%">{fmtMinutes(top / 2)}</span>
 		</div>
+		<Tooltip cells="[data-tip]">
 		{#each days as d, i (d.date)}
 			<div
 				class="col"
 				class:today={d.date === today}
 				class:past={d.date < today}
 				style="--i: {i}"
-				title={m.week_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, done: fmtMinutes(d.done), planned: fmtMinutes(d.planned), available: fmtMinutes(d.capacity) })}
+				data-tip={m.week_day_title({ day: `${shortWeekday(d.date)} ${dayMonth(d.date)}`, done: fmtMinutes(d.done), planned: fmtMinutes(d.planned), available: fmtMinutes(d.capacity) })}
 			>
 				<div class="plot">
 					{#if d.capacity}<i class="cap" style="height: {h(d.capacity)}"></i>{/if}
@@ -55,6 +57,7 @@
 				<span class="lbl">{parseDay(d.date).toLocaleDateString(getLocale(), { weekday: 'narrow' })}<b class="num">{parseDay(d.date).getDate()}</b></span>
 			</div>
 		{/each}
+		</Tooltip>
 	</div>
 
 	<p class="legend" aria-hidden="true">
@@ -65,7 +68,13 @@
 </section>
 
 <style>
+	.card {
+		display: flex;
+		flex-direction: column;
+	}
 	.chart {
+		flex: 1 1 0;
+		min-height: 0;
 		position: relative;
 		display: grid;
 		grid-template-columns: repeat(7, 1fr);
@@ -102,7 +111,8 @@
 	}
 	.plot {
 		position: relative;
-		height: 122px;
+		flex: 1;
+		min-height: 36px;
 		border-bottom: 1px solid var(--line-strong);
 	}
 	.plot .cap {
@@ -164,6 +174,7 @@
 	}
 
 	.legend {
+		flex: none;
 		display: flex;
 		gap: 16px;
 		margin: 14px 0 0;
