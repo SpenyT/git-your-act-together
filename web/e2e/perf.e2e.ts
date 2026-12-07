@@ -243,3 +243,18 @@ test('changing tab on a desktop starts no view transition', async ({ signedIn: p
 	}
 	expect(await page.evaluate(() => (window as unknown as { vt: number }).vt)).toBe(0);
 });
+
+// A busy board holds hundreds of tooltips. Building each one's popover up front was most of a page's render
+// (the calendar's Tooltips alone: 160 ms at 4x CPU); now a tip is built the first time its trigger is hovered or focused.
+test('a busy board builds no tooltip until one is asked for', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.evaluate(() => (document.querySelector('a[href^="/board"]') as HTMLElement).click());
+	await expect(page.locator('.tk').first()).toBeVisible();
+	await page.getByRole('button', { name: 'Detailed' }).click(); // the cards with their hints
+	await page.waitForTimeout(400);
+	const tips = page.locator('[role="tooltip"]');
+	expect(await page.locator('.tk .tt').count(), 'hints on the cards').toBeGreaterThan(20);
+	expect(await tips.count(), 'tooltips built before any hover').toBeLessThan(5);
+	await page.locator('.tk .tt > *').first().hover(); // a card's first hint, whichever it is
+	await expect(page.locator('[role="tooltip"]:popover-open')).toHaveCount(1);
+});
