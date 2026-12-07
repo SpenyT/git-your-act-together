@@ -390,6 +390,8 @@ test('a task pulled out of a node moves alone, as wax that divides and merges, a
 
 /** The point on a route's bar between its first two nodes: on the bar, not on a node. */
 async function onBar(page: Page, title: string, days: number[]) {
+	// both nodes in view: with only the first, some dates leave it at the chart's edge and the point past it, off the chart
+	await node(page, title, days[1]).scrollIntoViewIfNeeded();
 	const a = (await node(page, title, days[0]).boundingBox())!;
 	const b = (await node(page, title, days[1]).boundingBox())!;
 	return { x: (a.x + a.width + b.x) / 2, y: a.y + a.height / 2 };
