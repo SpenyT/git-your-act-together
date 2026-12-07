@@ -225,3 +225,21 @@ test('dragging a node on a busy timeline keeps every frame under 50 ms', async (
 	});
 	expect(Math.max(0, ...gaps), 'longest frame while a node is dragged').toBeLessThan(50);
 });
+
+// A view transition holds back every frame until the new page is built (hundreds of ms on a busy account),
+// so a tab change must not start one: the page fades in with a CSS animation instead.
+test('changing tab on a desktop starts no view transition', async ({ signedIn: page }) => {
+	await page.evaluate(() => {
+		(window as unknown as { vt: number }).vt = 0;
+		document.startViewTransition = () => {
+			(window as unknown as { vt: number }).vt++;
+			return undefined as never;
+		};
+	});
+	const nav = page.getByRole('navigation', { name: 'Main' }).first();
+	for (const name of ['Calendar', 'Timeline', 'Today']) {
+		await nav.getByRole('link', { name }).click();
+		await expect(page).toHaveURL(name === 'Today' ? /\/$/ : new RegExp(name.toLowerCase()));
+	}
+	expect(await page.evaluate(() => (window as unknown as { vt: number }).vt)).toBe(0);
+});
