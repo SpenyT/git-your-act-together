@@ -245,17 +245,17 @@
 					{#if n.href === '/study' && running}<span class="live num">{running}</span>{/if}
 				</a>
 				{#if n.href === '/board' && current('/board')}
-					<div transition:slide={slideOpts}>
+					<div class="subwrap" transition:slide={slideOpts}>
 						<SubNav items={BOARD_SUB.map((s) => ({ href: boardHref(s.view), label: s.label(), current: (page.url.searchParams.get('view') ?? '') === s.view }))} />
 					</div>
 				{/if}
 				{#if n.href === '/organize' && current('/organize')}
-					<div transition:slide={slideOpts}>
+					<div class="subwrap" transition:slide={slideOpts}>
 						<SubNav items={ORGANIZE_SUB.map((s) => ({ href: s.href, label: s.label(), icon: s.icon, current: page.url.pathname === s.href }))} />
 					</div>
 				{/if}
 				{#if n.href === '/settings' && current('/settings')}
-					<div transition:slide={slideOpts}>
+					<div class="subwrap" transition:slide={slideOpts}>
 						<SubNav items={SETTINGS_SUB.map(link)} />
 					</div>
 				{/if}
@@ -337,6 +337,16 @@
 </div>
 
 <style>
+	/* slide() clips its box; the rail's top stub reaches 3px above the branch, so the box covers it (net layout zero)
+	   and the stub slides with the rest instead of popping in at the end / out at the start */
+	.subwrap {
+		padding-top: 3px;
+		margin-top: -3px;
+		pointer-events: none;
+	}
+	.subwrap > :global(*) {
+		pointer-events: auto;
+	}
 	.shell {
 		min-height: 100dvh;
 	}
