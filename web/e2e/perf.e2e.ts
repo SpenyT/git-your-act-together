@@ -124,6 +124,17 @@ test('the board opens a busy account without a long task (50 ms)', async ({ acco
 	expect(Math.max(0, ...long), 'longest task opening the board').toBeLessThan(50);
 });
 
+// The add-item dialog sits in every page, closed, with a list of every open item to wait on: built while closed,
+// its options were most of each page's elements and a long task on every load (scripts/perf/bench.mjs).
+test('a closed list builds no options, and builds them when opened', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	expect(await page.locator('[role="option"]').count(), 'options in the page while every list is closed').toBe(0);
+	await page.goto('/organize/projects');
+	await page.getByRole('button', { name: 'New project', exact: true }).click();
+	await page.locator('dialog[open] button[aria-haspopup="listbox"]').first().click();
+	await expect(page.locator('[role="listbox"]:popover-open [role="option"]').first()).toBeVisible();
+});
+
 // Opening the timeline scanned every item once per row (its subtasks, its project), asked the engine for
 // each row's waits, and built every route at once: a freeze on a busy account.
 test('the timeline opens a busy account without a long task (50 ms)', async ({ account: { page, db } }) => {

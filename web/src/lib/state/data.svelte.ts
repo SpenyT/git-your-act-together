@@ -7,6 +7,7 @@ import { depRow, target, waiter, type Dep } from '../deps.js';
 import { projectTree } from '../projects.js';
 import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
 import { ruleMessage } from '../rules.js';
+import { paged } from '../paged.js';
 import { FIELDS, isSealed, openRow, sealRow, UNREADABLE, type Table } from '../vault.js';
 import { vault } from './vault.svelte.js';
 
@@ -78,18 +79,15 @@ export const MAX_LABELS = 20;
 /**
  * Every row of a table. The server answers at most 1000 rows a request, and a row that is edited moves to the
  * end of the table: without paging, an edited ticket on a big board fell out of what loaded and vanished.
- * `order` makes the pages stable (a key that is unique together).
+ * `order` makes the pages stable (a key that is unique together). Read in batches (see paged.ts), never in one go.
  */
 async function every<T extends 'projects' | 'items' | 'logs' | 'deps' | 'item_labels'>(table: T, order: string[]): Promise<{ data: Row<T>[]; error: null } | { data: null; error: { message: string } }> {
-	const rows: Row<T>[] = [];
-	for (let from = 0; ; from += 1000) {
-		let q = supabase.from(table).select('*');
+	const r = await paged((from, to, count) => {
+		let q = supabase.from(table).select('*', count ? { count: 'exact' } : undefined);
 		for (const o of order) q = q.order(o);
-		const page = await q.range(from, from + 999);
-		if (page.error) return { data: null, error: page.error };
-		rows.push(...(page.data as unknown as Row<T>[]));
-		if (page.data.length < 1000) return { data: rows, error: null };
-	}
+		return q.range(from, to);
+	});
+	return r.error ? { data: null, error: r.error } : { data: r.data as unknown as Row<T>[], error: null };
 }
 
 /** The database's length limits for a label's text (labels_*_len). */
@@ -218,11 +216,13 @@ class AppData {
 	 * while it was in flight (the server copy would be older than the screen) and tries again;
 	 * `force` is for recovering from a failed save, where the server copy is the truth.
 	 */
-	async load(userId = this.userId, { force = false } = {}) {
-		this.userId = userId;
-		const writesAtStart = this.writes;
-		// PostgREST caps a response at 1000 rows: the tables that grow with the work are read a page at a time.
-		const res = await Promise.all([
+	/**
+	 * Ask the server for everything. It needs only the session, so the start-up sends it while the engine and the
+	 * vault are still loading (see (app)/+layout.ts) and hands the answer to `start`.
+	 * PostgREST caps a response at 1000 rows: the tables that grow with the work are read in batches.
+	 */
+	fetch() {
+		return Promise.all([
 			every('projects', ['id']),
 			every('items', ['id']),
 			every('logs', ['id']),
@@ -241,6 +241,12 @@ class AppData {
 			every('item_labels', ['item_id', 'label_id']),
 			supabase.from('project_labels').select('*')
 		]);
+	}
+
+	async load(userId = this.userId, { force = false, rows }: { force?: boolean; rows?: ReturnType<AppData['fetch']> } = {}) {
+		this.userId = userId;
+		const writesAtStart = this.writes;
+		const res = await (rows ?? this.fetch());
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
 		const [qProjects, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qDeps, qSkips, qCommits, qLayouts, qWorkspace, qLabels, qItemLabels, qProjectLabels] = res;
@@ -300,8 +306,9 @@ class AppData {
 	}
 
 	/** Load everything and start live sync and background calendar refresh. */
-	async start(userId: string) {
-		await this.load(userId);
+	/** `rows`: the answer of a `fetch` already sent. */
+	async start(userId: string, rows?: ReturnType<AppData['fetch']>) {
+		await this.load(userId, { rows });
 		this.subscribe(); // live sync with other open devices and tabs
 		void import('../subscribe.js').then((m) => m.refreshStale()); // calendar subscriptions, in the background
 	}

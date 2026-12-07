@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { goto, onNavigate } from '$app/navigation';
+	import { goto, onNavigate, preloadCode } from '$app/navigation';
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
 	import { slide } from 'svelte/transition';
@@ -131,6 +131,21 @@
 		if (!s.started_at) return '';
 		const ms = s.count_up || phaseMs(s) === Infinity ? elapsed(s, ui.now) : remaining(s, ui.now);
 		return clock(ms);
+	});
+
+	// Once the app has started (data in, first page drawn, the browser idle), every tab's code is fetched in the
+	// background, so a first visit to a tab doesn't wait on the network. Not sooner: it would compete with start-up.
+	$effect(() => {
+		if (!data.loaded) return;
+		// route ids, not paths (a path silently preloads nothing); typed, so a renamed route fails the check
+		const ids = ['/(app)/study', '/(app)/calendar', '/(app)/timeline', '/(app)/board', '/(app)/import', '/(app)/organize/projects', '/(app)/organize/labels', '/(app)/settings'] as const;
+		const go = () => ids.forEach((id) => void preloadCode(id));
+		if (typeof requestIdleCallback === 'undefined') {
+			const t = setTimeout(go, 1000);
+			return () => clearTimeout(t);
+		}
+		const id = requestIdleCallback(go, { timeout: 3000 });
+		return () => cancelIdleCallback(id);
 	});
 
 	// Entrance motion belongs to the first screen of the session only.
