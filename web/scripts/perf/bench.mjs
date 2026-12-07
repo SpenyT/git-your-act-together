@@ -200,14 +200,15 @@ async function navigate(page, cdp, to, { hover = 0, net } = {}) {
 }
 
 /**
- * The sidebar's submenu while a nav click opens or closes it: the height of everything under the nav links on every frame.
+ * The sidebar's submenu while a nav click opens or closes it: where the last nav link is, on every frame.
  * `lag`: click to the first frame that moved; `steps`: frames that moved it (a smooth 280 ms slide is about 17);
  * `stalls`: frames over 33 ms inside the slide; `jump`: the biggest single-frame change, in % of the whole travel.
  */
 async function submenu(page, to) {
 	return page.evaluate(async ({ href, ready }) => {
 		const w = /** @type {any} */ (window);
-		const height = () => [...document.querySelectorAll('aside nav > div')].reduce((s, d) => s + d.offsetHeight, 0);
+		// where the last nav link is: the submenu opening above it moves it, however the slide is made (height or transform)
+		const height = () => document.querySelector('aside nav a[href^="/settings"]').getBoundingClientRect().top;
 		const t0 = performance.now();
 		const frames = [{ t: 0, h: height() }];
 		let on = true;
