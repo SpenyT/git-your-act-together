@@ -158,7 +158,7 @@
 		border-left: 3px solid var(--c);
 		border-radius: 10px;
 		background: var(--raised);
-		cursor: grab;
+		cursor: pointer;
 		transition:
 			background-color 0.15s ease-out,
 			opacity 0.15s ease-out;
@@ -170,9 +170,6 @@
 	}
 	.tk:hover {
 		background: var(--hover);
-	}
-	.tk:active {
-		cursor: grabbing;
 	}
 	.tk.sel {
 		outline: 2px solid var(--accent-text);
@@ -417,12 +414,14 @@
 		background: var(--muted);
 	}
 	.pick {
-		align-self: flex-start;
-		height: 26px;
+		/* the whole bottom of the card, and a good target to hit */
+		align-self: stretch;
+		justify-self: stretch;
+		height: 36px;
 		padding: 0 10px;
 		border: 1px solid var(--control-line);
 		border-radius: 7px;
-		background: transparent;
+		background: var(--bg);
 		color: var(--text);
 		font: inherit;
 		font-size: 12.5px;

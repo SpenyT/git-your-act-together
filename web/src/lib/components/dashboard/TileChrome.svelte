@@ -239,7 +239,7 @@
 		border: 2px dashed color-mix(in srgb, var(--accent-text) 45%, transparent);
 		border-radius: 12px;
 		background: color-mix(in srgb, var(--accent) 5%, transparent);
-		cursor: grab;
+		cursor: move;
 		outline: none;
 		touch-action: pan-y;
 		user-select: none;
@@ -254,7 +254,6 @@
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-text) 22%, transparent);
 	}
 	:global(.lift) .chrome {
-		cursor: grabbing;
 		border-style: solid;
 	}
 	/* the card's own header sits under this strip, so the controls never run into its text */
