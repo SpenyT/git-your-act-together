@@ -17,6 +17,7 @@
 		"test": "vitest run",
 		"test:e2e": "playwright test",
 		"test:mcp": "deno test --node-modules-dir=none -A ../supabase/functions/mcp/contract.test.ts",
+		"test:db": "npx supabase test db --workdir .. --remote=postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres",
 		"eval:mcp": "deno run --node-modules-dir=none -A ../evals/mcp/eval.ts",
 		"build:wasm": "wasm-pack build ../engine --target web --release --weak-refs --out-dir ../web/src/lib/engine/pkg --out-name engine",
 		"vendor:mcp": "node scripts/vendor-mcp.mjs",
