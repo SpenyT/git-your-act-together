@@ -10,7 +10,8 @@ const BRACES = String.raw`\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}`;
 // an HTML element (lower-case tag, so a component's `title` prop is not one) with a title attribute, on any line of its tag
 const NATIVE_TITLE = new RegExp(String.raw`<[a-z][\w-]*(?:[^<>{}]|${BRACES})*?\stitle=`, 'g');
 const ROLE_TOOLTIP = /role=["']tooltip["']/g;
-const OWN = 'web/src/lib/components/Tooltip.svelte';
+// the one popover every <Tooltip> fills in
+const OWN = 'web/src/lib/components/TipHost.svelte';
 
 /** Problems in one file, one line each; none for a file the rule does not cover or an allowlisted one. */
 export function tooltipProblems(path, text, excused = allow) {
