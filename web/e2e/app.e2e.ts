@@ -289,8 +289,13 @@ test('a class schedule pasted from an AI becomes busy time and adds its projects
 	await expect(page.getByRole('button', { name: 'Delete ENGR 371' })).toBeVisible();
 });
 
-test('the privacy policy is public, and deleting your account removes it and signs you out', async ({ signedIn: page }) => {
+test('the privacy policy is public, and deleting your account removes it and signs you out', async ({ account: { page, db } }) => {
 	await addFirstItem(page, 'Soon to be gone');
+	// A real account: an item with a sub-item, and encryption on. Their triggers run while the auth server deletes the user.
+	const parent = (await db.from('items').select('id').single()).data!;
+	expect((await db.from('items').insert({ parent_id: parent.id, title: 'Step 1', est_minutes: 15, difficulty: 2 })).error).toBeNull();
+	const sealed = { kdf: 'argon2id', kdf_params: { m: 1 }, kdf_salt: 's', wrapped_by_passphrase: 'p', wrapped_by_recovery: 'r' };
+	expect((await db.from('vault').update(sealed).not('user_id', 'is', null)).error).toBeNull();
 	await page.getByRole('link', { name: 'Settings' }).first().click();
 	page.once('dialog', (d) => d.accept());
 	await page.getByRole('button', { name: 'Delete my account' }).click();
