@@ -220,7 +220,7 @@ test('a session can be pinned to another day from the calendar, and stays pinned
 	await addFirstItem(page, 'Essay draft');
 	await page.getByRole('link', { name: 'Calendar' }).first().click();
 
-	const panel = page.getByRole('complementary', { name: /.+/ });
+	const panel = page.getByRole('complementary', { name: /.+/ }).getByRole('list', { name: 'Work sessions' });
 	const session = panel.getByRole('listitem').filter({ hasText: 'Essay draft' });
 	await expect(session).toBeVisible();
 
@@ -358,7 +358,7 @@ test('a calendar day with many deadlines shows two and "+N more"; the day panel 
 	await page.goto('/calendar');
 	const day = new Date(dayFromToday(3) + 'T12:00').getDate();
 	const cell = page.locator('.cell:not(.out)').filter({ has: page.locator('.dn', { hasText: new RegExp(`^${day}$`) }) });
-	await expect(cell.locator('.due')).toHaveCount(2);
+	await expect(cell.locator('.flag')).toHaveCount(2);
 	await expect(cell.locator('.more').first()).toHaveText('+2 more');
 	await cell.click();
 	await expect(page.locator('.panel .list li').filter({ hasText: /Quiz \d/ })).toHaveCount(4);
