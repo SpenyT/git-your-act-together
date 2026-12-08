@@ -112,3 +112,22 @@ export function escapeTip(e: KeyboardEvent): boolean {
 	e.stopPropagation();
 	return true;
 }
+
+/** What a `<Tooltip>` shows. A getter, so the host reads the trigger's current props while it is open. */
+export type TipContent = {
+	text?: string;
+	shortcut?: string;
+	tip?: import('svelte').Snippet;
+	compact?: boolean;
+	/** Cell mode: a selector for the cells inside; each carries its text in `data-tip`. */
+	cells?: string;
+};
+
+/** Every `<Tooltip>` wrapper on the page and its content. `TipHost.svelte` looks a trigger up here. */
+export const tips = new WeakMap<Element, () => TipContent>();
+
+/** Attachment for a `<Tooltip>` wrapper (which carries `data-tipped` in its markup): register it with the host. */
+export const tipped = (get: () => TipContent) => (node: HTMLElement) => {
+	tips.set(node, get);
+	return () => tips.delete(node);
+};

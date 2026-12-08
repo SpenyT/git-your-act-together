@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Icon from '#lib/components/Icon.svelte';
+	import TipHost from '#lib/components/TipHost.svelte';
 
 	// A small modal form: a title, fields, Cancel and Save. `extra` goes at the start of the footer (a Delete button).
 	let {
@@ -46,6 +47,7 @@
 			<button class="btn btn-primary" disabled={!ok}>{m.common_save()}</button>
 		</footer>
 	</form>
+	<TipHost /><!-- a modal dialog makes the page's tip inert: it holds its own -->
 </dialog>
 
 <style>
