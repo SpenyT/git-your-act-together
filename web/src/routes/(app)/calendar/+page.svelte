@@ -18,6 +18,7 @@
 	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	const SHOWN = 3;
+	const DUE_SHOWN = 2;
 	const today = $derived(data.today);
 	let month = $state(shiftMonth(data.today, 0));
 	let selected = $state(data.today);
@@ -178,9 +179,10 @@
 						{#if !past && cap}
 							<div class="meter"><i class:full={(day?.used ?? 0) > cap} style="width: {Math.min(100, ((day?.used ?? 0) / cap) * 100)}%"></i></div>
 						{/if}
-						{#each dues as it (it.id)}
+						{#each dues.slice(0, DUE_SHOWN) as it (it.id)}
 							<Tooltip text={it.title}><p class="due" style="--c: {inkOf(it.id)}"><i></i><span>{it.title}</span></p></Tooltip>
 						{/each}
+						{#if dues.length > DUE_SHOWN}<span class="more">{m.cal_more({ count: dues.length - DUE_SHOWN })}</span>{/if}
 						{#each chunks.slice(0, SHOWN) as c (c.item_id + c.pinned)}
 							<Tooltip text={m.cal_pill_title({ title: itemOf(c.item_id)?.title ?? '', time: fmtMinutes(c.minutes), pinned: c.pinned ? m.cal_pill_pinned_dot() : '' })}>
 							<span

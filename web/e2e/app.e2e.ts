@@ -347,6 +347,23 @@ test('long deadline names wrap in the calendar panel without covering the projec
 	expect(tag && title && tag.x + tag.width <= title.x + 1).toBe(true);
 });
 
+test('a calendar day with many deadlines shows two and "+N more"; the day panel lists them all', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	const line = page.getByRole('combobox', { name: /Commit a deadline/ });
+	for (const n of [1, 2, 3, 4]) {
+		await line.fill(`Quiz ${n} ${dayFromToday(3)}`);
+		await line.press('Enter');
+		await expect(line).toHaveValue('');
+	}
+	await page.goto('/calendar');
+	const day = new Date(dayFromToday(3) + 'T12:00').getDate();
+	const cell = page.locator('.cell:not(.out)').filter({ has: page.locator('.dn', { hasText: new RegExp(`^${day}$`) }) });
+	await expect(cell.locator('.due')).toHaveCount(2);
+	await expect(cell.locator('.more').first()).toHaveText('+2 more');
+	await cell.click();
+	await expect(page.locator('.panel .list li').filter({ hasText: /Quiz \d/ })).toHaveCount(4);
+});
+
 test('the calendars card grows smoothly when the schedule importer opens inside it', async ({ signedIn: page }) => {
 	await page.goto('/settings');
 	const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Your calendars' }) });
