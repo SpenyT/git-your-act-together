@@ -182,6 +182,11 @@ jobs:
             echo "VITE_SUPABASE_ANON_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
             echo "SUPABASE_SERVICE_ROLE_KEY=${SECRET_KEY:-$SERVICE_ROLE_KEY}"
           } > web/.env.local
+      # pgTAP tests of the database itself, once. As supabase_admin, so a test can act as the auth server (supabase_auth_admin).
+      - name: Database tests
+        if: matrix.name == '1/5'
+        working-directory: .
+        run: supabase test db --remote=postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres
       - name: End-to-end tests
         run: npm run test:e2e -- ${{ matrix.args }}
       # The assistant tools against this same Supabase, once (it is not browser work, so one shard is enough).
