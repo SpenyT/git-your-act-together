@@ -10,6 +10,7 @@
 	import { projectOptions } from '#lib/projects.js';
 	import LabelPicker from './LabelPicker.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
+	import TipHost from '#lib/components/TipHost.svelte';
 
 	const LEVELS = [m.item_level_light(), m.item_level_easy(), m.item_level_medium(), m.item_level_hard(), m.item_level_hardest()];
 	const NEW = '__new';
@@ -393,6 +394,7 @@
 			</button>
 		</footer>
 	</form>
+	<TipHost /><!-- a modal dialog makes the page's tip inert: it holds its own -->
 </dialog>
 
 <style>

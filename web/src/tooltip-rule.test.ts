@@ -18,7 +18,7 @@ test('a component prop named title is not a hint', () => {
 
 test('a hand-made tooltip is a problem, the shared component is the only one', () => {
 	expect(tooltipProblems('web/src/lib/components/B.svelte', svelte('<div role="tooltip">x</div>'))).toHaveLength(1);
-	expect(tooltipProblems('web/src/lib/components/Tooltip.svelte', svelte('<div role="tooltip">x</div>'))).toEqual([]);
+	expect(tooltipProblems('web/src/lib/components/TipHost.svelte', svelte('<div role="tooltip">x</div>'))).toEqual([]);
 });
 
 test('an allowlisted file is skipped, and only where the entry names a reason', () => {

@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* tests are not markup: a Playwright selector there became a class (and an invalid rule) */
+@source not '../e2e';
 
 /* Geist, self-hosted variable font (weights 100–900). */
 @font-face {

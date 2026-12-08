@@ -7,6 +7,14 @@ a label's note). The audit is in `docs/a11y-tooltips.md`.
 ## The component
 `web/src/lib/components/Tooltip.svelte`, rules in `web/src/lib/tooltip.ts` (a state machine, tested without a DOM).
 
+`<Tooltip>` only registers its content (`tips` in `tooltip.ts`). The popover is `TipHost.svelte`: one for the whole page
+(root layout), filled in for the trigger hovered or focused and moved beside it. A busy board holds thousands of hints;
+one component, state and popover each cost more than half a render. A modal dialog mounts its own `<TipHost />` inside
+it, because `showModal()` makes everything outside the dialog inert and the page's tip could not be hovered. A new modal
+dialog with hints in it needs one too (without, its hints fall back to the page's host: visible, but not hoverable).
+Only the trigger whose tip is open carries `aria-describedby`, set during the focus event with the content already in
+place, and the host is empty while closed.
+
 - Shows on hover, on keyboard focus, and on a touch long-press. Stays while the pointer is on the trigger or on the tip,
   or while the trigger has focus. No timer closes it.
 - Esc dismisses it without moving the pointer or focus. `escapeTip` runs first in the board and layout key handlers, so Esc
@@ -28,7 +36,7 @@ panel: waits, difficulty, project, labels, estimate. The red WIP count on a colu
 - **Stop hook** (`guard.mjs stop`): every `.svelte` under `web/src`, whenever `web/` changed.
 
 It fails a native `title=` on an HTML element (a component's `title` prop is fine) and any `role="tooltip"` outside
-`Tooltip.svelte`. **Allowlist**: `scripts/tooltip-allow.json`, file path to reason. An entry with no reason is not allowed;
+`TipHost.svelte`. **Allowlist**: `scripts/tooltip-allow.json`, file path to reason. An entry with no reason is not allowed;
 remove an entry when its file is fixed. Today it holds the timeline page (owned by another agent).
 
 ## Tests (lowest layer that can fail)
