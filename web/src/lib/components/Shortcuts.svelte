@@ -2,6 +2,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { GO, MOD } from '#lib/shortcuts.js';
 	import { ui } from '#lib/state/ui.svelte.js';
+	import { keyPrefs } from '#lib/state/key-prefs.svelte.js';
 	import Icon from './Icon.svelte';
 
 	let dialog: HTMLDialogElement;
@@ -17,6 +18,7 @@
 			title: m.kb_group_anywhere,
 			rows: [
 				{ keys: [['N']], what: m.nav_new_item },
+				{ keys: [['P']], what: m.kb_filter },
 				{ keys: [[mod, 'K']], what: m.search_open },
 				{ keys: [['C'], ['/']], what: m.kb_commit },
 				{ keys: [[mod, 'Z']], what: m.common_undo },
@@ -51,6 +53,7 @@
 		<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={() => (ui.keys = false)}><Icon name="x" size={16} /></button>
 	</header>
 	<div class="body">
+		{#if !keyPrefs.single}<p class="off">{m.kb_off()} <a href="/settings#set-keys" onclick={() => (ui.keys = false)}>{m.kb_off_link()}</a></p>{/if}
 		{#each groups as g (g.title())}
 			<section>
 				<h3>{g.title()}</h3>
@@ -97,6 +100,11 @@
 			transform: translateY(8px) scale(0.98);
 			opacity: 0;
 		}
+	}
+	.off {
+		margin: 0 0 4px;
+		color: var(--muted);
+		font-size: 13px;
 	}
 	header {
 		display: flex;

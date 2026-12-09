@@ -5,7 +5,7 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
-	import { typing } from '#lib/shortcuts.js';
+	import { keyOff, typing } from '#lib/shortcuts.js';
 	import { escapeTip } from '#lib/tooltip.js';
 	import Tooltip from '#lib/components/Tooltip.svelte';
 	import { addDays } from '#lib/date.js';
@@ -231,6 +231,7 @@
 			}
 			return;
 		}
+		if (keyOff(e)) return; // one-key shortcuts are off (arrows, Enter and Esc still work)
 		// "G" then a letter is the app's go-to; leave the letter to it
 		if (Date.now() < goUntil) return void (goUntil = 0); // that key was the app's, and ends the wait
 		if (key === 'g') return void (goUntil = Date.now() + 1500);
