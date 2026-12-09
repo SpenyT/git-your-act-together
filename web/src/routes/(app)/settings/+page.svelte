@@ -8,6 +8,7 @@
 	import { notify, ui } from '#lib/state/ui.svelte.js';
 	import { DEFAULT_DAILY_MINUTES } from '#lib/state/plan-input.js';
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
+	import { keyPrefs, saveKeyPrefs } from '#lib/state/key-prefs.svelte.js';
 	import { addDays, dayMonth, fmtMinutes, longWeekday, shortWeekday } from '#lib/date.js';
 	import CalendarSources from '#lib/components/CalendarSources.svelte';
 	import ConnectedApps from '#lib/components/ConnectedApps.svelte';
@@ -83,7 +84,7 @@
 		};
 	});
 	// Scroll spy: the last card whose top has passed the top of the page says which group the sidebar lights.
-	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export' };
+	const GROUP: Record<string, string> = { 'set-off': 'set-hours', 'set-cal': 'set-hours', 'set-devices': 'set-vault', 'set-delete': 'set-export', 'set-keys': 'set-account' };
 	function spy() {
 		if (pinned) return;
 		const cards = [...document.querySelectorAll<HTMLElement>('section[id^="set-"]')];
@@ -316,6 +317,14 @@
 			</section>
 		{/if}
 
+		{#if visible('keys')}
+			<section id="set-keys" class="card" aria-labelledby="keys-h" use:smoothHeight={{ clip: true }}>
+				<div class="card-h"><h2 id="keys-h">{m.set_keys_title()}</h2></div>
+				<p class="help">{m.set_keys_help()}</p>
+				<label class="check"><input type="checkbox" checked={keyPrefs.single} onchange={(e) => saveKeyPrefs({ single: e.currentTarget.checked })} />{m.set_keys_single()}</label>
+			</section>
+		{/if}
+
 		{#if visible('account')}
 			<section id="set-account" class="card row-actions" aria-label={m.set_account()}>
 				<button class="btn" onclick={toggleTheme}><Icon name={theme.current === 'dark' ? 'sun' : 'moon'} size={16} />{theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode()}</button>
@@ -396,6 +405,18 @@
 	}
 	section[id] {
 		scroll-margin-top: 72px; /* clear of the phone's top bar when a link lands on a card */
+	}
+	.check {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 32px;
+		cursor: pointer;
+	}
+	.check input {
+		accent-color: var(--accent);
+		width: 16px;
+		height: 16px;
 	}
 	.help {
 		margin: -6px 0 14px;

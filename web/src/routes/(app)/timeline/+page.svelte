@@ -25,7 +25,7 @@
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
-	import { typing } from '#lib/shortcuts.js';
+	import { keyOff, typing } from '#lib/shortcuts.js';
 	import Icon from '#lib/components/Icon.svelte';
 	// no fade-in on a phone: a tab change there should be instant
 	const fadeMs = () => (prefersReducedMotion.current || growing || matchMedia('(max-width: 899px)').matches ? 0 : 260);
@@ -517,7 +517,7 @@
 			replan = null;
 			return;
 		}
-		if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || (e.target as Element).closest?.('dialog, [popover]')) return;
+		if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || keyOff(e) || typing(e.target) || (e.target as Element).closest?.('dialog, [popover]')) return;
 		const v = ({ '1': 'week', '2': 'next7', '3': 'full' } as const)[e.key as '1' | '2' | '3'];
 		if (v) setView(v);
 		else if (e.key === 't' || e.key === 'T') toToday();

@@ -39,6 +39,7 @@ export function settingsSections(): { id: string; title: string; hay: string }[]
 		section('apps', m.set_apps_title(), [m.set_apps_help(), m.set_kw_apps(), m.set_apps_copy(), m.set_apps_disconnect()]),
 		section('export', m.set_export_title(), [m.set_export_help(), m.set_kw_export()]),
 		section('delete', m.set_delete_account(), [m.set_delete_account_help(), m.set_kw_delete()]),
+		section('keys', m.set_keys_title(), [m.set_keys_single(), m.set_keys_help(), m.set_kw_keys()]),
 		section('account', m.set_account(), [m.nav_light_mode(), m.nav_dark_mode(), m.set_sign_out(), m.set_kw_account()])
 	];
 }

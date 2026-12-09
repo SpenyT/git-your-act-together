@@ -1,4 +1,5 @@
 import { m } from './paraglide/messages.js';
+import { keyPrefs } from './state/key-prefs.svelte.js';
 
 /** "G" then a key goes to a page. Letters are the first of the page's name, except where two share one. */
 export const GO: { key: string; href: string; label: () => string }[] = [
@@ -23,3 +24,10 @@ export const goTo = (key: string) => GO.find((g) => g.key === key.toLowerCase())
 
 /** True where typing happens: a shortcut must leave those keys alone. */
 export const typing = (el: EventTarget | null) => el instanceof Element && !!el.closest('input, textarea, select, [contenteditable]');
+
+type Key = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>;
+/** A one-character key pressed without Ctrl, ⌘ or Alt: the kind of shortcut that must be possible to turn off. */
+export const plainKey = (e: Key) => e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+
+/** True when one-key shortcuts are turned off in Settings and this is one: the handler leaves it alone. */
+export const keyOff = (e: Key) => !keyPrefs.single && plainKey(e);

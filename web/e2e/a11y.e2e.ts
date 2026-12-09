@@ -29,6 +29,18 @@ test('axe: the board, with a tooltip open', async ({ signedIn: page }) => {
 	expect(await scan(page)).toEqual([]);
 });
 
+test('axe: the project palette, open with projects picked', async ({ account: { page, db } }) => {
+	const ps = ['ALPHA', 'BETA', 'GAMMA'].map((code) => ({ id: crypto.randomUUID(), code, name: code.toLowerCase() }));
+	expect((await db.from('projects').insert(ps)).error).toBeNull();
+	await page.goto('/calendar');
+	await expect(page.getByRole('group', { name: 'Show projects' })).toBeVisible();
+	await page.keyboard.press('p');
+	const list = page.getByRole('dialog', { name: 'Pick the projects to show' }).getByRole('listbox');
+	await list.getByRole('option', { name: /ALPHA/ }).click();
+	await list.getByRole('option', { name: /BETA/ }).click();
+	expect(await scan(page)).toEqual([]);
+});
+
 test('axe: the timeline', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Warm-up');
 	await page.keyboard.press('g');
