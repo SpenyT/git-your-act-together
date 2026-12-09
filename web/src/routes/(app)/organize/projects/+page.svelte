@@ -10,10 +10,16 @@
 
 	let editing = $state<{ open: boolean; id?: string }>({ open: false });
 	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
-	/** The items in a project and the projects inside it: what deleting it takes with it. */
-	const itemCount = (projectId: string) => data.ws.projectSubtree(projectId).reduce((n, p) => n + (perProject.get(p) ?? 0), 0);
-	/** Tickets per project, counted once (not once per row of the list). */
-	const perProject = $derived(data.tickets.reduce((m, t) => (t.project_id ? m.set(t.project_id, (m.get(t.project_id) ?? 0) + 1) : m), new Map<string, number>()));
+	/**
+	 * The items in each project and the projects inside it (what deleting it takes with it), in one pass: each ticket
+	 * counts for its project and every project above it. Asking the engine per row rebuilt the project tree each time.
+	 */
+	const counts = $derived.by(() => {
+		const n = new Map<string, number>();
+		for (const t of data.tickets) for (let p: string | null | undefined = t.project_id, d = 0; p && d < 32; p = data.projectById.get(p)?.parent_id, d++) n.set(p, (n.get(p) ?? 0) + 1);
+		return n;
+	});
+	const itemCount = (projectId: string) => counts.get(projectId) ?? 0;
 	function removeProject(id: string, code: string) {
 		const n = itemCount(id);
 		if (confirm(n ? m.set_delete_project_items({ code, count: n }) : m.set_delete_project({ code }))) void data.deleteProject(id);

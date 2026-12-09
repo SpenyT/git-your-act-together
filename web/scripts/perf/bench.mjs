@@ -6,7 +6,18 @@
 //   node scripts/perf/bench.mjs --label after
 //   node scripts/perf/bench.mjs --compare before after    (a markdown table of medians and deltas)
 //
-// Options: --runs 5, --profile mid|low|none, --only cold,warm,nav,scroll,interact,first, --headed.
+// Options: --runs 5, --profile mid|far|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll,refresh,sync,type,tour, --headed.
+// `refresh`: on Today and the timeline, the tab comes back to the front (a full reload of the data): the main-thread
+// work it costs, with nothing changed on the server. `sync`: the same user on another device changes one row of
+// day_overrides, then one of items; the requests, bytes and main-thread work of the reload that follows.
+// `type`: on Today, a title typed into a commit line that already names a project and a date (so the bar checks the
+// fit on each key), 60 ms between keys: the main-thread work of the typing.
+// `tour`: organize → board → timeline → board, each a nav step (stutters, frame gaps), with `anims`: the CSS
+// animations, transitions and element.animate() calls each step started. It prints the targets started more than once.
+// `fullscroll` (not in the default list, it takes minutes): on the board and the timeline, `grow` wheels to the very end
+// (every row built), `at-end` scrolls there with everything built, `fold`/`open` act on that full page, and `fling`
+// drops the scrollbar at the bottom of a fresh page: `latency` until the rows there are painted, `blanks` the frames
+// that showed empty space (a spacer standing in for rows) meanwhile.
 // `first`: a first visit to each tab in a fresh browser, after Today: once with a plain click (keyboard and touch
 // never hover) and once hovering 150 ms first (what a mouse gets); `js` counts the scripts downloaded meanwhile.
 // --dwell <ms>: how much longer than the load's own 1.5 s settle the visitor stays on Today before the first tab.
@@ -45,12 +56,14 @@ const DIR = new URL('../../.perf/', import.meta.url);
 
 /**
  * Throttling profiles. `mid` is a mid-range laptop on a decent mobile connection (DevTools' "Fast 4G" and
- * 4x CPU slowdown); `low` is Lighthouse's mobile baseline (Slow 4G: 150 ms RTT, 1.6 Mbps, 6x CPU).
+ * 4x CPU slowdown); `low` is Lighthouse's mobile baseline (Slow 4G: 150 ms RTT, 1.6 Mbps, 6x CPU); `far` is `mid`
+ * with 150 ms RTT, a server far from the user (where round trips count more than bandwidth).
  */
 const PROFILES = {
 	none: { cpu: 1, net: null },
 	mid: { cpu: 4, net: { latency: 60, downloadThroughput: (9_000_000 / 8) | 0, uploadThroughput: (1_500_000 / 8) | 0 } },
-	low: { cpu: 6, net: { latency: 150, downloadThroughput: (1_600_000 / 8) | 0, uploadThroughput: (750_000 / 8) | 0 } }
+	low: { cpu: 6, net: { latency: 150, downloadThroughput: (1_600_000 / 8) | 0, uploadThroughput: (750_000 / 8) | 0 } },
+	far: { cpu: 4, net: { latency: 150, downloadThroughput: (9_000_000 / 8) | 0, uploadThroughput: (1_500_000 / 8) | 0 } }
 };
 
 /** Each page of the app, how to reach it from the nav, and what shows once it is ready. */
@@ -69,6 +82,16 @@ function probes() {
 	const w = /** @type {any} */ (window);
 	w.__p = { long: [], cls: 0, lcp: 0, fcp: 0, events: [], gaps: [], clock: false, scrolls: 0 };
 	addEventListener('scroll', () => w.__p.scrolls++, { capture: true, passive: true });
+	/** Every animation started: CSS animations and transitions, and element.animate(), with what it ran on. */
+	w.__p.anims = [];
+	const who = (el) => (el instanceof Element ? `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}` : '?');
+	addEventListener('animationstart', (e) => w.__p.anims.push(`css ${e.animationName} ${who(e.target)}`), true);
+	addEventListener('transitionrun', (e) => w.__p.anims.push(`transition ${e.propertyName} ${who(e.target)}`), true);
+	const animate = Element.prototype.animate;
+	Element.prototype.animate = function (...a) {
+		w.__p.anims.push(`animate ${who(this)}`);
+		return animate.apply(this, a);
+	};
 	const obs = (type, fn, extra = {}) => {
 		try {
 			new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type, buffered: true, ...extra });
@@ -83,14 +106,17 @@ function probes() {
 	obs('event', (e) => w.__p.events.push({ at: e.startTime, name: e.name, ms: e.duration }), { durationThreshold: 16 });
 	/** Frame gaps while the clock runs. */
 	w.__clock = (on) => {
-		w.__p.clock = on;
+		// one loop at a time: a loop left from the step before (clock back on before its next frame) counted every frame twice
+		const run = (w.__runs = (w.__runs ?? 0) + 1);
+		w.__p.clock = on ? run : 0;
 		if (!on) return;
 		w.__p.gaps = [];
 		let last = performance.now();
 		const tick = (now) => {
+			if (w.__p.clock !== run) return;
 			w.__p.gaps.push(now - last);
 			last = now;
-			if (w.__p.clock) requestAnimationFrame(tick);
+			requestAnimationFrame(tick);
 		};
 		requestAnimationFrame(tick);
 	};
@@ -186,6 +212,7 @@ async function navigate(page, cdp, to, { hover = 0, net } = {}) {
 	const c0 = await counters(cdp);
 	const r = await page.evaluate(async ({ href, ready }) => {
 		const w = /** @type {any} */ (window);
+		w.__p.anims = [];
 		w.__clock(true);
 		const t0 = performance.now();
 		const a = /** @type {HTMLElement} */ (document.querySelector(`nav a[href^="${href}"]${href === '/' ? '[href="/"]' : ''}`));
@@ -196,8 +223,15 @@ async function navigate(page, cdp, to, { hover = 0, net } = {}) {
 		return { ms, gaps: w.__p.gaps.slice(1), t0 };
 	}, to);
 	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
-	return { latency: r.ms, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), ...(net ? { js: net.scripts() - js0 } : {}), gaps: r.gaps };
+	lastAnims = p.anims;
+	lastLong = p.long.filter((e) => e.at >= r.t0).map((e) => Math.round(e.ms));
+	return { latency: r.ms, anims: p.anims.length, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), ...(net ? { js: net.scripts() - js0 } : {}), gaps: r.gaps };
 }
+
+/** The animations the last `navigate` started (for `tour`). */
+let lastAnims = [];
+/** The long tasks (ms) of the last `navigate`, in order. */
+let lastLong = [];
 
 /**
  * The sidebar's submenu while a nav click opens or closes it: where the last nav link is, on every frame.
@@ -243,13 +277,17 @@ async function firstVisits(browser, base, profile, hash, hover) {
 	return out;
 }
 
-/** Wheel-scroll an element for ~2 s like a trackpad, timing every frame. */
-async function scroll(page, cdp, sel) {
+/** The mouse over the middle of what is on screen of `sel` (a wide chart's own middle can be far off to the right). */
+async function aim(page, sel) {
 	const box = await page.locator(sel).first().boundingBox();
 	if (!box) throw new Error(`nothing to scroll: ${sel}`);
-	// the middle of what is on screen (a wide chart's own middle can be far off to the right)
 	const vp = page.viewportSize();
 	await page.mouse.move((Math.max(0, box.x) + Math.min(vp.width, box.x + box.width)) / 2, (Math.max(0, box.y) + Math.min(vp.height, box.y + box.height)) / 2);
+}
+
+/** Wheel-scroll an element for ~2 s like a trackpad, timing every frame. `dir` -1: up first (from the end). */
+async function scroll(page, cdp, sel, dir = 1) {
+	await aim(page, sel);
 	const c0 = await counters(cdp);
 	const [t0, s0] = await page.evaluate(() => {
 		const w = /** @type {any} */ (window);
@@ -257,7 +295,7 @@ async function scroll(page, cdp, sel) {
 		return [performance.now(), w.__p.scrolls];
 	});
 	for (let i = 0; i < 40; i++) {
-		await page.mouse.wheel(0, i < 30 ? 240 : -600);
+		await page.mouse.wheel(0, dir * (i < 30 ? 240 : -600));
 		await page.waitForTimeout(40);
 	}
 	await page.waitForTimeout(500);
@@ -269,6 +307,93 @@ async function scroll(page, cdp, sel) {
 	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
 	// scrolls: scroll events seen, the proof it moved at all
 	return { ...frames(gaps), ...longSince(p, t0), ...diff(c0, await counters(cdp)), dom: await dom(page), scrolls: p.scrolls - s0, gaps };
+}
+
+/** Is `sel` scrolled to its end with nothing left to build (`more`: the element standing in for rows not built yet)? */
+const atEnd = (page, sel, more) =>
+	page.evaluate(({ sel, more }) => {
+		const box = /** @type {HTMLElement} */ (document.querySelector(sel));
+		return !document.querySelector(more) && box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+	}, { sel, more });
+
+/** Wheel `sel` down, 600 px a step like a quick trackpad, until it is at its very end with every row built. */
+async function grow(page, cdp, sel, more) {
+	await aim(page, sel);
+	const c0 = await counters(cdp);
+	const [t0, s0] = await page.evaluate(() => {
+		const w = /** @type {any} */ (window);
+		w.__clock(true);
+		return [performance.now(), w.__p.scrolls];
+	});
+	let wheels = 0;
+	// stalls: times the list sat at its end with rows still to build and nothing coming (the observer never fired again)
+	// for 2 s, until a nudge up and back down woke it, as a user would do
+	let stalls = 0;
+	let still = 0;
+	let last = -1;
+	while (!(await atEnd(page, sel, more))) {
+		if (++wheels > 3000) throw new Error(`${sel} never reached its end (${stalls} nudges)`);
+		const top = await page.evaluate((sel) => document.querySelector(sel).scrollTop, sel);
+		still = top === last ? still + 1 : 0;
+		last = top;
+		if (still * 40 >= 2000) {
+			stalls++;
+			still = 0;
+			for (let k = 0; k < 6; k++) {
+				await page.mouse.wheel(0, -600);
+				await page.waitForTimeout(60);
+			}
+			await page.waitForTimeout(200);
+		}
+		await page.mouse.wheel(0, 600);
+		await page.waitForTimeout(40);
+	}
+	await page.waitForTimeout(500);
+	const [ms, gaps] = await page.evaluate((t0) => {
+		const w = /** @type {any} */ (window);
+		w.__clock(false);
+		return [performance.now() - t0, w.__p.gaps.slice(1)];
+	}, t0);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { latency: ms, wheels, stalls, ...frames(gaps), ...longSince(p, t0), ...diff(c0, await counters(cdp)), dom: await dom(page), scrolls: p.scrolls - s0, gaps };
+}
+
+/**
+ * The scrollbar's thumb dropped at the bottom and held there: time until the end of the list is painted with nothing
+ * left to build, and `blanks`, the frames meanwhile where a spacer (`blank`) covered more than 50 px of the view.
+ */
+async function fling(page, cdp, sel, blank) {
+	const c0 = await counters(cdp);
+	const r = await page.evaluate(
+		({ sel, blank }) =>
+			new Promise((resolve) => {
+				const w = /** @type {any} */ (window);
+				const box = /** @type {HTMLElement} */ (document.querySelector(sel));
+				const t0 = performance.now();
+				let blanks = 0;
+				let n = 0;
+				box.scrollTop = box.scrollHeight;
+				const tick = () => {
+					n++;
+					const v = box.getBoundingClientRect();
+					const empty = [...document.querySelectorAll(blank)].some((e) => {
+						const b = e.getBoundingClientRect();
+						return Math.min(b.bottom, v.bottom) - Math.max(b.top, v.top) > 50;
+					});
+					if (empty) blanks++;
+					const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+					if ((!empty && end) || performance.now() - t0 > 60_000) return resolve({ ms: performance.now() - t0, blanks, n, t0 });
+					box.scrollTop = box.scrollHeight; // still held at the bottom while the rows come in
+					requestAnimationFrame(tick);
+				};
+				requestAnimationFrame(tick);
+				void w;
+			}),
+		{ sel, blank }
+	);
+	await page.waitForTimeout(300);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { latency: r.ms, blanks: r.blanks, frames: r.n, ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page) };
 }
 
 /** One interaction: how long until the next paint (event timing), frames and layout work it caused. */
@@ -290,6 +415,52 @@ async function interact(page, cdp, fire, ready) {
 	);
 	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
 	return { latency: r.ms, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), gaps: r.gaps };
+}
+
+/**
+ * The tab comes back to the front: the app reloads everything (data.refresh), even when nothing changed. The
+ * main-thread work that costs over the next 3 s (the reload's own requests included).
+ */
+async function refresh(page, cdp) {
+	const c0 = await counters(cdp);
+	const t0 = await page.evaluate(() => {
+		const t = performance.now();
+		document.dispatchEvent(new Event('visibilitychange')); // still visible: the layout's handler refreshes
+		return t;
+	});
+	await page.waitForTimeout(3000);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)) };
+}
+
+/** Types `text` into the commit bar after its first word, one key every 60 ms, then settles 500 ms. */
+async function type(page, cdp, text) {
+	const bar = page.getByRole('combobox', { name: /Commit/ });
+	await bar.fill('Read @P1 fri');
+	await bar.evaluate((e) => /** @type {HTMLInputElement} */ (e).setSelectionRange(4, 4));
+	await page.waitForTimeout(500);
+	const c0 = await counters(cdp);
+	const t0 = await page.evaluate(() => performance.now());
+	await page.keyboard.type(text, { delay: 60 });
+	await page.waitForTimeout(500);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	await bar.fill('');
+	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)) };
+}
+
+/**
+ * Another device changes one row (`write`): live sync tells the app, which reloads. What that costs over the next 3 s:
+ * requests and bytes fetched, and main-thread work.
+ */
+async function sync(page, cdp, net, write) {
+	await page.waitForTimeout(500);
+	const c0 = await counters(cdp);
+	net.reset();
+	const t0 = await page.evaluate(() => performance.now());
+	await write();
+	await page.waitForTimeout(3000);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)), ...net.take() };
 }
 
 /**
@@ -382,6 +553,19 @@ async function bench() {
 			if (only.has('cold')) add('load/cold', cold);
 			if (only.has('warm')) add('load/warm', await step(cdp, 'warm', () => load(page, cdp, net, () => page.reload({ waitUntil: 'commit' }))));
 			if (only.has('nav')) for (const p of PAGES) add(`nav/${p.name}`, await step(cdp, p.name, () => navigate(page, cdp, p)));
+			if (only.has('tour')) {
+				const by = Object.fromEntries(PAGES.map((p) => [p.name, p]));
+				await navigate(page, cdp, by.today);
+				for (const [i, name] of ['organize', 'board', 'timeline', 'board'].entries()) {
+					const r = await step(cdp, `tour-${i + 1}-${name}`, () => navigate(page, cdp, by[name]));
+					add(`tour/${i + 1}-${name}`, r);
+					if (run === 0) {
+						const n = lastAnims.reduce((m, a) => m.set(a, (m.get(a) ?? 0) + 1), new Map());
+						const twice = [...n].filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1]);
+						console.log(`tour ${i + 1} ${name}: ${lastAnims.length} animations, ${r.stutters} stutters, worst frame ${Math.round(r.max)} ms, long tasks [${lastLong.join(", ")}], slow frames [${r.gaps.filter((g) => g > 50).map(Math.round).join(", ")}]; started more than once: ${twice.length ? twice.slice(0, 8).map(([a, c]) => `${c}× ${a}`).join(' | ') : 'none'}`);
+					}
+				}
+			}
 			if (only.has('submenu')) {
 				// Today has no submenu: board opens one, organize swaps it, Today closes it
 				for (const [name, i] of [['open-board', 0], ['swap-organize', 3], ['close-today', 5]]) add(`submenu/${name}`, await submenu(page, PAGES[i]));
@@ -392,6 +576,32 @@ async function bench() {
 				await navigate(page, cdp, PAGES[1]);
 				add('scroll/timeline', await step(cdp, 'scroll-timeline', () => scroll(page, cdp, '.scroller')));
 			}
+			if (only.has('fullscroll')) {
+				// the spacers that stand in for rows not built (batched: the reserve under the rows; windowed: either end)
+				const lists = [
+					{ page: PAGES[0], sel: '.cols', more: '.more-bar', blank: '.more-bar, .virt-pad', acts: [['open', '.tk@2', '.panel']] },
+					{ page: PAGES[1], sel: '.scroller', more: '.more-rows', blank: '.more-rows, .virt-pad', acts: [['fold', '.project-toggle@0', '.project-toggle[aria-expanded="false"]', '.project-toggle[aria-expanded="false"]'], ['open', '.edit-link@0', 'dialog[open]']] }
+				];
+				const acts = async (prefix, list) => {
+					for (const [act, fire, ready, undo] of list) {
+						add(`${prefix}-${act}`, await interact(page, cdp, fire, ready));
+						await page.keyboard.press('Escape');
+						if (undo) await page.evaluate((u) => /** @type {HTMLElement} */ (document.querySelector(u)).click(), undo); // the next run starts the same
+						await page.waitForTimeout(500);
+					}
+				};
+				for (const l of lists) {
+					const n = l.page.name;
+					await navigate(page, cdp, l.page);
+					await acts(`full/${n}-fresh`, l.acts); // the same, before any scrolling: what a full page adds to them
+					add(`full/${n}-grow`, await step(cdp, `grow-${n}`, () => grow(page, cdp, l.sel, l.more)));
+					add(`full/${n}-at-end`, await step(cdp, `at-end-${n}`, () => scroll(page, cdp, l.sel, -1)));
+					await acts(`full/${n}`, l.acts);
+					await navigate(page, cdp, PAGES[5]); // a fresh page: nothing built past the first screen
+					await navigate(page, cdp, l.page);
+					add(`full/${n}-fling`, await step(cdp, `fling-${n}`, () => fling(page, cdp, l.sel, l.blank)));
+				}
+			}
 			if (only.has('interact')) {
 				await navigate(page, cdp, PAGES[0]);
 				add('interact/open-ticket', await step(cdp, 'open-ticket', () => interact(page, cdp, '.tk@2', '.panel')));
@@ -400,6 +610,27 @@ async function bench() {
 				await navigate(page, cdp, PAGES[5]);
 				add('interact/search', await step(cdp, 'search', () => interact(page, cdp, 'button.find-wide', 'dialog[open] input')));
 				await page.keyboard.press('Escape');
+			}
+			if (only.has('refresh')) {
+				for (const p of [PAGES[5], PAGES[1]]) {
+					await navigate(page, cdp, p);
+					await page.waitForTimeout(500);
+					add(`refresh/${p.name}`, await step(cdp, `refresh-${p.name}`, () => refresh(page, cdp)));
+				}
+			}
+			if (only.has('type')) {
+				await navigate(page, cdp, PAGES[5]);
+				add('type/commit-title', await step(cdp, 'type', () => type(page, cdp, ' the next four chapters')));
+			}
+			if (only.has('sync')) {
+				// the same user on another device: one small table, then the biggest one
+				const other = createClient(url, key, { auth: { persistSession: false } });
+				await other.auth.signInWithPassword({ email: creds.email, password: creds.password });
+				const far = '2099-01-01'; // a day override far past the plan: a small table, and no change to what is planned
+				const { data: item } = await other.from('items').select('id, title').limit(1).single();
+				add('sync/day_overrides', await sync(page, cdp, net, () => other.from('day_overrides').upsert({ user_id: creds.userId, date: far, minutes: 60 + run })));
+				add('sync/items', await sync(page, cdp, net, () => other.from('items').update({ title: `${item.title.replace(/ #\d+$/, '')} #${run}` }).eq('id', item.id)));
+				await other.from('day_overrides').delete().eq('date', far);
 			}
 			await ctx.close();
 			if (only.has('first')) {
@@ -432,7 +663,7 @@ async function bench() {
 const COLS = {
 	load: ['ready', 'fcp', 'lcp', 'cls', 'longest', 'tbt', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'requests', 'bytes'],
 	submenu: ['latency', 'lag', 'steps', 'slideMs', 'stalls', 'maxGap', 'jump'],
-	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'scrolls', 'js']
+	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'anims', 'blanks', 'wheels', 'stalls', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'heapMB', 'dom', 'scrolls', 'js', 'requests', 'bytes']
 };
 const fmt = (v) => (v == null ? '–' : Math.abs(v) < 1 && v !== 0 ? v.toFixed(3) : Math.round(v).toString());
 const read = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, DIR), 'utf8'));

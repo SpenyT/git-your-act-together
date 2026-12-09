@@ -53,7 +53,7 @@
 	const late = $derived(t.status !== 'done' && !!t.due_at && localDate(t.due_at) < today);
 	const short = $derived(data.overloadedById.get(t.id));
 	// what holds it back: its own waits and those of what it sits in (its parent, its project)
-	const waiting = $derived(data.ws.blockers(t.id));
+	const waiting = $derived(data.blockers(t.id));
 	const waitTitles = $derived(waiting.map((id) => data.nameOf(id)).join(', '));
 	const kids = $derived(data.kidsByParent.get(t.id) ?? []);
 	const kidsDone = $derived(kids.filter((k) => k.status === 'done' || k.done_at).length);

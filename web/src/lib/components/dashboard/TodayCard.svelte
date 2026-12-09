@@ -51,13 +51,13 @@
 
 	// Work that isn't planned yet because it waits on something unfinished (until "Start anyway").
 	// what holds it back, its own waits and those of what it sits in (its parent items, its project)
-	const waitsFor = (item: Item) => data.ws.blockers(item.id).map((id) => ({ id, title: data.nameOf(id) }));
+	const waitsFor = (item: Item) => data.blockers(item.id).map((id) => data.nameOf(id));
 	// One pass for "has subtasks" and "planned today": asking every item about every other item was 800 × 800
 	// reads on a busy account, most of a 270 ms frame when Today opened.
 	const parents = $derived(new Set(data.items.map((i) => i.parent_id)));
 	const planned = $derived(new Set(chunks.map((c) => c.item_id)));
 	const waiting = $derived(
-		data.items.filter((i) => isOpen(i) && !i.unblocked && !parents.has(i.id) && !planned.has(i.id) && visible(i.id) && waitsFor(i).length).slice(0, 5)
+		data.items.filter((i) => isOpen(i) && !i.unblocked && !parents.has(i.id) && !planned.has(i.id) && visible(i.id) && data.blockers(i.id).length).slice(0, 5)
 	);
 	const skippedToday = $derived(data.skips.filter((s) => s.date === today && isOpen(itemOf(s.item_id)) && visible(s.item_id)));
 
@@ -157,7 +157,7 @@
 						<li class="row aside">
 							<div class="main">
 								<p class="t"><button class="edit-link" onclick={() => (ui.editing = w.id)}>{label(w)}</button></p>
-								<p class="m"><ProjectTag project={data.projectById.get(w.project_id)} /><span>{m.today_waiting_for({ titles: waitsFor(w).map((x) => x.title).join(', ') })}</span></p>
+								<p class="m"><ProjectTag project={data.projectById.get(w.project_id)} /><span>{m.today_waiting_for({ titles: waitsFor(w).join(', ') })}</span></p>
 							</div>
 							<button class="btn" onclick={() => data.bringAlong(w.id)}>{m.today_start_anyway()}</button>
 						</li>

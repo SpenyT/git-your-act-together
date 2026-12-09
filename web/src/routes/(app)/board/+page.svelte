@@ -5,10 +5,11 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
-	import { typing } from '#lib/shortcuts.js';
+	import { keyOff, typing } from '#lib/shortcuts.js';
 	import { escapeTip } from '#lib/tooltip.js';
 	import Tooltip from '#lib/components/Tooltip.svelte';
 	import { addDays } from '#lib/date.js';
+	import { nearEnd } from '#lib/near-end.js';
 	import { canWaitOn, comparator, DEFAULT_DRAFT, groupByProject, matches, SORTS, take, type Group, type Draft, type Sort } from '#lib/board.js';
 	import type { Row } from '#lib/supabase.js';
 	import FilterChips from '#lib/components/FilterChips.svelte';
@@ -90,19 +91,17 @@
 			.map((c) => ({ c, cells: cols.map((col) => col.all.filter((t) => data.rootOf(t.project_id) === c.id)) }))
 	);
 	// near the end of what scrolls (the columns on a wide screen, else the page), the next cards come in;
-	// a new observer per step fires at once while the end is still in reach, so a tall screen fills itself
+	// each step checks again at once while the end is still in reach, so a tall screen fills itself
 	let sentinel = $state<HTMLElement>();
 	$effect(() => {
 		void limit;
 		if (!sentinel) return;
 		const root = wide ? sentinel.parentElement : null;
-		const seen = new IntersectionObserver((e) => e[0].isIntersecting && (more = limit + STEP), { root, rootMargin: '800px 0px' });
-		seen.observe(sentinel);
-		return () => seen.disconnect();
+		return nearEnd(sentinel, root, 800, () => (more = limit + STEP));
 	});
 	// The scrollbar's thumb is sized by what is built, so it would shrink with every batch. The room the cards still to come
 	// will take is held under the columns instead, guessed from the cards already built: the thumb starts near its final size.
-	// That space is what the observer watches: while any of it is near the screen (a jump to the end of the bar), cards keep coming.
+	// That space is what the check watches: while any of it is near the screen (a jump to the end of the bar), cards keep coming.
 	let reserve = $state(0);
 	$effect(() => {
 		void limit;
@@ -198,7 +197,7 @@
 		if (draft && !(e.target as Element).closest('.tk, .add, .pc')) draft.status = s;
 	}
 	/** Tickets outlined: what is picked while picking, else what the hovered ticket waits on. */
-	const ring = $derived(new Set(picking ? picked : hover ? data.ws.blockers(hover) : []));
+	const ring = $derived(new Set(picking ? picked : hover ? data.blockers(hover) : []));
 
 	// ---- Dragging (My board: across columns sets the status) ----------------------------------------
 	let drag = $state<string | null>(null);
@@ -232,6 +231,7 @@
 			}
 			return;
 		}
+		if (keyOff(e)) return; // one-key shortcuts are off (arrows, Enter and Esc still work)
 		// "G" then a letter is the app's go-to; leave the letter to it
 		if (Date.now() < goUntil) return void (goUntil = 0); // that key was the app's, and ends the wait
 		if (key === 'g') return void (goUntil = Date.now() + 1500);

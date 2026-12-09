@@ -28,6 +28,10 @@
 
 {@render children()}
 
+<!-- The one tooltip every <Tooltip> on the page fills in. Imported, not bundled with this layout: its CSS would be a
+     second stylesheet in the page's head, and the splash cannot paint until every one of those has arrived. -->
+{#await import('#lib/components/TipHost.svelte') then { default: TipHost }}<TipHost />{/await}
+
 <style>
 	.nav-bar {
 		position: fixed;

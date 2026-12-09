@@ -20,6 +20,13 @@ test('"Continue with Google" hands off to Supabase OAuth and asks to come back h
 	expect(url.searchParams.get('redirect_to')).toBe('http://localhost:5173');
 });
 
+test("a magic link's tokens leave the address bar once it has signed you in", async ({ signedIn: page }) => {
+	// they would stay in the history, and each reload would sign in from them again (a round trip before any data)
+	await expect.poll(() => page.url()).not.toContain('access_token');
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible(); // still signed in
+});
+
 test('an added item is planned, and ticking it off is saved @phone', async ({ signedIn: page }) => {
 	await addFirstItem(page, 'Lab 1: Linked lists');
 
@@ -220,7 +227,7 @@ test('a session can be pinned to another day from the calendar, and stays pinned
 	await addFirstItem(page, 'Essay draft');
 	await page.getByRole('link', { name: 'Calendar' }).first().click();
 
-	const panel = page.getByRole('complementary', { name: /.+/ });
+	const panel = page.getByRole('complementary', { name: /.+/ }).getByRole('list', { name: 'Work sessions' });
 	const session = panel.getByRole('listitem').filter({ hasText: 'Essay draft' });
 	await expect(session).toBeVisible();
 
@@ -347,6 +354,24 @@ test('long deadline names wrap in the calendar panel without covering the projec
 	expect(tag && title && tag.x + tag.width <= title.x + 1).toBe(true);
 });
 
+test('a calendar day with many deadlines shows two and "+N more"; the day panel lists them all', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	const line = page.getByRole('combobox', { name: /Commit a deadline/ });
+	for (const n of [1, 2, 3, 4]) {
+		await line.fill(`Quiz ${n} ${dayFromToday(3)}`);
+		await line.press('Enter');
+		await expect(line).toHaveValue('');
+	}
+	await page.goto('/calendar');
+	const day = new Date(dayFromToday(3) + 'T12:00').getDate();
+	const cell = page.locator('.cell:not(.out)').filter({ has: page.locator('.dn', { hasText: new RegExp(`^${day}$`) }) });
+	await expect(cell.locator('.flag')).toHaveCount(2);
+	await expect(cell.locator('.more .long').first()).toBeVisible();
+	await expect(cell.locator('.more .long').first()).toHaveText('+2 more');
+	await cell.click();
+	await expect(page.locator('.panel .list li').filter({ hasText: /Quiz \d/ })).toHaveCount(4);
+});
+
 test('the calendars card grows smoothly when the schedule importer opens inside it', async ({ signedIn: page }) => {
 	await page.goto('/settings');
 	const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Your calendars' }) });
@@ -399,4 +424,27 @@ test('Settings: the date and "that day" fields fit a phone screen', async ({ sig
 	const b = (await sel.boundingBox())!;
 	expect(a.y + a.height).toBeLessThanOrEqual(b.y + 1); // stacked, never overlapping
 	expect(a.x + a.width).toBeLessThanOrEqual(390);
+});
+
+test('a project counts its own items and those of the projects inside it', async ({ account: { page, db } }) => {
+	const top = { id: crypto.randomUUID(), code: 'TOP 1', name: 'Top' };
+	const sub = { id: crypto.randomUUID(), code: 'SUB 1', name: 'Sub', parent_id: top.id };
+	expect((await db.from('projects').insert([top, sub])).error).toBeNull();
+	const item = (project_id: string, title: string) => ({ project_id, title, est_minutes: 30, difficulty: 2 });
+	expect((await db.from('items').insert([item(top.id, 'A'), item(top.id, 'B'), item(sub.id, 'C')])).error).toBeNull();
+	await page.goto('/organize/projects');
+	await expect(page.getByRole('button', { name: 'Edit TOP 1' })).toContainText(/3\s+items/);
+	await expect(page.getByRole('button', { name: 'Edit SUB 1' })).toContainText(/1\s+item/);
+});
+
+test('a closed project sheet builds nothing, and opens with its fields filled', async ({ account: { page, db } }) => {
+	expect((await db.from('projects').insert({ id: crypto.randomUUID(), code: 'SHEET 1', name: 'Sheet' })).error).toBeNull();
+	await page.goto('/organize/projects');
+	await expect(page.getByRole('button', { name: 'Edit SHEET 1' })).toBeVisible();
+	await expect(page.locator('dialog.sheet form')).toHaveCount(0); // nothing inside it until it opens
+	await page.getByRole('button', { name: 'Edit SHEET 1' }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('SHEET 1');
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.locator('dialog.sheet form')).toHaveCount(0);
 });

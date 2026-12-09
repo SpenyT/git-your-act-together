@@ -118,3 +118,36 @@ test('a tooltip focused as the page fades in stays open (the fade shifts it a fe
 	await page.waitForTimeout(700);
 	await expect(tip(page)).toHaveText('New ticket in Doing');
 });
+
+test('one tooltip element serves every hint on the page, filled in for the one hovered', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	for (const name of ['Simple', 'Detailed', 'New ticket in Doing']) {
+		await page.getByRole('button', { name, exact: true }).hover();
+		await expect(tip(page)).toHaveCount(1);
+	}
+	// a modal dialog holds its own (everything outside it is inert), so count the page's only
+	await expect(page.locator('[role="tooltip"]:not(dialog [role="tooltip"])')).toHaveCount(1);
+});
+
+test('a focused hint is described by its tooltip as soon as it has focus', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up');
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	const detailed = page.getByRole('button', { name: 'Detailed' });
+	await detailed.focus();
+	await expect(detailed).toHaveAccessibleDescription(/Detailed cards/);
+});
+
+test('in a modal dialog the pointer can still move onto a tooltip', async ({ signedIn: page }) => {
+	await page.keyboard.press('n');
+	const dialog = page.getByRole('dialog', { name: 'New item' });
+	await expect(dialog).toBeVisible();
+	await dialog.locator('.levels label').nth(2).hover();
+	await expect(tip(page)).toBeVisible();
+	const box = (await tip(page).boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+	await page.waitForTimeout(400);
+	await expect(tip(page)).toBeVisible();
+});

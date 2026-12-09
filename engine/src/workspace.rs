@@ -433,6 +433,34 @@ impl Workspace {
         out.into_iter().map(|y| g.id(y)).collect()
     }
 
+    /// `blockers` of every item and project that has any, in one pass: what has open work is worked out once,
+    /// not once per question (pages that show every item's waits ask for all of them).
+    pub fn all_blockers(&self) -> Vec<(&str, Vec<&str>)> {
+        let g = &self.graph;
+        let mut open = vec![false; g.len()];
+        for (m, it) in self.items.iter().enumerate() {
+            if !it.done {
+                // everything above an open item has open work; stop where a chain was already marked
+                for x in g.up(m) {
+                    if std::mem::replace(&mut open[x], true) {
+                        break;
+                    }
+                }
+            }
+        }
+        (0..g.len())
+            .filter_map(|i| {
+                let mut out: Vec<usize> = vec![];
+                for y in g.up(i).flat_map(|x| &g.waits[x]) {
+                    if !out.contains(y) && open[*y] {
+                        out.push(*y);
+                    }
+                }
+                (!out.is_empty()).then(|| (g.id(i), out.into_iter().map(|y| g.id(y)).collect()))
+            })
+            .collect()
+    }
+
     pub fn tree(&self) -> &Tree {
         &self.tree
     }
@@ -869,6 +897,22 @@ mod tests {
         assert!(w.blockers("nowhere").is_empty());
         // finished work holds nothing back (moved from board.test.ts)
         assert!(projects(&[("t1", "e1"), ("t1", "exams")], &["e1"]).blockers("t1").is_empty());
+    }
+
+    #[test]
+    fn all_blockers_in_one_pass_match_asking_one_at_a_time() {
+        for w in [
+            projects(&[("labs", "o1"), ("top", "other"), ("l1", "e1")], &[]),
+            projects(&[("t1", "e1"), ("t1", "exams")], &["e1"]),
+            projects(&[("o1", "labs"), ("o1", "empty")], &["l1"]),
+            projects(&[("o1", "labs")], &["l1", "l2"]),
+        ] {
+            let all: HashMap<&str, Vec<&str>> = w.all_blockers().into_iter().collect();
+            for i in 0..w.graph().len() {
+                let id = w.graph().id(i);
+                assert_eq!(all.get(id).cloned().unwrap_or_default(), w.blockers(id), "{id}");
+            }
+        }
     }
 
     #[test]

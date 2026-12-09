@@ -26,8 +26,9 @@
 	let text = $state('');
 	let input = $state<HTMLInputElement>();
 	// The format guide floats over the tiles under the card, so opening it never moves the grid. It folds
-	// away on an outside click, on Esc, and while Today is being arranged.
+	// away on a click outside the card (typing in the bar keeps it open), on Esc, and while Today is being arranged.
 	let formats = $state<HTMLDetailsElement>();
+	let card = $state<HTMLDivElement>();
 	$effect(() => {
 		if (ui.layoutEdit && formats) formats.open = false;
 	});
@@ -38,7 +39,7 @@
 			e.preventDefault();
 			e.stopPropagation(); // Esc closes the guide only, not the layout editor behind it
 			formats.querySelector('summary')?.focus();
-		} else if (formats.contains(e.target as Node)) return;
+		} else if (card?.contains(e.target as Node)) return;
 		formats.open = false;
 	}
 	let scroll = $state(0);
@@ -201,29 +202,36 @@
 	const moved = () => (cursor = input?.selectionStart ?? text.length);
 
 	// Would it fit? Plan the student's week with this item added and see if it comes back overloaded.
+	// The key holds only what the plan reads of the line, so typing the title (most keys) plans nothing again.
+	const fitKey = $derived(
+		!p || p.action !== 'commit' || !p.title || !(p.project_id || p.new_project) || p.diagnostics.some((d) => d.level === 'error')
+			? ''
+			: JSON.stringify([p.project_id, p.due, p.minutes, p.difficulty, p.parent_id, p.kind === 'exam', p.after])
+	);
 	const fit = $derived.by(() => {
-		if (!p || p.action !== 'commit' || !p.title || !(p.project_id || p.new_project) || p.diagnostics.some((d) => d.level === 'error')) return null;
+		if (!fitKey) return null;
+		const [project_id, due, minutes, difficulty, parent_id, isExam, after]: [string | null, string, number, number, string | null, boolean, string[]] = JSON.parse(fitKey);
 		const draft: Item = {
 			id: '__draft',
 			user_id: '',
 			workspace_id: '',
-			project_id: p.project_id ?? '__project',
-			title: p.title,
-			due_at: new Date(`${p.due}T23:59`).toISOString(),
-			est_minutes: p.minutes,
-			difficulty: p.difficulty,
+			project_id: project_id ?? '__project',
+			title: '', // the plan never reads it
+			due_at: new Date(`${due}T23:59`).toISOString(),
+			est_minutes: minutes,
+			difficulty,
 			notes: null,
 			done_at: null,
-			parent_id: p.parent_id,
+			parent_id,
 			unblocked: false,
 			status: 'todo',
 			priority: 3,
 			created_at: ''
 		};
-		const exam = p.kind === 'exam' && data.builtin('exam');
+		const exam = isExam && data.builtin('exam');
 		const tagged = exam ? [...data.itemLabels, { item_id: '__draft', label_id: exam.id, workspace_id: '', cascade: true }] : data.itemLabels;
-		const waits = p.after.map((a) => depRow('__draft', a, (id) => data.projectById.has(id), { user_id: '', workspace_id: '' }));
-		// a workspace of its own, with the draft in it (freed right away: this runs on every keystroke)
+		const waits = after.map((a) => depRow('__draft', a, (id) => data.projectById.has(id), { user_id: '', workspace_id: '' }));
+		// a workspace of its own, with the draft in it (freed right away)
 		const ws = workspace(buildSnapshot({ projects: data.projects, items: [...data.tickets, draft], logs: data.logs, deps: [...data.deps, ...waits], labels: data.labels, itemLabels: tagged, projectLabels: data.projectLabels }));
 		try {
 			return ws.plan({ ...buildPlanInput(data, data.today), prev: [] }).overloaded.find((o) => o.item_id === '__draft') ?? null;
@@ -333,7 +341,7 @@
 
 </script>
 
-<div class="commit">
+<div class="commit" bind:this={card}>
 	<form class="term" onsubmit={submit}>
 		<div class="row">
 			<div class="fieldwrap" bind:this={field}>

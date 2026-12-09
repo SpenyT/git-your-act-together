@@ -1,3 +1,9 @@
+<script lang="ts" module>
+	// heights as drawn, by line; a line not drawn yet counts as the average. Kept across visits: the next one opens with
+	// real heights, so the window and the spacers don't shift once it has measured.
+	const heights = new Map<string, number>();
+</script>
+
 <script lang="ts">
 	import { kindLabel } from '#lib/labels.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -9,8 +15,8 @@
 	import { elastic, firstAllowed, holdOrder, moreWaits, squeeze, waitEnd } from '#lib/timeline.js';
 	import Select from '#lib/components/Select.svelte';
 	import { lava as startLava, type Lava } from '#lib/lava.js';
-	import { tick } from 'svelte';
-	import { fade, slide } from 'svelte/transition';
+	import { tick, untrack } from 'svelte';
+	import { fade, slide, type SlideParams } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { projectColor } from '#lib/color.js';
@@ -19,7 +25,7 @@
 	import FilterChips from '#lib/components/FilterChips.svelte';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
-	import { typing } from '#lib/shortcuts.js';
+	import { keyOff, typing } from '#lib/shortcuts.js';
 	import Icon from '#lib/components/Icon.svelte';
 	// no fade-in on a phone: a tab change there should be instant
 	const fadeMs = () => (prefersReducedMotion.current || growing || matchMedia('(max-width: 899px)').matches ? 0 : 260);
@@ -28,11 +34,13 @@
 	// folding a project (or items coming and going) slides their rows open and shut instead of snapping
 	const glide = () => ({ duration: prefersReducedMotion.current || growing ? 0 : 280, easing: expoOut });
 	/**
-	 * True while the chart builds its next batch of rows as it scrolls (see `limit`): those rows (and the days they
-	 * add) were there all along, so they appear without sliding in. Hundreds of row animations were most of a busy
+	 * True while the chart builds the lines that came near the view as it scrolls (see `win`): those rows were there
+	 * all along, so they appear without sliding in. Hundreds of row animations were most of a busy
 	 * chart's scroll stutter.
 	 */
 	let growing = false;
+	/** `slide`, except for rows that only came into view: slide() reads computed style even at duration 0. */
+	const glideRow = (node: Element, p: SlideParams) => (growing ? { duration: 0 } : slide(node, p));
 	function grow(set: () => void) {
 		growing = true;
 		set();
@@ -105,9 +113,10 @@
 		}
 		return out;
 	});
-	/** What holds each item up and is not done yet: one engine call per item, not one per row and redraw. */
-	const blockersOf = $derived(new Map(data.items.map((i) => [i.id, data.ws.blockers(i.id)])));
-	const blockers = (id: string) => blockersOf.get(id) ?? [];
+	/** What holds each item up and is not done yet (one engine call for all of them, in data). */
+	const blockers = (id: string) => data.blockers(id);
+	/** The dated items that wait on something, in order, with what they wait on (those with nothing add nothing to the loops below). */
+	const blockersOf = $derived(data.items.filter((i) => data.blockersOf.has(i.id)).map((i) => [i.id, data.blockers(i.id)] as const));
 	/** The last day each item's work occupies (its deadline when nothing is planned), and each project's: the latest of its items. */
 	const endsOf = $derived.by(() => {
 		const out = new Map<string, number>();
@@ -341,11 +350,11 @@
 		return [...fresh].sort((a, b) => place(`p:${a.project.id}`) - place(`p:${b.project.id}`)).map((r) => rowOf(r, [...r.items].sort(byPlace), r.project.id, false));
 	});
 
-	// ---- Rows arrive in batches, more as the chart scrolls near its end: building every route at once froze a busy chart ----
-	const FIRST = 5; // the first batch, built in the frame after the header
-	const STEP = 8;
-	let more = $state<number | null>(null);
-	// and the routes themselves come in a task after that one: working out every row and drawing the first ones together was another
+	// ---- Only the lines near the view are built: a spacer above and one below stand in for the rest. Building every
+	// route froze a busy chart, and building them in batches as it scrolled left them all in the page afterwards, so every
+	// later style pass walked all of them (opening an item after a full scroll: 1.4 s on a busy account, 4x CPU) ----
+	const OVER = 800; // px built past each edge of the viewport
+	// the routes come in a task after the header's: working out every row and drawing the first ones together was a freeze
 	let drawn = $state(false);
 	$effect(() => {
 		if (!settled || drawn) return;
@@ -353,42 +362,141 @@
 		const t = setTimeout(() => grow(() => (drawn = true)));
 		return () => clearTimeout(t);
 	});
-	const limit = $derived(more ?? (drawn ? FIRST : 0));
-	/** The rows to build: the first `limit` lines, a project cut short if it straddles the line. */
+	// The first build is the screen alone; the margin around it grows a step a frame after (a few lines each), so no
+	// task builds and lays out the whole window at once.
+	let over = $state(0);
+	$effect(() => {
+		if (!drawn || over >= OVER) return;
+		let t = 0;
+		const r = requestAnimationFrame(() => (t = setTimeout(() => grow(() => (over = Math.min(OVER, over + OVER / 4))))));
+		return () => (cancelAnimationFrame(r), clearTimeout(t));
+	});
+	/** One line of the chart: a project's header (`ii` -1) or one of its items. */
+	type ChartLine = { key: string; ri: number; ii: number };
+	const lines = $derived.by(() => {
+		const out: ChartLine[] = [];
+		rows.forEach((r, ri) => {
+			if (!r.flat) out.push({ key: 'p:' + r.key, ri, ii: -1 });
+			r.shown.forEach((it, ii) => out.push({ key: it.item.id, ri, ii }));
+		});
+		return out;
+	});
+	const lineIndex = $derived(new Map(lines.map((l, i) => [l.key, i])));
+	let measured = $state(0); // bumped when a drawn height changed
+	const offsetsOf = $derived.by(() => {
+		void measured;
+		const avg = heights.size ? [...heights.values()].reduce((a, b) => a + b, 0) / heights.size : 56;
+		const at = new Float64Array(lines.length + 1);
+		lines.forEach((l, i) => (at[i + 1] = at[i] + (heights.get(l.key) ?? avg)));
+		return at;
+	});
+	/** Where the view is, from the top of the first line. */
+	let viewport = $state({ top: 0, h: 900 });
+	// lines that stay built wherever the viewport is: the keyboard's, the selected route's (its popover peels from it), one being dragged
+	let focusKey = $state<string | null>(null);
+	const kept = $derived.by(() => [focusKey, sel, drag?.it.item.id, bdrag?.it.item.id, dueDrag?.id].flatMap((k) => (k && lineIndex.has(k) ? [lineIndex.get(k)!] : [])));
+	/** The first line built and the one past the last. */
+	const win = $derived.by(() => {
+		const [lo, hi] = [viewport.top - over, viewport.top + viewport.h + over];
+		// new heights alone never rebuild it (only the spacers follow them): the window moves when the view or the lines do
+		const offsets = untrack(() => offsetsOf);
+		// binary search for the first line ending below `lo`, then walk to `hi`
+		let a = 0;
+		for (let n = lines.length; n > 0; ) {
+			const half = n >> 1;
+			if (offsets[a + half + 1] < lo) {
+				a += half + 1;
+				n -= half + 1;
+			} else n = half;
+		}
+		let b = a;
+		while (b < lines.length && offsets[b] < hi) b++;
+		return [Math.min(a, ...kept), Math.max(b, ...kept.map((k) => k + 1))];
+	});
+
+	// the header carried to the top of the window takes its room from the spacer above
+	const carried = $derived.by(() => {
+		void measured;
+		const l = lines[win[0]];
+		return l && l.ii !== -1 && !rows[l.ri].flat ? (heights.get('p:' + rows[l.ri].key) ?? 0) : 0;
+	});
+	const pad = $derived([Math.max(0, offsetsOf[win[0]] - carried), offsetsOf[lines.length] - offsetsOf[win[1]]]);
+	type Built = (typeof rows)[number] & { head: boolean; at: number; from: number }; // at, from: its place in `rows`
+	// the same slice of the same row is the same object, so the rows still in viewport are not drawn again
+	let slices = new Map<string, Built>();
+	let slicesOf: typeof rows | null = null;
+	/** The rows to build: the projects with a line in the window, cut to those lines. */
 	const cut = $derived.by(() => {
-		const out: typeof rows = [];
-		let left = limit;
-		for (const r of rows) {
-			if (left <= 0) break;
-			out.push(left >= r.shown.length ? r : { ...r, shown: r.shown.slice(0, left) });
-			left -= r.shown.length;
+		if (!drawn) return [];
+		if (slicesOf !== rows) {
+			slices = new Map();
+			slicesOf = rows;
+		}
+		const out: Built[] = [];
+		for (let i = win[0]; i < win[1]; ) {
+			const ri = lines[i].ri;
+			let j = i;
+			while (j < win[1] && lines[j].ri === ri) j++;
+			// a project cut at the top of the window still gets its header: it sticks under the days while its rows are in view
+			const head = lines[i].ii === -1 || (i === win[0] && !rows[ri].flat);
+			const [from, to] = [lines[i].ii === -1 ? 0 : lines[i].ii, lines[j - 1].ii + 1];
+			const k = `${ri}:${head}:${from}:${to}`;
+			let c = slices.get(k);
+			if (!c) slices.set(k, (c = { ...rows[ri], head, at: ri, from, shown: rows[ri].shown.slice(from, to) }));
+			out.push(c);
+			i = j;
 		}
 		return out;
 	});
-	const cutShort = $derived(cut.length < rows.length || cut.at(-1)?.shown.length !== rows.at(-1)?.shown.length);
-	let sentinel = $state<HTMLElement>();
+	// The window follows the viewport: on a wide screen the chart scrolls in its own box, else the page does. Read at most once
+	// a frame, and only rects (no offsetTop of a sticky header, which moves with the scroll).
 	$effect(() => {
-		void limit; // observe again after each batch: a mark still in view asks for the next one
-		if (!sentinel) return;
-		// on a wide screen the chart scrolls inside its own box, which hides the mark from an observer of the page
-		const root = matchMedia('(min-width: 900px)').matches ? sentinel.closest('.scroller') : null;
-		const seen = new IntersectionObserver((e) => drawn && e[0].isIntersecting && grow(() => (more = limit + STEP)), { root, rootMargin: '800px 0px' });
-		seen.observe(sentinel);
-		return () => seen.disconnect();
+		const box = tl?.closest<HTMLElement>('.scroller');
+		const top = tl?.querySelector<HTMLElement>('.virt-top');
+		if (!box || !top) return;
+		let frame = 0;
+		const read = () => {
+			frame = 0;
+			const own = matchMedia('(min-width: 900px)').matches;
+			const r = own ? box.getBoundingClientRect() : null;
+			const [vt, vh] = r ? [r.top, box.clientHeight] : [0, innerHeight];
+			const next = { top: vt - top.getBoundingClientRect().top, h: vh };
+			// a new window once the viewport has moved a quarter of the margin built around it
+			if (Math.abs(next.top - viewport.top) < OVER / 4 && next.h === viewport.h) return;
+			grow(() => (viewport = next));
+		};
+		const on = () => (frame ||= requestAnimationFrame(read));
+		document.addEventListener('scroll', on, { capture: true, passive: true });
+		addEventListener('resize', on);
+		on();
+		return () => {
+			document.removeEventListener('scroll', on, { capture: true });
+			removeEventListener('resize', on);
+			cancelAnimationFrame(frame);
+		};
 	});
-
-	// The scrollbar's thumb is sized by what is built, so it would shrink with every batch. The room the rows still to come
-	// will take is held under the chart instead, guessed from the rows already built: the thumb starts near its final size.
-	let reserve = $state(0);
-	$effect(() => {
-		void limit;
-		const bar = sentinel;
-		const first = bar?.parentElement?.querySelector('.label, .project-label');
-		if (!bar || !first) return void (reserve = 0);
-		const lines = (list: typeof rows) => list.reduce((n, r) => n + r.shown.length, 0);
-		const built = lines(cut);
-		reserve = built ? Math.round(((bar.getBoundingClientRect().top - first.getBoundingClientRect().top) / built) * (lines(rows) - built)) : 0;
+	// The lines built are measured (a grid cell is as tall as its row): the spacers and the window come from real heights.
+	// A ResizeObserver gets the sizes from the layout the browser does anyway; reading offsetHeight after a build forced one.
+	const sizes = new ResizeObserver((entries) => {
+		let changed = false;
+		for (const e of entries) {
+			const [k, h] = [(e.target as HTMLElement).dataset.ln!, e.borderBoxSize[0].blockSize];
+			if (h > 0 && Math.abs((heights.get(k) ?? 0) - h) > 0.5) {
+				heights.set(k, h);
+				changed = true;
+			}
+		}
+		if (changed) measured++;
 	});
+	$effect(() => () => sizes.disconnect());
+	function measure(el: HTMLElement) {
+		sizes.observe(el);
+		return { destroy: () => sizes.unobserve(el) };
+	}
+	function onFocusIn(e: FocusEvent) {
+		const el = e.target as Element;
+		focusKey = (el.closest('[data-line]') as HTMLElement | null)?.dataset.line ?? (el.closest('[data-ln]') as HTMLElement | null)?.dataset.ln ?? null;
+	}
 
 	const span = $derived(Math.max(MIN_DAYS, ...rows.flatMap((r) => r.shown.map((i) => i.end + 4))));
 	const dates = $derived(weekly ? Array.from({ length: 7 }, (_, i) => addDays(today, i - back)) : Array.from({ length: span }, (_, i) => addDays(today, i)));
@@ -409,7 +517,7 @@
 			replan = null;
 			return;
 		}
-		if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || (e.target as Element).closest?.('dialog, [popover]')) return;
+		if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || keyOff(e) || typing(e.target) || (e.target as Element).closest?.('dialog, [popover]')) return;
 		const v = ({ '1': 'week', '2': 'next7', '3': 'full' } as const)[e.key as '1' | '2' | '3'];
 		if (v) setView(v);
 		else if (e.key === 't' || e.key === 'T') toToday();
@@ -938,7 +1046,7 @@
 		</div>
 	{:else}
 		<div class="scroller card" tabindex="-1" bind:clientWidth={scW}>
-			<div class="tl" class:intro={ui.intro} class:weekly style="--days: {dates.length}; --o: {back}; --scale-h: {scaleH}px{fillDay ? `; --day: ${fillDay}px` : ''}" bind:this={tl} role="presentation" onpointerdown={tlDown} onclick={tlClick}>
+			<div class="tl" class:intro={ui.intro} class:weekly style="--days: {dates.length}; --o: {back}; --scale-h: {scaleH}px{fillDay ? `; --day: ${fillDay}px` : ''}" bind:this={tl} role="presentation" onfocusin={onFocusIn} onpointerdown={tlDown} onclick={tlClick}>
 				<div class="daygrid" aria-hidden="true">
 					{#each dates as d, i (d)}<i class:now={i === back} class:past={i < back} in:fade|local={{ duration: fadeMs() }}></i>{/each}
 				</div>
@@ -954,8 +1062,9 @@
 					{/each}
 				</div>
 
-				{#each cut as r, ri (r.key)}
-					{#if !r.flat}<div class="project-label">
+				<div class="virt-pad virt-top" style:height="{pad[0]}px" aria-hidden="true"></div>
+				{#each cut as r (r.key)}
+					{#if !r.flat && r.head}<div class="project-label" data-ln={'p:' + r.key} use:measure>
 						<button
 							type="button"
 							class="project-toggle"
@@ -971,7 +1080,7 @@
 					</div>
 					<div class="project-gap"></div>{/if}
 					{#each r.shown as it, ii (it.item.id)}
-						<div class="label" class:sub={it.sub && !r.flat} class:lit={isLit(it.item)} transition:slide|local={glide()}>
+						<div class="label" data-ln={it.item.id} use:measure class:sub={it.sub && !r.flat} class:lit={isLit(it.item)} transition:glideRow|local={glide()}>
 							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{r.flat ? label(it.item) : it.item.title}</button></p>
 							{#if it.blocked}
 								{@const on = blockers(it.item.id)}
@@ -1016,14 +1125,14 @@
 						</div>
 						<div
 							class="track"
-							transition:slide|local={glide()}
+							transition:glideRow|local={glide()}
 							class:sub={it.sub && !r.flat}
 							class:waiting={it.blocked}
 							class:early={it.blocked && it.waitUntil >= it.start}
 							class:dim={!!sel && !isLit(it.item)}
 							class:lit={isLit(it.item)}
 							data-line={it.item.id}
-							style="--c: {r.color}; --s: {it.start}; --e: {dueDrag?.id === it.item.id ? dueDrag.at : it.end}; --l: {it.last}; --w: {it.waitUntil}; --row: {ri * 3 + ii}"
+							style="--c: {r.color}; --s: {it.start}; --e: {dueDrag?.id === it.item.id ? dueDrag.at : it.end}; --l: {it.last}; --w: {it.waitUntil}; --row: {r.at * 3 + r.from + ii}"
 							role="group"
 							aria-label={m.tl_route_label({ title: label(it.item), count: it.st.length, due: (data.isExam(it.item.id) ? m.tl_route_exam : m.tl_route_due)({ date: dayMonth(it.due) }), short: it.short ? m.track_runway_short({ time: fmtMinutes(it.short) }) : '' })}
 						>
@@ -1063,7 +1172,7 @@
 					{/each}
 				{/each}
 
-				{#if cutShort}<div class="more-rows" style:height={reserve ? reserve + 'px' : null} bind:this={sentinel} aria-hidden="true"></div>{/if}
+				<div class="virt-pad" style:height="{pad[1]}px" aria-hidden="true"></div>
 
 				{#each dates as d, i (d)}
 					{#if offDays.has(d)}<i class="offcol" style="--i: {i}" aria-hidden="true"></i>{/if}
@@ -1676,9 +1785,8 @@
 	}
 	/* days off: hatched columns */
 	/* under the rows: when it comes near, more rows come in */
-	.more-rows {
+	.virt-pad {
 		grid-column: 1 / -1;
-		height: 1px;
 	}
 	.offcol {
 		position: absolute;
@@ -1918,8 +2026,7 @@
 	.tl .label,
 	.tl .track {
 		transition: opacity 0.15s ease-out;
-		/* No content-visibility here: the rows are built a batch at a time as the chart scrolls (see `limit`), so few
-		   are off screen, and the browser's per-row visibility check on every scrolled frame cost more than it saved
+		/* No content-visibility here: only the lines near the view are built (see `win`), so few are off screen, and the browser's per-row visibility check on every scrolled frame cost more than it saved
 		   (scripts/perf/bench.mjs, 1200 items: scroll blocking time down by most of what was left). */
 	}
 	.label.sub {

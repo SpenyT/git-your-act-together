@@ -39,6 +39,9 @@ export default defineConfig(({ mode }) => {
 				},
 				// Client-only SPA: every route falls back to index.html.
 				adapter: adapter({ fallback: 'index.html' }),
+				// The app's stylesheet goes inside the HTML, not in a file: a linked stylesheet holds back the first
+				// paint (the splash included) until it arrives. CSP allows inline styles already (style-src below).
+				inlineStyleThreshold: 32_000,
 				// Check every minute for a newer deploy; once there is one, the next click loads the page
 				// fresh instead of asking for code that the new deploy no longer has.
 				version: { pollInterval: 60_000 },

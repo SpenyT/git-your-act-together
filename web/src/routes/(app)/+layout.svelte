@@ -10,7 +10,7 @@
 	import VaultGate from '#lib/components/VaultGate.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
 	import { redoLast, ui, undoLast } from '#lib/state/ui.svelte.js';
-	import { GO_MS, MOD, goTo, typing } from '#lib/shortcuts.js';
+	import { GO_MS, MOD, goTo, keyOff, typing } from '#lib/shortcuts.js';
 	import { escapeTip } from '#lib/tooltip.js';
 	import Shortcuts from '#lib/components/Shortcuts.svelte';
 	import type { Component } from 'svelte';
@@ -178,7 +178,7 @@
 			else undoLast();
 			return;
 		}
-		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		if (e.ctrlKey || e.metaKey || e.altKey || keyOff(e)) return; // one-key shortcuts can be turned off in Settings
 		const going = Date.now() < goUntil;
 		goUntil = 0;
 		if (going) {
