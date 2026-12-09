@@ -208,8 +208,8 @@ export const initEngine = (loadFetch: typeof fetch = fetch) =>
  * totals, and whether a change keeps the rules. Freed by the garbage collector (built with
  * --weak-refs); call free() to let go of it sooner.
  */
-export function workspace(snapshot: Snapshot) {
-	const ws = new Workspace(JSON.stringify(snapshot));
+export function workspace(snapshot: Snapshot | string) {
+	const ws = new Workspace(typeof snapshot === 'string' ? snapshot : JSON.stringify(snapshot));
 	return {
 		plan: (input: PlanInput): Plan => JSON.parse(ws.plan(JSON.stringify(input))),
 		rollup: (): Rollup => JSON.parse(ws.rollup()),

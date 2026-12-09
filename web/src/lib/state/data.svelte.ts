@@ -1,5 +1,6 @@
 import type { Json } from '../database.types.js';
-import { sha1, workspace, type Kind, type Rule } from '../engine/index.js';
+import { sha1, workspace, type EngineWorkspace, type Kind, type PlanInput, type Rule } from '../engine/index.js';
+import { memo } from '../memo.js';
 import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput, buildSnapshot } from './plan-input.js';
@@ -155,12 +156,18 @@ class AppData {
 		this.prev = this.prev.filter((c) => c.item_id !== id);
 	}
 
-	/** The engine's view of every item, project and wait: what decides the plan, the totals and the rules. */
-	ws = $derived(
-		workspace(
+	/**
+	 * The engine's view of every item, project and wait: what decides the plan, the totals and the rules. Built again
+	 * only when what the engine reads changed: a refresh that brought nothing new, or a title or notes edit, keeps it,
+	 * and with it the plan, the totals and everything drawn from them.
+	 */
+	private wsOf = memo(workspace);
+	ws = $derived.by(() => {
+		const json = JSON.stringify(
 			buildSnapshot({ projects: this.projects, items: this.tickets, logs: this.logs, deps: this.deps, labels: this.labels, itemLabels: this.itemLabels, projectLabels: this.projectLabels })
-		)
-	);
+		);
+		return this.wsOf([json], json);
+	});
 
 	labelById = $derived(new Map(this.labels.map((l) => [l.id, l])));
 	/** The built-in label with this key ("exam" …). */
@@ -180,11 +187,16 @@ class AppData {
 		return (this.labelsOf(itemId).find((l) => l.key)?.key as Kind | undefined) ?? null;
 	}
 
-	/** Recomputed in WASM whenever any of the above changes. */
-	plan = $derived.by(() => {
-		const plan = this.ws.plan({ ...buildPlanInput(this, this.today), prev: this.prev });
+	/** Recomputed in WASM when the workspace or what the plan reads (hours, pins, skips, busy days, today) changed. */
+	private planOf = memo(({ ws, input }: { ws: EngineWorkspace; input: PlanInput }) => {
+		const plan = ws.plan({ ...input, prev: this.prev });
 		this.prev = plan.days.flatMap((d) => d.chunks.filter((c) => !c.pinned).map((c) => ({ item_id: c.item_id, date: d.date, minutes: c.minutes })));
 		return plan;
+	});
+	plan = $derived.by(() => {
+		const input = buildPlanInput(this, this.today);
+		// prev isn't part of the key: the same workspace and input plan the same days the last plan did
+		return this.planOf([this.ws, JSON.stringify(input)], { ws: this.ws, input });
 	});
 
 	/** Per item and per project: estimate, logged, remaining and open work, each minute counted once; and each item's depth, exam study and top project. */
