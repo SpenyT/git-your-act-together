@@ -354,3 +354,28 @@ test('a focused node on a busy timeline stays focused when the chart scrolls far
 	await page.keyboard.press('Shift+Tab'); // and the keyboard carries on from there
 	expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
+
+// A long list builds its rows as it scrolls near its end. An IntersectionObserver did it, and on a slow CPU Chrome
+// sometimes reported the end out of reach once, then never again once it came in: the list sat at its end, half built.
+// (The timeline builds only the lines near the view now: its end is the windowed tests above.)
+for (const [tab, list, more] of [['board', '.cols', '.more-bar']] as const) {
+	test(`a busy ${tab} scrolled to its end on a slow CPU builds every row`, async ({ account: { page, db } }) => {
+		await busy(page, db);
+		test.setTimeout(150_000);
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+		await page.evaluate((t) => (document.querySelector(`a[href^="/${t}"]`) as HTMLElement).click(), tab);
+		await expect(page.locator(more)).toBeAttached();
+		const box = (await page.locator(list).boundingBox())!;
+		await page.mouse.move(box.x + 300, box.y + box.height / 2);
+		// at the end: scrolled as far as it goes
+		const end = () => page.locator(list).evaluate((e) => e.scrollTop + e.clientHeight >= e.scrollHeight - 2);
+		let still = 0;
+		while (await page.locator(more).count()) {
+			still = (await end()) ? still + 1 : 0;
+			expect(still * 40, `the ${tab} sat at its end with rows still to build`).toBeLessThan(3000);
+			await page.mouse.wheel(0, 600);
+			await page.waitForTimeout(40);
+		}
+	});
+}

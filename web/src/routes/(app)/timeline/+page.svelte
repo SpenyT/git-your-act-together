@@ -28,8 +28,8 @@
 	// folding a project (or items coming and going) slides their rows open and shut instead of snapping
 	const glide = () => ({ duration: prefersReducedMotion.current || growing ? 0 : 280, easing: expoOut });
 	/**
-	 * True while the chart builds its next batch of rows as it scrolls (see `limit`): those rows (and the days they
-	 * add) were there all along, so they appear without sliding in. Hundreds of row animations were most of a busy
+	 * True while the chart builds the lines that came near the view as it scrolls (see `win`): those rows were there
+	 * all along, so they appear without sliding in. Hundreds of row animations were most of a busy
 	 * chart's scroll stutter.
 	 */
 	let growing = false;
@@ -2006,8 +2006,7 @@
 	.tl .label,
 	.tl .track {
 		transition: opacity 0.15s ease-out;
-		/* No content-visibility here: the rows are built a batch at a time as the chart scrolls (see `limit`), so few
-		   are off screen, and the browser's per-row visibility check on every scrolled frame cost more than it saved
+		/* No content-visibility here: only the lines near the view are built (see `win`), so few are off screen, and the browser's per-row visibility check on every scrolled frame cost more than it saved
 		   (scripts/perf/bench.mjs, 1200 items: scroll blocking time down by most of what was left). */
 	}
 	.label.sub {
