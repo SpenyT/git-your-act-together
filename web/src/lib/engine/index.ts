@@ -221,6 +221,8 @@ export function workspace(snapshot: Snapshot | string) {
 		notWaitable: (waiter: string): Set<string> => new Set(ws.not_waitable(waiter)),
 		/** The unfinished items and projects holding `id` back: its own waits, then those of what it sits in. */
 		blockers: (id: string): string[] => ws.blockers(id),
+		/** `blockers` of every item and project that has any, in one call (ids with none are left out). */
+		allBlockers: (): Map<string, string[]> => new Map(JSON.parse(ws.all_blockers())),
 		/** The item and everything inside it. */
 		subtree: (id: string): string[] => ws.subtree(id),
 		/** Why project `child` (null: a new one) can't go inside `parent`; null if it can. */
