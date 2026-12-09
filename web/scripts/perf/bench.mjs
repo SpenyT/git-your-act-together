@@ -106,14 +106,17 @@ function probes() {
 	obs('event', (e) => w.__p.events.push({ at: e.startTime, name: e.name, ms: e.duration }), { durationThreshold: 16 });
 	/** Frame gaps while the clock runs. */
 	w.__clock = (on) => {
-		w.__p.clock = on;
+		// one loop at a time: a loop left from the step before (clock back on before its next frame) counted every frame twice
+		const run = (w.__runs = (w.__runs ?? 0) + 1);
+		w.__p.clock = on ? run : 0;
 		if (!on) return;
 		w.__p.gaps = [];
 		let last = performance.now();
 		const tick = (now) => {
+			if (w.__p.clock !== run) return;
 			w.__p.gaps.push(now - last);
 			last = now;
-			if (w.__p.clock) requestAnimationFrame(tick);
+			requestAnimationFrame(tick);
 		};
 		requestAnimationFrame(tick);
 	};
@@ -221,11 +224,14 @@ async function navigate(page, cdp, to, { hover = 0, net } = {}) {
 	}, to);
 	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
 	lastAnims = p.anims;
+	lastLong = p.long.filter((e) => e.at >= r.t0).map((e) => Math.round(e.ms));
 	return { latency: r.ms, anims: p.anims.length, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), ...(net ? { js: net.scripts() - js0 } : {}), gaps: r.gaps };
 }
 
 /** The animations the last `navigate` started (for `tour`). */
 let lastAnims = [];
+/** The long tasks (ms) of the last `navigate`, in order. */
+let lastLong = [];
 
 /**
  * The sidebar's submenu while a nav click opens or closes it: where the last nav link is, on every frame.
@@ -556,7 +562,7 @@ async function bench() {
 					if (run === 0) {
 						const n = lastAnims.reduce((m, a) => m.set(a, (m.get(a) ?? 0) + 1), new Map());
 						const twice = [...n].filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1]);
-						console.log(`tour ${i + 1} ${name}: ${lastAnims.length} animations, ${r.stutters} stutters, worst frame ${Math.round(r.max)} ms; started more than once: ${twice.length ? twice.slice(0, 8).map(([a, c]) => `${c}× ${a}`).join(' | ') : 'none'}`);
+						console.log(`tour ${i + 1} ${name}: ${lastAnims.length} animations, ${r.stutters} stutters, worst frame ${Math.round(r.max)} ms, long tasks [${lastLong.join(", ")}], slow frames [${r.gaps.filter((g) => g > 50).map(Math.round).join(", ")}]; started more than once: ${twice.length ? twice.slice(0, 8).map(([a, c]) => `${c}× ${a}`).join(' | ') : 'none'}`);
 					}
 				}
 			}
