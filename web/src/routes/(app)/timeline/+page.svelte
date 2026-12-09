@@ -397,7 +397,14 @@
 		while (b < lines.length && offsets[b] < hi) b++;
 		return [Math.min(a, ...kept), Math.max(b, ...kept.map((k) => k + 1))];
 	});
-	const pad = $derived([offsets[win[0]], offsets[lines.length] - offsets[win[1]]]);
+
+	// the header carried to the top of the window takes its room from the spacer above
+	const carried = $derived.by(() => {
+		void measured;
+		const l = lines[win[0]];
+		return l && l.ii !== -1 && !rows[l.ri].flat ? (heights.get('p:' + rows[l.ri].key) ?? 0) : 0;
+	});
+	const pad = $derived([Math.max(0, offsets[win[0]] - carried), offsets[lines.length] - offsets[win[1]]]);
 	type Built = (typeof rows)[number] & { head: boolean; at: number; from: number }; // at, from: its place in `rows`
 	// the same slice of the same row is the same object, so the rows still in viewport are not drawn again
 	let slices = new Map<string, Built>();
@@ -414,8 +421,9 @@
 			const ri = lines[i].ri;
 			let j = i;
 			while (j < win[1] && lines[j].ri === ri) j++;
-			const head = lines[i].ii === -1;
-			const [from, to] = [head ? 0 : lines[i].ii, lines[j - 1].ii + 1];
+			// a project cut at the top of the window still gets its header: it sticks under the days while its rows are in view
+			const head = lines[i].ii === -1 || (i === win[0] && !rows[ri].flat);
+			const [from, to] = [lines[i].ii === -1 ? 0 : lines[i].ii, lines[j - 1].ii + 1];
 			const k = `${ri}:${head}:${from}:${to}`;
 			let c = slices.get(k);
 			if (!c) slices.set(k, (c = { ...rows[ri], head, at: ri, from, shown: rows[ri].shown.slice(from, to) }));

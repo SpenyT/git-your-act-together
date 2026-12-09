@@ -323,6 +323,23 @@ for (const [width, name] of [
 	});
 }
 
+// Deep inside a long project its header still sticks under the days, though the line it was built on is far above.
+test('a busy timeline keeps the header of the project in view stuck under the days', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.evaluate(() => (document.querySelector('a[href^="/timeline"]') as HTMLElement).click());
+	await expect(page.locator('.track').first()).toBeVisible();
+	await page.waitForTimeout(1000);
+	for (const y of [1500, 2500, 6000]) {
+		await page.locator('.scroller').evaluate((e, y) => (e.scrollTop = y), y);
+		await page.waitForTimeout(600);
+		const stuck = await page.evaluate(() => {
+			const under = document.querySelector('.scale')!.getBoundingClientRect().bottom;
+			return [...document.querySelectorAll('.project-label')].some((h) => Math.abs(h.getBoundingClientRect().top - under) < 3);
+		});
+		expect(stuck, `a project header under the days at ${y} px`).toBe(true);
+	}
+});
+
 // A focused node stays in the page however far the chart scrolls away from it: the keyboard is never dropped on the body.
 test('a focused node on a busy timeline stays focused when the chart scrolls far away', async ({ account: { page, db } }) => {
 	await busy(page, db);
