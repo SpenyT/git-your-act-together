@@ -421,3 +421,60 @@ test('Organize builds a screenful of projects first, then the rest, and its card
 	await expect(page.locator('main .list li')).toHaveCount(61);
 	await expect.poll(grew).toBeGreaterThan(0);
 });
+
+// The sidebar's sub-menu slid open by animating its height, which only the main thread can work out: while a
+// page change ran (20-130 ms), the slide froze. It now moves only transform and opacity, which the compositor
+// animates on its own thread, so it keeps going while the page builds. The menu sliding shut is only a picture
+// of the old one: nothing in it can be clicked, focused or selected.
+test('the sidebar sub-menu slides with transform and opacity only, and the one closing is out of reach', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const nav = page.getByRole('navigation', { name: 'Main' }).first();
+	// every animation started on the sidebar's links and menus, and what it moves
+	await page.evaluate(() => {
+		const w = window as unknown as { moved: Set<string> };
+		w.moved = new Set();
+		const animate = Element.prototype.animate;
+		Element.prototype.animate = function (frames, opts) {
+			if (this.closest('.side nav') && Array.isArray(frames)) for (const k of frames) for (const p of Object.keys(k)) if (!['offset', 'easing', 'composite'].includes(p)) w.moved.add(p);
+			return animate.call(this, frames, opts);
+		};
+	});
+	const props = () =>
+		page.evaluate(() => {
+			const w = window as unknown as { moved: Set<string> };
+			const seen = [...w.moved].sort();
+			w.moved.clear();
+			return seen;
+		});
+	// let the link's colour transition run out, so only the slide is left to look at
+	const settled = () => page.waitForFunction(() => !document.querySelector('.side nav')!.getAnimations({ subtree: true }).some((a) => a.playState === 'running'));
+
+	await nav.getByRole('link', { name: 'Board' }).click();
+	await expect(page).toHaveURL(/\/board/);
+	await settled();
+	const opening = await props();
+	expect(opening.length, 'the sub-menu animates').toBeGreaterThan(0);
+	expect(opening.filter((p) => p !== 'transform' && p !== 'opacity'), 'opening').toEqual([]);
+
+	await nav.getByRole('link', { name: 'Organize' }).click();
+	// on the first frame with Organize's menu, the Board one is still there, closing
+	const closing = await (
+		await page.waitForFunction(
+			() => {
+				const subs = [...document.querySelectorAll<HTMLElement>('.side nav .subwrap')];
+				if (!subs.some((s) => s.querySelector('a[href^="/organize"]'))) return false;
+				const el = subs.find((s) => s.querySelector('a[href^="/board"]'));
+				return el ? { inert: !!el.closest('[inert]'), hidden: el.getAttribute('aria-hidden'), select: getComputedStyle(el).userSelect } : 'gone';
+			},
+			null,
+			{ polling: 'raf' }
+		)
+	).jsonValue();
+	expect(closing).toEqual({ inert: true, hidden: 'true', select: 'none' });
+
+	// once it is over, the old menu is gone, nothing is left moved, and the links sit where the layout puts them
+	await settled();
+	expect((await props()).filter((p) => p !== 'transform' && p !== 'opacity'), 'closing and opening').toEqual([]);
+	expect(await page.locator('.side nav .subwrap').count()).toBe(1);
+	expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.side nav > *')].filter((e) => e.getAnimations().length || e.style.transform).length)).toBe(0);
+});
