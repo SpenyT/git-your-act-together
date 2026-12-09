@@ -3,7 +3,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { splitAtCapacity } from '#lib/calendar.js';
 	import { fmtMinutes, parseDay } from '#lib/date.js';
-	import Icon from '#lib/components/Icon.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
 	import type { Cal, Day } from './cal.js';
 
@@ -86,6 +85,7 @@
 							{:else if d.cap || d.chunks.length}
 								<div class="bars">
 									{#if d.cap}<span class="cap" style="bottom: {(d.cap / scale) * 100}%"></span>{/if}
+									<div class="stack">
 									{#each splitAtCapacity(d.chunks, d.cap) as p (p.chunk.item_id + p.chunk.pinned)}
 										<Tooltip text={m.cal_pill_title({ title: cal.title(p.chunk.item_id), time: fmtMinutes(p.chunk.minutes), pinned: p.chunk.pinned ? m.cal_pill_pinned_dot() : '' })}>
 											<span
@@ -95,9 +95,10 @@
 												role="img"
 												aria-label={`${cal.title(p.chunk.item_id)}, ${fmtMinutes(p.chunk.minutes)}${p.chunk.pinned ? m.cal_pill_pinned() : ''}`}
 												{...cal.handle(d.date, p.chunk)}
-											>{#if p.chunk.pinned}<Icon name="pin" size={10} />{/if}</span>
+											></span>
 										</Tooltip>
 									{/each}
+									</div>
 								</div>
 							{/if}
 						</div>
@@ -335,9 +336,20 @@
 		position: relative;
 		flex: 1;
 		min-height: 48px;
+	}
+	/* the day's sessions stacked from the baseline: a full day meets the dashed line, what won't fit rises above it hatched */
+	.stack {
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		width: min(100%, 44px);
+		height: 100%;
 		display: flex;
-		align-items: flex-end;
-		gap: 3px;
+		flex-direction: column-reverse;
+		gap: 1px;
+		transform-origin: bottom;
+		animation: grow 0.6s var(--ease-out-expo) backwards;
+		animation-delay: calc(var(--i, 0) * 9ms);
 	}
 	.cap {
 		position: absolute;
@@ -346,25 +358,15 @@
 		border-top: 1px dashed var(--line-strong);
 	}
 	.bar {
-		flex: 1;
-		max-width: 18px;
+		flex: none;
 		height: var(--h);
-		min-height: 4px;
-		display: flex;
-		align-items: flex-start;
-		justify-content: center;
-		padding-top: 2px;
-		box-sizing: border-box;
-		border-radius: 3px 3px 1px 1px;
+		min-height: 3px;
+		border-radius: 2px;
 		/* the part past the day's hours (won't fit) is hatched */
 		background:
 			linear-gradient(to bottom, transparent calc(var(--o) * 100%), var(--c) 0),
 			var(--hatch-danger);
-		color: var(--on-accent);
 		cursor: grab;
-		transform-origin: bottom;
-		animation: grow 0.6s var(--ease-out-expo) backwards;
-		animation-delay: calc(var(--i, 0) * 9ms);
 		transition: filter 0.15s ease-out;
 	}
 	.bar:hover {
@@ -411,7 +413,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		.frame,
 		.fill,
-		.bar {
+		.stack {
 			animation: none;
 		}
 	}
