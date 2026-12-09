@@ -264,9 +264,10 @@ test('a busy board builds no tooltip until one is asked for', async ({ account: 
 test('the rows a busy timeline builds as it scrolls read no computed style', async ({ account: { page, db } }) => {
 	await busy(page, db);
 	await page.evaluate(() => (document.querySelector('a[href^="/timeline"]') as HTMLElement).click());
-	await expect(page.locator('.more-rows')).toBeAttached();
+	await expect(page.locator('.track').first()).toBeVisible();
 	await page.waitForTimeout(1000);
-	const before = await page.locator('.label').count();
+	const first = () => page.locator('.label').first().getAttribute('data-ln');
+	const before = await first();
 	await page.evaluate(() => {
 		const w = window as unknown as { styles: number };
 		w.styles = 0;
@@ -280,6 +281,59 @@ test('the rows a busy timeline builds as it scrolls read no computed style', asy
 		await page.waitForTimeout(60);
 	}
 	await page.waitForTimeout(500);
-	expect(await page.locator('.label').count(), 'rows built while scrolling').toBeGreaterThan(before + 40);
+	expect(await first(), 'other rows built as it scrolled').not.toBe(before);
 	expect(await page.evaluate(() => (window as unknown as { styles: number }).styles), 'computed style reads').toBeLessThan(10);
+});
+
+// Only the lines near the view are built. Rows built in batches as the chart scrolled stayed in the page, and after a
+// full scroll every style pass walked all of them: opening an item took 1.4 s on a busy account at 4x CPU.
+for (const [width, name] of [
+	[1600, 'in its own box'],
+	[600, 'with the page (narrow screen)']
+] as const) {
+	test(`a busy timeline scrolled to its end ${name} builds a few screens of rows and shows its last one`, async ({ account: { page, db } }) => {
+		await busy(page, db);
+		await page.setViewportSize({ width, height: 1000 });
+		await page.evaluate(() => (document.querySelector('a[href^="/timeline"]') as HTMLElement).click());
+		await expect(page.locator('.track').first()).toBeVisible();
+		await page.waitForTimeout(1000);
+		const all = await page.evaluate(() => document.querySelectorAll('.track').length);
+		// what scrolls: the chart's own box on a wide screen, else the page
+		const scroll = (to: number) =>
+			page.evaluate(
+				([to, own]) => {
+					const box = own ? (document.querySelector('.scroller') as HTMLElement) : (document.scrollingElement as HTMLElement);
+					box.scrollTop = to < 0 ? box.scrollHeight : to;
+					return box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+				},
+				[to, width >= 900] as const
+			);
+		// to the end, again as the heights of the lines drawn replace the guesses, until it stays there
+		for (let i = 0; i < 20 && !(await scroll(-1)); i++) await page.waitForTimeout(150);
+		await page.waitForTimeout(500);
+		expect(await scroll(-1), 'at the end').toBe(true);
+		const built = await page.locator('.track').count();
+		expect(built, 'routes built at the end').toBeLessThan(80);
+		expect(built).toBeLessThanOrEqual(all + 80);
+		const last = await page.evaluate(() => {
+			const t = [...document.querySelectorAll('.track')].at(-1)!.getBoundingClientRect();
+			return t.bottom <= innerHeight + 1 && t.top >= 0;
+		});
+		expect(last, 'the last route is on screen').toBe(true);
+	});
+}
+
+// A focused node stays in the page however far the chart scrolls away from it: the keyboard is never dropped on the body.
+test('a focused node on a busy timeline stays focused when the chart scrolls far away', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.evaluate(() => (document.querySelector('a[href^="/timeline"]') as HTMLElement).click());
+	await expect(page.locator('.track button.st').first()).toBeVisible();
+	await page.waitForTimeout(1000);
+	await page.locator('.track button.st').first().focus();
+	const label = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+	await page.locator('.scroller').evaluate((e) => (e.scrollTop = e.scrollHeight));
+	await page.waitForTimeout(800);
+	expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'still focused').toBe(label);
+	await page.keyboard.press('Shift+Tab'); // and the keyboard carries on from there
+	expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
