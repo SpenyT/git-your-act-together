@@ -22,7 +22,7 @@
 
 {#snippet flags(d: Day)}
 	{#each d.dues.slice(0, DUE_SHOWN) as it (it.id)}
-		<Tooltip text={`${cal.code(it.id)} · ${it.title}`}><p class="flag" class:exam={cal.exam(it.id)} style="--c: {cal.ink(it.id)}"><i></i><span class="t">{it.title}</span><span class="c">{cal.code(it.id)}</span></p></Tooltip>
+		<Tooltip text={`${cal.code(it.id)} · ${it.title}`}><p class="flag" class:exam={cal.exam(it.id)} style="--c: {cal.ink(it.id)}"><i></i><span class="t">{it.title}</span></p></Tooltip>
 	{/each}
 	{#if d.dues.length > DUE_SHOWN}<span class="more"><span class="long">{m.cal_more({ count: d.dues.length - DUE_SHOWN })}</span><span class="short">+{d.dues.length - DUE_SHOWN}</span></span>{/if}
 {/snippet}
@@ -279,12 +279,13 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* too narrow for words (a phone): a tinted chip with the project's dot; the tip and the rail say the rest */
 	.flag .t,
 	.more .long {
 		display: none;
 	}
-	.flag .c {
-		font-size: 11px;
+	.flag {
+		align-self: flex-start;
 	}
 	.more,
 	.done {
@@ -400,7 +401,9 @@
 		.flag .t {
 			display: block;
 		}
-		.flag .c,
+		.flag {
+			align-self: stretch;
+		}
 		.more .short {
 			display: none;
 		}

@@ -359,7 +359,8 @@ test('a calendar day with many deadlines shows two and "+N more"; the day panel 
 	const day = new Date(dayFromToday(3) + 'T12:00').getDate();
 	const cell = page.locator('.cell:not(.out)').filter({ has: page.locator('.dn', { hasText: new RegExp(`^${day}$`) }) });
 	await expect(cell.locator('.flag')).toHaveCount(2);
-	await expect(cell.locator('.more').first()).toHaveText('+2 more');
+	await expect(cell.locator('.more .long').first()).toBeVisible();
+	await expect(cell.locator('.more .long').first()).toHaveText('+2 more');
 	await cell.click();
 	await expect(page.locator('.panel .list li').filter({ hasText: /Quiz \d/ })).toHaveCount(4);
 });
