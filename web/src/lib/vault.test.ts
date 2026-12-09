@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
 	changePassphrase,
 	createVault,
@@ -40,6 +40,23 @@ test('a field opens only for its owner and column, and tampering is refused', as
 	await expect(openField(dataKey, U, 'items.notes', sealed)).rejects.toThrow(); // another column
 	const flipped = sealed.slice(0, -2) + (sealed.at(-2) === 'A' ? 'B' : 'A') + sealed.at(-1);
 	await expect(openField(dataKey, U, 'items.title', flipped)).rejects.toThrow();
+});
+
+test('a value read again comes from memory, only for the key, account and column that opened it', async () => {
+	const { dataKey } = await createVault(U, 'correct horse battery', kdf);
+	const other = (await createVault(U, 'another long passphrase', kdf)).dataKey;
+	const sealed = await sealField(dataKey, U, 'items.title', 'Midterm essay');
+	const decrypt = vi.spyOn(crypto.subtle, 'decrypt');
+	try {
+		expect(await openField(dataKey, U, 'items.title', sealed)).toBe('Midterm essay');
+		expect(await openField(dataKey, U, 'items.title', sealed)).toBe('Midterm essay');
+		expect(decrypt).toHaveBeenCalledTimes(1); // a refresh re-reads mostly the same values
+		await expect(openField(other, U, 'items.title', sealed)).rejects.toThrow(); // another key gets nothing from memory
+		await expect(openField(dataKey, 'user-b', 'items.title', sealed)).rejects.toThrow(); // another account
+		await expect(openField(dataKey, U, 'items.notes', sealed)).rejects.toThrow(); // another column
+	} finally {
+		decrypt.mockRestore();
+	}
 });
 
 test('plain text passes through open, so plain and encrypted rows can mix', async () => {

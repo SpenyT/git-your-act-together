@@ -308,3 +308,29 @@ test('Esc lets go of the commit bar: the menu first, then the cursor', async ({ 
 	await page.keyboard.press('Escape');
 	await expect(line(page)).not.toBeFocused();
 });
+
+test('the format guide is a toggle: it stays open while you type in the bar, and closes from its title or a click outside the card', async ({ signedIn: page }) => {
+	const formats = page.locator('details.formats');
+	const title = formats.locator('summary');
+	await title.click();
+	await expect(formats).toHaveAttribute('open', '');
+	await line(page).click();
+	await page.keyboard.type('Essay -d friday');
+	await expect(formats).toHaveAttribute('open', ''); // typing in the bar keeps it open
+	await title.click();
+	await expect(formats).not.toHaveAttribute('open'); // its title closes it
+	await title.click();
+	await page.locator('main h1, main').first().click({ position: { x: 5, y: 5 } }); // outside the card
+	await expect(formats).not.toHaveAttribute('open');
+});
+
+test('a line that would not fit says so, keeps saying so while the title changes, and stops once the estimate fits', async ({ signedIn: page }) => {
+	await addFirstItem(page, 'Warm-up'); // the project to commit into
+	const lint = page.locator('#lint');
+	await line(page).fill('"Thesis" 300h tomorrow');
+	await expect(lint).toContainText('Won’t fit');
+	await line(page).fill('"Thesis draft" 300h tomorrow');
+	await expect(lint).toContainText('Won’t fit');
+	await line(page).fill('"Thesis draft" 30m tomorrow');
+	await expect(lint).not.toContainText('Won’t fit');
+});

@@ -1,10 +1,17 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import type { Plan } from '../engine/index.js';
+import { memo } from '../memo.js';
 import { data } from './data.svelte.js';
 
-/** The plan with only the visible projects' work in it (day capacity unchanged), for filtered views. */
-export function scopePlan(plan: Plan, projectOf: (itemId: string) => string | null | undefined): Plan {
+const scoped = memo((plan: Plan) => scopePlan(plan, (id) => data.itemById.get(id)?.project_id));
+/**
+ * The plan with only the visible projects' work in it (day capacity unchanged), for filtered views: made once per
+ * plan and filter, and shared by every card and page that shows it.
+ */
+export const visiblePlan = (): Plan => scoped([data.plan, filters.ids, data.itemById], data.plan);
+
+function scopePlan(plan: Plan, projectOf: (itemId: string) => string | null | undefined): Plan {
 	if (!filters.ids.length) return plan;
 	return {
 		...plan,

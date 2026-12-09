@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
-	import { scopePlan } from '#lib/state/filters.svelte.js';
+	import { visiblePlan } from '#lib/state/filters.svelte.js';
 	import { fmtMinutes } from '#lib/date.js';
 	import Icon from '../Icon.svelte';
 
-	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
-	const short = $derived(scopePlan(data.plan, projectOf).overloaded);
+	const short = $derived(visiblePlan().overloaded);
 	const first = $derived(short[0] && data.itemById.get(short[0].item_id));
 </script>
 

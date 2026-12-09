@@ -1,5 +1,6 @@
 import type { Json } from '../database.types.js';
-import { sha1, workspace, type Kind, type Rule } from '../engine/index.js';
+import { sha1, workspace, type EngineWorkspace, type Kind, type PlanInput, type Rule } from '../engine/index.js';
+import { fromServer, memo } from '../memo.js';
 import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput, buildSnapshot } from './plan-input.js';
@@ -52,6 +53,10 @@ export interface Placement {
 
 /** A save step that found nothing to do. */
 const OK = { error: null };
+/** A table a refresh left out (see fetch): load() keeps what it has. */
+const SKIP = { data: undefined, error: null };
+/** No blockers: one shared empty list, so an item with none reads the same value every time. */
+const NONE: string[] = [];
 
 /** Rows by key, in their order; a null key is left out. */
 function group<T>(rows: T[], key: (r: T) => string | null | undefined): Map<string, T[]> {
@@ -148,6 +153,9 @@ class AppData {
 	 * The planned sessions of the last plan, offered back to the next one so a change moves only what
 	 * it must (a plain field on purpose: the plan reads it, and it isn't something to react to).
 	 */
+	/** What each table last got from the server (see load). */
+	private fromServer = fromServer();
+
 	private prev: { item_id: string; date: string; minutes: number }[] = [];
 
 	/** A change that asks for an item to be planned afresh (not the stable layout it had): its old days are forgotten. */
@@ -155,12 +163,18 @@ class AppData {
 		this.prev = this.prev.filter((c) => c.item_id !== id);
 	}
 
-	/** The engine's view of every item, project and wait: what decides the plan, the totals and the rules. */
-	ws = $derived(
-		workspace(
+	/**
+	 * The engine's view of every item, project and wait: what decides the plan, the totals and the rules. Built again
+	 * only when what the engine reads changed: a refresh that brought nothing new, or a title or notes edit, keeps it,
+	 * and with it the plan, the totals and everything drawn from them.
+	 */
+	private wsOf = memo(workspace);
+	ws = $derived.by(() => {
+		const json = JSON.stringify(
 			buildSnapshot({ projects: this.projects, items: this.tickets, logs: this.logs, deps: this.deps, labels: this.labels, itemLabels: this.itemLabels, projectLabels: this.projectLabels })
-		)
-	);
+		);
+		return this.wsOf([json], json);
+	});
 
 	labelById = $derived(new Map(this.labels.map((l) => [l.id, l])));
 	/** The built-in label with this key ("exam" …). */
@@ -180,12 +194,24 @@ class AppData {
 		return (this.labelsOf(itemId).find((l) => l.key)?.key as Kind | undefined) ?? null;
 	}
 
-	/** Recomputed in WASM whenever any of the above changes. */
-	plan = $derived.by(() => {
-		const plan = this.ws.plan({ ...buildPlanInput(this, this.today), prev: this.prev });
+	/** Recomputed in WASM when the workspace or what the plan reads (hours, pins, skips, busy days, today) changed. */
+	private planOf = memo(({ ws, input }: { ws: EngineWorkspace; input: PlanInput }) => {
+		const plan = ws.plan({ ...input, prev: this.prev });
 		this.prev = plan.days.flatMap((d) => d.chunks.filter((c) => !c.pinned).map((c) => ({ item_id: c.item_id, date: d.date, minutes: c.minutes })));
 		return plan;
 	});
+	plan = $derived.by(() => {
+		const input = buildPlanInput(this, this.today);
+		// prev isn't part of the key: the same workspace and input plan the same days the last plan did
+		return this.planOf([this.ws, JSON.stringify(input)], { ws: this.ws, input });
+	});
+
+	/** What holds each item and project up that isn't done yet: one engine call for all of them, per workspace. */
+	blockersOf = $derived(this.ws.allBlockers());
+	/** The unfinished work holding `id` back: its own waits, then those of what it sits in. */
+	blockers(id: string): string[] {
+		return this.blockersOf.get(id) ?? NONE;
+	}
 
 	/** Per item and per project: estimate, logged, remaining and open work, each minute counted once; and each item's depth, exam study and top project. */
 	facts = $derived(this.ws.rollup());
@@ -221,45 +247,44 @@ class AppData {
 	 * vault are still loading (see (app)/+layout.ts) and hands the answer to `start`.
 	 * PostgREST caps a response at 1000 rows: the tables that grow with the work are read in batches.
 	 */
-	fetch() {
+	fetch(only?: ReadonlySet<string>) {
+		// `only`: a live-sync refresh asks again for just the tables that changed; the others answer SKIP
+		const want = <T,>(table: string, q: () => PromiseLike<T>): PromiseLike<T> => (!only || only.has(table) ? q() : Promise.resolve(SKIP as T));
 		return Promise.all([
-			every('projects', ['id']),
-			every('items', ['id']),
-			every('logs', ['id']),
-			supabase.from('availability').select('*'),
-			supabase.from('day_overrides').select('*'),
-			supabase.from('pins').select('*'),
-			supabase.from('calendars').select('*').order('created_at'),
-			supabase.from('busy_blocks').select('*'),
-			supabase.from('study').select('*').maybeSingle(),
-			every('deps', ['id']),
-			supabase.from('skips').select('*'),
-			supabase.from('commits').select('*').order('at', { ascending: false }).limit(200),
-			supabase.from('layouts').select('*').maybeSingle(),
-			supabase.rpc('personal_workspace'),
-			supabase.from('labels').select('*').order('created_at'),
-			every('item_labels', ['item_id', 'label_id']),
-			supabase.from('project_labels').select('*')
+			want('projects', () => every('projects', ['id'])),
+			want('items', () => every('items', ['id'])),
+			want('logs', () => every('logs', ['id'])),
+			want('availability', () => supabase.from('availability').select('*')),
+			want('day_overrides', () => supabase.from('day_overrides').select('*')),
+			want('pins', () => supabase.from('pins').select('*')),
+			want('calendars', () => supabase.from('calendars').select('*').order('created_at')),
+			want('busy_blocks', () => supabase.from('busy_blocks').select('*')),
+			want('study', () => supabase.from('study').select('*').maybeSingle()),
+			want('deps', () => every('deps', ['id'])),
+			want('skips', () => supabase.from('skips').select('*')),
+			want('commits', () => supabase.from('commits').select('*').order('at', { ascending: false }).limit(200)),
+			want('layouts', () => supabase.from('layouts').select('*').maybeSingle()),
+			want('workspace', () => supabase.rpc('personal_workspace')), // no event names it: full loads only
+			want('labels', () => supabase.from('labels').select('*').order('created_at')),
+			want('item_labels', () => every('item_labels', ['item_id', 'label_id'])),
+			want('project_labels', () => supabase.from('project_labels').select('*'))
 		]);
 	}
 
-	async load(userId = this.userId, { force = false, rows }: { force?: boolean; rows?: ReturnType<AppData['fetch']> } = {}) {
+	/** `only`: reload just these tables (live sync); everything else keeps what it has. */
+	async load(userId = this.userId, { force = false, rows, only }: { force?: boolean; rows?: ReturnType<AppData['fetch']>; only?: ReadonlySet<string> } = {}) {
 		this.userId = userId;
 		const writesAtStart = this.writes;
-		const res = await (rows ?? this.fetch());
+		const res = await (rows ?? this.fetch(only));
 		const failed = res.find((r) => r.error);
 		if (failed?.error) throw new Error(failed.error.message);
 		const [qProjects, qItems, qLogs, qAvailability, qOverrides, qPins, qCalendars, qBusyBlocks, qStudy, qDeps, qSkips, qCommits, qLayouts, qWorkspace, qLabels, qItemLabels, qProjectLabels] = res;
-		this.workspaceId = (qWorkspace.data as string | null) ?? '';
+		const got = (q: unknown) => q !== SKIP;
+		if (got(qWorkspace)) this.workspaceId = (qWorkspace.data as string | null) ?? '';
 
 		// The text columns are decrypted here, so everything past this point (state, planner, pages) sees plain text.
-		const text: Record<Table, Rec[]> = {
-			projects: qProjects.data ?? [],
-			items: qItems.data ?? [],
-			calendars: qCalendars.data ?? [],
-			commits: qCommits.data ?? [],
-			labels: qLabels.data ?? []
-		};
+		const text = {} as Record<Table, Rec[]>;
+		for (const [t, q] of [['projects', qProjects], ['items', qItems], ['calendars', qCalendars], ['commits', qCommits], ['labels', qLabels]] as const) if (got(q)) text[t] = q.data ?? [];
 		const tables = Object.keys(text) as Table[];
 		const key = vault.keys;
 		const isPlain = (t: Table, r: Rec) => FIELDS[t].some((f) => typeof r[f] === 'string' && !isSealed(r[f]));
@@ -276,27 +301,29 @@ class AppData {
 		}
 
 		if (!force && (this.writes !== writesAtStart || this.pending)) {
-			this.refresh();
+			this.refresh(only);
 			return;
 		}
-		[this.projects, this.tickets, this.logs, this.availability, this.overrides, this.pins] = [
-			text.projects as Row<'projects'>[],
-			text.items as Row<'items'>[],
-			qLogs.data ?? [],
-			qAvailability.data ?? [],
-			qOverrides.data ?? [],
-			qPins.data ?? []
-		];
-		this.calendars = text.calendars as Row<'calendars'>[];
-		this.busyBlocks = qBusyBlocks.data ?? [];
-		this.study = (qStudy.data as Study | null) ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() };
-		this.layouts = { desktop: qLayouts.data?.desktop ?? null, phone: qLayouts.data?.phone ?? null };
-		this.deps = qDeps.data ?? [];
-		this.skips = qSkips.data ?? [];
-		this.commits = text.commits as Row<'commits'>[];
-		this.labels = text.labels as Row<'labels'>[];
-		this.itemLabels = (qItemLabels.data as Row<'item_labels'>[] | null) ?? [];
-		this.projectLabels = (qProjectLabels.data as Row<'project_labels'>[] | null) ?? [];
+		// a table the server sent back unchanged keeps its array: a refresh that brought nothing new reruns nothing
+		// (a table left out of this refresh isn't touched at all)
+		const put = <T,>(table: string, q: unknown, next: () => T, get: () => unknown, set: (x: T) => void) => got(q) && this.fromServer(table, next(), get, set);
+		put('projects', qProjects, () => text.projects as Row<'projects'>[], () => this.projects, (x) => (this.projects = x));
+		put('items', qItems, () => text.items as Row<'items'>[], () => this.tickets, (x) => (this.tickets = x));
+		put('logs', qLogs, () => qLogs.data ?? [], () => this.logs, (x) => (this.logs = x));
+		put('availability', qAvailability, () => qAvailability.data ?? [], () => this.availability, (x) => (this.availability = x));
+		put('day_overrides', qOverrides, () => qOverrides.data ?? [], () => this.overrides, (x) => (this.overrides = x));
+		put('pins', qPins, () => qPins.data ?? [], () => this.pins, (x) => (this.pins = x));
+		put('calendars', qCalendars, () => text.calendars as Row<'calendars'>[], () => this.calendars, (x) => (this.calendars = x));
+		put('busy_blocks', qBusyBlocks, () => qBusyBlocks.data ?? [], () => this.busyBlocks, (x) => (this.busyBlocks = x));
+		put('deps', qDeps, () => qDeps.data ?? [], () => this.deps, (x) => (this.deps = x));
+		put('skips', qSkips, () => qSkips.data ?? [], () => this.skips, (x) => (this.skips = x));
+		put('commits', qCommits, () => text.commits as Row<'commits'>[], () => this.commits, (x) => (this.commits = x));
+		put('labels', qLabels, () => text.labels as Row<'labels'>[], () => this.labels, (x) => (this.labels = x));
+		put('item_labels', qItemLabels, () => (qItemLabels.data as Row<'item_labels'>[] | null) ?? [], () => this.itemLabels, (x) => (this.itemLabels = x));
+		put('project_labels', qProjectLabels, () => (qProjectLabels.data as Row<'project_labels'>[] | null) ?? [], () => this.projectLabels, (x) => (this.projectLabels = x));
+		// no row yet: a default, made once (its run_id is random, so a new one would always differ)
+		put('study', qStudy, () => qStudy.data as Study | null, () => this.study, (x) => (this.study = x ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() }));
+		put('layouts', qLayouts, () => qLayouts.data, () => this.layouts, (x) => (this.layouts = { desktop: x?.desktop ?? null, phone: x?.phone ?? null }));
 		this.today = localDate();
 		this.loaded = true;
 		// an older tab or device wrote plain text after encryption was turned on: finish the job
@@ -440,11 +467,11 @@ class AppData {
 			if (error) {
 				this.error = error;
 				// the server copy is the truth; if it can't be read now, the next refresh tries again
-				await this.load(this.userId, { force: true }).catch(() => (this.stale = true));
+				await this.load(this.userId, { force: true }).catch(() => this.refresh()); // everything again once saves settle
 			}
 		} finally {
 			this.pending--;
-			if (this.stale) this.refresh();
+			if (this.stale) this.refresh([]); // the tables already asked for
 		}
 		return { error };
 	}
@@ -458,18 +485,31 @@ class AppData {
 	private writes = 0;
 	private queue: Promise<unknown> = Promise.resolve();
 	private stale = false;
+	/** The tables to reload at the next refresh; `all` when what changed isn't known. */
+	private dirty: Set<string> | 'all' = new Set();
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private channel: ReturnType<typeof supabase.channel> | undefined;
 
-	/** Refetch soon (debounced), once no local save is in flight. */
-	refresh() {
+	/**
+	 * Refetch soon (debounced), once no local save is in flight. `tables`: what changed, as live sync names it; without
+	 * it (the tab coming back, a reconnect) everything, since what changed meanwhile isn't known.
+	 */
+	refresh(tables?: Iterable<string>) {
+		if (!tables) this.dirty = 'all';
+		else if (this.dirty !== 'all') for (const t of tables) this.dirty.add(t);
 		this.stale = true;
 		if (this.pending) return;
 		clearTimeout(this.timer);
 		this.timer = setTimeout(() => {
 			if (this.pending) return;
 			this.stale = false;
-			this.load().catch(() => (this.stale = true));
+			const only = this.dirty === 'all' ? undefined : this.dirty;
+			this.dirty = new Set();
+			if (only && !only.size) return;
+			this.load(this.userId, { only }).catch(() => {
+				this.stale = true;
+				this.dirty = 'all'; // what that load missed isn't known any more
+			});
 		}, 250);
 	}
 
@@ -482,7 +522,7 @@ class AppData {
 			ch = ch.on('postgres_changes', { event: '*', schema: 'public', table }, (e) => {
 				// Deletes skip RLS and may carry only primary keys; ignore ones that name someone else's rows.
 				const r = { ...(e.old as Rec), ...(e.new as Rec) } as { user_id?: string; workspace_id?: string };
-				if (r.workspace_id ? r.workspace_id === this.workspaceId : !r.user_id || r.user_id === this.userId) this.refresh();
+				if (r.workspace_id ? r.workspace_id === this.workspaceId : !r.user_id || r.user_id === this.userId) this.refresh([table]);
 			});
 		}
 		let first = true;

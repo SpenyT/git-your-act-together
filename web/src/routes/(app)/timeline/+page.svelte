@@ -107,9 +107,10 @@
 		}
 		return out;
 	});
-	/** What holds each item up and is not done yet: one engine call per item, not one per row and redraw. */
-	const blockersOf = $derived(new Map(data.items.map((i) => [i.id, data.ws.blockers(i.id)])));
-	const blockers = (id: string) => blockersOf.get(id) ?? [];
+	/** What holds each item up and is not done yet (one engine call for all of them, in data). */
+	const blockers = (id: string) => data.blockers(id);
+	/** The dated items that wait on something, in order, with what they wait on (those with nothing add nothing to the loops below). */
+	const blockersOf = $derived(data.items.filter((i) => data.blockersOf.has(i.id)).map((i) => [i.id, data.blockers(i.id)] as const));
 	/** The last day each item's work occupies (its deadline when nothing is planned), and each project's: the latest of its items. */
 	const endsOf = $derived.by(() => {
 		const out = new Map<string, number>();

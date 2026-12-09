@@ -6,7 +6,14 @@
 //   node scripts/perf/bench.mjs --label after
 //   node scripts/perf/bench.mjs --compare before after    (a markdown table of medians and deltas)
 //
-// Options: --runs 5, --profile mid|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll, --headed.
+// Options: --runs 5, --profile mid|far|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll,refresh,sync,type,tour, --headed.
+// `refresh`: on Today and the timeline, the tab comes back to the front (a full reload of the data): the main-thread
+// work it costs, with nothing changed on the server. `sync`: the same user on another device changes one row of
+// day_overrides, then one of items; the requests, bytes and main-thread work of the reload that follows.
+// `type`: on Today, a title typed into a commit line that already names a project and a date (so the bar checks the
+// fit on each key), 60 ms between keys: the main-thread work of the typing.
+// `tour`: organize → board → timeline → board, each a nav step (stutters, frame gaps), with `anims`: the CSS
+// animations, transitions and element.animate() calls each step started. It prints the targets started more than once.
 // `fullscroll` (not in the default list, it takes minutes): on the board and the timeline, `grow` wheels to the very end
 // (every row built), `at-end` scrolls there with everything built, `fold`/`open` act on that full page, and `fling`
 // drops the scrollbar at the bottom of a fresh page: `latency` until the rows there are painted, `blanks` the frames
@@ -49,12 +56,14 @@ const DIR = new URL('../../.perf/', import.meta.url);
 
 /**
  * Throttling profiles. `mid` is a mid-range laptop on a decent mobile connection (DevTools' "Fast 4G" and
- * 4x CPU slowdown); `low` is Lighthouse's mobile baseline (Slow 4G: 150 ms RTT, 1.6 Mbps, 6x CPU).
+ * 4x CPU slowdown); `low` is Lighthouse's mobile baseline (Slow 4G: 150 ms RTT, 1.6 Mbps, 6x CPU); `far` is `mid`
+ * with 150 ms RTT, a server far from the user (where round trips count more than bandwidth).
  */
 const PROFILES = {
 	none: { cpu: 1, net: null },
 	mid: { cpu: 4, net: { latency: 60, downloadThroughput: (9_000_000 / 8) | 0, uploadThroughput: (1_500_000 / 8) | 0 } },
-	low: { cpu: 6, net: { latency: 150, downloadThroughput: (1_600_000 / 8) | 0, uploadThroughput: (750_000 / 8) | 0 } }
+	low: { cpu: 6, net: { latency: 150, downloadThroughput: (1_600_000 / 8) | 0, uploadThroughput: (750_000 / 8) | 0 } },
+	far: { cpu: 4, net: { latency: 150, downloadThroughput: (9_000_000 / 8) | 0, uploadThroughput: (1_500_000 / 8) | 0 } }
 };
 
 /** Each page of the app, how to reach it from the nav, and what shows once it is ready. */
@@ -73,6 +82,16 @@ function probes() {
 	const w = /** @type {any} */ (window);
 	w.__p = { long: [], cls: 0, lcp: 0, fcp: 0, events: [], gaps: [], clock: false, scrolls: 0 };
 	addEventListener('scroll', () => w.__p.scrolls++, { capture: true, passive: true });
+	/** Every animation started: CSS animations and transitions, and element.animate(), with what it ran on. */
+	w.__p.anims = [];
+	const who = (el) => (el instanceof Element ? `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}` : '?');
+	addEventListener('animationstart', (e) => w.__p.anims.push(`css ${e.animationName} ${who(e.target)}`), true);
+	addEventListener('transitionrun', (e) => w.__p.anims.push(`transition ${e.propertyName} ${who(e.target)}`), true);
+	const animate = Element.prototype.animate;
+	Element.prototype.animate = function (...a) {
+		w.__p.anims.push(`animate ${who(this)}`);
+		return animate.apply(this, a);
+	};
 	const obs = (type, fn, extra = {}) => {
 		try {
 			new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type, buffered: true, ...extra });
@@ -190,6 +209,7 @@ async function navigate(page, cdp, to, { hover = 0, net } = {}) {
 	const c0 = await counters(cdp);
 	const r = await page.evaluate(async ({ href, ready }) => {
 		const w = /** @type {any} */ (window);
+		w.__p.anims = [];
 		w.__clock(true);
 		const t0 = performance.now();
 		const a = /** @type {HTMLElement} */ (document.querySelector(`nav a[href^="${href}"]${href === '/' ? '[href="/"]' : ''}`));
@@ -200,8 +220,12 @@ async function navigate(page, cdp, to, { hover = 0, net } = {}) {
 		return { ms, gaps: w.__p.gaps.slice(1), t0 };
 	}, to);
 	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
-	return { latency: r.ms, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), ...(net ? { js: net.scripts() - js0 } : {}), gaps: r.gaps };
+	lastAnims = p.anims;
+	return { latency: r.ms, anims: p.anims.length, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), ...(net ? { js: net.scripts() - js0 } : {}), gaps: r.gaps };
 }
+
+/** The animations the last `navigate` started (for `tour`). */
+let lastAnims = [];
 
 /**
  * The sidebar's submenu while a nav click opens or closes it: where the last nav link is, on every frame.
@@ -388,6 +412,52 @@ async function interact(page, cdp, fire, ready) {
 }
 
 /**
+ * The tab comes back to the front: the app reloads everything (data.refresh), even when nothing changed. The
+ * main-thread work that costs over the next 3 s (the reload's own requests included).
+ */
+async function refresh(page, cdp) {
+	const c0 = await counters(cdp);
+	const t0 = await page.evaluate(() => {
+		const t = performance.now();
+		document.dispatchEvent(new Event('visibilitychange')); // still visible: the layout's handler refreshes
+		return t;
+	});
+	await page.waitForTimeout(3000);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)) };
+}
+
+/** Types `text` into the commit bar after its first word, one key every 60 ms, then settles 500 ms. */
+async function type(page, cdp, text) {
+	const bar = page.getByRole('combobox', { name: /Commit/ });
+	await bar.fill('Read @P1 fri');
+	await bar.evaluate((e) => /** @type {HTMLInputElement} */ (e).setSelectionRange(4, 4));
+	await page.waitForTimeout(500);
+	const c0 = await counters(cdp);
+	const t0 = await page.evaluate(() => performance.now());
+	await page.keyboard.type(text, { delay: 60 });
+	await page.waitForTimeout(500);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	await bar.fill('');
+	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)) };
+}
+
+/**
+ * Another device changes one row (`write`): live sync tells the app, which reloads. What that costs over the next 3 s:
+ * requests and bytes fetched, and main-thread work.
+ */
+async function sync(page, cdp, net, write) {
+	await page.waitForTimeout(500);
+	const c0 = await counters(cdp);
+	net.reset();
+	const t0 = await page.evaluate(() => performance.now());
+	await write();
+	await page.waitForTimeout(3000);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)), ...net.take() };
+}
+
+/**
  * Runs `fn`; if it is a step asked for with --cpu, under the sampling profiler (where the JS time went)
  * and a Chrome trace (where the rest went: style, layout, paint, compositing), and reports both.
  */
@@ -477,6 +547,19 @@ async function bench() {
 			if (only.has('cold')) add('load/cold', cold);
 			if (only.has('warm')) add('load/warm', await step(cdp, 'warm', () => load(page, cdp, net, () => page.reload({ waitUntil: 'commit' }))));
 			if (only.has('nav')) for (const p of PAGES) add(`nav/${p.name}`, await step(cdp, p.name, () => navigate(page, cdp, p)));
+			if (only.has('tour')) {
+				const by = Object.fromEntries(PAGES.map((p) => [p.name, p]));
+				await navigate(page, cdp, by.today);
+				for (const [i, name] of ['organize', 'board', 'timeline', 'board'].entries()) {
+					const r = await step(cdp, `tour-${i + 1}-${name}`, () => navigate(page, cdp, by[name]));
+					add(`tour/${i + 1}-${name}`, r);
+					if (run === 0) {
+						const n = lastAnims.reduce((m, a) => m.set(a, (m.get(a) ?? 0) + 1), new Map());
+						const twice = [...n].filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1]);
+						console.log(`tour ${i + 1} ${name}: ${lastAnims.length} animations, ${r.stutters} stutters, worst frame ${Math.round(r.max)} ms; started more than once: ${twice.length ? twice.slice(0, 8).map(([a, c]) => `${c}× ${a}`).join(' | ') : 'none'}`);
+					}
+				}
+			}
 			if (only.has('submenu')) {
 				// Today has no submenu: board opens one, organize swaps it, Today closes it
 				for (const [name, i] of [['open-board', 0], ['swap-organize', 3], ['close-today', 5]]) add(`submenu/${name}`, await submenu(page, PAGES[i]));
@@ -522,6 +605,27 @@ async function bench() {
 				add('interact/search', await step(cdp, 'search', () => interact(page, cdp, 'button.find-wide', 'dialog[open] input')));
 				await page.keyboard.press('Escape');
 			}
+			if (only.has('refresh')) {
+				for (const p of [PAGES[5], PAGES[1]]) {
+					await navigate(page, cdp, p);
+					await page.waitForTimeout(500);
+					add(`refresh/${p.name}`, await step(cdp, `refresh-${p.name}`, () => refresh(page, cdp)));
+				}
+			}
+			if (only.has('type')) {
+				await navigate(page, cdp, PAGES[5]);
+				add('type/commit-title', await step(cdp, 'type', () => type(page, cdp, ' the next four chapters')));
+			}
+			if (only.has('sync')) {
+				// the same user on another device: one small table, then the biggest one
+				const other = createClient(url, key, { auth: { persistSession: false } });
+				await other.auth.signInWithPassword({ email: creds.email, password: creds.password });
+				const far = '2099-01-01'; // a day override far past the plan: a small table, and no change to what is planned
+				const { data: item } = await other.from('items').select('id, title').limit(1).single();
+				add('sync/day_overrides', await sync(page, cdp, net, () => other.from('day_overrides').upsert({ user_id: creds.userId, date: far, minutes: 60 + run })));
+				add('sync/items', await sync(page, cdp, net, () => other.from('items').update({ title: `${item.title.replace(/ #\d+$/, '')} #${run}` }).eq('id', item.id)));
+				await other.from('day_overrides').delete().eq('date', far);
+			}
 			await ctx.close();
 			if (only.has('first')) {
 				for (const [name, hover] of [['first', 0], ['first-hover', 150]]) {
@@ -553,7 +657,7 @@ async function bench() {
 const COLS = {
 	load: ['ready', 'fcp', 'lcp', 'cls', 'longest', 'tbt', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'requests', 'bytes'],
 	submenu: ['latency', 'lag', 'steps', 'slideMs', 'stalls', 'maxGap', 'jump'],
-	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'blanks', 'wheels', 'stalls', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'heapMB', 'dom', 'scrolls', 'js']
+	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'anims', 'blanks', 'wheels', 'stalls', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'heapMB', 'dom', 'scrolls', 'js', 'requests', 'bytes']
 };
 const fmt = (v) => (v == null ? '–' : Math.abs(v) < 1 && v !== 0 ? v.toFixed(3) : Math.round(v).toString());
 const read = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, DIR), 'utf8'));
