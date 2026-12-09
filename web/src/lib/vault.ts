@@ -82,16 +82,35 @@ export async function sealField(key: CryptoKey, userId: string, column: string, 
 export async function openField(key: CryptoKey | CryptoKey[], userId: string, column: string, value: string): Promise<string> {
 	if (!isSealed(value)) return value;
 	const keys = Array.isArray(key) ? key : [key];
+	const aad = `${userId}|${column}`;
+	const at = `${aad}|${value}`;
+	for (const k of keys) {
+		const hit = opened.get(k)?.get(at);
+		if (hit !== undefined) return hit;
+	}
 	let last: unknown;
 	for (const k of keys) {
 		try {
-			return dec.decode(await decrypt(k, `${userId}|${column}`, value.slice(MARK.length)));
+			const plain = dec.decode(await decrypt(k, aad, value.slice(MARK.length)));
+			let m = opened.get(k);
+			if (!m) opened.set(k, (m = new Map()));
+			if (m.size >= OPENED_MAX) m.clear(); // ponytail: drop all at the cap, an LRU if a session ever reads that much
+			m.set(at, plain);
+			return plain;
 		} catch (e) {
 			last = e;
 		}
 	}
 	throw last;
 }
+
+/**
+ * What each key has already opened, by account, column and sealed value: a refresh re-reads mostly the same values,
+ * and a lookup is far cheaper than decrypting again. In memory only (the plain text is in the app's state anyway),
+ * and only for the key that opened it: when that key goes (lock, sign-out, rotation), its entries go with it.
+ */
+const opened = new WeakMap<CryptoKey, Map<string, string>>();
+const OPENED_MAX = 50_000;
 
 /** A copy of the row (or partial patch) with its text columns encrypted. Other columns and nulls are untouched. */
 export async function sealRow<T extends object>(key: CryptoKey, userId: string, table: Table, row: T): Promise<T> {
