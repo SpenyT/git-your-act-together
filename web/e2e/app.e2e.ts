@@ -436,3 +436,15 @@ test('a project counts its own items and those of the projects inside it', async
 	await expect(page.getByRole('button', { name: 'Edit TOP 1' })).toContainText(/3\s+items/);
 	await expect(page.getByRole('button', { name: 'Edit SUB 1' })).toContainText(/1\s+item/);
 });
+
+test('a closed project sheet builds nothing, and opens with its fields filled', async ({ account: { page, db } }) => {
+	expect((await db.from('projects').insert({ id: crypto.randomUUID(), code: 'SHEET 1', name: 'Sheet' })).error).toBeNull();
+	await page.goto('/organize/projects');
+	await expect(page.getByRole('button', { name: 'Edit SHEET 1' })).toBeVisible();
+	await expect(page.locator('dialog.sheet form')).toHaveCount(0); // nothing inside it until it opens
+	await page.getByRole('button', { name: 'Edit SHEET 1' }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('SHEET 1');
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.locator('dialog.sheet form')).toHaveCount(0);
+});
