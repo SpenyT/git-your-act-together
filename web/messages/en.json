@@ -516,7 +516,6 @@
 	"filter_key_close": "close",
 	"kb_filter": "Pick the projects to show",
 	"cal_title": "Calendar · Git your act together",
-	"cal_sub": "Drag a work session to another day to pin it there. Everything else re-plans around it.",
 	"cal_import_title": "Bring in your classes, shifts or events so the plan works around them",
 	"cal_export": "Export .ics",
 	"cal_export_title": "Upcoming work sessions and deadlines for the projects shown, for Google, Apple or Outlook Calendar",

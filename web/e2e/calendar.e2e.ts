@@ -64,3 +64,23 @@ test('the month and the day rail fill the screen together, and "Coming up" scrol
 	const after = await box('.card.cal');
 	for (const k of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(after[k] - card[k])).toBeLessThanOrEqual(1);
 });
+
+// The head: the title alone on its line, the view switch and filter under it on the left, Import and Export on the right.
+test('the calendar head: the switches under the title on the left, Import and Export on the right', async ({ account: { page } }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/calendar');
+	const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!;
+	const title = await box(page.getByRole('heading', { level: 1, name: 'Calendar' }));
+	const views = await box(page.getByRole('group', { name: 'View' }));
+	const filter = await box(page.getByRole('group', { name: 'Show projects' }));
+	const exp = await box(page.getByRole('button', { name: 'Export .ics' }));
+	const card = await box(page.locator('.card.cal'));
+	const rail = await box(page.locator('.card.panel'));
+
+	expect(views.y).toBeGreaterThanOrEqual(title.y + title.height);
+	expect(Math.abs(views.x - title.x)).toBeLessThanOrEqual(1);
+	expect(Math.abs(filter.y - views.y)).toBeLessThanOrEqual(4);
+	expect(Math.abs(exp.x + exp.width - (rail.x + rail.width))).toBeLessThanOrEqual(1);
+	expect(card.x).toBeLessThan(views.x + 1);
+	await expect(page.locator('.page-head .sub')).toHaveCount(0);
+});

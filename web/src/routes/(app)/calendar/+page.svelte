@@ -224,10 +224,7 @@
 
 <div class="app-page cal-page">
 	<header class="page-head">
-		<div>
-			<h1>{m.nav_calendar()}</h1>
-			<p class="sub">{m.cal_sub()}</p>
-		</div>
+		<h1>{m.nav_calendar()}</h1>
 		<div class="tools">
 			<div class="seg" role="group" aria-label={m.cal_view_label()}>
 				{#each VIEWS as v (v.id)}
@@ -235,12 +232,14 @@
 				{/each}
 			</div>
 			<FilterChips />
-			<Tooltip text={m.cal_import_title()}><button class="btn" onclick={() => ((importOpened = true), importDialog.showModal())}>
-				<Icon name="calendar" size={15} />{m.nav_import()}
-			</button></Tooltip>
-			<Tooltip text={m.cal_export_title()}><button class="btn" onclick={exportIcs}>
-				<Icon name="import" size={15} />{m.cal_export()}
-			</button></Tooltip>
+			<div class="end">
+				<Tooltip text={m.cal_import_title()}><button class="btn" onclick={() => ((importOpened = true), importDialog.showModal())}>
+					<Icon name="calendar" size={15} />{m.nav_import()}
+				</button></Tooltip>
+				<Tooltip text={m.cal_export_title()}><button class="btn" onclick={exportIcs}>
+					<Icon name="import" size={15} />{m.cal_export()}
+				</button></Tooltip>
+			</div>
 		</div>
 	</header>
 
@@ -443,17 +442,27 @@
 		font-size: 13px;
 	}
 
+	/* the title alone on its line; under it the switches on the left, Import and Export on the right */
+	.page-head {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 12px;
+	}
 	.tools {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: flex-end;
 		gap: 8px;
 		min-width: 0;
-		max-width: 100%;
 	}
 	.tools .btn {
 		flex: none;
+	}
+	/* Import and Export stay together on the right, even when the row wraps */
+	.end {
+		display: flex;
+		gap: 8px;
+		margin-left: auto;
 	}
 	.seg {
 		display: inline-flex;
