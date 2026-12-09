@@ -4,7 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
-	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
+	import { filters, visiblePlan } from '#lib/state/filters.svelte.js';
 	import { canPin, monthGrid, shiftMonth } from '#lib/calendar.js';
 	import { toIcs } from '#lib/ics.js';
 	import { ui } from '#lib/state/ui.svelte.js';
@@ -64,7 +64,7 @@
 		const c = data.projectById.get(projectOf(id) ?? '');
 		return c ? projectColor(c.color) : 'var(--muted)';
 	};
-	const byDate = $derived(new Map(scopePlan(data.plan, projectOf).days.map((d) => [d.date, d])));
+	const byDate = $derived(new Map(visiblePlan().days.map((d) => [d.date, d])));
 	const dueByDate = $derived.by(() => {
 		const m = new Map<string, typeof data.items>();
 		for (const i of data.items) {

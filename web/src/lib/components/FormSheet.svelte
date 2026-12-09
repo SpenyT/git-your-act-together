@@ -34,20 +34,23 @@
 </script>
 
 <dialog bind:this={dialog} class="sheet" aria-labelledby={id} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
-	<form onsubmit={submit}>
-		<header>
-			<h2 {id}>{title}</h2>
-			<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={() => (open = false)}><Icon name="x" size={16} /></button>
-		</header>
-		<div class="body">{@render children()}</div>
-		<footer>
-			{@render extra?.()}
-			<span class="sp"></span>
-			<button type="button" class="btn btn-ghost" onclick={() => (open = false)}>{m.common_cancel()}</button>
-			<button class="btn btn-primary" disabled={!ok}>{m.common_save()}</button>
-		</footer>
-	</form>
-	<TipHost /><!-- a modal dialog makes the page's tip inert: it holds its own -->
+	<!-- built only while open: a closed sheet on every page cost the page its fields (40 ms on Organize, 4x CPU) -->
+	{#if open}
+		<form onsubmit={submit}>
+			<header>
+				<h2 {id}>{title}</h2>
+				<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={() => (open = false)}><Icon name="x" size={16} /></button>
+			</header>
+			<div class="body">{@render children()}</div>
+			<footer>
+				{@render extra?.()}
+				<span class="sp"></span>
+				<button type="button" class="btn btn-ghost" onclick={() => (open = false)}>{m.common_cancel()}</button>
+				<button class="btn btn-primary" disabled={!ok}>{m.common_save()}</button>
+			</footer>
+		</form>
+		<TipHost /><!-- a modal dialog makes the page's tip inert: it holds its own -->
+	{/if}
 </dialog>
 
 <style>

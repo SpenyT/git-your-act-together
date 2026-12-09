@@ -63,6 +63,11 @@ impl Workspace {
         self.0.blockers(id).into_iter().map(String::from).collect()
     }
 
+    /// `blockers` of every item and project that has any, in one call: JSON `[[id, [blocker…]], …]`.
+    pub fn all_blockers(&self) -> String {
+        serde_json::to_string(&self.0.all_blockers()).expect("result always serializes")
+    }
+
     /// The item and everything inside it.
     pub fn subtree(&self, id: &str) -> Vec<String> {
         let t = self.0.tree();

@@ -3,7 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
-	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
+	import { filters, visiblePlan } from '#lib/state/filters.svelte.js';
 	import { forecast, type Forecast } from '#lib/metrics.js';
 	import { projectColor } from '#lib/color.js';
 	import { dayMonth, daysBetween, fmtMinutes, localDate, parseDay, shortWeekday } from '#lib/date.js';
@@ -15,9 +15,8 @@
 	// nearest deadlines and counts the rest. The counts above and the shared day scale still use every row.
 	const LIMIT = 12;
 	const today = $derived(data.today);
-	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const rows = $derived(
-		forecast(scopePlan(data.plan, projectOf), data.items.filter((i) => filters.visible(i.project_id)), data.logs, today, (id) => data.isExam(id))
+		forecast(visiblePlan(), data.items.filter((i) => filters.visible(i.project_id)), data.logs, today, (id) => data.isExam(id))
 	);
 	const shown = $derived(rows.slice(0, LIMIT));
 	const count = (s: Forecast['status']) => rows.filter((r) => r.status === s).length;

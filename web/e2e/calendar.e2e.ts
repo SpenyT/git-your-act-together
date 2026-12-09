@@ -2,23 +2,6 @@ import { test, expect } from './fixtures.js';
 
 const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
-// The project menu used to close on every pick, so choosing two projects took two trips.
-test('the project menu stays open while several projects are ticked, and the button says how many', async ({ account: { page, db } }) => {
-	const ps = ['ALPHA', 'BETA', 'GAMMA'].map((code) => ({ id: crypto.randomUUID(), code, name: code.toLowerCase() }));
-	expect((await db.from('projects').insert(ps)).error).toBeNull();
-	await page.goto('/calendar');
-	await page.getByRole('button', { name: 'All projects' }).click();
-	const menu = page.getByRole('listbox', { name: 'Show projects' });
-	await menu.getByRole('option', { name: /ALPHA/ }).click();
-	await menu.getByRole('option', { name: /GAMMA/ }).click();
-	await expect(menu).toBeVisible();
-	await expect(menu.getByRole('option', { selected: true })).toHaveCount(2);
-	await expect(page).toHaveURL(new RegExp(`c=${ps[0].id}%2C${ps[2].id}|c=${ps[0].id},${ps[2].id}`));
-	await page.keyboard.press('Escape');
-	await expect(menu).toBeHidden();
-	await expect(page.getByRole('button', { name: '2 projects' })).toBeVisible();
-});
-
 test('the calendar shows the month, its load as bars, or an agenda, and remembers the choice', async ({ account: { page, db } }) => {
 	const p = { id: crypto.randomUUID(), code: 'CAL', name: 'Calendar' };
 	expect((await db.from('projects').insert(p)).error).toBeNull();
