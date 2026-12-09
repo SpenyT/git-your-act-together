@@ -517,7 +517,6 @@
 	"filter_key_close": "fermer",
 	"kb_filter": "Choisir les projets affichés",
 	"cal_title": "Calendrier · Git your act together",
-	"cal_sub": "Glissez une séance de travail vers un autre jour pour l’y épingler. Tout le reste se replanifie autour.",
 	"cal_import_title": "Ajoutez vos cours, horaires de travail ou événements pour que le plan en tienne compte",
 	"cal_export": "Exporter .ics",
 	"cal_export_title": "Séances de travail et échéances à venir pour les projets affichés, pour Google, Apple ou Outlook Agenda",
