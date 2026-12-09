@@ -379,3 +379,45 @@ for (const [tab, list, more] of [['board', '.cols', '.more-bar']] as const) {
 		}
 	});
 }
+
+// Organize built every project's row in the task that opened it: with 60 projects, one long task (scripts/perf/bench.mjs
+// `tour`). It builds a screenful first and the rest a batch a frame after, and the card does not animate as they land.
+test('Organize builds a screenful of projects first, then the rest, and its card does not grow visibly', async ({ account: { page, db } }) => {
+	const projects = Array.from({ length: 60 }, (_, i) => ({ id: crypto.randomUUID(), code: `P${i + 1}`, name: `Project ${i + 1}` }));
+	expect((await db.from('projects').insert(projects)).error).toBeNull();
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible({ timeout: 15_000 });
+	await page.waitForTimeout(1500); // past the session's entrance, when a card's height animates again
+	const grew = () => page.evaluate(() => (window as unknown as { grew: number }).grew);
+	const first = await page.evaluate(
+		() =>
+			new Promise<number>((done) => {
+				const w = window as unknown as { grew: number };
+				w.grew = 0;
+				const animate = Element.prototype.animate;
+				Element.prototype.animate = function (...a) {
+					if (this.matches('section.card')) w.grew++; // smoothHeight animating the card's height
+					return animate.apply(this, a);
+				};
+				(document.querySelector('a[href^="/organize"]') as HTMLElement).click();
+				const look = () => {
+					const rows = document.querySelectorAll('main .list li').length;
+					if (rows) done(rows);
+					else requestAnimationFrame(look);
+				};
+				requestAnimationFrame(look);
+			})
+	);
+	expect(first, 'rows in the first frame that shows the list').toBeLessThan(60);
+	expect(first, 'a screenful').toBeGreaterThanOrEqual(15);
+	await expect(page.locator('main .list li')).toHaveCount(60);
+	await page.waitForTimeout(500);
+	expect(await grew(), 'height animations of the card while its rows landed').toBe(0);
+	// a change the user makes still animates: a new project grows the card
+	await page.getByRole('button', { name: 'New project', exact: true }).click();
+	await page.getByRole('dialog').getByRole('textbox').first().fill('P61');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.locator('main .list li')).toHaveCount(61);
+	await expect.poll(grew).toBeGreaterThan(0);
+});
