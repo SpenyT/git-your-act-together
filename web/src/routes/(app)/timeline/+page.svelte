@@ -10,7 +10,7 @@
 	import Select from '#lib/components/Select.svelte';
 	import { lava as startLava, type Lava } from '#lib/lava.js';
 	import { tick } from 'svelte';
-	import { fade, slide } from 'svelte/transition';
+	import { fade, slide, type SlideParams } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { projectColor } from '#lib/color.js';
@@ -33,6 +33,8 @@
 	 * chart's scroll stutter.
 	 */
 	let growing = false;
+	/** `slide`, except for rows that only came into view: slide() reads computed style even at duration 0. */
+	const glideRow = (node: Element, p: SlideParams) => (growing ? { duration: 0 } : slide(node, p));
 	function grow(set: () => void) {
 		growing = true;
 		set();
@@ -971,7 +973,7 @@
 					</div>
 					<div class="project-gap"></div>{/if}
 					{#each r.shown as it, ii (it.item.id)}
-						<div class="label" class:sub={it.sub && !r.flat} class:lit={isLit(it.item)} transition:slide|local={glide()}>
+						<div class="label" class:sub={it.sub && !r.flat} class:lit={isLit(it.item)} transition:glideRow|local={glide()}>
 							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{r.flat ? label(it.item) : it.item.title}</button></p>
 							{#if it.blocked}
 								{@const on = blockers(it.item.id)}
@@ -1016,7 +1018,7 @@
 						</div>
 						<div
 							class="track"
-							transition:slide|local={glide()}
+							transition:glideRow|local={glide()}
 							class:sub={it.sub && !r.flat}
 							class:waiting={it.blocked}
 							class:early={it.blocked && it.waitUntil >= it.start}

@@ -258,3 +258,28 @@ test('a busy board builds no tooltip until one is asked for', async ({ account: 
 	await page.locator('.tk .tt > *').first().hover(); // a card's first hint, whichever it is
 	await expect(page.locator('[role="tooltip"]:popover-open')).toHaveCount(1);
 });
+
+// Rows built as the chart scrolls were there all along, so they appear without sliding in. Svelte's slide() still reads
+// each row's computed style at duration 0, a style pass per row: a fifth to two fifths of a busy chart's scroll time.
+test('the rows a busy timeline builds as it scrolls read no computed style', async ({ account: { page, db } }) => {
+	await busy(page, db);
+	await page.evaluate(() => (document.querySelector('a[href^="/timeline"]') as HTMLElement).click());
+	await expect(page.locator('.more-rows')).toBeAttached();
+	await page.waitForTimeout(1000);
+	const before = await page.locator('.label').count();
+	await page.evaluate(() => {
+		const w = window as unknown as { styles: number };
+		w.styles = 0;
+		const own = window.getComputedStyle;
+		window.getComputedStyle = (...a) => (w.styles++, own(...a));
+	});
+	const box = (await page.locator('.scroller').boundingBox())!;
+	await page.mouse.move(box.x + 300, box.y + box.height / 2);
+	for (let i = 0; i < 15; i++) {
+		await page.mouse.wheel(0, 600);
+		await page.waitForTimeout(60);
+	}
+	await page.waitForTimeout(500);
+	expect(await page.locator('.label').count(), 'rows built while scrolling').toBeGreaterThan(before + 40);
+	expect(await page.evaluate(() => (window as unknown as { styles: number }).styles), 'computed style reads').toBeLessThan(10);
+});
