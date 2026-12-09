@@ -51,7 +51,7 @@
 
 	// Work that isn't planned yet because it waits on something unfinished (until "Start anyway").
 	// what holds it back, its own waits and those of what it sits in (its parent items, its project)
-	const waitsFor = (item: Item) => data.ws.blockers(item.id).map((id) => ({ id, title: data.nameOf(id) }));
+	const waitsFor = (item: Item) => data.blockers(item.id).map((id) => ({ id, title: data.nameOf(id) }));
 	// One pass for "has subtasks" and "planned today": asking every item about every other item was 800 × 800
 	// reads on a busy account, most of a 270 ms frame when Today opened.
 	const parents = $derived(new Set(data.items.map((i) => i.parent_id)));

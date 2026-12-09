@@ -197,7 +197,7 @@
 		if (draft && !(e.target as Element).closest('.tk, .add, .pc')) draft.status = s;
 	}
 	/** Tickets outlined: what is picked while picking, else what the hovered ticket waits on. */
-	const ring = $derived(new Set(picking ? picked : hover ? data.ws.blockers(hover) : []));
+	const ring = $derived(new Set(picking ? picked : hover ? data.blockers(hover) : []));
 
 	// ---- Dragging (My board: across columns sets the status) ----------------------------------------
 	let drag = $state<string | null>(null);

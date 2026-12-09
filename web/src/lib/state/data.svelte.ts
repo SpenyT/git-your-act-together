@@ -53,6 +53,8 @@ export interface Placement {
 
 /** A save step that found nothing to do. */
 const OK = { error: null };
+/** No blockers: one shared empty list, so an item with none reads the same value every time. */
+const NONE: string[] = [];
 
 /** Rows by key, in their order; a null key is left out. */
 function group<T>(rows: T[], key: (r: T) => string | null | undefined): Map<string, T[]> {
@@ -201,6 +203,13 @@ class AppData {
 		// prev isn't part of the key: the same workspace and input plan the same days the last plan did
 		return this.planOf([this.ws, JSON.stringify(input)], { ws: this.ws, input });
 	});
+
+	/** What holds each item and project up that isn't done yet: one engine call for all of them, per workspace. */
+	blockersOf = $derived(this.ws.allBlockers());
+	/** The unfinished work holding `id` back: its own waits, then those of what it sits in. */
+	blockers(id: string): string[] {
+		return this.blockersOf.get(id) ?? NONE;
+	}
 
 	/** Per item and per project: estimate, logged, remaining and open work, each minute counted once; and each item's depth, exam study and top project. */
 	facts = $derived(this.ws.rollup());
