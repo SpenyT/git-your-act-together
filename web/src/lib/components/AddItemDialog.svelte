@@ -217,184 +217,187 @@
 	onclose={close}
 	onclick={(e) => e.target === dialog && close()}
 >
-	<form onsubmit={submit}>
-		<header>
-			<h2 id="add-h">{item ? m.item_edit() : m.item_new()}</h2>
-			<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={close}><Icon name="x" size={16} /></button>
-		</header>
-		<div class="body">
-		{#if item}
-			<p class="progress num">
-				{#if item.done_at}{m.item_marked_done()}{:else}{m.item_logged_of({ logged: fmtMinutes(logged), total: fmtMinutes(item.est_minutes) })}{/if}
-			</p>
-			{#if !item.done_at}
-				<!-- a nested form would be invalid, so this is a group with its own button -->
-				<div class="log" role="group" aria-label={m.item_log_time()}>
-					<span class="label">{m.item_log_time()}</span>
-					<div class="log-row">
-						<span class="hrs"
-							><input class="input" type="number" bind:value={logHours} min="0.25" max="24" step="0.25" inputmode="decimal" aria-label={m.item_hours_worked()} /></span
-						>
-						<label class="fin"><input type="checkbox" bind:checked={finishes} />{m.item_finishes()}</label>
-						<button type="button" class="btn" onclick={logTime} disabled={!(logHours > 0)}>{m.item_log()}</button>
+	<!-- built only while open: it sits in the layout, so closed it cost every page its fields -->
+	{#if open}
+		<form onsubmit={submit}>
+			<header>
+				<h2 id="add-h">{item ? m.item_edit() : m.item_new()}</h2>
+				<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={close}><Icon name="x" size={16} /></button>
+			</header>
+			<div class="body">
+			{#if item}
+				<p class="progress num">
+					{#if item.done_at}{m.item_marked_done()}{:else}{m.item_logged_of({ logged: fmtMinutes(logged), total: fmtMinutes(item.est_minutes) })}{/if}
+				</p>
+				{#if !item.done_at}
+					<!-- a nested form would be invalid, so this is a group with its own button -->
+					<div class="log" role="group" aria-label={m.item_log_time()}>
+						<span class="label">{m.item_log_time()}</span>
+						<div class="log-row">
+							<span class="hrs"
+								><input class="input" type="number" bind:value={logHours} min="0.25" max="24" step="0.25" inputmode="decimal" aria-label={m.item_hours_worked()} /></span
+							>
+							<label class="fin"><input type="checkbox" bind:checked={finishes} />{m.item_finishes()}</label>
+							<button type="button" class="btn" onclick={logTime} disabled={!(logHours > 0)}>{m.item_log()}</button>
+						</div>
+						<p class="hint-text">{m.item_log_hint()}</p>
 					</div>
-					<p class="hint-text">{m.item_log_hint()}</p>
-				</div>
-			{/if}
-		{/if}
-
-		<input class="title" bind:value={title} required maxlength="120" placeholder={m.item_title_placeholder()} autocomplete="off" aria-label={m.item_title()} />
-
-		<div class="two">
-			<label class="field" class:wide={!creating}>
-				<span class="label">{m.item_project()}</span>
-				<Select
-					bind:value={projectId}
-					ariaLabel={m.item_project()}
-					options={[{ value: '', label: m.project_none() }, ...projectOptions(data.projects, projectId), { value: NEW, label: m.item_new_project() }]}
-				/>
-			</label>
-			{#if creating}
-				<label class="field">
-					<span class="label">{m.item_project_code()}</span>
-					<input class="input" bind:value={code} required maxlength="24" placeholder="MATH 221" autocomplete="off" />
-				</label>
-				<label class="field wide">
-					<span class="label">{m.item_project_name()} <em>{m.item_optional()}</em></span>
-					<input class="input" bind:value={name} maxlength="80" placeholder={m.item_project_name_placeholder()} autocomplete="off" />
-				</label>
-			{/if}
-		</div>
-
-		<div class="field">
-			<span class="label">{m.ticket_labels()}</span>
-			<LabelPicker bind:value={labels} />
-		</div>
-
-		<div class="two">
-			<label class="field">
-				<span class="label">{exam ? m.item_exam_date() : m.item_due_date()}</span>
-				<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} max={addDays(data.today, MAX_DUE_DAYS)} />
-			</label>
-			<label class="field">
-				<span class="label">{m.item_time()}</span>
-				<input class="input" type="time" bind:value={time} />
-			</label>
-		</div>
-
-		<div class="two">
-			<label class="field">
-				<span class="label">{m.item_hours()}</span>
-				{#if kids.length}
-					<input class="input" value={Math.round(((item?.est_minutes ?? 0) / 60) * 100) / 100} readonly aria-describedby="sum-h" />
-					<span id="sum-h" class="hint-text">{m.item_hours_sum()}</span>
-				{:else}
-					<input class="input" type="number" bind:value={hours} required min="0.5" max="200" step="0.5" inputmode="decimal" />
 				{/if}
-			</label>
-			<fieldset class="field">
-				<legend class="label">{m.item_difficulty({ level: LEVELS[difficulty - 1] })}</legend>
-				<div class="levels">
-					{#each LEVELS as l, i (l)}
-						<Tooltip text={l}><label><input type="radio" name="difficulty" value={i + 1} bind:group={difficulty} aria-label={l} /><i class:on={i < difficulty}></i></label></Tooltip>
-					{/each}
-				</div>
-			</fieldset>
-		</div>
+			{/if}
 
-		<fieldset class="field">
-			<legend class="label">{m.item_waits()}</legend>
-			{#if waitingOn.length}
-				<ul class="chips">
-					{#each waitingOn as w (w)}
-						<li>
-							<span>{waitTitle(w)}</span>
-							<button type="button" class="x" aria-label={m.item_waits_remove({ title: waitTitle(w) })} onclick={() => stopWaiting(w)}><Icon name="x" size={12} /></button>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="hint-text">{m.item_waits_none()}</p>
-			{/if}
-			{#if canWaitOn.length || canWaitOnProjects.length}
-				<Select
-					value=""
-					ariaLabel={m.item_waits_add()}
-					onchange={wait}
-					options={[
-						{ value: '', label: m.item_waits_add(), disabled: true },
-						...canWaitOn.map((c) => ({ value: c.id, label: c.title, project: data.projectById.get(c.project_id), group: m.wait_group_items() })),
-						...canWaitOnProjects.map(({ project: p, depth }) => ({ value: p.id, label: p.name, project: p, depth, group: m.wait_group_projects() }))
-					]}
-				/>
-			{/if}
-			{#if item && waitingOn.length}
-				<label class="fin"><input type="checkbox" checked={item.unblocked} onchange={(e) => data.bringAlong(item.id, e.currentTarget.checked)} />{m.item_bring_along()}</label>
-				<p class="hint-text">{m.item_bring_along_help()}</p>
-			{/if}
-		</fieldset>
+			<input class="title" bind:value={title} required maxlength="120" placeholder={m.item_title_placeholder()} autocomplete="off" aria-label={m.item_title()} />
 
-		{#if item && canSplit}
+			<div class="two">
+				<label class="field" class:wide={!creating}>
+					<span class="label">{m.item_project()}</span>
+					<Select
+						bind:value={projectId}
+						ariaLabel={m.item_project()}
+						options={[{ value: '', label: m.project_none() }, ...projectOptions(data.projects, projectId), { value: NEW, label: m.item_new_project() }]}
+					/>
+				</label>
+				{#if creating}
+					<label class="field">
+						<span class="label">{m.item_project_code()}</span>
+						<input class="input" bind:value={code} required maxlength="24" placeholder="MATH 221" autocomplete="off" />
+					</label>
+					<label class="field wide">
+						<span class="label">{m.item_project_name()} <em>{m.item_optional()}</em></span>
+						<input class="input" bind:value={name} maxlength="80" placeholder={m.item_project_name_placeholder()} autocomplete="off" />
+					</label>
+				{/if}
+			</div>
+
+			<div class="field">
+				<span class="label">{m.ticket_labels()}</span>
+				<LabelPicker bind:value={labels} />
+			</div>
+
+			<div class="two">
+				<label class="field">
+					<span class="label">{exam ? m.item_exam_date() : m.item_due_date()}</span>
+					<input class="input" type="date" bind:value={due} required min={item ? undefined : data.today} max={addDays(data.today, MAX_DUE_DAYS)} />
+				</label>
+				<label class="field">
+					<span class="label">{m.item_time()}</span>
+					<input class="input" type="time" bind:value={time} />
+				</label>
+			</div>
+
+			<div class="two">
+				<label class="field">
+					<span class="label">{m.item_hours()}</span>
+					{#if kids.length}
+						<input class="input" value={Math.round(((item?.est_minutes ?? 0) / 60) * 100) / 100} readonly aria-describedby="sum-h" />
+						<span id="sum-h" class="hint-text">{m.item_hours_sum()}</span>
+					{:else}
+						<input class="input" type="number" bind:value={hours} required min="0.5" max="200" step="0.5" inputmode="decimal" />
+					{/if}
+				</label>
+				<fieldset class="field">
+					<legend class="label">{m.item_difficulty({ level: LEVELS[difficulty - 1] })}</legend>
+					<div class="levels">
+						{#each LEVELS as l, i (l)}
+							<Tooltip text={l}><label><input type="radio" name="difficulty" value={i + 1} bind:group={difficulty} aria-label={l} /><i class:on={i < difficulty}></i></label></Tooltip>
+						{/each}
+					</div>
+				</fieldset>
+			</div>
+
 			<fieldset class="field">
-				<legend class="label">{m.item_subtasks()}</legend>
-				<p class="hint-text">{m.item_subtasks_help()}</p>
-				{#if kids.length}
-					<ul class="subs">
-						{#each kids as k (k.id)}
+				<legend class="label">{m.item_waits()}</legend>
+				{#if waitingOn.length}
+					<ul class="chips">
+						{#each waitingOn as w (w)}
 							<li>
-								<span class="st">{k.title}</span>
-								<span class="num">{fmtMinutes(kidMinutes(k.id))}</span>
-								<button type="button" class="btn btn-ghost icon-btn" aria-label={m.item_subtask_remove({ title: k.title })} onclick={() => data.deleteItem(k.id)}><Icon name="x" size={14} /></button>
+								<span>{waitTitle(w)}</span>
+								<button type="button" class="x" aria-label={m.item_waits_remove({ title: waitTitle(w) })} onclick={() => stopWaiting(w)}><Icon name="x" size={12} /></button>
 							</li>
 						{/each}
 					</ul>
+				{:else}
+					<p class="hint-text">{m.item_waits_none()}</p>
 				{/if}
-				<div class="sub-add">
-					<input
-						class="input"
-						bind:value={subTitle}
-						placeholder={m.item_subtask_placeholder()}
-						aria-label={m.item_subtask_title()}
-						maxlength="120"
-						autocomplete="off"
-						onkeydown={(e) => {
-							if (e.key !== 'Enter') return;
-							e.preventDefault();
-							addSubtask();
-						}}
+				{#if canWaitOn.length || canWaitOnProjects.length}
+					<Select
+						value=""
+						ariaLabel={m.item_waits_add()}
+						onchange={wait}
+						options={[
+							{ value: '', label: m.item_waits_add(), disabled: true },
+							...canWaitOn.map((c) => ({ value: c.id, label: c.title, project: data.projectById.get(c.project_id), group: m.wait_group_items() })),
+							...canWaitOnProjects.map(({ project: p, depth }) => ({ value: p.id, label: p.name, project: p, depth, group: m.wait_group_projects() }))
+						]}
 					/>
-					<span class="hrs"><input class="input" type="number" bind:value={subHours} min="0.25" max="200" step="0.25" inputmode="decimal" aria-label={m.item_subtask_hours()} /></span>
-					<button type="button" class="btn" onclick={addSubtask} disabled={!subTitle.trim() || !(subHours > 0)}>{m.item_subtask_add()}</button>
-				</div>
+				{/if}
+				{#if item && waitingOn.length}
+					<label class="fin"><input type="checkbox" checked={item.unblocked} onchange={(e) => data.bringAlong(item.id, e.currentTarget.checked)} />{m.item_bring_along()}</label>
+					<p class="hint-text">{m.item_bring_along_help()}</p>
+				{/if}
 			</fieldset>
-		{/if}
 
-		<label class="field">
-			<span class="label">{m.item_notes()} <em>{m.item_optional()}</em></span>
-			<textarea class="input" bind:value={notes} rows="2" maxlength="500" placeholder={m.item_notes_placeholder()}></textarea>
-		</label>
-		</div>
-
-		<footer>
-			{#if item}
-				<div class="item-acts">
-					{#if item.done_at}
-						<button type="button" class="btn btn-ghost" onclick={reopen}>{m.item_reopen()}</button>
-					{:else}
-						<button type="button" class="btn btn-ghost" onclick={markDone}><Icon name="check" size={15} />{m.item_mark_done()}</button>
+			{#if item && canSplit}
+				<fieldset class="field">
+					<legend class="label">{m.item_subtasks()}</legend>
+					<p class="hint-text">{m.item_subtasks_help()}</p>
+					{#if kids.length}
+						<ul class="subs">
+							{#each kids as k (k.id)}
+								<li>
+									<span class="st">{k.title}</span>
+									<span class="num">{fmtMinutes(kidMinutes(k.id))}</span>
+									<button type="button" class="btn btn-ghost icon-btn" aria-label={m.item_subtask_remove({ title: k.title })} onclick={() => data.deleteItem(k.id)}><Icon name="x" size={14} /></button>
+								</li>
+							{/each}
+						</ul>
 					{/if}
-					<button type="button" class="btn btn-ghost danger" onclick={remove}><Icon name="trash" size={15} />{m.common_delete()}</button>
-				</div>
-			{:else}
-				<a class="btn btn-ghost hint" href="/import" onclick={close}><Icon name="import" size={15} />{m.item_import_syllabus()}</a>
+					<div class="sub-add">
+						<input
+							class="input"
+							bind:value={subTitle}
+							placeholder={m.item_subtask_placeholder()}
+							aria-label={m.item_subtask_title()}
+							maxlength="120"
+							autocomplete="off"
+							onkeydown={(e) => {
+								if (e.key !== 'Enter') return;
+								e.preventDefault();
+								addSubtask();
+							}}
+						/>
+						<span class="hrs"><input class="input" type="number" bind:value={subHours} min="0.25" max="200" step="0.25" inputmode="decimal" aria-label={m.item_subtask_hours()} /></span>
+						<button type="button" class="btn" onclick={addSubtask} disabled={!subTitle.trim() || !(subHours > 0)}>{m.item_subtask_add()}</button>
+					</div>
+				</fieldset>
 			{/if}
-			<button type="button" class="btn" onclick={close}>{m.common_cancel()}</button>
-			<button class="btn btn-primary" disabled={saving}>
-				{item ? (saving ? m.item_saving() : m.common_save()) : saving ? m.item_adding() : m.item_add()}
-			</button>
-		</footer>
-	</form>
-	<TipHost /><!-- a modal dialog makes the page's tip inert: it holds its own -->
+
+			<label class="field">
+				<span class="label">{m.item_notes()} <em>{m.item_optional()}</em></span>
+				<textarea class="input" bind:value={notes} rows="2" maxlength="500" placeholder={m.item_notes_placeholder()}></textarea>
+			</label>
+			</div>
+
+			<footer>
+				{#if item}
+					<div class="item-acts">
+						{#if item.done_at}
+							<button type="button" class="btn btn-ghost" onclick={reopen}>{m.item_reopen()}</button>
+						{:else}
+							<button type="button" class="btn btn-ghost" onclick={markDone}><Icon name="check" size={15} />{m.item_mark_done()}</button>
+						{/if}
+						<button type="button" class="btn btn-ghost danger" onclick={remove}><Icon name="trash" size={15} />{m.common_delete()}</button>
+					</div>
+				{:else}
+					<a class="btn btn-ghost hint" href="/import" onclick={close}><Icon name="import" size={15} />{m.item_import_syllabus()}</a>
+				{/if}
+				<button type="button" class="btn" onclick={close}>{m.common_cancel()}</button>
+				<button class="btn btn-primary" disabled={saving}>
+					{item ? (saving ? m.item_saving() : m.common_save()) : saving ? m.item_adding() : m.item_add()}
+				</button>
+			</footer>
+		</form>
+		<TipHost /><!-- a modal dialog makes the page's tip inert: it holds its own -->
+	{/if}
 </dialog>
 
 <style>
