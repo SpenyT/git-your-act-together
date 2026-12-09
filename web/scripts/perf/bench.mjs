@@ -6,10 +6,12 @@
 //   node scripts/perf/bench.mjs --label after
 //   node scripts/perf/bench.mjs --compare before after    (a markdown table of medians and deltas)
 //
-// Options: --runs 5, --profile mid|far|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll,refresh,sync, --headed.
+// Options: --runs 5, --profile mid|far|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll,refresh,sync,type, --headed.
 // `refresh`: on Today and the timeline, the tab comes back to the front (a full reload of the data): the main-thread
 // work it costs, with nothing changed on the server. `sync`: the same user on another device changes one row of
 // day_overrides, then one of items; the requests, bytes and main-thread work of the reload that follows.
+// `type`: on Today, a title typed into a commit line that already names a project and a date (so the bar checks the
+// fit on each key), 60 ms between keys: the main-thread work of the typing.
 // `fullscroll` (not in the default list, it takes minutes): on the board and the timeline, `grow` wheels to the very end
 // (every row built), `at-end` scrolls there with everything built, `fold`/`open` act on that full page, and `fling`
 // drops the scrollbar at the bottom of a fresh page: `latency` until the rows there are painted, `blanks` the frames
@@ -408,6 +410,21 @@ async function refresh(page, cdp) {
 	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)) };
 }
 
+/** Types `text` into the commit bar after its first word, one key every 60 ms, then settles 500 ms. */
+async function type(page, cdp, text) {
+	const bar = page.getByRole('combobox', { name: /Commit/ });
+	await bar.fill('Read @P1 fri');
+	await bar.evaluate((e) => /** @type {HTMLInputElement} */ (e).setSelectionRange(4, 4));
+	await page.waitForTimeout(500);
+	const c0 = await counters(cdp);
+	const t0 = await page.evaluate(() => performance.now());
+	await page.keyboard.type(text, { delay: 60 });
+	await page.waitForTimeout(500);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	await bar.fill('');
+	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)) };
+}
+
 /**
  * Another device changes one row (`write`): live sync tells the app, which reloads. What that costs over the next 3 s:
  * requests and bytes fetched, and main-thread work.
@@ -564,6 +581,10 @@ async function bench() {
 					await page.waitForTimeout(500);
 					add(`refresh/${p.name}`, await step(cdp, `refresh-${p.name}`, () => refresh(page, cdp)));
 				}
+			}
+			if (only.has('type')) {
+				await navigate(page, cdp, PAGES[5]);
+				add('type/commit-title', await step(cdp, 'type', () => type(page, cdp, ' the next four chapters')));
 			}
 			if (only.has('sync')) {
 				// the same user on another device: one small table, then the biggest one
