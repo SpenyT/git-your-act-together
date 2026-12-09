@@ -10,6 +10,7 @@
 	import Select from '#lib/components/Select.svelte';
 	import { lava as startLava, type Lava } from '#lib/lava.js';
 	import { tick } from 'svelte';
+	import { nearEnd } from '#lib/near-end.js';
 	import { fade, slide } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -368,13 +369,11 @@
 	const cutShort = $derived(cut.length < rows.length || cut.at(-1)?.shown.length !== rows.at(-1)?.shown.length);
 	let sentinel = $state<HTMLElement>();
 	$effect(() => {
-		void limit; // observe again after each batch: a mark still in view asks for the next one
+		void limit; // check again after each batch: a mark still in reach asks for the next one
 		if (!sentinel) return;
-		// on a wide screen the chart scrolls inside its own box, which hides the mark from an observer of the page
+		// on a wide screen the chart scrolls inside its own box, so its bottom is the end of the view
 		const root = matchMedia('(min-width: 900px)').matches ? sentinel.closest('.scroller') : null;
-		const seen = new IntersectionObserver((e) => drawn && e[0].isIntersecting && grow(() => (more = limit + STEP)), { root, rootMargin: '800px 0px' });
-		seen.observe(sentinel);
-		return () => seen.disconnect();
+		return nearEnd(sentinel, root, 800, () => drawn && grow(() => (more = limit + STEP)));
 	});
 
 	// The scrollbar's thumb is sized by what is built, so it would shrink with every batch. The room the rows still to come
