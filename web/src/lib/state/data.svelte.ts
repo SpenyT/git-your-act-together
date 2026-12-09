@@ -1,6 +1,6 @@
 import type { Json } from '../database.types.js';
 import { sha1, workspace, type EngineWorkspace, type Kind, type PlanInput, type Rule } from '../engine/index.js';
-import { memo } from '../memo.js';
+import { fromServer, memo } from '../memo.js';
 import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput, buildSnapshot } from './plan-input.js';
@@ -149,6 +149,9 @@ class AppData {
 	 * The planned sessions of the last plan, offered back to the next one so a change moves only what
 	 * it must (a plain field on purpose: the plan reads it, and it isn't something to react to).
 	 */
+	/** What each table last got from the server (see load). */
+	private fromServer = fromServer();
+
 	private prev: { item_id: string; date: string; minutes: number }[] = [];
 
 	/** A change that asks for an item to be planned afresh (not the stable layout it had): its old days are forgotten. */
@@ -291,24 +294,25 @@ class AppData {
 			this.refresh();
 			return;
 		}
-		[this.projects, this.tickets, this.logs, this.availability, this.overrides, this.pins] = [
-			text.projects as Row<'projects'>[],
-			text.items as Row<'items'>[],
-			qLogs.data ?? [],
-			qAvailability.data ?? [],
-			qOverrides.data ?? [],
-			qPins.data ?? []
-		];
-		this.calendars = text.calendars as Row<'calendars'>[];
-		this.busyBlocks = qBusyBlocks.data ?? [];
-		this.study = (qStudy.data as Study | null) ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() };
-		this.layouts = { desktop: qLayouts.data?.desktop ?? null, phone: qLayouts.data?.phone ?? null };
-		this.deps = qDeps.data ?? [];
-		this.skips = qSkips.data ?? [];
-		this.commits = text.commits as Row<'commits'>[];
-		this.labels = text.labels as Row<'labels'>[];
-		this.itemLabels = (qItemLabels.data as Row<'item_labels'>[] | null) ?? [];
-		this.projectLabels = (qProjectLabels.data as Row<'project_labels'>[] | null) ?? [];
+		// a table the server sent back unchanged keeps its array: a refresh that brought nothing new reruns nothing
+		const put = this.fromServer;
+		put('projects', text.projects as Row<'projects'>[], () => this.projects, (x) => (this.projects = x));
+		put('items', text.items as Row<'items'>[], () => this.tickets, (x) => (this.tickets = x));
+		put('logs', qLogs.data ?? [], () => this.logs, (x) => (this.logs = x));
+		put('availability', qAvailability.data ?? [], () => this.availability, (x) => (this.availability = x));
+		put('day_overrides', qOverrides.data ?? [], () => this.overrides, (x) => (this.overrides = x));
+		put('pins', qPins.data ?? [], () => this.pins, (x) => (this.pins = x));
+		put('calendars', text.calendars as Row<'calendars'>[], () => this.calendars, (x) => (this.calendars = x));
+		put('busy_blocks', qBusyBlocks.data ?? [], () => this.busyBlocks, (x) => (this.busyBlocks = x));
+		put('deps', qDeps.data ?? [], () => this.deps, (x) => (this.deps = x));
+		put('skips', qSkips.data ?? [], () => this.skips, (x) => (this.skips = x));
+		put('commits', text.commits as Row<'commits'>[], () => this.commits, (x) => (this.commits = x));
+		put('labels', text.labels as Row<'labels'>[], () => this.labels, (x) => (this.labels = x));
+		put('item_labels', (qItemLabels.data as Row<'item_labels'>[] | null) ?? [], () => this.itemLabels, (x) => (this.itemLabels = x));
+		put('project_labels', (qProjectLabels.data as Row<'project_labels'>[] | null) ?? [], () => this.projectLabels, (x) => (this.projectLabels = x));
+		// no row yet: a default, made once (its run_id is random, so a new one would always differ)
+		put('study', qStudy.data as Study | null, () => this.study, (x) => (this.study = x ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() }));
+		put('layouts', qLayouts.data, () => this.layouts, (x) => (this.layouts = { desktop: x?.desktop ?? null, phone: x?.phone ?? null }));
 		this.today = localDate();
 		this.loaded = true;
 		// an older tab or device wrote plain text after encryption was turned on: finish the job
