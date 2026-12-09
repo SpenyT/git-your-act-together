@@ -6,9 +6,10 @@
 //   node scripts/perf/bench.mjs --label after
 //   node scripts/perf/bench.mjs --compare before after    (a markdown table of medians and deltas)
 //
-// Options: --runs 5, --profile mid|far|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll,refresh, --headed.
+// Options: --runs 5, --profile mid|far|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll,refresh,sync, --headed.
 // `refresh`: on Today and the timeline, the tab comes back to the front (a full reload of the data): the main-thread
-// work it costs, with nothing changed on the server.
+// work it costs, with nothing changed on the server. `sync`: the same user on another device changes one row of
+// day_overrides, then one of items; the requests, bytes and main-thread work of the reload that follows.
 // `fullscroll` (not in the default list, it takes minutes): on the board and the timeline, `grow` wheels to the very end
 // (every row built), `at-end` scrolls there with everything built, `fold`/`open` act on that full page, and `fling`
 // drops the scrollbar at the bottom of a fresh page: `latency` until the rows there are painted, `blanks` the frames
@@ -408,6 +409,21 @@ async function refresh(page, cdp) {
 }
 
 /**
+ * Another device changes one row (`write`): live sync tells the app, which reloads. What that costs over the next 3 s:
+ * requests and bytes fetched, and main-thread work.
+ */
+async function sync(page, cdp, net, write) {
+	await page.waitForTimeout(500);
+	const c0 = await counters(cdp);
+	net.reset();
+	const t0 = await page.evaluate(() => performance.now());
+	await write();
+	await page.waitForTimeout(3000);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)), ...net.take() };
+}
+
+/**
  * Runs `fn`; if it is a step asked for with --cpu, under the sampling profiler (where the JS time went)
  * and a Chrome trace (where the rest went: style, layout, paint, compositing), and reports both.
  */
@@ -549,6 +565,16 @@ async function bench() {
 					add(`refresh/${p.name}`, await step(cdp, `refresh-${p.name}`, () => refresh(page, cdp)));
 				}
 			}
+			if (only.has('sync')) {
+				// the same user on another device: one small table, then the biggest one
+				const other = createClient(url, key, { auth: { persistSession: false } });
+				await other.auth.signInWithPassword({ email: creds.email, password: creds.password });
+				const far = '2099-01-01'; // a day override far past the plan: a small table, and no change to what is planned
+				const { data: item } = await other.from('items').select('id, title').limit(1).single();
+				add('sync/day_overrides', await sync(page, cdp, net, () => other.from('day_overrides').upsert({ user_id: creds.userId, date: far, minutes: 60 + run })));
+				add('sync/items', await sync(page, cdp, net, () => other.from('items').update({ title: `${item.title.replace(/ #\d+$/, '')} #${run}` }).eq('id', item.id)));
+				await other.from('day_overrides').delete().eq('date', far);
+			}
 			await ctx.close();
 			if (only.has('first')) {
 				for (const [name, hover] of [['first', 0], ['first-hover', 150]]) {
@@ -580,7 +606,7 @@ async function bench() {
 const COLS = {
 	load: ['ready', 'fcp', 'lcp', 'cls', 'longest', 'tbt', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'requests', 'bytes'],
 	submenu: ['latency', 'lag', 'steps', 'slideMs', 'stalls', 'maxGap', 'jump'],
-	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'blanks', 'wheels', 'stalls', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'heapMB', 'dom', 'scrolls', 'js']
+	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'blanks', 'wheels', 'stalls', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'heapMB', 'dom', 'scrolls', 'js', 'requests', 'bytes']
 };
 const fmt = (v) => (v == null ? '–' : Math.abs(v) < 1 && v !== 0 ? v.toFixed(3) : Math.round(v).toString());
 const read = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, DIR), 'utf8'));
