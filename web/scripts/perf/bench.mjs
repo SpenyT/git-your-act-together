@@ -6,7 +6,9 @@
 //   node scripts/perf/bench.mjs --label after
 //   node scripts/perf/bench.mjs --compare before after    (a markdown table of medians and deltas)
 //
-// Options: --runs 5, --profile mid|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll, --headed.
+// Options: --runs 5, --profile mid|far|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll,refresh, --headed.
+// `refresh`: on Today and the timeline, the tab comes back to the front (a full reload of the data): the main-thread
+// work it costs, with nothing changed on the server.
 // `fullscroll` (not in the default list, it takes minutes): on the board and the timeline, `grow` wheels to the very end
 // (every row built), `at-end` scrolls there with everything built, `fold`/`open` act on that full page, and `fling`
 // drops the scrollbar at the bottom of a fresh page: `latency` until the rows there are painted, `blanks` the frames
@@ -49,12 +51,14 @@ const DIR = new URL('../../.perf/', import.meta.url);
 
 /**
  * Throttling profiles. `mid` is a mid-range laptop on a decent mobile connection (DevTools' "Fast 4G" and
- * 4x CPU slowdown); `low` is Lighthouse's mobile baseline (Slow 4G: 150 ms RTT, 1.6 Mbps, 6x CPU).
+ * 4x CPU slowdown); `low` is Lighthouse's mobile baseline (Slow 4G: 150 ms RTT, 1.6 Mbps, 6x CPU); `far` is `mid`
+ * with 150 ms RTT, a server far from the user (where round trips count more than bandwidth).
  */
 const PROFILES = {
 	none: { cpu: 1, net: null },
 	mid: { cpu: 4, net: { latency: 60, downloadThroughput: (9_000_000 / 8) | 0, uploadThroughput: (1_500_000 / 8) | 0 } },
-	low: { cpu: 6, net: { latency: 150, downloadThroughput: (1_600_000 / 8) | 0, uploadThroughput: (750_000 / 8) | 0 } }
+	low: { cpu: 6, net: { latency: 150, downloadThroughput: (1_600_000 / 8) | 0, uploadThroughput: (750_000 / 8) | 0 } },
+	far: { cpu: 4, net: { latency: 150, downloadThroughput: (9_000_000 / 8) | 0, uploadThroughput: (1_500_000 / 8) | 0 } }
 };
 
 /** Each page of the app, how to reach it from the nav, and what shows once it is ready. */
@@ -388,6 +392,22 @@ async function interact(page, cdp, fire, ready) {
 }
 
 /**
+ * The tab comes back to the front: the app reloads everything (data.refresh), even when nothing changed. The
+ * main-thread work that costs over the next 3 s (the reload's own requests included).
+ */
+async function refresh(page, cdp) {
+	const c0 = await counters(cdp);
+	const t0 = await page.evaluate(() => {
+		const t = performance.now();
+		document.dispatchEvent(new Event('visibilitychange')); // still visible: the layout's handler refreshes
+		return t;
+	});
+	await page.waitForTimeout(3000);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { ...longSince(p, t0), ...diff(c0, await counters(cdp)) };
+}
+
+/**
  * Runs `fn`; if it is a step asked for with --cpu, under the sampling profiler (where the JS time went)
  * and a Chrome trace (where the rest went: style, layout, paint, compositing), and reports both.
  */
@@ -521,6 +541,13 @@ async function bench() {
 				await navigate(page, cdp, PAGES[5]);
 				add('interact/search', await step(cdp, 'search', () => interact(page, cdp, 'button.find-wide', 'dialog[open] input')));
 				await page.keyboard.press('Escape');
+			}
+			if (only.has('refresh')) {
+				for (const p of [PAGES[5], PAGES[1]]) {
+					await navigate(page, cdp, p);
+					await page.waitForTimeout(500);
+					add(`refresh/${p.name}`, await step(cdp, `refresh-${p.name}`, () => refresh(page, cdp)));
+				}
 			}
 			await ctx.close();
 			if (only.has('first')) {
