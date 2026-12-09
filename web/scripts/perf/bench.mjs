@@ -6,7 +6,11 @@
 //   node scripts/perf/bench.mjs --label after
 //   node scripts/perf/bench.mjs --compare before after    (a markdown table of medians and deltas)
 //
-// Options: --runs 5, --profile mid|low|none, --only cold,warm,nav,scroll,interact,first, --headed.
+// Options: --runs 5, --profile mid|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll, --headed.
+// `fullscroll` (not in the default list, it takes minutes): on the board and the timeline, `grow` wheels to the very end
+// (every row built), `at-end` scrolls there with everything built, `fold`/`open` act on that full page, and `fling`
+// drops the scrollbar at the bottom of a fresh page: `latency` until the rows there are painted, `blanks` the frames
+// that showed empty space (a spacer standing in for rows) meanwhile.
 // `first`: a first visit to each tab in a fresh browser, after Today: once with a plain click (keyboard and touch
 // never hover) and once hovering 150 ms first (what a mouse gets); `js` counts the scripts downloaded meanwhile.
 // --dwell <ms>: how much longer than the load's own 1.5 s settle the visitor stays on Today before the first tab.
@@ -243,13 +247,17 @@ async function firstVisits(browser, base, profile, hash, hover) {
 	return out;
 }
 
-/** Wheel-scroll an element for ~2 s like a trackpad, timing every frame. */
-async function scroll(page, cdp, sel) {
+/** The mouse over the middle of what is on screen of `sel` (a wide chart's own middle can be far off to the right). */
+async function aim(page, sel) {
 	const box = await page.locator(sel).first().boundingBox();
 	if (!box) throw new Error(`nothing to scroll: ${sel}`);
-	// the middle of what is on screen (a wide chart's own middle can be far off to the right)
 	const vp = page.viewportSize();
 	await page.mouse.move((Math.max(0, box.x) + Math.min(vp.width, box.x + box.width)) / 2, (Math.max(0, box.y) + Math.min(vp.height, box.y + box.height)) / 2);
+}
+
+/** Wheel-scroll an element for ~2 s like a trackpad, timing every frame. `dir` -1: up first (from the end). */
+async function scroll(page, cdp, sel, dir = 1) {
+	await aim(page, sel);
 	const c0 = await counters(cdp);
 	const [t0, s0] = await page.evaluate(() => {
 		const w = /** @type {any} */ (window);
@@ -257,7 +265,7 @@ async function scroll(page, cdp, sel) {
 		return [performance.now(), w.__p.scrolls];
 	});
 	for (let i = 0; i < 40; i++) {
-		await page.mouse.wheel(0, i < 30 ? 240 : -600);
+		await page.mouse.wheel(0, dir * (i < 30 ? 240 : -600));
 		await page.waitForTimeout(40);
 	}
 	await page.waitForTimeout(500);
@@ -269,6 +277,93 @@ async function scroll(page, cdp, sel) {
 	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
 	// scrolls: scroll events seen, the proof it moved at all
 	return { ...frames(gaps), ...longSince(p, t0), ...diff(c0, await counters(cdp)), dom: await dom(page), scrolls: p.scrolls - s0, gaps };
+}
+
+/** Is `sel` scrolled to its end with nothing left to build (`more`: the element standing in for rows not built yet)? */
+const atEnd = (page, sel, more) =>
+	page.evaluate(({ sel, more }) => {
+		const box = /** @type {HTMLElement} */ (document.querySelector(sel));
+		return !document.querySelector(more) && box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+	}, { sel, more });
+
+/** Wheel `sel` down, 600 px a step like a quick trackpad, until it is at its very end with every row built. */
+async function grow(page, cdp, sel, more) {
+	await aim(page, sel);
+	const c0 = await counters(cdp);
+	const [t0, s0] = await page.evaluate(() => {
+		const w = /** @type {any} */ (window);
+		w.__clock(true);
+		return [performance.now(), w.__p.scrolls];
+	});
+	let wheels = 0;
+	// stalls: times the list sat at its end with rows still to build and nothing coming (the observer never fired again)
+	// for 2 s, until a nudge up and back down woke it, as a user would do
+	let stalls = 0;
+	let still = 0;
+	let last = -1;
+	while (!(await atEnd(page, sel, more))) {
+		if (++wheels > 3000) throw new Error(`${sel} never reached its end (${stalls} nudges)`);
+		const top = await page.evaluate((sel) => document.querySelector(sel).scrollTop, sel);
+		still = top === last ? still + 1 : 0;
+		last = top;
+		if (still * 40 >= 2000) {
+			stalls++;
+			still = 0;
+			for (let k = 0; k < 6; k++) {
+				await page.mouse.wheel(0, -600);
+				await page.waitForTimeout(60);
+			}
+			await page.waitForTimeout(200);
+		}
+		await page.mouse.wheel(0, 600);
+		await page.waitForTimeout(40);
+	}
+	await page.waitForTimeout(500);
+	const [ms, gaps] = await page.evaluate((t0) => {
+		const w = /** @type {any} */ (window);
+		w.__clock(false);
+		return [performance.now() - t0, w.__p.gaps.slice(1)];
+	}, t0);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { latency: ms, wheels, stalls, ...frames(gaps), ...longSince(p, t0), ...diff(c0, await counters(cdp)), dom: await dom(page), scrolls: p.scrolls - s0, gaps };
+}
+
+/**
+ * The scrollbar's thumb dropped at the bottom and held there: time until the end of the list is painted with nothing
+ * left to build, and `blanks`, the frames meanwhile where a spacer (`blank`) covered more than 50 px of the view.
+ */
+async function fling(page, cdp, sel, blank) {
+	const c0 = await counters(cdp);
+	const r = await page.evaluate(
+		({ sel, blank }) =>
+			new Promise((resolve) => {
+				const w = /** @type {any} */ (window);
+				const box = /** @type {HTMLElement} */ (document.querySelector(sel));
+				const t0 = performance.now();
+				let blanks = 0;
+				let n = 0;
+				box.scrollTop = box.scrollHeight;
+				const tick = () => {
+					n++;
+					const v = box.getBoundingClientRect();
+					const empty = [...document.querySelectorAll(blank)].some((e) => {
+						const b = e.getBoundingClientRect();
+						return Math.min(b.bottom, v.bottom) - Math.max(b.top, v.top) > 50;
+					});
+					if (empty) blanks++;
+					const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+					if ((!empty && end) || performance.now() - t0 > 60_000) return resolve({ ms: performance.now() - t0, blanks, n, t0 });
+					box.scrollTop = box.scrollHeight; // still held at the bottom while the rows come in
+					requestAnimationFrame(tick);
+				};
+				requestAnimationFrame(tick);
+				void w;
+			}),
+		{ sel, blank }
+	);
+	await page.waitForTimeout(300);
+	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
+	return { latency: r.ms, blanks: r.blanks, frames: r.n, ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page) };
 }
 
 /** One interaction: how long until the next paint (event timing), frames and layout work it caused. */
@@ -392,6 +487,32 @@ async function bench() {
 				await navigate(page, cdp, PAGES[1]);
 				add('scroll/timeline', await step(cdp, 'scroll-timeline', () => scroll(page, cdp, '.scroller')));
 			}
+			if (only.has('fullscroll')) {
+				// the spacers that stand in for rows not built (batched: the reserve under the rows; windowed: either end)
+				const lists = [
+					{ page: PAGES[0], sel: '.cols', more: '.more-bar', blank: '.more-bar, .virt-pad', acts: [['open', '.tk@2', '.panel']] },
+					{ page: PAGES[1], sel: '.scroller', more: '.more-rows', blank: '.more-rows, .virt-pad', acts: [['fold', '.project-toggle@0', '.project-toggle[aria-expanded="false"]', '.project-toggle[aria-expanded="false"]'], ['open', '.edit-link@0', 'dialog[open]']] }
+				];
+				const acts = async (prefix, list) => {
+					for (const [act, fire, ready, undo] of list) {
+						add(`${prefix}-${act}`, await interact(page, cdp, fire, ready));
+						await page.keyboard.press('Escape');
+						if (undo) await page.evaluate((u) => /** @type {HTMLElement} */ (document.querySelector(u)).click(), undo); // the next run starts the same
+						await page.waitForTimeout(500);
+					}
+				};
+				for (const l of lists) {
+					const n = l.page.name;
+					await navigate(page, cdp, l.page);
+					await acts(`full/${n}-fresh`, l.acts); // the same, before any scrolling: what a full page adds to them
+					add(`full/${n}-grow`, await step(cdp, `grow-${n}`, () => grow(page, cdp, l.sel, l.more)));
+					add(`full/${n}-at-end`, await step(cdp, `at-end-${n}`, () => scroll(page, cdp, l.sel, -1)));
+					await acts(`full/${n}`, l.acts);
+					await navigate(page, cdp, PAGES[5]); // a fresh page: nothing built past the first screen
+					await navigate(page, cdp, l.page);
+					add(`full/${n}-fling`, await step(cdp, `fling-${n}`, () => fling(page, cdp, l.sel, l.blank)));
+				}
+			}
 			if (only.has('interact')) {
 				await navigate(page, cdp, PAGES[0]);
 				add('interact/open-ticket', await step(cdp, 'open-ticket', () => interact(page, cdp, '.tk@2', '.panel')));
@@ -432,7 +553,7 @@ async function bench() {
 const COLS = {
 	load: ['ready', 'fcp', 'lcp', 'cls', 'longest', 'tbt', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'requests', 'bytes'],
 	submenu: ['latency', 'lag', 'steps', 'slideMs', 'stalls', 'maxGap', 'jump'],
-	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'scrolls', 'js']
+	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'blanks', 'wheels', 'stalls', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'heapMB', 'dom', 'scrolls', 'js']
 };
 const fmt = (v) => (v == null ? '–' : Math.abs(v) < 1 && v !== 0 ? v.toFixed(3) : Math.round(v).toString());
 const read = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, DIR), 'utf8'));
