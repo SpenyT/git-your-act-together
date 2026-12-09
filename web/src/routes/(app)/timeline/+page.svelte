@@ -1,3 +1,9 @@
+<script lang="ts" module>
+	// heights as drawn, by line; a line not drawn yet counts as the average. Kept across visits: the next one opens with
+	// real heights, so the window and the spacers don't shift once it has measured.
+	const heights = new Map<string, number>();
+</script>
+
 <script lang="ts">
 	import { kindLabel } from '#lib/labels.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -9,7 +15,7 @@
 	import { elastic, firstAllowed, holdOrder, moreWaits, squeeze, waitEnd } from '#lib/timeline.js';
 	import Select from '#lib/components/Select.svelte';
 	import { lava as startLava, type Lava } from '#lib/lava.js';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { fade, slide, type SlideParams } from 'svelte/transition';
 	import { expoOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -356,6 +362,15 @@
 		const t = setTimeout(() => grow(() => (drawn = true)));
 		return () => clearTimeout(t);
 	});
+	// The first build is the screen alone; the margin around it grows a step a frame after (a few lines each), so no
+	// task builds and lays out the whole window at once.
+	let over = $state(0);
+	$effect(() => {
+		if (!drawn || over >= OVER) return;
+		let t = 0;
+		const r = requestAnimationFrame(() => (t = setTimeout(() => grow(() => (over = Math.min(OVER, over + OVER / 4))))));
+		return () => (cancelAnimationFrame(r), clearTimeout(t));
+	});
 	/** One line of the chart: a project's header (`ii` -1) or one of its items. */
 	type ChartLine = { key: string; ri: number; ii: number };
 	const lines = $derived.by(() => {
@@ -367,10 +382,8 @@
 		return out;
 	});
 	const lineIndex = $derived(new Map(lines.map((l, i) => [l.key, i])));
-	// heights as drawn, by line; a line not drawn yet counts as the average
-	const heights = new Map<string, number>();
 	let measured = $state(0); // bumped when a drawn height changed
-	const offsets = $derived.by(() => {
+	const offsetsOf = $derived.by(() => {
 		void measured;
 		const avg = heights.size ? [...heights.values()].reduce((a, b) => a + b, 0) / heights.size : 56;
 		const at = new Float64Array(lines.length + 1);
@@ -384,7 +397,9 @@
 	const kept = $derived.by(() => [focusKey, sel, drag?.it.item.id, bdrag?.it.item.id, dueDrag?.id].flatMap((k) => (k && lineIndex.has(k) ? [lineIndex.get(k)!] : [])));
 	/** The first line built and the one past the last. */
 	const win = $derived.by(() => {
-		const [lo, hi] = [viewport.top - OVER, viewport.top + viewport.h + OVER];
+		const [lo, hi] = [viewport.top - over, viewport.top + viewport.h + over];
+		// new heights alone never rebuild it (only the spacers follow them): the window moves when the view or the lines do
+		const offsets = untrack(() => offsetsOf);
 		// binary search for the first line ending below `lo`, then walk to `hi`
 		let a = 0;
 		for (let n = lines.length; n > 0; ) {
@@ -405,7 +420,7 @@
 		const l = lines[win[0]];
 		return l && l.ii !== -1 && !rows[l.ri].flat ? (heights.get('p:' + rows[l.ri].key) ?? 0) : 0;
 	});
-	const pad = $derived([Math.max(0, offsets[win[0]] - carried), offsets[lines.length] - offsets[win[1]]]);
+	const pad = $derived([Math.max(0, offsetsOf[win[0]] - carried), offsetsOf[lines.length] - offsetsOf[win[1]]]);
 	type Built = (typeof rows)[number] & { head: boolean; at: number; from: number }; // at, from: its place in `rows`
 	// the same slice of the same row is the same object, so the rows still in viewport are not drawn again
 	let slices = new Map<string, Built>();
@@ -460,20 +475,24 @@
 			cancelAnimationFrame(frame);
 		};
 	});
-	// the lines built are measured (a grid cell is as tall as its row): the spacers and the window come from real heights
-	$effect(() => {
-		void cut;
-		if (!tl) return;
+	// The lines built are measured (a grid cell is as tall as its row): the spacers and the window come from real heights.
+	// A ResizeObserver gets the sizes from the layout the browser does anyway; reading offsetHeight after a build forced one.
+	const sizes = new ResizeObserver((entries) => {
 		let changed = false;
-		tl.querySelectorAll<HTMLElement>('[data-ln]').forEach((c) => {
-			const [k, h] = [c.dataset.ln!, c.offsetHeight];
+		for (const e of entries) {
+			const [k, h] = [(e.target as HTMLElement).dataset.ln!, e.borderBoxSize[0].blockSize];
 			if (h > 0 && Math.abs((heights.get(k) ?? 0) - h) > 0.5) {
 				heights.set(k, h);
 				changed = true;
 			}
-		});
+		}
 		if (changed) measured++;
 	});
+	$effect(() => () => sizes.disconnect());
+	function measure(el: HTMLElement) {
+		sizes.observe(el);
+		return { destroy: () => sizes.unobserve(el) };
+	}
 	function onFocusIn(e: FocusEvent) {
 		const el = e.target as Element;
 		focusKey = (el.closest('[data-line]') as HTMLElement | null)?.dataset.line ?? (el.closest('[data-ln]') as HTMLElement | null)?.dataset.ln ?? null;
@@ -1045,7 +1064,7 @@
 
 				<div class="virt-pad virt-top" style:height="{pad[0]}px" aria-hidden="true"></div>
 				{#each cut as r (r.key)}
-					{#if !r.flat && r.head}<div class="project-label" data-ln={'p:' + r.key}>
+					{#if !r.flat && r.head}<div class="project-label" data-ln={'p:' + r.key} use:measure>
 						<button
 							type="button"
 							class="project-toggle"
@@ -1061,7 +1080,7 @@
 					</div>
 					<div class="project-gap"></div>{/if}
 					{#each r.shown as it, ii (it.item.id)}
-						<div class="label" data-ln={it.item.id} class:sub={it.sub && !r.flat} class:lit={isLit(it.item)} transition:glideRow|local={glide()}>
+						<div class="label" data-ln={it.item.id} use:measure class:sub={it.sub && !r.flat} class:lit={isLit(it.item)} transition:glideRow|local={glide()}>
 							<p class="t"><button class="edit-link" onclick={() => (ui.editing = it.item.id)}>{r.flat ? label(it.item) : it.item.title}</button></p>
 							{#if it.blocked}
 								{@const on = blockers(it.item.id)}
