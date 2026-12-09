@@ -78,7 +78,7 @@
 	$effect(() => void (notes = tNotes));
 	$effect(() => void (est = tEst));
 
-	const short = $derived(t ? data.plan.overloaded.find((o) => o.item_id === t.id) : undefined);
+	const short = $derived(t ? data.overloadedById.get(t.id) : undefined);
 	const project = $derived(data.projectById.get(t?.project_id ?? d?.project ?? ''));
 
 	function set(patch: Record<string, unknown>) {

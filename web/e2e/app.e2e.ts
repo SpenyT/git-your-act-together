@@ -425,3 +425,14 @@ test('Settings: the date and "that day" fields fit a phone screen', async ({ sig
 	expect(a.y + a.height).toBeLessThanOrEqual(b.y + 1); // stacked, never overlapping
 	expect(a.x + a.width).toBeLessThanOrEqual(390);
 });
+
+test('a project counts its own items and those of the projects inside it', async ({ account: { page, db } }) => {
+	const top = { id: crypto.randomUUID(), code: 'TOP 1', name: 'Top' };
+	const sub = { id: crypto.randomUUID(), code: 'SUB 1', name: 'Sub', parent_id: top.id };
+	expect((await db.from('projects').insert([top, sub])).error).toBeNull();
+	const item = (project_id: string, title: string) => ({ project_id, title, est_minutes: 30, difficulty: 2 });
+	expect((await db.from('items').insert([item(top.id, 'A'), item(top.id, 'B'), item(sub.id, 'C')])).error).toBeNull();
+	await page.goto('/organize/projects');
+	await expect(page.getByRole('button', { name: 'Edit TOP 1' })).toContainText(/3\s+items/);
+	await expect(page.getByRole('button', { name: 'Edit SUB 1' })).toContainText(/1\s+item/);
+});
