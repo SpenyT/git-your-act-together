@@ -4,7 +4,7 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
-	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
+	import { filters, visiblePlan } from '#lib/state/filters.svelte.js';
 	import { weekHours } from '#lib/metrics.js';
 	import { dayMonth, fmtMinutes, parseDay, shortWeekday } from '#lib/date.js';
 	import Num from '../Num.svelte';
@@ -14,7 +14,7 @@
 	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const days = $derived(
 		weekHours(
-			scopePlan(data.plan, projectOf),
+			visiblePlan(),
 			data.logs.filter((l) => filters.visible(projectOf(l.item_id))),
 			today,
 			(d) => capacityOn(data, d)

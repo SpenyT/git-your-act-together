@@ -6,12 +6,14 @@
 //   node scripts/perf/bench.mjs --label after
 //   node scripts/perf/bench.mjs --compare before after    (a markdown table of medians and deltas)
 //
-// Options: --runs 5, --profile mid|far|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll,refresh,sync,type, --headed.
+// Options: --runs 5, --profile mid|far|low|none, --only cold,warm,nav,scroll,interact,first,fullscroll,refresh,sync,type,tour, --headed.
 // `refresh`: on Today and the timeline, the tab comes back to the front (a full reload of the data): the main-thread
 // work it costs, with nothing changed on the server. `sync`: the same user on another device changes one row of
 // day_overrides, then one of items; the requests, bytes and main-thread work of the reload that follows.
 // `type`: on Today, a title typed into a commit line that already names a project and a date (so the bar checks the
 // fit on each key), 60 ms between keys: the main-thread work of the typing.
+// `tour`: organize → board → timeline → board, each a nav step (stutters, frame gaps), with `anims`: the CSS
+// animations, transitions and element.animate() calls each step started. It prints the targets started more than once.
 // `fullscroll` (not in the default list, it takes minutes): on the board and the timeline, `grow` wheels to the very end
 // (every row built), `at-end` scrolls there with everything built, `fold`/`open` act on that full page, and `fling`
 // drops the scrollbar at the bottom of a fresh page: `latency` until the rows there are painted, `blanks` the frames
@@ -80,6 +82,16 @@ function probes() {
 	const w = /** @type {any} */ (window);
 	w.__p = { long: [], cls: 0, lcp: 0, fcp: 0, events: [], gaps: [], clock: false, scrolls: 0 };
 	addEventListener('scroll', () => w.__p.scrolls++, { capture: true, passive: true });
+	/** Every animation started: CSS animations and transitions, and element.animate(), with what it ran on. */
+	w.__p.anims = [];
+	const who = (el) => (el instanceof Element ? `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}` : '?');
+	addEventListener('animationstart', (e) => w.__p.anims.push(`css ${e.animationName} ${who(e.target)}`), true);
+	addEventListener('transitionrun', (e) => w.__p.anims.push(`transition ${e.propertyName} ${who(e.target)}`), true);
+	const animate = Element.prototype.animate;
+	Element.prototype.animate = function (...a) {
+		w.__p.anims.push(`animate ${who(this)}`);
+		return animate.apply(this, a);
+	};
 	const obs = (type, fn, extra = {}) => {
 		try {
 			new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type, buffered: true, ...extra });
@@ -197,6 +209,7 @@ async function navigate(page, cdp, to, { hover = 0, net } = {}) {
 	const c0 = await counters(cdp);
 	const r = await page.evaluate(async ({ href, ready }) => {
 		const w = /** @type {any} */ (window);
+		w.__p.anims = [];
 		w.__clock(true);
 		const t0 = performance.now();
 		const a = /** @type {HTMLElement} */ (document.querySelector(`nav a[href^="${href}"]${href === '/' ? '[href="/"]' : ''}`));
@@ -207,8 +220,12 @@ async function navigate(page, cdp, to, { hover = 0, net } = {}) {
 		return { ms, gaps: w.__p.gaps.slice(1), t0 };
 	}, to);
 	const p = await page.evaluate(() => /** @type {any} */ (window).__p);
-	return { latency: r.ms, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), ...(net ? { js: net.scripts() - js0 } : {}), gaps: r.gaps };
+	lastAnims = p.anims;
+	return { latency: r.ms, anims: p.anims.length, ...frames(r.gaps), ...longSince(p, r.t0), ...diff(c0, await counters(cdp)), dom: await dom(page), ...(net ? { js: net.scripts() - js0 } : {}), gaps: r.gaps };
 }
+
+/** The animations the last `navigate` started (for `tour`). */
+let lastAnims = [];
 
 /**
  * The sidebar's submenu while a nav click opens or closes it: where the last nav link is, on every frame.
@@ -530,6 +547,19 @@ async function bench() {
 			if (only.has('cold')) add('load/cold', cold);
 			if (only.has('warm')) add('load/warm', await step(cdp, 'warm', () => load(page, cdp, net, () => page.reload({ waitUntil: 'commit' }))));
 			if (only.has('nav')) for (const p of PAGES) add(`nav/${p.name}`, await step(cdp, p.name, () => navigate(page, cdp, p)));
+			if (only.has('tour')) {
+				const by = Object.fromEntries(PAGES.map((p) => [p.name, p]));
+				await navigate(page, cdp, by.today);
+				for (const [i, name] of ['organize', 'board', 'timeline', 'board'].entries()) {
+					const r = await step(cdp, `tour-${i + 1}-${name}`, () => navigate(page, cdp, by[name]));
+					add(`tour/${i + 1}-${name}`, r);
+					if (run === 0) {
+						const n = lastAnims.reduce((m, a) => m.set(a, (m.get(a) ?? 0) + 1), new Map());
+						const twice = [...n].filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1]);
+						console.log(`tour ${i + 1} ${name}: ${lastAnims.length} animations, ${r.stutters} stutters, worst frame ${Math.round(r.max)} ms; started more than once: ${twice.length ? twice.slice(0, 8).map(([a, c]) => `${c}× ${a}`).join(' | ') : 'none'}`);
+					}
+				}
+			}
 			if (only.has('submenu')) {
 				// Today has no submenu: board opens one, organize swaps it, Today closes it
 				for (const [name, i] of [['open-board', 0], ['swap-organize', 3], ['close-today', 5]]) add(`submenu/${name}`, await submenu(page, PAGES[i]));
@@ -627,7 +657,7 @@ async function bench() {
 const COLS = {
 	load: ['ready', 'fcp', 'lcp', 'cls', 'longest', 'tbt', 'layoutMs', 'styleMs', 'scriptMs', 'dom', 'requests', 'bytes'],
 	submenu: ['latency', 'lag', 'steps', 'slideMs', 'stalls', 'maxGap', 'jump'],
-	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'blanks', 'wheels', 'stalls', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'heapMB', 'dom', 'scrolls', 'js', 'requests', 'bytes']
+	other: ['latency', 'longest', 'tbt', 'p95', 'max', 'stutters', 'anims', 'blanks', 'wheels', 'stalls', 'layouts', 'layoutMs', 'styleMs', 'scriptMs', 'heapMB', 'dom', 'scrolls', 'js', 'requests', 'bytes']
 };
 const fmt = (v) => (v == null ? '–' : Math.abs(v) < 1 && v !== 0 ? v.toFixed(3) : Math.round(v).toString());
 const read = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, DIR), 'utf8'));

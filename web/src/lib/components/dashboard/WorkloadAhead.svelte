@@ -4,15 +4,14 @@
 	import { data } from '#lib/state/data.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { capacityOn } from '#lib/state/plan-input.js';
-	import { filters, scopePlan } from '#lib/state/filters.svelte.js';
+	import { filters, visiblePlan } from '#lib/state/filters.svelte.js';
 	import { workloadAhead } from '#lib/metrics.js';
 	import { dayMonth, fmtMinutes } from '#lib/date.js';
 	import Num from '../Num.svelte';
 
-	const projectOf = (id: string) => data.itemById.get(id)?.project_id;
 	const weeks = $derived(
 		workloadAhead(
-			scopePlan(data.plan, projectOf),
+			visiblePlan(),
 			data.items.filter((i) => filters.visible(i.project_id)),
 			data.today,
 			(d) => capacityOn(data, d),
