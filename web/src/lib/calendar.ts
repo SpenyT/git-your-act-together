@@ -21,3 +21,21 @@ export function shiftMonth(day: string, n: number): string {
 export function canPin(item: Pick<Item, 'due_at'>, date: string, today: string, exam: boolean): boolean {
 	return daysBetween(today, date) >= 0 && date <= lastWorkDay(item, today, exam);
 }
+
+/** A day's sessions split at its capacity, in plan order: the minutes that fit, then those that run over (won't fit). */
+export function splitAtCapacity<T extends { minutes: number }>(chunks: T[], cap: number): { chunk: T; fit: number; over: number }[] {
+	let used = 0;
+	return chunks.map((chunk) => {
+		const fit = Math.max(0, Math.min(chunk.minutes, cap - used));
+		used += chunk.minutes;
+		return { chunk, fit, over: chunk.minutes - fit };
+	});
+}
+
+/** The agenda's days: from today to the end of this month, or the whole of any other month. */
+export function agendaDays(month: string, today: string): string[] {
+	const ym = month.slice(0, 7);
+	const out: string[] = [];
+	for (let d = today.slice(0, 7) === ym ? today : `${ym}-01`; d.slice(0, 7) === ym; d = addDays(d, 1)) out.push(d);
+	return out;
+}

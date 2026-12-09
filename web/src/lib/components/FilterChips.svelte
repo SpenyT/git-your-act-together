@@ -5,16 +5,16 @@
 	import { filters } from '#lib/state/filters.svelte.js';
 	import { projectColor } from '#lib/color.js';
 	import Icon from '#lib/components/Icon.svelte';
-	import Tooltip from '#lib/components/Tooltip.svelte';
 
-	// up to this many projects the chips all fit; past it they sit in a searchable list
-	const INLINE = 6;
+	// One button for any number of projects; its menu stays open while several are ticked.
+	// Past this many projects the menu gets a search box.
+	const SEARCH_FROM = 7;
 	const uid = $props.id();
 	const active = $derived(filters.ids);
-	// a chip per top-level project: picking one shows its sub-projects' work too
+	// a row per top-level project: picking one shows its sub-projects' work too
 	const tops = $derived(data.projects.filter((c) => !c.parent_id));
-	const many = $derived(tops.length > INLINE);
-	const chips = $derived(many ? tops.filter((c) => active.includes(c.id)) : tops);
+	const picked = $derived(tops.filter((c) => active.includes(c.id)));
+	const label = $derived(!picked.length ? m.filter_all_projects() : picked.length === 1 ? picked[0].code : m.filter_count({ count: picked.length }));
 	let q = $state('');
 	const found = $derived(tops.filter((c) => `${c.code} ${c.name}`.toLowerCase().includes(q.trim().toLowerCase())));
 	let trigger = $state<HTMLButtonElement>();
@@ -32,90 +32,66 @@
 		const h = list.offsetHeight;
 		const top = t.bottom + 6 + h > innerHeight - 8 ? Math.max(8, t.top - 6 - h) : t.bottom + 6;
 		list.style.top = `${top}px`;
-		list.style.left = `${Math.min(Math.max(8, t.left), innerWidth - list.offsetWidth - 8)}px`;
-		list.querySelector('input')?.focus();
+		list.style.left = `${Math.min(Math.max(8, t.right - list.offsetWidth), innerWidth - list.offsetWidth - 8)}px`;
+		(list.querySelector('input') ?? list.querySelector<HTMLElement>('[role="option"]'))?.focus();
 	}
 </script>
 
 {#if tops.length > 1}
-	<div class="filters" role="group" aria-label={m.filter_label()}>
-		<button class="f" aria-pressed={!active.length} onclick={() => filters.set([])}>{m.filter_all()}</button>
-		{#each chips as c (c.id)}
-			<Tooltip text={c.name}><button class="f" aria-pressed={active.includes(c.id)} onclick={() => filters.toggle(c.id)}>
-				<i style="background: {projectColor(c.color)}"></i>{c.code}
-			</button></Tooltip>
-		{/each}
-		{#if many}
-			<button bind:this={trigger} class="f more" popovertarget={uid} aria-haspopup="listbox">{m.filter_pick()}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg></button>
+	<button bind:this={trigger} class="btn pick" class:on={picked.length > 0} popovertarget={uid} aria-haspopup="listbox" aria-expanded={isOpen}>
+		{#if picked.length}
+			<span class="dots" aria-hidden="true">{#each picked.slice(0, 3) as c (c.id)}<i style="background: {projectColor(c.color)}"></i>{/each}</span>
+		{/if}
+		{label}
+		<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
+	</button>
+	<div bind:this={list} id={uid} class="menu" popover="auto" ontoggle={place}>
+		{#if tops.length >= SEARCH_FROM}
+			<input type="search" bind:value={q} placeholder={m.filter_find()} aria-label={m.filter_find()} maxlength="60" />
+		{/if}
+		<div class="rows" role="listbox" aria-multiselectable="true" aria-label={m.filter_label()}>
+			{#each isOpen ? found : [] as c (c.id)}
+				{@const on = active.includes(c.id)}
+				<button class="row" role="option" aria-selected={on} onclick={() => filters.toggle(c.id)}>
+					<span class="box" class:on aria-hidden="true">{#if on}<Icon name="check" size={12} />{/if}</span>
+					<i style="background: {projectColor(c.color)}"></i>
+					<b>{c.code}</b>
+					<span class="nm">{c.name}</span>
+				</button>
+			{:else}
+				{#if isOpen}<p>{m.filter_none()}</p>{/if}
+			{/each}
+		</div>
+		{#if picked.length}
+			<div class="foot"><button class="btn btn-ghost" onclick={() => filters.set([])}>{m.filter_clear()}</button></div>
 		{/if}
 	</div>
-	{#if many}
-		<div bind:this={list} id={uid} class="menu" popover="auto" ontoggle={place}>
-			<input type="search" bind:value={q} placeholder={m.filter_find()} aria-label={m.filter_find()} maxlength="60" />
-			<div class="rows" role="listbox" aria-multiselectable="true" aria-label={m.filter_label()}>
-				{#each isOpen ? found : [] as c (c.id)}
-					<button class="row" role="option" aria-selected={active.includes(c.id)} onclick={() => filters.toggle(c.id)}>
-						<i style="background: {projectColor(c.color)}"></i>
-						<b>{c.code}</b>
-						<span>{c.name}</span>
-						{#if active.includes(c.id)}<Icon name="check" size={14} />{/if}
-					</button>
-				{:else}
-					{#if isOpen}<p>{m.filter_none()}</p>{/if}
-				{/each}
-			</div>
-		</div>
-	{/if}
 {/if}
 
 <style>
-	.filters {
-		display: flex;
-		gap: 4px;
-		overflow-x: auto;
-		scrollbar-width: none;
-		padding: 3px;
-		border: 1px solid var(--line);
-		border-radius: 10px;
-		background: var(--surface);
-		width: max-content;
-		max-width: 100%;
-		box-sizing: border-box;
-	}
-	.f {
+	.pick {
 		flex: none;
-		height: 28px;
-		padding: 0 10px;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		border: 0;
-		border-radius: 7px;
-		background: transparent;
-		color: var(--muted);
-		font: inherit;
-		font-size: 12.5px;
-		font-weight: 500;
-		transition:
-			background-color 0.2s var(--ease-out-expo),
-			color 0.2s var(--ease-out-expo);
+		gap: 7px;
+		max-width: 220px;
 	}
-	.f:hover {
-		color: var(--text);
-	}
-	.f[aria-pressed='true'] {
+	.pick.on {
+		border-color: var(--line-strong);
 		background: var(--raised);
-		color: var(--text);
-		box-shadow: inset 0 0 0 1px var(--line-strong);
 	}
-	.f i,
-	.row i {
-		flex: none;
-		width: 7px;
-		height: 7px;
-		border-radius: 2px;
+	.dots {
+		display: inline-flex;
+	}
+	.dots i {
+		width: 10px;
+		height: 10px;
+		border-radius: 3px;
+		box-shadow: 0 0 0 2px var(--raised);
+	}
+	.dots i + i {
+		margin-left: -3px;
 	}
 	.chev {
+		flex: none;
 		width: 14px;
 		height: 14px;
 		fill: none;
@@ -123,9 +99,11 @@
 		stroke-width: 2;
 		stroke-linecap: round;
 		stroke-linejoin: round;
+		color: var(--muted);
+		transition: transform 0.2s var(--ease-out-expo);
 	}
-	.more {
-		color: var(--text);
+	.pick[aria-expanded='true'] .chev {
+		transform: rotate(180deg);
 	}
 	.menu {
 		position: fixed;
@@ -134,10 +112,19 @@
 		padding: 6px;
 		width: min(320px, calc(100vw - 16px));
 		border: 1px solid var(--line-strong);
-		border-radius: 10px;
+		border-radius: 12px;
 		background: var(--surface);
 		color: var(--text);
 		box-shadow: var(--shadow-pop);
+	}
+	.menu:popover-open {
+		animation: menu-in 0.22s var(--ease-out-expo);
+	}
+	@keyframes menu-in {
+		from {
+			opacity: 0;
+			transform: translateY(-4px) scale(0.98);
+		}
 	}
 	.menu input {
 		width: 100%;
@@ -153,15 +140,16 @@
 		font-size: 13px;
 	}
 	.rows {
-		max-height: min(320px, 50dvh);
+		max-height: min(340px, 50dvh);
 		overflow-y: auto;
 	}
 	.row {
-		display: flex;
+		display: grid;
+		grid-template-columns: 16px 8px auto minmax(0, 1fr);
 		align-items: center;
-		gap: 8px;
+		gap: 9px;
 		width: 100%;
-		height: 32px;
+		height: 34px;
 		padding: 0 8px;
 		border: 0;
 		border-radius: 7px;
@@ -170,23 +158,54 @@
 		font: inherit;
 		font-size: 13px;
 		text-align: left;
+		cursor: pointer;
+		transition: background-color 0.15s ease-out;
 	}
 	.row:hover {
 		background: var(--hover);
 	}
-	.row[aria-selected='true'] {
-		color: var(--text);
+	.box {
+		width: 16px;
+		height: 16px;
+		box-sizing: border-box;
+		border-radius: 4px;
+		border: 1.5px solid var(--control-line);
+		display: grid;
+		place-items: center;
+		color: var(--on-accent);
+		transition:
+			background-color 0.15s ease-out,
+			border-color 0.15s ease-out;
+	}
+	.box.on {
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.row i {
+		width: 8px;
+		height: 8px;
+		border-radius: 2px;
 	}
 	.row b {
 		font-weight: 600;
 		color: var(--text);
 	}
-	.row span {
-		flex: 1;
+	.nm {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.foot {
+		display: flex;
+		justify-content: flex-end;
+		margin-top: 4px;
+		padding-top: 4px;
+		border-top: 1px solid var(--line);
+	}
+	.foot .btn {
+		height: 28px;
+		font-size: 12.5px;
 	}
 	.menu p {
 		margin: 8px;
