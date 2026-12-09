@@ -1,8 +1,10 @@
 import { ui } from '#lib/state/ui.svelte.js';
 
-// When the window was last resized: that is not content, so it does not animate.
+// When the window was last resized, or a list last got its next piece: neither is a change to the content, so neither animates.
 let resizedAt = -Infinity;
 if (typeof window !== 'undefined') window.addEventListener('resize', () => (resizedAt = performance.now()));
+/** Call before adding the next piece of a list built a batch a frame: the height it adds is not a change to show. */
+export const building = () => (resizedAt = performance.now());
 
 /**
  * Animate a block's height when its content makes it grow or shrink, so what sits under it glides

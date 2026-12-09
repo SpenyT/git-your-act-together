@@ -6,7 +6,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
 	import { projectTree } from '#lib/projects.js';
-	import { smoothHeight } from '#lib/animate.js';
+	import { building, smoothHeight } from '#lib/animate.js';
 
 	let editing = $state<{ open: boolean; id?: string }>({ open: false });
 	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
@@ -20,6 +20,20 @@
 		return n;
 	});
 	const itemCount = (projectId: string) => counts.get(projectId) ?? 0;
+	// The rows that fill the window come with the page, the rest 20 a frame after: all 60 of a busy account in the task
+	// that opened the page was one long task (4x CPU). Once all are built, the list is whole again, so a project added
+	// later grows the card as before.
+	const tree = $derived(projectTree(data.projects));
+	let built = $state(Math.max(12, Math.ceil(innerHeight / 36)));
+	let whole = $state(false);
+	$effect(() => {
+		if (whole) return;
+		if (built >= tree.length) return void (whole = true);
+		let t = 0;
+		const f = requestAnimationFrame(() => (t = setTimeout(() => (building(), (built += 20)))));
+		return () => (cancelAnimationFrame(f), clearTimeout(t));
+	});
+	const rows = $derived(whole ? tree : tree.slice(0, built));
 	function removeProject(id: string, code: string) {
 		const n = itemCount(id);
 		if (confirm(n ? m.set_delete_project_items({ code, count: n }) : m.set_delete_project({ code }))) void data.deleteProject(id);
@@ -42,7 +56,7 @@
 			</div>
 			{#if data.projects.length}
 				<ul class="list">
-					{#each projectTree(data.projects) as { project: c, depth } (c.id)}
+					{#each rows as { project: c, depth } (c.id)}
 						<li style:--depth={depth || null}>
 							<span class="code"><ProjectTag project={c} /></span>
 							<button class="v edit" aria-label={m.proj_edit_code({ code: c.code })} onclick={() => (editing = { open: true, id: c.id })}
