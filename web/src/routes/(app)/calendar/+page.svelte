@@ -20,14 +20,21 @@
 	import Agenda from '#lib/components/calendar/Agenda.svelte';
 	import type { Cal, Chunk, Day, Drag } from '#lib/components/calendar/cal.js';
 
-	// The view (month or agenda) and the month's style (simple or detailed), kept per device.
-	type Prefs = { view: 'month' | 'agenda'; detailed: boolean };
+	// The view, kept per device: the month, the month as load bars, or the agenda.
+	type View = 'month' | 'load' | 'agenda';
+	type Prefs = { view: View };
+	const VIEWS = [
+		{ id: 'month', icon: 'calendar', label: m.cal_view_month, tip: m.cal_view_month_tip },
+		{ id: 'load', icon: 'load', label: m.cal_view_load, tip: m.cal_view_load_tip },
+		{ id: 'agenda', icon: 'agenda', label: m.cal_view_agenda, tip: m.cal_view_agenda_tip }
+	] as const;
 	function savedPrefs(): Prefs {
 		try {
 			const p = JSON.parse(localStorage.getItem('calendar') ?? '{}');
-			return { view: p.view === 'agenda' ? 'agenda' : 'month', detailed: p.detailed === true };
+			// `detailed: true` is what the load view was saved as before it was a view of its own
+			return { view: p.view === 'agenda' || p.view === 'load' ? p.view : p.detailed === true ? 'load' : 'month' };
 		} catch {
-			return { view: 'month', detailed: false };
+			return { view: 'month' };
 		}
 	}
 	let prefs = $state<Prefs>(savedPrefs());
@@ -40,7 +47,8 @@
 		}
 	}
 
-	const COMING = 4;
+	// the rail lists these in a scroll of their own
+	const COMING = 8;
 	const today = $derived(data.today);
 	let month = $state(shiftMonth(data.today, 0));
 	let selected = $state(data.today);
@@ -214,7 +222,7 @@
 
 <svelte:head><title>{m.cal_title()}</title></svelte:head>
 
-<div class="app-page">
+<div class="app-page cal-page">
 	<header class="page-head">
 		<div>
 			<h1>{m.nav_calendar()}</h1>
@@ -222,8 +230,9 @@
 		</div>
 		<div class="tools">
 			<div class="seg" role="group" aria-label={m.cal_view_label()}>
-				<button aria-pressed={prefs.view === 'month'} onclick={() => setPrefs({ view: 'month' })}>{m.cal_view_month()}</button>
-				<button aria-pressed={prefs.view === 'agenda'} onclick={() => setPrefs({ view: 'agenda' })}>{m.cal_view_agenda()}</button>
+				{#each VIEWS as v (v.id)}
+					<Tooltip text={v.tip()}><button aria-pressed={prefs.view === v.id} onclick={() => setPrefs({ view: v.id })}><Icon name={v.icon} size={15} />{v.label()}</button></Tooltip>
+				{/each}
 			</div>
 			<FilterChips />
 			<Tooltip text={m.cal_import_title()}><button class="btn" onclick={() => ((importOpened = true), importDialog.showModal())}>
@@ -251,7 +260,8 @@
 		</div>
 	</dialog>
 
-	{#key prefs.view}
+	<!-- month and load share the layout, so the rail stays put between them -->
+	{#key prefs.view === 'agenda'}
 		<div class="view" class:dragging={!!drag}>
 			{#if prefs.view === 'agenda'}
 				<Agenda {cal} {grid} {month} {monthLabel} {dir} {go} {home} />
@@ -260,17 +270,13 @@
 					<section class="card cal" aria-labelledby="month-h">
 						<div class="bar">
 							<h2 id="month-h">{monthLabel}</h2>
-							<div class="seg" role="group" aria-label={m.cal_style_label()}>
-								<Tooltip text={m.cal_style_simple_tip()}><button aria-pressed={!prefs.detailed} onclick={() => setPrefs({ detailed: false })}>{m.cal_style_simple()}</button></Tooltip>
-								<Tooltip text={m.cal_style_detailed_tip()}><button aria-pressed={prefs.detailed} onclick={() => setPrefs({ detailed: true })}>{m.cal_style_detailed()}</button></Tooltip>
-							</div>
 							<div class="nav">
 								<button class="btn btn-ghost icon-btn" aria-label={m.cal_prev_month()} onclick={() => go(-1)}><Icon name="left" size={16} /></button>
 								<button class="btn" onclick={home}>{m.cal_today()}</button>
 								<button class="btn btn-ghost icon-btn" aria-label={m.cal_next_month()} onclick={() => go(1)}><Icon name="right" size={16} /></button>
 							</div>
 						</div>
-						<MonthGrid {cal} {grid} {month} detailed={prefs.detailed} {dir} />
+						<MonthGrid {cal} {grid} {month} detailed={prefs.view === 'load'} {dir} />
 					</section>
 
 					<aside class="card panel" aria-labelledby="day-h">
@@ -385,7 +391,7 @@
 
 <style>
 	.app-page {
-		--page-w: 1400px;
+		--page-w: 1640px;
 	}
 	/* centered on every screen size */
 	.modal {
@@ -458,8 +464,11 @@
 		background: var(--surface);
 	}
 	.seg button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		height: 26px;
-		padding: 0 12px;
+		padding: 0 11px 0 9px;
 		border: 0;
 		border-radius: 7px;
 		background: none;
@@ -748,11 +757,65 @@
 
 	@media (min-width: 900px) {
 		.layout {
-			grid-template-columns: minmax(0, 1fr) 340px;
+			grid-template-columns: minmax(0, 1fr) 360px;
 		}
 		.panel {
 			position: sticky;
 			top: 24px;
+		}
+	}
+	/* A laptop or bigger: the page is one screen tall and the cards take what the head leaves. On a very tall
+	   screen they stop growing and the page sits in the middle. The month card keeps its size in every view;
+	   the rail scrolls inside itself. */
+	@media (min-width: 900px) and (min-height: 700px) {
+		/* the shell's room under a page would push this one past the screen */
+		:global(main:has(> .app-page.cal-page)) {
+			padding-bottom: 0;
+		}
+		.app-page {
+			box-sizing: border-box;
+			height: 100dvh;
+			justify-content: center;
+		}
+		.view {
+			flex: 1 1 auto;
+			min-height: 0;
+			max-height: 1000px;
+		}
+		.layout {
+			height: 100%;
+			grid-template-rows: minmax(0, 1fr);
+			align-items: stretch;
+		}
+		.cal {
+			display: flex;
+			flex-direction: column;
+		}
+		.panel {
+			position: static;
+			display: flex;
+			flex-direction: column;
+			padding: 0;
+			overflow: hidden;
+		}
+		.rail {
+			flex: 1;
+			min-height: 0;
+			display: flex;
+			flex-direction: column;
+			padding: 16px 18px 0;
+			overflow-y: auto;
+		}
+		.rail > * {
+			flex: none;
+		}
+		/* what's coming takes the rest of the rail and scrolls on its own */
+		.rail > .coming {
+			flex: 1 1 0;
+			min-height: 120px;
+			overflow-y: auto;
+			margin: 0 -18px;
+			padding: 0 18px 12px;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

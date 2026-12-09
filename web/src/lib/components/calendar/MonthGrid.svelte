@@ -391,6 +391,30 @@
 			min-height: 104px;
 		}
 	}
+	/* the page gives the month a fixed height (see the calendar page): the weeks share it, in both styles */
+	@media (min-width: 900px) and (min-height: 700px) {
+		.frame {
+			flex: 1;
+			min-height: 0;
+			display: grid;
+		}
+		.grid {
+			grid-auto-rows: minmax(0, 1fr);
+		}
+		/* each week is a lane as tall as its deadlines, then its days; every week's days get the same height,
+		   so bars keep one scale across the month */
+		.frame.detailed {
+			grid-auto-rows: auto minmax(0, 1fr);
+		}
+		.week {
+			grid-row: span 2;
+			grid-template-rows: subgrid;
+		}
+		.cell,
+		.detailed .cell {
+			min-height: 0;
+		}
+	}
 	/* what fits depends on the cell, not the screen */
 	@container (min-width: 64px) {
 		.load {

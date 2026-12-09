@@ -588,6 +588,21 @@
 			padding-left: 20px;
 		}
 	}
+	/* the calendar page gives the view a fixed height: both cards fill it and scroll inside */
+	@media (min-width: 900px) and (min-height: 700px) {
+		.agenda-view {
+			height: 100%;
+			grid-template-rows: minmax(0, 1fr);
+			align-items: stretch;
+		}
+		.nav {
+			position: static;
+			overflow-y: auto;
+		}
+		.agenda {
+			overflow-y: auto;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.heat,
 		.d,

@@ -29,6 +29,8 @@
 	| 'expand'
 	| 'focus'
 	| 'board'
+	| 'load'
+	| 'agenda'
 	| 'lock'
 	| 'organize'
 	| 'folder'
@@ -112,6 +114,12 @@
 		<path d="M8 5.5v13l10.5-6.5z" />
 	{:else if name === 'pause'}
 		<path d="M9 5.5v13M15 5.5v13" />
+	{:else if name === 'load'}
+		<!-- a day's sessions: bars rising from a baseline toward a dashed day's-hours line -->
+		<path d="M3.5 20.5h17M3.5 5.5h2M8 5.5h2M12.5 5.5h2M17 5.5h3.5" /><rect x="5.5" y="12" width="3.5" height="5.5" rx="1" /><rect x="10.25" y="8.5" width="3.5" height="9" rx="1" /><rect x="15" y="14" width="3.5" height="3.5" rx="1" />
+	{:else if name === 'agenda'}
+		<!-- a list of days: a date mark, then its line -->
+		<path d="M4 6.5h2M4 12h2M4 17.5h2M9.5 6.5h10.5M9.5 12h10.5M9.5 17.5h7" />
 	{:else if name === 'board'}
 		<rect x="3.5" y="4.5" width="4.5" height="15" rx="1.5" /><rect x="9.75" y="4.5" width="4.5" height="9.5" rx="1.5" /><rect x="16" y="4.5" width="4.5" height="12" rx="1.5" />
 	{:else if name === 'organize'}
