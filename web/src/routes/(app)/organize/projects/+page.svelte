@@ -24,7 +24,7 @@
 	// that opened the page was one long task (4x CPU). Once all are built, the list is whole again, so a project added
 	// later grows the card as before.
 	const tree = $derived(projectTree(data.projects));
-	let built = $state(Math.max(12, Math.ceil(innerHeight / 36)));
+	let built = $state(Math.max(12, Math.ceil(innerHeight / 46))); // a row is 47px: the window's height in rows covers what shows
 	let whole = $state(false);
 	$effect(() => {
 		if (whole) return;
