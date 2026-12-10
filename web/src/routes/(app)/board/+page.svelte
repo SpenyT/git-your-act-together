@@ -103,15 +103,20 @@
 	// will take is held under the columns instead, guessed from the cards already built: the thumb starts near its final size.
 	// That space is what the check watches: while any of it is near the screen (a jump to the end of the bar), cards keep coming.
 	let reserve = $state(0);
+	// Measured when the browser has laid the cards out (a ResizeObserver runs then): reading the rects as they were built
+	// forced a layout in the middle of every batch. The reserve sits below the bar, so setting it does not move what is read.
 	$effect(() => {
-		void limit;
-		const bar = sentinel;
+		const [bar, n] = [sentinel, limit];
 		const host = bar?.parentElement;
 		const first = backlog ? host?.firstElementChild : host?.querySelector('.zone');
-		if (!bar || !first || board.lanes) return void (reserve = 0);
-		const built = bar.getBoundingClientRect().top - first.getBoundingClientRect().top - 8; // 8: the grid's gap
-		const left = backlog ? waiting.length - limit : Math.max(0, ...cols.map((c) => c.all.length - limit));
-		reserve = Math.round((built / limit) * left);
+		if (!bar || !host || !first || board.lanes) return void (reserve = 0);
+		const left = backlog ? waiting.length - n : Math.max(0, ...cols.map((c) => c.all.length - n));
+		const ro = new ResizeObserver(() => {
+			const built = bar.getBoundingClientRect().top - first.getBoundingClientRect().top - 8; // 8: the grid's gap
+			reserve = Math.round((built / n) * left);
+		});
+		ro.observe(host);
+		return () => ro.disconnect();
 	});
 	/** The cards left out below the line, everywhere on the page. */
 	const hidden = $derived.by(() => {

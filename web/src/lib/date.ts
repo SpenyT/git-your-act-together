@@ -13,19 +13,21 @@ import { daysBetween, parseDay } from './date-core.js';
 export { addDays, daysBetween, localDate, parseDay } from './date-core.js';
 
 // One formatter per locale and options: building one per call was most of a busy board's render.
-const formatters = new Map<string, Intl.DateTimeFormat>();
+// Kept on each helper's own options object: a key string built per call (JSON.stringify) cost more than the format.
+const formatters = new WeakMap<Intl.DateTimeFormatOptions, { locale: string; f: Intl.DateTimeFormat }>();
 function fmt(s: string, o: Intl.DateTimeFormatOptions) {
-	const key = getLocale() + JSON.stringify(o);
-	let f = formatters.get(key);
-	if (!f) formatters.set(key, (f = new Intl.DateTimeFormat(getLocale(), o)));
-	return f.format(parseDay(s));
+	const locale = getLocale();
+	let c = formatters.get(o);
+	if (c?.locale !== locale) formatters.set(o, (c = { locale, f: new Intl.DateTimeFormat(locale, o) }));
+	return c.f.format(parseDay(s));
 }
-export const shortWeekday = (s: string) => fmt(s, { weekday: 'short' });
-export const longWeekday = (s: string) => fmt(s, { weekday: 'long' });
-export const narrowWeekday = (s: string) => fmt(s, { weekday: 'narrow' });
-export const dayMonth = (s: string) => fmt(s, { day: 'numeric', month: 'short' });
-export const monthName = (s: string) => fmt(s, { month: 'short' });
-export const mediumDay = (s: string) => fmt(s, { dateStyle: 'medium' });
+const helper = (o: Intl.DateTimeFormatOptions) => (s: string) => fmt(s, o);
+export const shortWeekday = helper({ weekday: 'short' });
+export const longWeekday = helper({ weekday: 'long' });
+export const narrowWeekday = helper({ weekday: 'narrow' });
+export const dayMonth = helper({ day: 'numeric', month: 'short' });
+export const monthName = helper({ month: 'short' });
+export const mediumDay = helper({ dateStyle: 'medium' });
 
 /** 90 → "1h 30", 120 → "2h", 45 → "45m". The space is non-breaking so a duration never splits across lines. */
 export function fmtMinutes(minutes: number): string {
