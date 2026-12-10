@@ -12,6 +12,7 @@ import { ruleMessage } from '../rules.js';
 import { paged } from '../paged.js';
 import { FIELDS, isSealed, openRow, sealRow, UNREADABLE, type Table } from '../vault.js';
 import { vault } from './vault.svelte.js';
+import { copy } from '../copy.js';
 
 type Rec = Record<string, unknown>;
 
@@ -251,8 +252,9 @@ class AppData {
 	 */
 	fetch(only?: ReadonlySet<string>) {
 		// `only`: a live-sync refresh asks again for just the tables that changed; the others answer SKIP
-		const want = <T,>(table: string, q: () => PromiseLike<T>): PromiseLike<T> => (!only || only.has(table) ? q() : Promise.resolve(SKIP as T));
-		return Promise.all([
+		let n = 0;
+		const want = <T,>(table: string, q: () => PromiseLike<T>): PromiseLike<T> => (n++, !only || only.has(table) ? q() : Promise.resolve(SKIP as T));
+		const all = Promise.all([
 			want('projects', () => every('projects', ['id'])),
 			want('items', () => every('items', ['id'])),
 			want('logs', () => every('logs', ['id'])),
@@ -271,10 +273,23 @@ class AppData {
 			want('item_labels', () => every('item_labels', ['item_id', 'label_id'])),
 			want('project_labels', () => supabase.from('project_labels').select('*'))
 		]);
+		this.tables = n; // how many answers a whole copy holds (see `start`)
+		return all;
 	}
+	private tables = 0;
 
 	/** `only`: reload just these tables (live sync); everything else keeps what it has. */
-	async load(userId = this.userId, { force = false, rows, only }: { force?: boolean; rows?: ReturnType<AppData['fetch']>; only?: ReadonlySet<string> } = {}) {
+	/** `fromCopy`: `rows` is this browser's copy of an earlier answer, opened with `keys` (see `showCopy`). */
+	async load(
+		userId = this.userId,
+		{
+			force = false,
+			rows,
+			only,
+			fromCopy = false,
+			keys = vault.keys
+		}: { force?: boolean; rows?: ReturnType<AppData['fetch']>; only?: ReadonlySet<string>; fromCopy?: boolean; keys?: CryptoKey[] | null } = {}
+	) {
 		this.userId = userId;
 		const writesAtStart = this.writes;
 		const res = await (rows ?? this.fetch(only));
@@ -288,9 +303,10 @@ class AppData {
 		const text = {} as Record<Table, Rec[]>;
 		for (const [t, q] of [['projects', qProjects], ['items', qItems], ['calendars', qCalendars], ['commits', qCommits], ['labels', qLabels]] as const) if (got(q)) text[t] = q.data ?? [];
 		const tables = Object.keys(text) as Table[];
-		const key = vault.keys;
+		const key = keys;
 		const isPlain = (t: Table, r: Rec) => FIELDS[t].some((f) => typeof r[f] === 'string' && !isSealed(r[f]));
 		if (!key && tables.some((t) => text[t].some((r) => FIELDS[t].some((f) => isSealed(r[f]))))) {
+			if (fromCopy) return; // no key in this browser: the copy waits for the vault
 			void vault.recheck(); // encryption was turned on elsewhere: the layout asks for the passphrase
 			return;
 		}
@@ -302,6 +318,7 @@ class AppData {
 			}
 		}
 
+		if (fromCopy && this.served) return; // the server's answer came first
 		if (!force && (this.writes !== writesAtStart || this.pending)) {
 			this.refresh(only);
 			return;
@@ -328,6 +345,14 @@ class AppData {
 		put('layouts', qLayouts, () => qLayouts.data, () => this.layouts, (x) => (this.layouts = { desktop: x?.desktop ?? null, phone: x?.phone ?? null }));
 		this.today = localDate();
 		this.loaded = true;
+		if (fromCopy) return; // what follows acts on the server's copy, which hasn't come yet
+		this.served = true;
+		// what the server sent is kept for the next visit, after this one has painted (and not after a sign-out)
+		const sent = res.flatMap((q, i): [number, unknown][] => (got(q) ? [[i, { data: q.data, error: null }]] : []));
+		if (sent.length)
+			(globalThis.requestIdleCallback ?? setTimeout)(() => {
+				if (this.loaded && this.userId === userId) void copy.put(userId, sent);
+			});
 		// an older tab or device wrote plain text after encryption was turned on: finish the job
 		if (unfinished && !this.converting) void this.convert('seal').catch(() => undefined);
 		// a rotation was cut short on this account: finish re-encrypting the rest
@@ -336,8 +361,41 @@ class AppData {
 
 	/** Load everything and start live sync and background calendar refresh. */
 	/** `rows`: the answer of a `fetch` already sent. */
-	async start(userId: string, rows?: ReturnType<AppData['fetch']>) {
-		await this.load(userId, { rows });
+	/** True while the pages show this browser's copy of the last visit and the server's answer is on its way. */
+	updating = $state(false);
+
+	/** True once the server's answer has been shown: a copy that comes later is not. */
+	private served = false;
+
+	/**
+	 * The last visit's data, from this browser, shows at once: it needs only the engine, not the server (the vault
+	 * check runs meanwhile). Sealed text opens with the key this browser kept; without one the copy waits. The
+	 * server's answer replaces it in `start` (a table that hasn't changed keeps its array, so nothing redraws for it).
+	 * Call `fetch` first: it says how many tables a copy holds.
+	 */
+	async showCopy(userId: string) {
+		if (this.served) return;
+		const kept = await copy.get(userId, this.tables);
+		if (!kept || this.served) return;
+		this.updating = true;
+		const rows = Promise.resolve(kept) as ReturnType<AppData['fetch']>;
+		await this.load(userId, { rows, fromCopy: true, keys: await vault.kept(userId) }).catch(() => undefined);
+		if (!this.loaded) this.updating = false; // nothing could be shown
+	}
+
+	/** The vault asks first (unlock, or this device was revoked): what the copy showed comes off the screen. */
+	hideCopy() {
+		if (this.served) return;
+		this.loaded = false;
+		this.updating = false;
+	}
+
+	async start(userId: string, rows = this.fetch()) {
+		try {
+			await this.load(userId, { rows });
+		} finally {
+			this.updating = false;
+		}
 		this.subscribe(); // live sync with other open devices and tabs
 		void import('../subscribe.js').then((m) => m.refreshStale()); // calendar subscriptions, in the background
 	}
@@ -964,7 +1022,7 @@ class AppData {
 	async signOut() {
 		this.unsubscribe();
 		this.loaded = false; // the next account must not see this one's data while its own loads
-		await vault.forget(); // this browser forgets the key
+		await Promise.all([vault.forget(), copy.clear()]); // this browser forgets the key and the data
 		await supabase.auth.signOut();
 	}
 
@@ -973,7 +1031,7 @@ class AppData {
 		await vault.revokeAll();
 		this.unsubscribe();
 		this.loaded = false;
-		await vault.forget();
+		await Promise.all([vault.forget(), copy.clear()]);
 		await supabase.auth.signOut({ scope: 'global' });
 	}
 

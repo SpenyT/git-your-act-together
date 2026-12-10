@@ -133,6 +133,7 @@
 	"nav_dark_mode": "Dark mode",
 	"nav_to_light": "Switch to light mode",
 	"nav_to_dark": "Switch to dark mode",
+	"nav_updating": "Updating…",
 	"nav_save_failed": "Couldn't save that change, so the last saved version was reloaded.",
 	"nav_account": "Account",
 	"commit_label": "Commit a deadline",

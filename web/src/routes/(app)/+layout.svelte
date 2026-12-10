@@ -213,6 +213,8 @@
 			<path d="M6.5 12.5l3.5 3.5 7.5-8" />
 		</svg>
 		<span>{m.common_app_name()}</span>
+		<!-- the last visit's data shows until the server's comes (main is aria-busy meanwhile) -->
+		{#if data.updating}<span class="updating" aria-hidden="true">{m.nav_updating()}</span>{/if}
 	</a>
 {/snippet}
 
@@ -266,7 +268,7 @@
 		<button class="btn btn-primary" onclick={() => (ui.adding = true)}><Icon name="plus" size={16} />{m.nav_new()}</button>
 	</header>
 
-	<main aria-busy={!data.loaded}>
+	<main aria-busy={!data.loaded || data.updating}>
 		{#if data.loaded}
 			{@render children()}
 		{:else if failed}
@@ -392,6 +394,12 @@
 		background: color-mix(in srgb, var(--bg) 88%, transparent);
 		backdrop-filter: saturate(1.4) blur(12px);
 		border-bottom: 1px solid var(--line);
+	}
+	.updating {
+		color: var(--faint);
+		font-size: 11px;
+		font-weight: 400;
+		letter-spacing: 0;
 	}
 	.top .brand {
 		margin-right: auto;
@@ -553,7 +561,15 @@
 			border-right: 1px solid var(--line);
 		}
 		.side .brand {
+			position: relative;
 			padding: 2px 6px 14px;
+		}
+		/* the name fills the sidebar: the sign sits under it, in the brand's bottom padding, so nothing moves */
+		.side .updating {
+			position: absolute;
+			left: 37px; /* the name's start: padding 6 + mark 22 + gap 9 */
+			bottom: 1px;
+			line-height: 1;
 		}
 		.find-wide {
 			justify-content: flex-start;
