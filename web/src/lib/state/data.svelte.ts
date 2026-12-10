@@ -344,9 +344,19 @@ class AppData {
 		put('study', qStudy, () => qStudy.data as Study | null, () => this.study, (x) => (this.study = x ?? { ...DEFAULT_STUDY, run_id: crypto.randomUUID() }));
 		put('layouts', qLayouts, () => qLayouts.data, () => this.layouts, (x) => (this.layouts = { desktop: x?.desktop ?? null, phone: x?.phone ?? null }));
 		this.today = localDate();
+		if (!fromCopy) this.served = true; // the server's rows are in: a copy that comes later doesn't write over them
+		if (!this.loaded) {
+			// The first page needs the plan. Made here, it is one task and the page another: together they were one long
+			// task (4x CPU: about 130 ms of planning, then 250 of building the cards). Both are kept, so nothing runs twice.
+			void this.plan;
+			void this.facts;
+			// scheduler.yield resumes ahead of the tasks already waiting (a setTimeout would queue the page behind them)
+			const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+			await (s?.yield ? s.yield() : new Promise((next) => setTimeout(next)));
+			if (this.userId !== userId || (fromCopy && this.served)) return; // signed out, or the server's answer came meanwhile
+		}
 		this.loaded = true;
 		if (fromCopy) return; // what follows acts on the server's copy, which hasn't come yet
-		this.served = true;
 		// what the server sent is kept for the next visit, after this one has painted (and not after a sign-out)
 		const sent = res.flatMap((q, i): [number, unknown][] => (got(q) ? [[i, { data: q.data, error: null }]] : []));
 		if (sent.length)
