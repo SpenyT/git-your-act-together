@@ -31,4 +31,10 @@ describe('projectTree', () => {
 		expect(projectOptions(all).map((o) => o.value)).toEqual(['math']);
 		expect(projectOptions(all, 'old').map((o) => o.value)).toEqual(['math', 'old']);
 	});
+
+	it('leaves out what is inside an archived project too', () => {
+		const all = [p('math'), p('old', null, true), p('labs', 'old'), p('week1', 'labs')];
+		expect(projectOptions(all).map((o) => o.value)).toEqual(['math']);
+		expect(projectOptions(all, 'labs').map((o) => o.value)).toEqual(['math', 'labs']);
+	});
 });

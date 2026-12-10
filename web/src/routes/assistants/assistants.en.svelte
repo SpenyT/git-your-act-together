@@ -25,7 +25,7 @@
 <h2>What it can do</h2>
 <p><b>Read:</b> today's plan, the days ahead, your projects and items, and your planning settings (weekly hours, days off, study timer, the names of your imported calendars, and how your Today page is arranged).</p>
 <p>
-	<b>Change, when you ask:</b> add projects and items, edit an item (deadline, estimate, notes, done), log time worked, set your weekly hours and one-off days off, set the study timer, rename, recolour or archive a project, and turn an
+	<b>Change, when you ask:</b> add projects and items, edit or archive an item (deadline, estimate, notes, done), log time worked, set your weekly hours and one-off days off, set the study timer, rename, recolour or archive a project, and turn an
 	imported calendar's busy time on or off, and rearrange, resize or hide the cards of your Today page, on desktop and on phone. After a change it tells you if anything no longer fits.
 </p>
 <p>

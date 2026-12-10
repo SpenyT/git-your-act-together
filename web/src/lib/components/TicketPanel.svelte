@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
+	import { archive } from '#lib/state/archive.js';
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
 	import { canWaitOn, nextDraft, type Draft, type Lockable } from '#lib/board.js';
 	import { localDate, fmtMinutes } from '#lib/date.js';
@@ -112,7 +113,7 @@
 		const q = find.trim().toLowerCase();
 		const refused = id ? data.ws.notWaitable(id) : null;
 		// tickets first, then projects (waiting on one waits on all its unfinished work)
-		const tickets = data.tickets.filter((c) => !after.includes(c.id) && canWaitOn(c, refused)).map((c) => ({ id: c.id, code: data.projectById.get(c.project_id)?.code ?? '', title: c.title }));
+		const tickets = data.live.filter((c) => !after.includes(c.id) && canWaitOn(c, refused)).map((c) => ({ id: c.id, code: data.projectById.get(c.project_id)?.code ?? '', title: c.title }));
 		const projects = data.waitableProjects(id ?? null, after, id ? null : d?.project).map(({ project: p }) => ({ id: p.id, code: m.wait_kind_project(), title: data.pathOf(p.id) }));
 		return [...tickets, ...projects].filter((c) => !q || `${c.code} ${c.title}`.toLowerCase().includes(q)).slice(0, 8);
 	});
@@ -381,7 +382,10 @@
 			</div>
 			{#if !data.projects.length}<p class="hint wide">{m.board_no_project()}</p>{/if}
 		{:else}
-			<button class="btn btn-ghost del" onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
+			<div class="acts">
+				<button class="btn btn-ghost del" onclick={() => (archive(id), onclose())}><Icon name="archive" size={14} />{m.archive_action()}</button>
+				<button class="btn btn-ghost del" onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
+			</div>
 		{/if}
 
 		<dl class="keys">
@@ -683,8 +687,12 @@
 		border-radius: 2px;
 		background: var(--hatch-danger);
 	}
-	.del {
+	.acts {
+		display: flex;
+		gap: 4px;
 		align-self: flex-start;
+	}
+	.del {
 		color: var(--muted);
 	}
 	.keys {

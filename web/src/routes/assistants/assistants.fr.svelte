@@ -27,7 +27,7 @@
 	<b>Lire&nbsp;:</b> le plan du jour, les jours à venir, vos cours et vos éléments, ainsi que vos réglages de planification (heures de la semaine, jours de congé, minuteur d’étude noms de vos calendriers importés et disposition de votre page Aujourd’hui).
 </p>
 <p>
-	<b>Modifier, quand vous le demandez&nbsp;:</b> ajouter des cours et des éléments, modifier un élément (échéance, estimation, notes, terminé), noter du temps travaillé, régler vos heures de la semaine et vos jours de congé
+	<b>Modifier, quand vous le demandez&nbsp;:</b> ajouter des cours et des éléments, modifier ou archiver un élément (échéance, estimation, notes, terminé), noter du temps travaillé, régler vos heures de la semaine et vos jours de congé
 	ponctuels, régler le minuteur d’étude, renommer un cours, changer sa couleur ou l’archiver, et activer ou désactiver le temps occupé d’un calendrier importé, et réorganiser, redimensionner ou masquer les cartes de votre page Aujourd’hui, sur ordinateur et sur téléphone. Après une modification, il vous dit si quelque chose ne tient plus.
 </p>
 <p>

@@ -56,9 +56,14 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 	tool(
 		'list_items',
 		"The user's projects and their items (exams, assignments, readings, projects), with deadline, estimate, minutes logged and remaining, and what each item and project waits on (item or project ids; waiting on a project means on all its unfinished work, and a project's waits hold back every item in it).",
-		{ include_done: z.boolean().default(false).describe('Also list finished items.') },
-		async ({ include_done }) => {
+		{
+			include_done: z.boolean().default(false).describe('Also list finished items.'),
+			include_archived: z.boolean().default(false).describe('Also list archived projects and items (put away: out of the plan and the app).')
+		},
+		async ({ include_done, include_archived }) => {
 			const { data, facts } = await load();
+			const archived = new Set(facts.archived);
+			const shown = (id: string) => include_archived || !archived.has(id);
 			// a built-in label by its key (exam, reading …), the user's own by its name
 			const names = new Map<string, string>(data.labels.map((l) => [l.id, l.key ?? l.name]));
 			const labelOf = (id: string) => names.get(id) ?? '';
@@ -66,9 +71,11 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 			const waitsOf = (id: string) => data.deps.filter((d) => (d.item_id ?? d.project_id) === id).map((d) => d.on_item ?? d.on_project);
 			return {
 				time_zone: ctx.tz,
-				projects: data.projects.map((c) => ({ id: c.id, parent_id: c.parent_id, code: c.code, name: c.name, color: c.color, note: c.note, archived: c.archived, waits_on: waitsOf(c.id) })),
+				projects: data.projects
+					.filter((c) => shown(c.id))
+					.map((c) => ({ id: c.id, parent_id: c.parent_id, code: c.code, name: c.name, color: c.color, note: c.note, archived: archived.has(c.id), waits_on: waitsOf(c.id) })),
 				items: data.items
-					.filter((i) => include_done || !i.done_at)
+					.filter((i) => (include_done || !i.done_at) && shown(i.id))
 					.sort((a, b) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9'))
 					.map((i) => ({
 						id: i.id,
@@ -87,6 +94,7 @@ export function registerTools(server: McpServer, ctx: Ctx) {
 						remaining_minutes: facts.items[i.id]?.remaining ?? 0,
 						difficulty: i.difficulty,
 						done: !!i.done_at,
+						archived: archived.has(i.id),
 						waits_on: waitsOf(i.id)
 					}))
 			};

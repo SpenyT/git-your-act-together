@@ -27,6 +27,8 @@ export interface Snapshot {
 	labels: { id: string; key: string | null }[];
 	/** Which label is on which item or project; `cascade`: it applies to everything inside too. */
 	labelled: { owner: string; label: string; cascade: boolean }[];
+	/** Items and projects archived themselves; everything inside them is archived too. */
+	archived?: string[];
 }
 
 /** Why a change to the shape is refused (a message key: `rule_<code>`). */
@@ -47,6 +49,8 @@ export interface Rollup {
 	items: Record<string, Load & { depth: number; exam: boolean; labels: string[]; root_project: string | null }>;
 	projects: Record<string, Load>;
 	project_labels: Record<string, string[]>;
+	/** Every archived item and project: archived itself or inside something archived. */
+	archived: string[];
 }
 
 /** The planner's days. The workspace fills in the items. */

@@ -68,10 +68,26 @@ Deno.test('update_project: archived is stored, and only the given fields change'
 	assertEquals(r.data.project.archived, true);
 	const after = (await db.from('projects').select('code, name, archived').eq('id', project.id).single()).data!;
 	assertEquals([after.code, after.name, after.archived], ['ART 2', 'Painting', true]); // what it said is what is stored; code and name untouched
-	// the archived project and its items are still listed: archiving only hides it from the app's import suggestions
+	// archived work is out of the plan and out of the list, unless asked for
 	const listed = await call('list_items');
-	assertEquals(listed.data.projects[0].archived, true);
-	assertEquals(listed.data.items.length, 1);
+	assertEquals([listed.data.projects.length, listed.data.items.length], [0, 0]);
+	const all = await call('list_items', { include_archived: true });
+	assertEquals(all.data.projects[0].archived, true);
+	assertEquals(all.data.items.map((i: { archived: boolean }) => i.archived), [true]); // inside an archived project
+});
+
+Deno.test('update_item: an archived item leaves the list and the plan, and comes back', async () => {
+	const { db, call } = await connect();
+	await call('add_items', { items: [{ project: 'ART 3', title: 'Keep', due: due(3), estimate_minutes: 30 }, { project: 'ART 3', title: 'Shelve', due: due(3), estimate_minutes: 30 }] });
+	const shelve = (await db.from('items').select('id').eq('title', 'Shelve').single()).data!.id;
+	const r = await call('update_item', { item_id: shelve, archived: true });
+	assert(!r.error, r.text);
+	assertEquals((await db.from('items').select('archived').eq('id', shelve).single()).data?.archived, true);
+	assertEquals((await call('list_items')).data.items.map((i: { title: string }) => i.title), ['Keep']);
+	const plan = JSON.stringify((await call('get_plan')).data);
+	assert(!plan.includes(shelve), 'an archived item is not planned');
+	await call('update_item', { item_id: shelve, archived: false });
+	assertEquals((await call('list_items')).data.items.length, 2);
 });
 
 Deno.test('availability, day overrides and the study timer are stored as asked', async () => {

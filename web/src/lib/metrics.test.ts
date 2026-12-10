@@ -20,6 +20,7 @@ const item = (id: string, due: string, est: number, over: Partial<Item> = {}): I
 	done_at: null,
 	parent_id: null,
 	unblocked: false,
+	archived: false,
 	status: 'todo',
 	priority: 3,
 	created_at: '',

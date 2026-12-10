@@ -45,7 +45,7 @@
 				weight: i.done_at ? -1000 : 1000 - Math.min(999, Math.abs(daysBetween(data.today, due)))
 			});
 		}
-		for (const c of data.projects) out.push({ group: 'projects', id: c.id, title: c.code, hint: c.name, hay: fold(`${c.code} ${c.name}`), weight: 0 });
+		for (const c of data.liveProjects) out.push({ group: 'projects', id: c.id, title: c.code, hint: c.name, hay: fold(`${c.code} ${c.name}`), weight: 0 });
 		for (const g of GO) out.push({ group: 'pages', id: g.href, title: g.label(), hay: fold(g.label()), weight: 0 });
 		for (const s of settingsSections()) out.push({ group: 'settings', id: s.id, title: s.title, hay: s.hay, weight: 0 });
 		for (const s of organizeSections()) out.push({ group: 'settings', id: `org-${s.id}`, title: s.title, hay: s.hay, weight: 0 });
