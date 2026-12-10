@@ -51,6 +51,7 @@
 		for (const s of organizeSections()) out.push({ group: 'settings', id: `org-${s.id}`, title: s.title, hay: s.hay, weight: 0 });
 		const action = (id: string, title: string) => out.push({ group: 'actions', id, title, hay: fold(title), weight: 0 });
 		action('new', m.nav_new_item());
+		action('project', m.proj_new());
 		action('theme', theme.current === 'dark' ? m.nav_light_mode() : m.nav_dark_mode());
 		action('layout', m.layout_edit());
 		action('keys', m.kb_title());
@@ -75,6 +76,7 @@
 		else if (e.group === 'pages') void goto(e.id);
 		else if (e.group === 'settings') void goto(e.id.startsWith('org-') ? `/organize/${e.id.slice(4)}` : `/settings#set-${e.id}`);
 		else if (e.id === 'new') ui.adding = true;
+		else if (e.id === 'project') ui.project = {};
 		else if (e.id === 'theme') toggleTheme();
 		else if (e.id === 'layout') {
 			ui.layoutEdit = true;

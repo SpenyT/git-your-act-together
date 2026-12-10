@@ -21,6 +21,12 @@ describe('projectTree', () => {
 		expect(tree.map(({ project, depth }) => `${project.id}:${depth}`)).toEqual(['math:0', 'labs:1', 'week1:2', 'phil:0']);
 	});
 
+	it('orders siblings by code, numbers as numbers and case ignored', () => {
+		const c = (id: string, code: string, parent: string | null = null) => ({ ...p(id, parent), code });
+		const tree = projectTree([c('w10', 'Week 10', 'm2'), c('m2', 'MATH 221'), c('w2', 'Week 2', 'm2'), c('m1', 'math 101')]);
+		expect(tree.map(({ project }) => project.code)).toEqual(['math 101', 'MATH 221', 'Week 2', 'Week 10']);
+	});
+
 	it('takes a project whose parent is gone as top-level, and stops at a loop', () => {
 		expect(projectTree([p('a', 'gone')]).map((x) => x.depth)).toEqual([0]);
 		expect(projectTree([p('a', 'b'), p('b', 'a')])).toEqual([]);
