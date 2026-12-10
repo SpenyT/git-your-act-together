@@ -3,6 +3,7 @@ import { initEngine } from '#lib/engine/index.js';
 import { supabase } from '#lib/supabase.js';
 import { data } from '#lib/state/data.svelte.js';
 import { vault } from '#lib/state/vault.svelte.js';
+import { copy } from '#lib/copy.js';
 import { takeConsentReturn } from '#lib/oauth-return.js';
 
 // Guard for everything inside (app). getSession() also completes a magic-link
@@ -14,7 +15,7 @@ export const load = async ({ url, fetch }) => {
 	// A bare visit to the home page gets the landing page; anything else (deep links, a sign-in
 	// link that didn't work) goes straight to sign-in.
 	if (!session) {
-		await vault.forgetAll();
+		await Promise.all([vault.forgetAll(), copy.clear()]);
 		redirect(307, url.pathname === '/' && !url.search ? '/welcome' : '/login');
 	}
 	// Signed in because an assistant asked to connect: carry on to its consent page.
@@ -31,8 +32,18 @@ export const load = async ({ url, fetch }) => {
 		rows.catch(() => undefined); // unused if the vault asks first; start() reports its own failure
 		// Optional encryption: the first sign-in asks about it, and a locked account asks for its
 		// passphrase. The layout shows that screen and starts the data itself once it's answered.
-		await Promise.all([initEngine(fetch), vault.init(session.user.id)]);
-		if (vault.revoked) return false;
+		const engine = initEngine(fetch);
+		// the last visit's data shows as soon as the engine can plan it, while the vault is checked with the server
+		const shown = engine.then(() => data.showCopy(session.user.id)).catch(() => undefined); // the engine reports its own failure below
+		await Promise.all([engine, vault.init(session.user.id)]);
+		if (vault.revoked || vault.gated) {
+			await shown;
+			data.hideCopy();
+		}
+		if (vault.revoked) {
+			await copy.clear();
+			return false;
+		}
 		if (!vault.gated) await data.start(session.user.id, rows);
 		return true;
 	})();

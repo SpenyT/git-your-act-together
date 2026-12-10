@@ -2,6 +2,7 @@ import { m } from '../paraglide/messages.js';
 import { supabase, type Row } from '../supabase.js';
 import { deriveKey, initEngine } from '../engine/index.js';
 import { createPasskey, getPrf } from '../passkey.js';
+import { idbStore } from '../idb.js';
 import {
 	changePassphrase as rewrapPassphrase,
 	createVault,
@@ -28,28 +29,9 @@ const kdf: Kdf = async (passphrase, salt, { m, t, p }) => {
 // The unlocked key is kept in this browser only, as a key that can't be exported, so a reload
 // doesn't ask for the passphrase again. It is tied to the vault it opens (by that vault's
 // recovery wrapper), so a vault made anew elsewhere makes this copy stale.
+// Private windows may have no IndexedDB: the passphrase is then asked each visit.
 const cache = {
-	run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | undefined> {
-		return new Promise((resolve) => {
-			try {
-				const open = indexedDB.open('gyat-vault', 1);
-				open.onupgradeneeded = () => open.result.createObjectStore('keys');
-				open.onerror = () => resolve(undefined);
-				open.onsuccess = () => {
-					const db = open.result;
-					const done = (v?: T) => {
-						db.close();
-						resolve(v);
-					};
-					const req = fn(db.transaction('keys', mode).objectStore('keys'));
-					req.onsuccess = () => done(req.result);
-					req.onerror = () => done();
-				};
-			} catch {
-				resolve(undefined); // private windows may have no IndexedDB: the passphrase is asked each visit
-			}
-		});
-	},
+	run: idbStore('gyat-vault', 'keys'),
 	get: (userId: string) => cache.run<{ key: CryptoKey; fp: string }>('readonly', (s) => s.get(userId)),
 	put: (userId: string, key: CryptoKey, fp: string) => cache.run('readwrite', (s) => s.put({ key, fp }, userId)),
 	drop: (userId: string) => cache.run('readwrite', (s) => s.delete(userId)),
@@ -119,6 +101,12 @@ class Vault {
 	/** True while the app must show the ask or unlock screen instead of the user's data. */
 	get gated() {
 		return this.status === 'ask' || this.status === 'locked';
+	}
+
+	/** The key this browser kept for this user, unchecked against the server: enough to open its own copy of the data. */
+	async kept(userId: string): Promise<CryptoKey[] | null> {
+		const c = await cache.get(userId);
+		return c ? [c.key] : null;
 	}
 
 	async init(userId: string) {
