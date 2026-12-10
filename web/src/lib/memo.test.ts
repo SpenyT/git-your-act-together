@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fromServer, memo } from './memo.js';
+import { fromServer, memo, same } from './memo.js';
 
 describe('memo', () => {
 	it('makes it again only when a part of the key changed', () => {
@@ -63,5 +63,16 @@ describe('fromServer', () => {
 		put('x', [1], x.get, x.set);
 		put('y', [1], y.get, y.set);
 		expect(y.b.sets).toBe(1);
+	});
+});
+
+describe('same', () => {
+	it('compares JSON data all the way down', () => {
+		expect(same([{ a: 1, b: [null, 'x'] }], [{ a: 1, b: [null, 'x'] }])).toBe(true);
+		expect(same([{ a: 1 }], [{ a: 2 }])).toBe(false);
+		expect(same([{ a: 1 }], [{ a: 1, b: 2 }])).toBe(false);
+		expect(same({ a: [] }, { a: {} })).toBe(false);
+		expect(same(null, {})).toBe(false);
+		expect(same([1, 2], [1])).toBe(false);
 	});
 });
