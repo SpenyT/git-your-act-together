@@ -16,7 +16,7 @@
 	// between the cells (by `cols` for left and right, one for up and down), and the tip follows the active cell.
 	//
 	//   <Tooltip cells="[data-tip]" cols={7}><div>{#each days as d}<i data-tip={d.text}></i>{/each}</div></Tooltip>
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { tipped } from '#lib/tooltip.js';
 
 	let {
@@ -43,23 +43,31 @@
 		cols?: number;
 	} = $props();
 
-	let wrap = $state<HTMLElement>();
+	// A list can hold hundreds of tooltips, so a plain one sets up nothing but its registration: the wrapper is
+	// found by the attachment, and the cell mode's effect and key handling exist only in cell mode.
+	let wrap: HTMLElement | undefined;
 	const all = () => (cells && wrap ? [...wrap.querySelectorAll<HTMLElement>(cells)] : []);
+	const register = tipped(() => ({ text, shortcut, tip, compact, cells }));
+	const attach = (node: HTMLElement) => {
+		wrap = node;
+		return register(node);
+	};
 
 	// Cell mode: every cell is named for a screen reader and only one is in the tab order (roving tabindex).
-	$effect(() => {
-		if (!cells) return;
-		const list = all();
-		const at = list.find((c) => c.tabIndex === 0) ?? list[0];
-		for (const c of list) {
-			c.tabIndex = c === at ? 0 : -1;
-			// a list item keeps its role (and reads its own text); anything else becomes a named image
-			if (c.tagName !== 'LI') {
-				c.setAttribute('role', 'img');
-				c.setAttribute('aria-label', c.dataset.tip ?? '');
+	// A tooltip is in cell mode or not for its whole life (every caller passes a fixed selector).
+	if (untrack(() => cells))
+		$effect(() => {
+			const list = all();
+			const at = list.find((c) => c.tabIndex === 0) ?? list[0];
+			for (const c of list) {
+				c.tabIndex = c === at ? 0 : -1;
+				// a list item keeps its role (and reads its own text); anything else becomes a named image
+				if (c.tagName !== 'LI') {
+					c.setAttribute('role', 'img');
+					c.setAttribute('aria-label', c.dataset.tip ?? '');
+				}
 			}
-		}
-	});
+		});
 	function arrows(e: KeyboardEvent) {
 		if (!cells || e.ctrlKey || e.metaKey || e.altKey) return;
 		const list = all();
@@ -77,7 +85,7 @@
 	}
 </script>
 
-<span bind:this={wrap} class="tt" role="presentation" data-tipped onkeydown={cells ? arrows : undefined} onfocusin={cells ? rove : undefined} {@attach tipped(() => ({ text, shortcut, tip, compact, cells }))}>
+<span class="tt" role="presentation" data-tipped onkeydown={arrows} onfocusin={rove} {@attach attach}>
 	{@render children()}
 </span>
 
