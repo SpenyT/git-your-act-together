@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { addDays, daysBetween, fmtMinutes, relativeDay } from './date.js';
+import { addDays, daysBetween, fmtMinutes, monthName, relativeDay } from './date.js';
+import { getLocale, overwriteGetLocale } from './paraglide/runtime.js';
 
 test('day arithmetic crosses months, years and DST', () => {
 	expect(addDays('2026-11-30', 1)).toBe('2026-12-01');
@@ -22,4 +23,16 @@ test('minutes and relative days read like people talk', () => {
 	expect(relativeDay('2026-11-30', '2026-11-29')).toBe('tomorrow');
 	expect(relativeDay('2026-11-27', '2026-11-29')).toBe('2 days ago');
 	expect(relativeDay('2026-12-20', '2026-11-29')).toContain(' '); // weekday + date
+});
+
+test('a cached date format follows a change of language', () => {
+	const was = getLocale;
+	try {
+		overwriteGetLocale(() => 'en');
+		expect(monthName('2026-02-10')).toBe('Feb');
+		overwriteGetLocale(() => 'fr');
+		expect(monthName('2026-02-10')).toBe('févr.');
+	} finally {
+		overwriteGetLocale(was);
+	}
 });
