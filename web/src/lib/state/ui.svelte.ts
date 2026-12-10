@@ -18,6 +18,7 @@ import { record, redo, undo } from './history.js';
  * - prefill: what the commit bar already understood, for the sheet when it opens empty.
  * - head: the project (a sub-project, maybe) new commits default to, like git's HEAD. Kept per device.
  * - label: the label form, open on a label (id) or on a new one; `oncreated` gets the new label's id.
+ * - project: the project form, open on a project (id) or a new one (maybe inside `parent`, with a `code` typed); `oncreated` gets the new id.
  * - confirm: a question before something drastic (a delete): what it is, what else it takes, and what runs on yes.
  */
 export const ui = $state<{
@@ -34,8 +35,9 @@ export const ui = $state<{
 	now: number;
 	head: { project: string | null };
 	label: { id?: string; oncreated?: (id: string) => void } | null;
+	project: { id?: string; parent?: string | null; code?: string; oncreated?: (id: string) => void } | null;
 	confirm?: { title: string; body: string[]; ok: string; run: () => void } | null;
-}>({ adding: false, editing: null, keys: false, search: false, focusCommit: false, layoutEdit: false, settingsAt: '', intro: true, notice: null, now: Date.now(), head: readHead(), label: null });
+}>({ adding: false, editing: null, keys: false, search: false, focusCommit: false, layoutEdit: false, settingsAt: '', intro: true, notice: null, now: Date.now(), head: readHead(), label: null, project: null });
 
 function readHead(): { project: string | null } {
 	try {

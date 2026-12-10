@@ -1,10 +1,11 @@
 import type { Row } from './supabase.js';
 
 type Project = Row<'projects'>;
+const byCode = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 /**
  * Projects in tree order, each after its parent, with how deep it sits (0 at the top). Siblings
- * keep the order they come in. A project whose parent is missing counts as top-level.
+ * go by code (Week 2 before Week 10, case ignored). A project whose parent is missing counts as top-level.
  */
 export function projectTree(projects: Project[]): { project: Project; depth: number }[] {
 	const ids = new Set(projects.map((p) => p.id));
@@ -23,6 +24,7 @@ export function projectTree(projects: Project[]): { project: Project; depth: num
 			walk(p.id, depth + 1);
 		}
 	};
+	for (const list of kids.values()) list.sort((a, b) => byCode.compare(a.code, b.code));
 	walk(null, 0);
 	return out;
 }

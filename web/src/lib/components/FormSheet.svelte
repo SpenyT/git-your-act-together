@@ -5,18 +5,21 @@
 	import TipHost from '#lib/components/TipHost.svelte';
 
 	// A small modal form: a title, fields, Cancel and Save. `extra` goes at the start of the footer (a Delete button).
-	// `okLabel` renames Save; `danger` makes it read as destructive.
+	// `okLabel` renames Save; `danger` makes it read as destructive. `wide` gives the form more room; `onexpand` adds a
+	// button by the close one that takes the form to a page of its own.
 	let {
 		open = $bindable(false),
 		title,
 		ok = true,
 		okLabel,
 		danger = false,
+		wide = false,
+		onexpand,
 		onopen,
 		onsave,
 		children,
 		extra
-	}: { open?: boolean; title: string; ok?: boolean; okLabel?: string; danger?: boolean; onopen?: () => void; onsave: () => void; children: Snippet; extra?: Snippet } = $props();
+	}: { open?: boolean; title: string; ok?: boolean; okLabel?: string; danger?: boolean; wide?: boolean; onexpand?: () => void; onopen?: () => void; onsave: () => void; children: Snippet; extra?: Snippet } = $props();
 
 	let dialog: HTMLDialogElement;
 	const id = $props.id();
@@ -36,12 +39,14 @@
 	}
 </script>
 
-<dialog bind:this={dialog} class="sheet" aria-labelledby={id} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
+<dialog bind:this={dialog} class="sheet" class:wide aria-labelledby={id} onclose={() => (open = false)} onclick={(e) => e.target === dialog && (open = false)}>
 	<!-- built only while open: a closed sheet on every page cost the page its fields (40 ms on Organize, 4x CPU) -->
 	{#if open}
 		<form onsubmit={submit}>
 			<header>
 				<h2 {id}>{title}</h2>
+				<span class="sp"></span>
+				{#if onexpand}<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_expand()} onclick={onexpand}><Icon name="expand" size={16} /></button>{/if}
 				<button type="button" class="btn btn-ghost icon-btn" aria-label={m.common_close()} onclick={() => (open = false)}><Icon name="x" size={16} /></button>
 			</header>
 			<div class="body">{@render children()}</div>
@@ -67,6 +72,9 @@
 		background: var(--surface);
 		color: var(--text);
 		box-shadow: var(--shadow-pop);
+	}
+	.sheet.wide {
+		width: min(580px, 100%);
 	}
 	/* desktop: centre on the page area, not the window (the sidebar is 236px, see the app layout) */
 	@media (min-width: 900px) {

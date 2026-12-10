@@ -15,6 +15,7 @@
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
 	import LabelDialog from '#lib/components/LabelDialog.svelte';
+	import ProjectDialog from '#lib/components/ProjectDialog.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import SubNav from '#lib/components/SubNav.svelte';
 	import { subslide, subslideNav } from '#lib/subslide.js';
@@ -75,7 +76,9 @@
 	// Under Organize while it is open: one page per kind of thing you manage.
 	const ORGANIZE_SUB = [
 		{ href: '/organize/projects', label: m.projects_title, icon: 'folder' as const },
-		{ href: '/organize/labels', label: m.labels_title, icon: 'tag' as const }
+		{ href: '/organize/labels', label: m.labels_title, icon: 'tag' as const },
+		// a plain click opens the form as a modal over the page; a new tab (or no script) gets the full page
+		{ href: '/organize/projects/new', label: m.proj_new, icon: 'plus' as const, onclick: (e: MouseEvent) => !(e.ctrlKey || e.metaKey || e.shiftKey || e.button) && (e.preventDefault(), (ui.project = {})) }
 	];
 	// Under Board while it is open: My board and the Backlog are separate pages of one tab.
 	const BOARD_SUB = [
@@ -246,7 +249,7 @@
 				{/if}
 				{#if n.href === '/organize' && current('/organize')}
 					<div class="subwrap" use:subslide>
-						<SubNav items={ORGANIZE_SUB.map((s) => ({ href: s.href, label: s.label(), icon: s.icon, current: page.url.pathname === s.href }))} />
+						<SubNav items={ORGANIZE_SUB.map((s) => ({ href: s.href, label: s.label(), icon: s.icon, onclick: 'onclick' in s ? s.onclick : undefined, current: page.url.pathname === s.href }))} />
 					</div>
 				{/if}
 				{#if n.href === '/settings' && current('/settings')}
@@ -318,6 +321,7 @@
 
 	<AddItemDialog />
 	<LabelDialog />
+	<ProjectDialog />
 	<ConfirmDialog />
 	<Shortcuts />
 	{#if Search}<Search />{/if}

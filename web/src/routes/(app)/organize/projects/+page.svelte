@@ -2,16 +2,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import ProjectTag from '#lib/components/ProjectTag.svelte';
-	import ProjectDialog from '#lib/components/ProjectDialog.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
 	import { projectTree } from '#lib/projects.js';
 	import { building, smoothHeight } from '#lib/animate.js';
 	import { archive } from '#lib/state/archive.js';
 	import { askRemove } from '#lib/state/remove.js';
+	import { ui } from '#lib/state/ui.svelte.js';
 
-	let editing = $state<{ open: boolean; id?: string }>({ open: false });
-	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
 	/**
 	 * The items in each project and the projects inside it (what deleting it takes with it), in one pass: each ticket
 	 * counts for its project and every project above it. Asking the engine per row rebuilt the project tree each time.
@@ -54,7 +52,7 @@
 				<h2 id="projects-h">{m.projects_title()}</h2>
 				<span class="end"
 					><span class="meta">{data.liveProjects.length}</span>
-					<Tooltip text={m.proj_new()}><button class="btn btn-ghost icon-btn" aria-label={m.proj_new()} onclick={() => (editing = { open: true })}><Icon name="plus" size={16} /></button></Tooltip
+					<Tooltip text={m.proj_new()}><button class="btn btn-ghost icon-btn" aria-label={m.proj_new()} onclick={() => (ui.project = {})}><Icon name="plus" size={16} /></button></Tooltip
 				></span>
 			</div>
 			{#if data.liveProjects.length}
@@ -62,7 +60,7 @@
 					{#each rows as { project: c, depth } (c.id)}
 						<li style:--depth={depth || null}>
 							<span class="code"><ProjectTag project={c} /></span>
-							<button class="v edit" aria-label={m.proj_edit_code({ code: c.code })} onclick={() => (editing = { open: true, id: c.id })}
+							<button class="v edit" aria-label={m.proj_edit_code({ code: c.code })} onclick={() => (ui.project = { id: c.id })}
 								>{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></button
 							>
 							<Tooltip text={m.archive_action()}><button class="btn btn-ghost icon-btn" aria-label={m.archive_code({ code: c.code })} onclick={() => archive(c.id)}><Icon name="archive" size={16} /></button></Tooltip>
@@ -96,7 +94,6 @@
 			</details>
 		{/if}
 
-		<ProjectDialog bind:open={editing.open} project={editingProject} />
 	</div>
 </div>
 

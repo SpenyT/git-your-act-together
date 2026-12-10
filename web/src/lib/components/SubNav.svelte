@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type SubNavItem = { href: string; label: string; current?: boolean; color?: string; count?: number; icon?: IconName; children?: SubNavItem[] };
+	export type SubNavItem = { href: string; label: string; current?: boolean; color?: string; count?: number; icon?: IconName; children?: SubNavItem[]; onclick?: (e: MouseEvent) => void };
 </script>
 
 <script lang="ts">
@@ -90,6 +90,7 @@
 			onblur={() => (hover = -1)}
 			style:padding-left="{nodeX(r.depth) + 9}px"
 			{onkeydown}
+			onclick={r.item.onclick}
 		>
 			{#if r.item.icon}<Icon name={r.item.icon} size={15} />{/if}<span class="name">{r.item.label}</span>{#if r.item.count != null}<span class="count num">{r.item.count}</span>{/if}
 		</a>
