@@ -417,7 +417,7 @@ test('Organize builds a screenful of projects first, then the rest, and its card
 	// a change the user makes still animates: a new project grows the card
 	await page.getByRole('button', { name: 'New project', exact: true }).click();
 	await page.getByRole('dialog').getByRole('textbox').first().fill('P61');
-	await page.getByRole('button', { name: 'Save' }).click();
+	await page.getByRole('button', { name: 'Create project' }).click();
 	await expect(page.locator('main .list li')).toHaveCount(61);
 	await expect.poll(grew).toBeGreaterThan(0);
 });
