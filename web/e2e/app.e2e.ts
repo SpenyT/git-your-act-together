@@ -97,10 +97,10 @@ test('an item can be edited, marked done (with undo) and deleted', async ({ sign
 	await expect(deadlines.getByText('Problem set 1 (revised)')).toBeVisible();
 
 	// delete (confirmed), and it stays deleted
-	page.once('dialog', (d) => d.accept());
 	await deadlines.getByRole('button', { name: 'Problem set 1 (revised)' }).click();
 	const saved = page.waitForResponse((r) => r.url().includes('/rest/v1/items') && r.request().method() === 'DELETE');
 	await page.getByRole('dialog', { name: 'Edit item' }).getByRole('button', { name: 'Delete' }).click();
+	await page.getByRole('dialog', { name: 'Delete “Problem set 1 (revised)”?' }).getByRole('button', { name: 'Delete' }).click();
 	expect((await saved).ok()).toBe(true);
 	await page.reload();
 	await expect(page.getByText('Nothing planned yet.')).toBeVisible();

@@ -8,6 +8,7 @@
 	import { projectTree } from '#lib/projects.js';
 	import { building, smoothHeight } from '#lib/animate.js';
 	import { archive } from '#lib/state/archive.js';
+	import { askRemove } from '#lib/state/remove.js';
 
 	let editing = $state<{ open: boolean; id?: string }>({ open: false });
 	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
@@ -40,10 +41,6 @@
 		return () => (cancelAnimationFrame(f), clearTimeout(t));
 	});
 	const rows = $derived(whole ? tree : tree.slice(0, built));
-	function removeProject(id: string, code: string) {
-		const n = itemCount(id);
-		if (confirm(n ? m.set_delete_project_items({ code, count: n }) : m.set_delete_project({ code }))) void data.deleteProject(id);
-	}
 </script>
 
 <svelte:head><title>{m.projects_title()} · {m.nav_organize()}</title></svelte:head>
@@ -69,7 +66,7 @@
 								>{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></button
 							>
 							<Tooltip text={m.archive_action()}><button class="btn btn-ghost icon-btn" aria-label={m.archive_code({ code: c.code })} onclick={() => archive(c.id)}><Icon name="archive" size={16} /></button></Tooltip>
-							<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => removeProject(c.id, c.code)}><Icon name="trash" size={16} /></button>
+							<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => askRemove({ projects: [c.id] })}><Icon name="trash" size={16} /></button>
 						</li>
 					{/each}
 				</ul>
@@ -89,9 +86,9 @@
 							<span class="v">{s.title}</span>
 							<button class="btn btn-ghost" onclick={() => archive(s.id, false)}>{m.archive_restore()}</button>
 							{#if s.project?.id === s.id}
-								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: s.project.code })} onclick={() => removeProject(s.id, s.project!.code)}><Icon name="trash" size={16} /></button>
+								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: s.project.code })} onclick={() => askRemove({ projects: [s.id] })}><Icon name="trash" size={16} /></button>
 							{:else}
-								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: s.title })} onclick={() => confirm(m.item_delete_confirm({ title: s.title })) && data.deleteItem(s.id)}><Icon name="trash" size={16} /></button>
+								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: s.title })} onclick={() => askRemove({ items: [s.id] })}><Icon name="trash" size={16} /></button>
 							{/if}
 						</li>
 					{/each}

@@ -5,6 +5,7 @@ import { fmtMinutes, localDate } from '../date.js';
 import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput, buildSnapshot } from './plan-input.js';
 import { depRow, target, waiter, type Dep } from '../deps.js';
+import { takeOut, type Removal, type Roots } from '../removal.js';
 import { projectTree } from '../projects.js';
 import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
 import { ruleMessage } from '../rules.js';
@@ -34,16 +35,6 @@ class ProjectMap extends Map<string, Row<'projects'>> {
 type Item = Ticket & { due_at: string };
 
 /** What deleting an item takes with it, kept so the delete can be undone (see `snapshot` and `restore`). */
-export interface ItemSnapshot {
-	/** The item, then its subtasks. */
-	items: Ticket[];
-	logs: Row<'logs'>[];
-	pins: Row<'pins'>[];
-	skips: Row<'skips'>[];
-	deps: Dep[];
-	labels: Row<'item_labels'>[];
-}
-
 /** Where some items' sessions are: their pins, and where the planner last put the rest. Kept so a move can be undone and redone. */
 export interface Placement {
 	ids: string[];
@@ -651,36 +642,6 @@ class AppData {
 		);
 	}
 
-	/** Delete a label of the user's own; it comes off everything it was on. Built-in labels stay. */
-	deleteLabel(id: string) {
-		const was = this.labelById.get(id);
-		if (!was || was.key) return;
-		return this.save(
-			() => {
-				this.labels = this.labels.filter((l) => l.id !== id);
-				this.itemLabels = this.itemLabels.filter((l) => l.label_id !== id);
-				this.projectLabels = this.projectLabels.filter((l) => l.label_id !== id);
-			},
-			() => supabase.from('labels').delete().eq('id', id),
-			{ message: `delete label: ${was.name ?? ''}` }
-		);
-	}
-
-	/** Deleting a project also deletes the projects inside it, their items and their logs (as the database does). */
-	deleteProject(id: string) {
-		const gone = new Set(this.ws.projectSubtree(id));
-		return this.save(
-			() => {
-				this.projects = this.projects.filter((c) => !gone.has(c.id));
-				this.drop(new Set(this.tickets.filter((i) => gone.has(i.project_id ?? '')).map((i) => i.id)));
-				this.projectLabels = this.projectLabels.filter((l) => !gone.has(l.project_id));
-				this.deps = this.deps.filter((d) => !gone.has(waiter(d)) && !gone.has(target(d)));
-			},
-			() => supabase.from('projects').delete().eq('id', id),
-			{ message: `delete project: ${this.projectById.get(id)?.code ?? ''}` }
-		);
-	}
-
 	/** Remove items and everything that hangs off them, as the database's cascades do. */
 	private drop(gone: Set<string>) {
 		this.tickets = this.tickets.filter((i) => !gone.has(i.id));
@@ -1032,60 +993,81 @@ class AppData {
 		);
 	}
 
-	/**
-	 * An item and everything deleting it takes with it (its sub-items, their work log, pins, skipped
-	 * days, waits and labels), taken before the delete so `restore` can undo it.
-	 */
-	snapshot(id: string): ItemSnapshot | undefined {
-		const it = this.ticketById.get(id);
-		if (!it) return;
-		const order = this.ws.subtree(id); // parents before what's inside them
-		const gone = new Set(order);
-		return {
-			items: order.map((x) => this.ticketById.get(x)).filter((x): x is Ticket => !!x),
-			logs: this.logs.filter((l) => gone.has(l.item_id)),
-			pins: this.pins.filter((p) => gone.has(p.item_id)),
-			skips: this.skips.filter((s) => gone.has(s.item_id)),
-			deps: this.deps.filter((d) => gone.has(waiter(d)) || gone.has(target(d))),
-			labels: this.itemLabels.filter((l) => gone.has(l.item_id))
-		};
+	/** What deleting these items, projects and labels takes with it (sub-projects, items, logs, waits, labels put on them). */
+	removalOf(roots: Roots): Removal<AppData> {
+		return takeOut<AppData>(this, roots);
 	}
 
-	/** Put back what `snapshot` took, in the order the database needs (items before what points at them). */
-	restore(s: ItemSnapshot) {
-		const first = s.items[0];
-		if (!first || this.ticketById.has(first.id)) return; // nothing to restore, or already back
-		const here = (id: string) => s.items.some((i) => i.id === id) || this.ticketById.has(id) || this.projectById.has(id);
-		// a wait on something that has since been deleted can't come back
-		const deps = s.deps.filter((d) => here(waiter(d)) && here(target(d)));
-		// a label deleted since can't come back on it
-		const labels = s.labels.filter((l) => this.labelById.has(l.label_id));
+	/** Delete what `removalOf` found, at once and as the database's cascades will. Built-in labels never go. */
+	remove(r: Removal<AppData>) {
+		const projects = new Set(r.projects.map((p) => p.id));
+		const labels = new Set(r.labels.filter((l) => !l.key).map((l) => l.id));
+		const ids = { ...r.roots, labels: r.roots.labels.filter((id) => labels.has(id)) };
+		const name = r.projects[0]?.code ?? r.items[0]?.title ?? r.labels[0]?.name ?? '';
 		return this.save(
 			() => {
-				this.tickets = [...this.tickets, ...s.items];
-				this.logs = [...this.logs, ...s.logs];
-				this.pins = [...this.pins, ...s.pins];
-				this.skips = [...this.skips, ...s.skips];
-				this.deps = [...this.deps, ...deps];
-				this.itemLabels = [...this.itemLabels, ...labels];
+				this.projects = this.projects.filter((p) => !projects.has(p.id));
+				this.drop(new Set(r.items.map((i) => i.id)));
+				this.deps = this.deps.filter((d) => !projects.has(waiter(d)) && !projects.has(target(d)));
+				this.projectLabels = this.projectLabels.filter((l) => !projects.has(l.project_id) && !labels.has(l.label_id));
+				this.itemLabels = this.itemLabels.filter((l) => !labels.has(l.label_id));
+				this.labels = this.labels.filter((l) => !labels.has(l.id));
 			},
 			async () => {
-				// only items carry text that is encrypted; the rest are numbers, dates and ids
-				const steps = [
-					async () => supabase.from('items').insert(await this.outAll('items', s.items)),
-					async () => (s.logs.length ? supabase.from('logs').insert(s.logs) : OK),
-					async () => (s.pins.length ? supabase.from('pins').insert(s.pins) : OK),
-					async () => (s.skips.length ? supabase.from('skips').insert(s.skips) : OK),
-					async () => (deps.length ? supabase.from('deps').insert(deps) : OK),
-					async () => (labels.length ? supabase.from('item_labels').insert(labels) : OK)
-				];
-				for (const step of steps) {
-					const r = await step();
-					if (r.error) return r;
+				for (const [table, list] of [['labels', ids.labels], ['projects', ids.projects], ['items', ids.items]] as const) {
+					if (!list.length) continue;
+					const res = await supabase.from(table).delete().in('id', list);
+					if (res.error) return res;
 				}
 				return OK;
 			},
-			{ message: `restore: ${first.title}`, item: first.id }
+			{ message: `delete: ${name}` }
+		);
+	}
+
+	/** Put back what `remove` took, in the order the database needs (what is pointed at before what points at it). */
+	restore(r: Removal<AppData>) {
+		const first = r.projects[0] ?? r.items[0] ?? r.labels[0];
+		if (!first || this.projectById.has(first.id) || this.ticketById.has(first.id) || this.labelById.has(first.id)) return; // nothing to restore, or already back
+		const back = new Set([...r.projects, ...r.items, ...r.labels].map((x) => x.id));
+		const here = (id: string) => back.has(id) || this.ticketById.has(id) || this.projectById.has(id) || this.labelById.has(id);
+		// a wait on something deleted since can't come back, nor a label deleted since
+		const deps = r.deps.filter((d) => here(waiter(d)) && here(target(d)));
+		const itemLabels = r.itemLabels.filter((l) => here(l.label_id) && here(l.item_id));
+		const projectLabels = r.projectLabels.filter((l) => here(l.label_id) && here(l.project_id));
+		const name = r.projects[0]?.code ?? r.items[0]?.title ?? r.labels[0]?.name ?? '';
+		return this.save(
+			() => {
+				this.labels = [...this.labels, ...r.labels];
+				this.projects = [...this.projects, ...r.projects];
+				this.tickets = [...this.tickets, ...r.items];
+				this.logs = [...this.logs, ...r.logs];
+				this.pins = [...this.pins, ...r.pins];
+				this.skips = [...this.skips, ...r.skips];
+				this.deps = [...this.deps, ...deps];
+				this.itemLabels = [...this.itemLabels, ...itemLabels];
+				this.projectLabels = [...this.projectLabels, ...projectLabels];
+			},
+			async () => {
+				const steps = [
+					async () => (r.labels.length ? supabase.from('labels').insert(await this.outAll('labels', r.labels)) : OK),
+					// parents first: the tree guard checks each new row against the ones already in
+					async () => (r.projects.length ? supabase.from('projects').insert(await this.outAll('projects', r.projects)) : OK),
+					async () => (projectLabels.length ? supabase.from('project_labels').insert(projectLabels) : OK),
+					async () => (r.items.length ? supabase.from('items').insert(await this.outAll('items', r.items)) : OK),
+					async () => (r.logs.length ? supabase.from('logs').insert(r.logs) : OK),
+					async () => (r.pins.length ? supabase.from('pins').insert(r.pins) : OK),
+					async () => (r.skips.length ? supabase.from('skips').insert(r.skips) : OK),
+					async () => (deps.length ? supabase.from('deps').insert(deps) : OK),
+					async () => (itemLabels.length ? supabase.from('item_labels').insert(itemLabels) : OK)
+				];
+				for (const step of steps) {
+					const res = await step();
+					if (res.error) return res;
+				}
+				return OK;
+			},
+			{ message: `restore: ${name}`, item: r.items[0]?.id }
 		);
 	}
 

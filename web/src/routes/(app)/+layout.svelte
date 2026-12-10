@@ -17,6 +17,7 @@
 	import { theme, toggleTheme } from '#lib/state/theme.svelte.js';
 	import AddItemDialog from '#lib/components/AddItemDialog.svelte';
 	import LabelDialog from '#lib/components/LabelDialog.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import SubNav from '#lib/components/SubNav.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import { clock, elapsed, expire, phaseMs, remaining } from '#lib/timer.js';
@@ -323,6 +324,7 @@
 
 	<AddItemDialog />
 	<LabelDialog />
+	<ConfirmDialog />
 	<Shortcuts />
 	{#if Search}<Search />{/if}
 
