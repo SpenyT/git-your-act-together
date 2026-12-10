@@ -31,7 +31,7 @@
 		...data.projects.filter((p) => p.archived).map((p) => ({ id: p.id, project: p, title: p.name })),
 		...data.tickets.filter((t) => t.archived && !data.isArchived(t.project_id ?? '')).map((t) => ({ id: t.id, project: data.projectById.get(t.project_id ?? ''), title: t.title }))
 	]);
-	let built = $state(Math.max(12, Math.ceil(innerHeight / 36)));
+	let built = $state(Math.max(12, Math.ceil(innerHeight / 46))); // a row is 47px: the window's height in rows covers what shows
 	let whole = $state(false);
 	$effect(() => {
 		if (whole) return;
