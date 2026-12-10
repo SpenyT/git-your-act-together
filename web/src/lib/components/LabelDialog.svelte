@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askRemove } from '#lib/state/remove.js';
 	import type { Row } from '#lib/supabase.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { data, LABEL_LIMITS, PALETTE } from '#lib/state/data.svelte.js';
@@ -32,10 +33,10 @@
 	}
 
 	function remove() {
-		if (label && confirm(m.label_delete_confirm({ name: labelName(label) }))) {
-			void data.deleteLabel(label.id);
-			ui.label = null;
-		}
+		if (!label) return;
+		const id = label.id;
+		ui.label = null;
+		askRemove({ labels: [id] });
 	}
 </script>
 

@@ -13,7 +13,7 @@
 	const uid = $props.id();
 	const active = $derived(filters.ids);
 	// a row per top-level project: picking one shows its sub-projects' work too
-	const tops = $derived(data.projects.filter((c) => !c.parent_id));
+	const tops = $derived(data.liveProjects.filter((c) => !c.parent_id));
 	const byId = $derived(new Map(tops.map((c) => [c.id, c])));
 	// in the order they were picked, so the newest token sits last
 	const picked = $derived(active.map((id) => byId.get(id)).filter((c) => !!c));
@@ -65,7 +65,7 @@
 
 	// P opens it from anywhere on the page (a one-key shortcut, so it can be turned off in Settings)
 	function onwindowkey(e: KeyboardEvent) {
-		if (e.key.toLowerCase() !== 'p' || !plainKey(e) || keyOff(e) || e.defaultPrevented || e.isComposing || open || tops.length < 2) return;
+		if (e.key.toLowerCase() !== 'p' || !plainKey(e) || keyOff(e) || e.defaultPrevented || e.isComposing || open) return;
 		const t = e.target as Element;
 		if (typing(t) || t.closest?.('dialog, [role="listbox"], [popover]')) return;
 		e.preventDefault();
@@ -111,82 +111,80 @@
 
 <svelte:window onkeydown={onwindowkey} />
 
-{#if tops.length > 1}
-	<div class="grp" role="group" aria-label={m.filter_label()}>
-		<button type="button" aria-pressed={!picked.length} onclick={() => filters.set([])}>{m.filter_all()}</button>
-		<button type="button" class="sum" aria-pressed={picked.length > 0} aria-haspopup="dialog" aria-keyshortcuts={keyPrefs.single ? 'P' : undefined} onclick={show}>
-			{#if picked.length}
-				<span class="dots" aria-hidden="true">{#each picked.slice(0, 3) as c (c.id)}<i style="background: {projectColor(c.color)}"></i>{/each}</span>
-			{/if}
-			<span class="lbl">{label}</span>
-			{#if keyPrefs.single}<kbd aria-hidden="true">P</kbd>{/if}
-		</button>
-	</div>
-
-	<dialog bind:this={dialog} aria-label={m.filter_open()} onclose={() => (open = false)} onclick={(e) => e.target === dialog && close()}>
-		{#if open}
-			<div class="find">
-				<Icon name="search" size={16} />
-				<input
-					bind:this={input}
-					type="search"
-					bind:value={q}
-					oninput={() => (hi = 0)}
-					onkeydown={onkey}
-					placeholder={m.filter_find()}
-					aria-label={m.filter_find()}
-					maxlength="60"
-					role="combobox"
-					aria-expanded="true"
-					aria-controls="{uid}-list"
-					aria-activedescendant={found[hi] ? `${uid}-${hi}` : undefined}
-					autocomplete="off"
-				/>
-			</div>
-			<div bind:this={strip} class="strip" onscroll={edges}>
-				{#each picked as c (c.id)}
-					<span class="tok" style="--c: {projectColor(c.color)}">
-						<i></i>{c.code}
-						<button type="button" class="x" aria-label={m.filter_remove({ code: c.code })} onclick={() => filters.toggle(c.id)}><Icon name="x" size={12} /></button>
-					</span>
-				{:else}
-					<span class="empty">{m.filter_strip_empty({ mod: MOD })}</span>
-				{/each}
-			</div>
-			<div bind:this={list} id="{uid}-list" class="rows" role="listbox" aria-multiselectable="true" aria-label={m.filter_label()}>
-				{#each found as c, i (c.id)}
-					{@const on = active.includes(c.id)}
-					<!-- focus stays in the search box (aria-activedescendant); a click must not take it -->
-					<div
-						id="{uid}-{i}"
-						class="row"
-						class:hi={i === hi}
-						role="option"
-						aria-selected={on}
-						tabindex="-1"
-						onpointerdown={(e) => e.preventDefault()}
-						onpointermove={() => (hi = i)}
-						onclick={(e) => pick(c.id, e.ctrlKey || e.metaKey)}
-						onkeydown={() => {}}
-					>
-						<i style="background: {projectColor(c.color)}"></i>
-						<b>{c.code}</b>
-						<span class="nm">{c.name}</span>
-						<span class="box" class:on style="--c: {projectColor(c.color)}" aria-hidden="true">{#if on}<Icon name="check" size={12} />{/if}</span>
-					</div>
-				{:else}
-					<p class="none">{m.filter_none()}</p>
-				{/each}
-			</div>
-			<div class="foot">
-				<span class="keys"><kbd>↵</kbd>{m.filter_key_toggle()}</span>
-				<span class="keys"><kbd>{MOD}</kbd><kbd>↵</kbd>{m.filter_key_only()}</span>
-				<span class="keys"><kbd>Esc</kbd>{m.filter_key_close()}</span>
-				{#if picked.length}<button type="button" class="btn btn-ghost" onclick={() => (filters.set([]), close())}>{m.filter_all_projects()}</button>{/if}
-			</div>
+<div class="grp" role="group" aria-label={m.filter_label()}>
+	<button type="button" aria-pressed={!picked.length} onclick={() => filters.set([])}>{m.filter_all()}</button>
+	<button type="button" class="sum" aria-pressed={picked.length > 0} aria-haspopup="dialog" aria-keyshortcuts={keyPrefs.single ? 'P' : undefined} onclick={show}>
+		{#if picked.length}
+			<span class="dots" aria-hidden="true">{#each picked.slice(0, 3) as c (c.id)}<i style="background: {projectColor(c.color)}"></i>{/each}</span>
 		{/if}
-	</dialog>
-{/if}
+		<span class="lbl">{label}</span>
+		{#if keyPrefs.single}<kbd aria-hidden="true">P</kbd>{/if}
+	</button>
+</div>
+
+<dialog bind:this={dialog} aria-label={m.filter_open()} onclose={() => (open = false)} onclick={(e) => e.target === dialog && close()}>
+	{#if open}
+		<div class="find">
+			<Icon name="search" size={16} />
+			<input
+				bind:this={input}
+				type="search"
+				bind:value={q}
+				oninput={() => (hi = 0)}
+				onkeydown={onkey}
+				placeholder={m.filter_find()}
+				aria-label={m.filter_find()}
+				maxlength="60"
+				role="combobox"
+				aria-expanded="true"
+				aria-controls="{uid}-list"
+				aria-activedescendant={found[hi] ? `${uid}-${hi}` : undefined}
+				autocomplete="off"
+			/>
+		</div>
+		<div bind:this={strip} class="strip" onscroll={edges}>
+			{#each picked as c (c.id)}
+				<span class="tok" style="--c: {projectColor(c.color)}">
+					<i></i>{c.code}
+					<button type="button" class="x" aria-label={m.filter_remove({ code: c.code })} onclick={() => filters.toggle(c.id)}><Icon name="x" size={12} /></button>
+				</span>
+			{:else}
+				<span class="empty">{m.filter_strip_empty({ mod: MOD })}</span>
+			{/each}
+		</div>
+		<div bind:this={list} id="{uid}-list" class="rows" role="listbox" aria-multiselectable="true" aria-label={m.filter_label()}>
+			{#each found as c, i (c.id)}
+				{@const on = active.includes(c.id)}
+				<!-- focus stays in the search box (aria-activedescendant); a click must not take it -->
+				<div
+					id="{uid}-{i}"
+					class="row"
+					class:hi={i === hi}
+					role="option"
+					aria-selected={on}
+					tabindex="-1"
+					onpointerdown={(e) => e.preventDefault()}
+					onpointermove={() => (hi = i)}
+					onclick={(e) => pick(c.id, e.ctrlKey || e.metaKey)}
+					onkeydown={() => {}}
+				>
+					<i style="background: {projectColor(c.color)}"></i>
+					<b>{c.code}</b>
+					<span class="nm">{c.name}</span>
+					<span class="box" class:on style="--c: {projectColor(c.color)}" aria-hidden="true">{#if on}<Icon name="check" size={12} />{/if}</span>
+				</div>
+			{:else}
+				<p class="none">{m.filter_none()}</p>
+			{/each}
+		</div>
+		<div class="foot">
+			<span class="keys"><kbd>↵</kbd>{m.filter_key_toggle()}</span>
+			<span class="keys"><kbd>{MOD}</kbd><kbd>↵</kbd>{m.filter_key_only()}</span>
+			<span class="keys"><kbd>Esc</kbd>{m.filter_key_close()}</span>
+			{#if picked.length}<button type="button" class="btn btn-ghost" onclick={() => (filters.set([]), close())}>{m.filter_all_projects()}</button>{/if}
+		</div>
+	{/if}
+</dialog>
 
 <style>
 	/* "All" and the summary, one group like the view switch */

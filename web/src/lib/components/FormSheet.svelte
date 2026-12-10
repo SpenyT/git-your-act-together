@@ -5,15 +5,18 @@
 	import TipHost from '#lib/components/TipHost.svelte';
 
 	// A small modal form: a title, fields, Cancel and Save. `extra` goes at the start of the footer (a Delete button).
+	// `okLabel` renames Save; `danger` makes it read as destructive.
 	let {
 		open = $bindable(false),
 		title,
 		ok = true,
+		okLabel,
+		danger = false,
 		onopen,
 		onsave,
 		children,
 		extra
-	}: { open?: boolean; title: string; ok?: boolean; onopen?: () => void; onsave: () => void; children: Snippet; extra?: Snippet } = $props();
+	}: { open?: boolean; title: string; ok?: boolean; okLabel?: string; danger?: boolean; onopen?: () => void; onsave: () => void; children: Snippet; extra?: Snippet } = $props();
 
 	let dialog: HTMLDialogElement;
 	const id = $props.id();
@@ -46,7 +49,7 @@
 				{@render extra?.()}
 				<span class="sp"></span>
 				<button type="button" class="btn btn-ghost" onclick={() => (open = false)}>{m.common_cancel()}</button>
-				<button class="btn btn-primary" disabled={!ok}>{m.common_save()}</button>
+				<button class="btn btn-primary" class:danger disabled={!ok}>{okLabel ?? m.common_save()}</button>
 			</footer>
 		</form>
 		<TipHost /><!-- a modal dialog makes the page's tip inert: it holds its own -->

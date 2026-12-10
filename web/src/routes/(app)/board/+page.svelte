@@ -59,7 +59,7 @@
 		return () => clearTimeout(t);
 	});
 	/** Subtasks live inside their parent; the board lists the parents. */
-	const shown = $derived((settled ? data.tickets : []).filter((t) => !t.parent_id && filters.visible(t.project_id) && matches(t, query)));
+	const shown = $derived((settled ? data.live : []).filter((t) => !t.parent_id && filters.visible(t.project_id) && matches(t, query)));
 	const planner = $derived(shown.filter((t) => !!t.due_at).sort(cmp));
 	const waiting = $derived(shown.filter((t) => !t.due_at).sort(cmp));
 	const cols = $derived(STATUSES.map((s) => ({ s, all: planner.filter((t) => t.status === s) })));

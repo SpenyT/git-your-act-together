@@ -11,7 +11,7 @@
 	import Fold from './Fold.svelte';
 
 	const rows = $derived(
-		projectProgress(data.projects, data.facts.projects).filter((r) => r.estimated && filters.visible(r.project.id))
+		projectProgress(data.liveProjects, data.facts.projects).filter((r) => r.estimated && filters.visible(r.project.id))
 	);
 	const overall = $derived.by(() => {
 		const est = rows.reduce((s, r) => s + r.estimated, 0);

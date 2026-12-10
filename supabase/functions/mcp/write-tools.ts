@@ -214,7 +214,7 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'update_item',
-		'Change an item: its title, notes, deadline, estimate, difficulty, labels, project, parent or what it waits on, or mark it done (or not done). Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it. Marking an item done marks what is inside it done too.',
+		'Change an item: its title, notes, deadline, estimate, difficulty, labels, project, parent or what it waits on, or mark it done (or not done), or archive it. Only the fields you give change. Changing the deadline, estimate or difficulty re-plans it. Marking an item done marks what is inside it done too.',
 		{
 			item_id: itemId,
 			title: z.string().trim().min(1).max(300).optional(),
@@ -223,6 +223,7 @@ export function registerWriteTools(kit: Kit) {
 			estimate_minutes: z.number().int().min(1).max(60000).optional().describe('Not for an item split into subtasks: its estimate is their total.'),
 			difficulty: z.number().int().min(1).max(5).optional(),
 			done: z.boolean().optional(),
+			archived: z.boolean().optional().describe('true puts it away, with what is inside it: out of the plan and the app, without marking it done. false brings it back.'),
 			status: z.enum(['todo', 'doing', 'review', 'done']).optional().describe('The board column. done and status=done are the same thing.'),
 			priority: z.number().int().min(1).max(4).optional().describe('1 is the most urgent.'),
 			labels: labelList.optional().describe('Replaces the labels put on this item itself.'),
@@ -243,6 +244,7 @@ export function registerWriteTools(kit: Kit) {
 			const column = a.status ?? (a.done === undefined ? undefined : a.done ? 'done' : it.status === 'done' ? 'todo' : it.status); // not `status`: that is the helper below
 			if (column !== undefined) patch.status = column;
 			if (a.priority !== undefined) patch.priority = a.priority;
+			if (a.archived !== undefined) patch.archived = a.archived;
 			if (a.estimate_minutes !== undefined) {
 				if (data.items.some((i) => i.parent_id === it.id)) throw new ToolError('This item is split into sub-items, so its estimate is their total. Change one of them instead.');
 				patch.est_minutes = a.estimate_minutes;
@@ -273,7 +275,7 @@ export function registerWriteTools(kit: Kit) {
 				if (tagged.length) must(await ctx.db.from('item_labels').insert(tagged));
 				patch.labels = a.labels;
 			}
-			const verb = a.done === true ? 'done' : a.done === false && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
+			const verb = a.archived !== undefined && Object.keys(patch).length === 1 ? (a.archived ? 'archive' : 'restore') : a.done === true ? 'done' : a.done === false && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
 			await commit(`${verb}: ${a.title ?? it.title}`, it.id);
 			return { updated: { id: it.id, title: a.title ?? it.title, fields: Object.keys(patch) }, ...(await status()) };
 		},
@@ -355,7 +357,7 @@ export function registerWriteTools(kit: Kit) {
 
 	tool(
 		'update_project',
-		"Change a project: its code, name, colour, note, labels, the project it sits in, or what it waits on (every item in it then waits too). Only the fields you give change. `archived` only hides the project from the app's AI-import suggestions: its items stay in Today, the plan and the timeline.",
+		"Change a project: its code, name, colour, note, labels, the project it sits in, or what it waits on (every item in it then waits too). Only the fields you give change. `archived` puts the project away with everything in it: out of the plan and the app until it is set back to false.",
 		{
 			project_id: z.string().uuid().describe('A project id from list_items.'),
 			code: z.string().trim().min(1).max(40).optional(),

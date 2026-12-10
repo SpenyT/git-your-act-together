@@ -19,6 +19,7 @@ const item = (id: string, over: Partial<Item> = {}): Item => ({
 	unblocked: false,
 	status: 'todo',
 	priority: 3,
+	archived: false,
 	created_at: '',
 	...over
 });
@@ -41,9 +42,10 @@ const rows = (over: Partial<Parameters<typeof buildPlanInput>[0]> = {}): Paramet
 test('the snapshot gives the engine each item with its logged minutes and its place in the tree', () => {
 	const snap = buildSnapshot(
 		rows({
-			projects: [{ id: 'c', parent_id: null }, { id: 'labs', parent_id: 'c' }],
+			projects: [{ id: 'c', parent_id: null, archived: false }, { id: 'labs', parent_id: 'c', archived: true }],
 			items: [
 				item('a'),
+				item('old', { archived: true }),
 				item('s', { parent_id: 'a', est_minutes: 30, done_at: '2026-10-01T00:00:00Z' }),
 				item('backlog', { due_at: null, project_id: null })
 			],
@@ -60,9 +62,11 @@ test('the snapshot gives the engine each item with its logged minutes and its pl
 	expect(snap.projects).toEqual([{ id: 'c', parent_id: null }, { id: 'labs', parent_id: 'c' }]); // a sub-project keeps its place
 	expect(snap.items).toEqual([
 		{ id: 'a', project_id: 'c', parent_id: null, due: '2026-10-14', est: 120, logged: 60, done: false, difficulty: 3, unblocked: false },
+		{ id: 'old', project_id: 'c', parent_id: null, due: '2026-10-14', est: 120, logged: 0, done: false, difficulty: 3, unblocked: false },
 		{ id: 's', project_id: 'c', parent_id: 'a', due: '2026-10-14', est: 30, logged: 30, done: true, difficulty: 3, unblocked: false },
 		{ id: 'backlog', project_id: null, parent_id: null, due: null, est: 120, logged: 0, done: false, difficulty: 3, unblocked: false }
 	]);
+	expect(snap.archived).toEqual(['labs', 'old']); // what's inside them the engine works out
 	expect(snap.deps).toEqual([
 		['a', 'backlog'],
 		['c', 'a']

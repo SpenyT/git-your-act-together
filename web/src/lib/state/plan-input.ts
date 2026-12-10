@@ -6,7 +6,7 @@ import { localDate, parseDay } from '../date-core.js';
 export const DEFAULT_DAILY_MINUTES = 120;
 
 interface Rows {
-	projects?: Pick<Row<'projects'>, 'id' | 'parent_id'>[];
+	projects?: Pick<Row<'projects'>, 'id' | 'parent_id' | 'archived'>[];
 	items: Row<'items'>[];
 	logs: Row<'logs'>[];
 	availability: Row<'availability'>[];
@@ -62,7 +62,8 @@ export function buildSnapshot(rows: Pick<Rows, 'projects' | 'items' | 'logs' | '
 		labelled: [
 			...(rows.itemLabels ?? []).map((l) => ({ owner: l.item_id, label: l.label_id, cascade: l.cascade })),
 			...(rows.projectLabels ?? []).map((l) => ({ owner: l.project_id, label: l.label_id, cascade: l.cascade }))
-		]
+		],
+		archived: [...(rows.projects ?? []), ...rows.items].filter((x) => x.archived).map((x) => x.id)
 	};
 }
 

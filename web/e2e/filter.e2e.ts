@@ -105,3 +105,10 @@ test('one-key shortcuts can be turned off: P and N do nothing, Ctrl+K and the bu
 	await page.keyboard.press('p');
 	await expect(palette(page)).toBeHidden();
 });
+
+test('the filter is there with no project yet, and its palette says so', async ({ account: { page } }) => {
+	await page.goto('/calendar');
+	await expect(bar(page).getByRole('button', { name: 'All' })).toBeVisible();
+	await page.keyboard.press('p');
+	await expect(palette(page).getByText('No project matches.')).toBeVisible();
+});

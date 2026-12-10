@@ -59,6 +59,10 @@ pub struct Snapshot {
     /// Which label is on which item or project.
     #[serde(default)]
     pub labelled: Vec<Labelled>,
+    /// Items and projects archived themselves. Everything inside them is archived too: out of the
+    /// plan, the totals and the waits.
+    #[serde(default)]
+    pub archived: Vec<String>,
 }
 
 /// A label: built in (`key`, such as "exam") or the user's own (no key).
@@ -360,6 +364,8 @@ pub struct Rollup {
     pub projects: HashMap<String, Load>,
     /// Every label that applies to a project: its own, then those reaching down from its parents.
     pub project_labels: HashMap<String, Vec<String>>,
+    /// Every archived item and project: archived itself, or inside something archived.
+    pub archived: Vec<String>,
 }
 
 /// A wait the planner can't honour: what it waits on has no due date, so it's never planned.
@@ -389,6 +395,8 @@ pub struct Workspace {
     item_labels: Vec<Vec<String>>,
     project_labels: Vec<Vec<String>>,
     exam: Vec<bool>,
+    /// Per graph node (items first, then projects): archived itself or inside something archived.
+    archived: Vec<bool>,
 }
 
 impl Workspace {
@@ -406,7 +414,9 @@ impl Workspace {
         let (item_labels, project_labels) = effective_labels(&s, &tree, &project_tree);
         let exam_ids: HashSet<&str> = s.labels.iter().filter(|l| l.key.as_deref() == Some(EXAM)).map(|l| l.id.as_str()).collect();
         let exam = item_labels.iter().map(|ls| ls.iter().any(|l| exam_ids.contains(l.as_str()))).collect();
-        Workspace { items: s.items, projects: s.projects, deps: s.deps, tree, project_tree, graph, item_labels, project_labels, exam }
+        let own: HashSet<&str> = s.archived.iter().map(String::as_str).collect();
+        let archived = (0..graph.len()).map(|i| graph.up(i).any(|x| own.contains(graph.id(x)))).collect();
+        Workspace { items: s.items, projects: s.projects, deps: s.deps, tree, project_tree, graph, item_labels, project_labels, exam, archived }
     }
 
     /// Items and projects together, for waits.
@@ -416,7 +426,12 @@ impl Workspace {
 
     /// Unfinished work inside graph node `x` (an open item, or a project with one).
     fn open(&self, x: usize) -> bool {
-        self.graph.subtree(x).into_iter().any(|m| self.items.get(m).is_some_and(|it| !it.done))
+        self.graph.subtree(x).into_iter().any(|m| self.live(m))
+    }
+
+    /// Item `m` is still to do: not done, not archived.
+    fn live(&self, m: usize) -> bool {
+        self.items.get(m).is_some_and(|it| !it.done && !self.archived[m])
     }
 
     /// What holds `id` back: the unfinished items and projects it waits on, and those that anything
@@ -438,8 +453,8 @@ impl Workspace {
     pub fn all_blockers(&self) -> Vec<(&str, Vec<&str>)> {
         let g = &self.graph;
         let mut open = vec![false; g.len()];
-        for (m, it) in self.items.iter().enumerate() {
-            if !it.done {
+        for m in 0..self.items.len() {
+            if self.live(m) {
                 // everything above an open item has open work; stop where a chain was already marked
                 for x in g.up(m) {
                     if std::mem::replace(&mut open[x], true) {
@@ -484,7 +499,7 @@ impl Workspace {
                 }
             }
         }
-        self.items.iter().enumerate().map(|(i, it)| it.due.is_some() && !it.done && it.est > it.logged && !dated_inside[i]).collect()
+        self.items.iter().enumerate().map(|(i, it)| it.due.is_some() && self.live(i) && it.est > it.logged && !dated_inside[i]).collect()
     }
 
     /// The planner's input: `input` (days, hours, pins, skips, the previous plan) with the items
@@ -527,7 +542,7 @@ impl Workspace {
             .filter(|&(a, b)| a != b && self.open(a) && self.open(b))
             .filter(|&(_, b)| {
                 let inside: Vec<usize> = g.subtree(b).into_iter().filter(|&m| m < self.items.len()).collect();
-                !inside.iter().any(|&m| planned[m]) && inside.iter().any(|&m| !self.items[m].done && self.items[m].due.is_none())
+                !inside.iter().any(|&m| planned[m]) && inside.iter().any(|&m| self.live(m) && self.items[m].due.is_none())
             })
             .map(|(a, b)| Wait { item_id: g.id(a).into(), waits_on: g.id(b).into() })
             .collect()
@@ -548,6 +563,7 @@ impl Workspace {
             .iter()
             .enumerate()
             .map(|(i, it)| match (t.kids(i).is_empty(), it.done) {
+                _ if self.archived[i] => Load::default(),
                 (true, true) => Load { est: it.est, logged: it.logged, remaining: 0, open: 0 },
                 (true, false) => {
                     let remaining = it.est.saturating_sub(it.logged);
@@ -596,6 +612,7 @@ impl Workspace {
                 .collect(),
             projects: self.projects.iter().enumerate().map(|(p, pr)| (pr.id.clone(), projects[p])).collect(),
             project_labels: self.projects.iter().enumerate().map(|(p, pr)| (pr.id.clone(), self.project_labels[p].clone())).collect(),
+            archived: (0..self.graph.len()).filter(|&i| self.archived[i]).map(|i| self.graph.id(i).to_string()).collect(),
         }
     }
 }
@@ -702,6 +719,7 @@ mod tests {
             labels,
             labelled: on.iter().map(|(o, l, c)| Labelled { owner: o.to_string(), label: l.to_string(), cascade: *c }).collect(),
             deps: deps.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+            ..Snapshot::default()
         })
     }
 
@@ -785,6 +803,52 @@ mod tests {
     #[test]
     fn a_wait_on_an_unknown_or_finished_item_counts_as_satisfied() {
         let w = ws(vec![item("a"), ItemIn { done: true, ..item("b") }], &[("a", "b"), ("a", "nowhere")]);
+        let (inp, waits) = w.plan_input(input());
+        assert!(inp.items[0].deps.is_empty() && waits.is_empty());
+    }
+
+    // -- Archive --
+
+    /// Project "top" > "sub"; "a" in top, "b" and its sub-item "b1" in sub. `archived` as written.
+    fn archived(ids: &[&str], deps: &[(&str, &str)]) -> Workspace {
+        Workspace::new(Snapshot {
+            projects: vec![ProjectIn { id: "top".into(), parent_id: None }, ProjectIn { id: "sub".into(), parent_id: Some("top".into()) }],
+            items: vec![
+                ItemIn { project_id: Some("top".into()), est: 30, ..item("a") },
+                ItemIn { project_id: Some("sub".into()), est: 45, ..item("b") },
+                ItemIn { project_id: Some("sub".into()), est: 15, ..under("b1", "b") },
+            ],
+            deps: deps.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+            archived: ids.iter().map(|s| s.to_string()).collect(),
+            ..Snapshot::default()
+        })
+    }
+
+    #[test]
+    fn archiving_a_project_takes_everything_inside_out_of_the_plan_and_the_totals() {
+        let w = archived(&["sub"], &[]);
+        assert_eq!(planned(&w).keys().collect::<Vec<_>>(), ["a"]);
+        let r = w.rollup();
+        let mut gone = r.archived.clone();
+        gone.sort();
+        assert_eq!(gone, ["b", "b1", "sub"]);
+        assert_eq!((r.projects["top"].est, r.projects["sub"].est), (30, 0));
+    }
+
+    #[test]
+    fn an_item_archived_on_its_own_stays_archived_when_its_project_is_not() {
+        let w = archived(&["b"], &[]);
+        let mut gone = w.rollup().archived;
+        gone.sort();
+        assert_eq!(gone, ["b", "b1"]);
+        assert_eq!(planned(&w).keys().collect::<Vec<_>>(), ["a"]);
+    }
+
+    #[test]
+    fn archived_work_holds_nothing_back() {
+        let w = archived(&["sub"], &[("a", "sub"), ("a", "b1")]);
+        assert!(w.blockers("a").is_empty());
+        assert!(w.all_blockers().is_empty());
         let (inp, waits) = w.plan_input(input());
         assert!(inp.items[0].deps.is_empty() && waits.is_empty());
     }
@@ -1015,7 +1079,7 @@ mod tests {
                 Labelled { owner: "a".into(), label: "mine".into(), cascade: false },
                 Labelled { owner: "a".into(), label: "x".into(), cascade: true },
             ],
-            deps: vec![],
+            ..Snapshot::default()
         });
         let r = w.rollup();
         // its own first, then what reaches down from its parents, then from its projects

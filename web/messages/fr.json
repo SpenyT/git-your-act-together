@@ -454,9 +454,33 @@
 	"item_marked_done_toast": "«\u00a0{title}\u00a0» marqué comme fait",
 	"item_logged_toast": "{time} consignées sur «\u00a0{title}\u00a0»",
 	"item_logged_done_toast": "{time} consignées sur «\u00a0{title}\u00a0», marqué comme fait",
-	"item_delete_confirm": "Supprimer «\u00a0{title}\u00a0»\u00a0? Cette action est irréversible.",
-	"item_delete_confirm_logged": "Supprimer «\u00a0{title}\u00a0» et les {time} consignées dessus\u00a0? Cette action est irréversible.",
 	"item_deleted_toast": "«\u00a0{title}\u00a0» supprimé",
+	"del_title": "Supprimer «\u00a0{name}\u00a0»\u00a0?",
+	"del_also": "Cela supprime aussi {what}.",
+	"del_logged": "{time} de travail noté",
+	"del_subprojects": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count}\u00a0sous-projet",
+				"countPlural=*": "{count}\u00a0sous-projets"
+			}
+		}
+	],
+	"del_label": "Elle sera retirée de tout ce qui la porte.",
+	"del_undo": "Vous pourrez l’annuler juste après.",
+	"archive_action": "Archiver",
+	"archive_restore": "Restaurer",
+	"archive_done": "«\u00a0{name}\u00a0» archivé",
+	"archive_restored": "«\u00a0{name}\u00a0» restauré",
+	"archive_section": "Archivés",
+	"archive_help": "Le travail archivé sort de votre planning et de toutes les vues. Restaurez-le pour le retrouver.",
 	"item_edit": "Modifier l’élément",
 	"item_new": "Nouvel élément",
 	"item_marked_done": "Marqué comme fait.",
@@ -517,7 +541,6 @@
 	"filter_key_close": "fermer",
 	"kb_filter": "Choisir les projets affichés",
 	"cal_title": "Calendrier · Git your act together",
-	"cal_sub": "Glissez une séance de travail vers un autre jour pour l’y épingler. Tout le reste se replanifie autour.",
 	"cal_import_title": "Ajoutez vos cours, horaires de travail ou événements pour que le plan en tienne compte",
 	"cal_export": "Exporter .ics",
 	"cal_export_title": "Séances de travail et échéances à venir pour les projets affichés, pour Google, Apple ou Outlook Agenda",
@@ -875,23 +898,6 @@
 		}
 	],
 	"set_title": "Paramètres · Git your act together",
-	"set_delete_project": "Supprimer {code}\u00a0? Cette action est irréversible.",
-	"set_delete_project_items": [
-		{
-			"declarations": [
-				"input count",
-				"input code",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "Supprimer {code} et son élément\u00a0? Cette action est irréversible.",
-				"countPlural=*": "Supprimer {code} et ses {count} éléments\u00a0? Cette action est irréversible."
-			}
-		}
-	],
 	"set_delete_account_confirm": "Supprimer votre compte et toutes vos données (projets, éléments, temps de travail, calendriers)\u00a0? Cette action est irréversible.",
 	"set_delete_account_failed": "Impossible de supprimer votre compte. Réessayez dans une minute.",
 	"set_weekly_hours": "Heures par semaine",
@@ -925,6 +931,7 @@
 		}
 	],
 	"set_delete_code": "Supprimer {code}",
+	"archive_code": "Archiver {code}",
 	"proj_new": "Nouveau projet",
 	"proj_edit": "Modifier le projet",
 	"proj_edit_code": "Modifier {code}",
@@ -1439,7 +1446,6 @@
 	"label_cascade": "Appliquer aux enfants",
 	"label_cascade_tip": "Aussi sur tout ce qu’il contient\u00a0: sous-éléments, ou éléments et sous-projets d’un projet",
 	"label_remove": "Retirer {name}",
-	"label_delete_confirm": "Supprimer l’étiquette «\u00a0{name}\u00a0»\u00a0? Elle sera retirée de tout ce qui la porte.",
 	"label_builtin": "Intégrée\u00a0: son nom vient avec l’application.",
 	"label_name_taken": "Vous avez déjà une étiquette avec ce nom.",
 	"labels_title": "Étiquettes",

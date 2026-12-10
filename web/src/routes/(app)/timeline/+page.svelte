@@ -280,7 +280,7 @@
 	};
 	/** The order every row would have if sorted now, as one list of keys (projects and items). */
 	const fresh = $derived(
-		(settled ? data.projects : [])
+		(settled ? data.liveProjects : [])
 			.filter((c) => !c.parent_id && filters.visible(c.id))
 			.map((project) => {
 				// a row per top-level project, with what is in its sub-projects too; a parent's subtasks follow it in the same order
