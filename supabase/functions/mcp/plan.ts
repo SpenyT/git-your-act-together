@@ -29,6 +29,8 @@ export interface Facts {
 	items: Record<string, Load & { depth: number; exam: boolean; labels: string[]; root_project: string | null }>;
 	projects: Record<string, Load>;
 	project_labels: Record<string, string[]>;
+	/** Archived items and projects: archived themselves or inside something archived. */
+	archived: string[];
 }
 
 export interface Data {

@@ -13,7 +13,7 @@
 	const uid = $props.id();
 	const active = $derived(filters.ids);
 	// a row per top-level project: picking one shows its sub-projects' work too
-	const tops = $derived(data.projects.filter((c) => !c.parent_id));
+	const tops = $derived(data.liveProjects.filter((c) => !c.parent_id));
 	const byId = $derived(new Map(tops.map((c) => [c.id, c])));
 	// in the order they were picked, so the newest token sits last
 	const picked = $derived(active.map((id) => byId.get(id)).filter((c) => !!c));

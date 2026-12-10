@@ -15,7 +15,7 @@ const existingMidterm: Item = {
 	notes: null,
 	done_at: null,
 	parent_id: null,
-	unblocked: false, status: 'todo', priority: 3,
+	unblocked: false, archived: false, status: 'todo', priority: 3,
 	created_at: ''
 };
 /** What the student's own items are (their first built-in label). */

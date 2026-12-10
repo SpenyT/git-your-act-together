@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import { data, type LabelPick } from '#lib/state/data.svelte.js';
 	import { act, notify, ui } from '#lib/state/ui.svelte.js';
+	import { archive } from '#lib/state/archive.js';
 	import { record } from '#lib/state/history.js';
 	import { addDays, fmtMinutes, localDate, MAX_DUE_DAYS } from '#lib/date.js';
 	import Icon from './Icon.svelte';
@@ -135,6 +136,11 @@
 	function reopen() {
 		if (!item) return;
 		void data.updateItem(item.id, { done_at: null });
+		close();
+	}
+	function putAway() {
+		if (!item) return;
+		archive(item.id, !item.archived);
 		close();
 	}
 	function remove() {
@@ -385,6 +391,7 @@
 						{:else}
 							<button type="button" class="btn btn-ghost" onclick={markDone}><Icon name="check" size={15} />{m.item_mark_done()}</button>
 						{/if}
+						<button type="button" class="btn btn-ghost" onclick={putAway}><Icon name="archive" size={15} />{item.archived ? m.archive_restore() : m.archive_action()}</button>
 						<button type="button" class="btn btn-ghost danger" onclick={remove}><Icon name="trash" size={15} />{m.common_delete()}</button>
 					</div>
 				{:else}

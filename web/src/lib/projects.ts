@@ -27,9 +27,13 @@ export function projectTree(projects: Project[]): { project: Project; depth: num
 	return out;
 }
 
-/** Select options for picking a project, nested; `show` keeps a project listed (archived ones are left out otherwise). */
+/** Select options for picking a project, nested; `show` keeps a project listed (archived ones, and what is inside them, are left out otherwise). */
 export function projectOptions(projects: Project[], show?: string | null) {
+	const hidden = new Set<string>();
 	return projectTree(projects)
-		.filter(({ project }) => !project.archived || project.id === show)
+		.filter(({ project }) => {
+			if (project.archived || hidden.has(project.parent_id ?? '')) hidden.add(project.id);
+			return !hidden.has(project.id) || project.id === show;
+		})
 		.map(({ project, depth }) => ({ value: project.id, label: project.name, project, depth }));
 }

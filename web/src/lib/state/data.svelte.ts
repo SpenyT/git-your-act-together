@@ -112,7 +112,6 @@ class AppData {
 	/** Every ticket: the planner's items, and the backlog tickets that have no due date. */
 	tickets = $state<Ticket[]>([]);
 	/** The tickets with a due date: what the planner, the calendar and the timeline see. */
-	items = $derived(this.tickets.filter((i): i is Item => !!i.due_at));
 	logs = $state<Row<'logs'>[]>([]);
 	availability = $state<Row<'availability'>[]>([]);
 	overrides = $state<Row<'day_overrides'>[]>([]);
@@ -216,6 +215,18 @@ class AppData {
 	/** Per item and per project: estimate, logged, remaining and open work, each minute counted once; and each item's depth, exam study and top project. */
 	facts = $derived(this.ws.rollup());
 
+	/** Archived itself or inside something archived (an item, its parent, its project): out of the plan and every view. */
+	archivedIds = $derived(new Set(this.facts.archived));
+	isArchived(id: string): boolean {
+		return this.archivedIds.has(id);
+	}
+	/** Tickets that aren't archived (the same array when nothing is, so what reads it keeps its memo). */
+	live = $derived(this.archivedIds.size ? this.tickets.filter((t) => !this.archivedIds.has(t.id)) : this.tickets);
+	/** Dated items that aren't archived: what the views show. */
+	items = $derived(this.live.filter((i): i is Item => !!i.due_at));
+	/** Projects that aren't archived. */
+	liveProjects = $derived(this.archivedIds.size ? this.projects.filter((p) => !this.archivedIds.has(p.id)) : this.projects);
+
 	/** Exam study, its own or its parent's: it ends the day before. */
 	isExam(id: string): boolean {
 		return this.facts.items[id]?.exam ?? false;
@@ -225,9 +236,9 @@ class AppData {
 	itemById = $derived(new Map(this.items.map((i) => [i.id, i])));
 	ticketById = $derived(new Map(this.tickets.map((i) => [i.id, i])));
 	/** Lookups the board reads once per card: built in one pass so a card never scans every ticket. */
-	kidsByParent = $derived(group(this.tickets, (t) => t.parent_id));
+	kidsByParent = $derived(group(this.live, (t) => t.parent_id));
 	/** The top-level tickets of each project (not its sub-projects'). */
-	topByProject = $derived(group(this.tickets, (t) => (t.parent_id ? null : t.project_id)));
+	topByProject = $derived(group(this.live, (t) => (t.parent_id ? null : t.project_id)));
 	waitsByWaiter = $derived(group(this.deps, waiter));
 	overloadedById = $derived(new Map(this.plan.overloaded.map((o) => [o.item_id, o])));
 	/** Projects that hold another project. */
@@ -571,8 +582,13 @@ class AppData {
 		return this.save(
 			() => (this.projects = this.projects.map((p) => (p.id === id ? { ...p, ...clean } : p))),
 			async () => supabase.from('projects').update(await this.out('projects', clean)).eq('id', id),
-			{ message: `edit project: ${code}` }
+			{ message: `${'archived' in clean ? (clean.archived ? 'archive' : 'restore') : 'edit'} project: ${code}` }
 		);
+	}
+
+	/** Put an item or a project away (out of the plan and every view, with everything inside it), or bring it back. */
+	setArchived(id: string, on: boolean) {
+		return this.projectById.has(id) ? this.updateProject(id, { archived: on }) : this.updateItem(id, { archived: on });
 	}
 
 	/** Replace the labels put on an item or a project itself. */
@@ -691,6 +707,7 @@ class AppData {
 			notes: i.notes?.slice(0, 10000) ?? null,
 			parent_id: i.parent_id ?? null,
 			unblocked: false,
+			archived: false,
 			user_id: this.userId,
 			workspace_id: this.workspaceId,
 			done_at: null,
@@ -726,7 +743,7 @@ class AppData {
 	updateItem(id: string, patch: Partial<Ticket>) {
 		const it = this.ticketById.get(id);
 		const title = it?.title ?? '';
-		const verb = patch.done_at || patch.status === 'done' ? 'done' : (patch.done_at === null || (it?.status === 'done' && patch.status)) && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
+		const verb = 'archived' in patch ? (patch.archived ? 'archive' : 'restore') : patch.done_at || patch.status === 'done' ? 'done' : (patch.done_at === null || (it?.status === 'done' && patch.status)) && Object.keys(patch).length === 1 ? 'reopen' : 'edit';
 		patch = this.agree(it, patch);
 		const { closes, reopens } = this.reach(it, patch);
 		return this.save(
@@ -816,6 +833,7 @@ class AppData {
 			priority: parent.priority,
 			parent_id: parentId,
 			unblocked: false,
+			archived: false,
 			created_at: new Date().toISOString()
 		};
 		void this.save(

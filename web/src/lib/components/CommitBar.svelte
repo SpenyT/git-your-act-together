@@ -224,6 +224,7 @@
 			done_at: null,
 			parent_id,
 			unblocked: false,
+			archived: false,
 			status: 'todo',
 			priority: 3,
 			created_at: ''

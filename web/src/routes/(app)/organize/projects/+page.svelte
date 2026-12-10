@@ -7,6 +7,7 @@
 	import Tooltip from '#lib/components/Tooltip.svelte';
 	import { projectTree } from '#lib/projects.js';
 	import { building, smoothHeight } from '#lib/animate.js';
+	import { archive } from '#lib/state/archive.js';
 
 	let editing = $state<{ open: boolean; id?: string }>({ open: false });
 	const editingProject = $derived(editing.id ? data.projectById.get(editing.id) : undefined);
@@ -23,7 +24,12 @@
 	// The rows that fill the window come with the page, the rest 20 a frame after: all 60 of a busy account in the task
 	// that opened the page was one long task (4x CPU). Once all are built, the list is whole again, so a project added
 	// later grows the card as before.
-	const tree = $derived(projectTree(data.projects));
+	const tree = $derived(projectTree(data.liveProjects));
+	/** What was archived itself (what is inside it went with it): projects, then items whose project is still out. */
+	const shelved = $derived([
+		...data.projects.filter((p) => p.archived).map((p) => ({ id: p.id, project: p, title: p.name })),
+		...data.tickets.filter((t) => t.archived && !data.isArchived(t.project_id ?? '')).map((t) => ({ id: t.id, project: data.projectById.get(t.project_id ?? ''), title: t.title }))
+	]);
 	let built = $state(Math.max(12, Math.ceil(innerHeight / 36)));
 	let whole = $state(false);
 	$effect(() => {
@@ -50,11 +56,11 @@
 			<div class="card-h">
 				<h2 id="projects-h">{m.projects_title()}</h2>
 				<span class="end"
-					><span class="meta">{data.projects.length}</span>
+					><span class="meta">{data.liveProjects.length}</span>
 					<Tooltip text={m.proj_new()}><button class="btn btn-ghost icon-btn" aria-label={m.proj_new()} onclick={() => (editing = { open: true })}><Icon name="plus" size={16} /></button></Tooltip
 				></span>
 			</div>
-			{#if data.projects.length}
+			{#if data.liveProjects.length}
 				<ul class="list">
 					{#each rows as { project: c, depth } (c.id)}
 						<li style:--depth={depth || null}>
@@ -62,6 +68,7 @@
 							<button class="v edit" aria-label={m.proj_edit_code({ code: c.code })} onclick={() => (editing = { open: true, id: c.id })}
 								>{c.name} <small>{m.set_item_count({ count: itemCount(c.id) })}</small></button
 							>
+							<Tooltip text={m.archive_action()}><button class="btn btn-ghost icon-btn" aria-label={m.archive_code({ code: c.code })} onclick={() => archive(c.id)}><Icon name="archive" size={16} /></button></Tooltip>
 							<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: c.code })} onclick={() => removeProject(c.id, c.code)}><Icon name="trash" size={16} /></button>
 						</li>
 					{/each}
@@ -70,6 +77,27 @@
 				<p class="help">{m.set_projects_help()}</p>
 			{/if}
 		</section>
+
+		{#if shelved.length}
+			<details class="card shelf" aria-labelledby="archived-h">
+				<summary class="card-h"><h2 id="archived-h">{m.archive_section()}</h2><span class="meta">{shelved.length}</span></summary>
+				<p class="help">{m.archive_help()}</p>
+				<ul class="list">
+					{#each shelved as s (s.id)}
+						<li>
+							<span class="code">{#if s.project}<ProjectTag project={s.project} />{/if}</span>
+							<span class="v">{s.title}</span>
+							<button class="btn btn-ghost" onclick={() => archive(s.id, false)}>{m.archive_restore()}</button>
+							{#if s.project?.id === s.id}
+								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: s.project.code })} onclick={() => removeProject(s.id, s.project!.code)}><Icon name="trash" size={16} /></button>
+							{:else}
+								<button class="btn btn-ghost icon-btn" aria-label={m.set_delete_code({ code: s.title })} onclick={() => confirm(m.item_delete_confirm({ title: s.title })) && data.deleteItem(s.id)}><Icon name="trash" size={16} /></button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</details>
+		{/if}
 
 		<ProjectDialog bind:open={editing.open} project={editingProject} />
 	</div>
@@ -103,7 +131,7 @@
 		/* a sub-project sits in under the one it belongs to */
 		padding-inline-start: calc(var(--depth, 0) * 20px);
 		display: grid;
-		grid-template-columns: auto 1fr auto;
+		grid-template-columns: auto 1fr auto auto;
 		gap: 12px;
 		align-items: center;
 		min-height: 46px;
@@ -134,6 +162,13 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
+	}
+	.shelf summary {
+		cursor: pointer;
+		list-style: none;
+	}
+	.shelf[open] summary {
+		margin-bottom: 14px;
 	}
 	.v small {
 		margin-left: 6px;
