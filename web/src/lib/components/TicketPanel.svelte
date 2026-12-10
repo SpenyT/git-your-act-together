@@ -7,6 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { data } from '#lib/state/data.svelte.js';
 	import { archive } from '#lib/state/archive.js';
+	import { askRemove } from '#lib/state/remove.js';
 	import { board, saveBoard } from '#lib/state/board-prefs.svelte.js';
 	import { canWaitOn, nextDraft, type Draft, type Lockable } from '#lib/board.js';
 	import { localDate, fmtMinutes } from '#lib/date.js';
@@ -384,7 +385,7 @@
 		{:else}
 			<div class="acts">
 				<button class="btn btn-ghost del" onclick={() => (archive(id), onclose())}><Icon name="archive" size={14} />{m.archive_action()}</button>
-				<button class="btn btn-ghost del" onclick={() => (data.deleteItem(id), onclose())}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
+				<button class="btn btn-ghost del" onclick={() => askRemove({ items: [id] })}><Icon name="trash" size={14} />{m.ticket_delete()}</button>
 			</div>
 		{/if}
 

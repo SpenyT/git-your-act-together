@@ -454,9 +454,27 @@
 	"item_marked_done_toast": "«\u00a0{title}\u00a0» marqué comme fait",
 	"item_logged_toast": "{time} consignées sur «\u00a0{title}\u00a0»",
 	"item_logged_done_toast": "{time} consignées sur «\u00a0{title}\u00a0», marqué comme fait",
-	"item_delete_confirm": "Supprimer «\u00a0{title}\u00a0»\u00a0? Cette action est irréversible.",
-	"item_delete_confirm_logged": "Supprimer «\u00a0{title}\u00a0» et les {time} consignées dessus\u00a0? Cette action est irréversible.",
 	"item_deleted_toast": "«\u00a0{title}\u00a0» supprimé",
+	"del_title": "Supprimer «\u00a0{name}\u00a0»\u00a0?",
+	"del_also": "Cela supprime aussi {what}.",
+	"del_logged": "{time} de travail noté",
+	"del_subprojects": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count}\u00a0sous-projet",
+				"countPlural=*": "{count}\u00a0sous-projets"
+			}
+		}
+	],
+	"del_label": "Elle sera retirée de tout ce qui la porte.",
+	"del_undo": "Vous pourrez l’annuler juste après.",
 	"archive_action": "Archiver",
 	"archive_restore": "Restaurer",
 	"archive_done": "«\u00a0{name}\u00a0» archivé",
@@ -880,23 +898,6 @@
 		}
 	],
 	"set_title": "Paramètres · Git your act together",
-	"set_delete_project": "Supprimer {code}\u00a0? Cette action est irréversible.",
-	"set_delete_project_items": [
-		{
-			"declarations": [
-				"input count",
-				"input code",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "Supprimer {code} et son élément\u00a0? Cette action est irréversible.",
-				"countPlural=*": "Supprimer {code} et ses {count} éléments\u00a0? Cette action est irréversible."
-			}
-		}
-	],
 	"set_delete_account_confirm": "Supprimer votre compte et toutes vos données (projets, éléments, temps de travail, calendriers)\u00a0? Cette action est irréversible.",
 	"set_delete_account_failed": "Impossible de supprimer votre compte. Réessayez dans une minute.",
 	"set_weekly_hours": "Heures par semaine",
@@ -1445,7 +1446,6 @@
 	"label_cascade": "Appliquer aux enfants",
 	"label_cascade_tip": "Aussi sur tout ce qu’il contient\u00a0: sous-éléments, ou éléments et sous-projets d’un projet",
 	"label_remove": "Retirer {name}",
-	"label_delete_confirm": "Supprimer l’étiquette «\u00a0{name}\u00a0»\u00a0? Elle sera retirée de tout ce qui la porte.",
 	"label_builtin": "Intégrée\u00a0: son nom vient avec l’application.",
 	"label_name_taken": "Vous avez déjà une étiquette avec ce nom.",
 	"labels_title": "Étiquettes",

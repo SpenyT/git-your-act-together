@@ -297,6 +297,11 @@ button:disabled {
 .btn-primary:hover {
 	background: var(--accent-hover);
 }
+.btn-primary.danger,
+.btn-primary.danger:hover {
+	background: var(--danger);
+	color: #fff;
+}
 .btn-ghost {
 	border-color: transparent;
 	background: transparent;

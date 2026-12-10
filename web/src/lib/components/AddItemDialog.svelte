@@ -2,8 +2,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import { data, type LabelPick } from '#lib/state/data.svelte.js';
-	import { act, notify, ui } from '#lib/state/ui.svelte.js';
+	import { act, ui } from '#lib/state/ui.svelte.js';
 	import { archive } from '#lib/state/archive.js';
+	import { askRemove } from '#lib/state/remove.js';
 	import { record } from '#lib/state/history.js';
 	import { addDays, fmtMinutes, localDate, MAX_DUE_DAYS } from '#lib/date.js';
 	import Icon from './Icon.svelte';
@@ -145,14 +146,9 @@
 	}
 	function remove() {
 		if (!item) return;
-		const question = logged ? m.item_delete_confirm_logged({ title: item.title, time: fmtMinutes(logged) }) : m.item_delete_confirm({ title: item.title });
-		if (!confirm(question)) return;
-		const t = item.title;
-		const undo = data.snapshot(item.id);
-		void data.deleteItem(item.id);
+		const id = item.id;
 		close();
-		if (undo) act(m.item_deleted_toast({ title: t }), { undo: () => data.restore(undo), redo: () => data.deleteItem(undo.items[0].id) });
-		else notify(m.item_deleted_toast({ title: t }));
+		askRemove({ items: [id] });
 	}
 
 	function addSubtask() {
@@ -352,7 +348,7 @@
 								<li>
 									<span class="st">{k.title}</span>
 									<span class="num">{fmtMinutes(kidMinutes(k.id))}</span>
-									<button type="button" class="btn btn-ghost icon-btn" aria-label={m.item_subtask_remove({ title: k.title })} onclick={() => data.deleteItem(k.id)}><Icon name="x" size={14} /></button>
+									<button type="button" class="btn btn-ghost icon-btn" aria-label={m.item_subtask_remove({ title: k.title })} onclick={() => askRemove({ items: [k.id] })}><Icon name="x" size={14} /></button>
 								</li>
 							{/each}
 						</ul>

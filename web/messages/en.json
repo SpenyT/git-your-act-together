@@ -454,9 +454,27 @@
 	"item_marked_done_toast": "Marked “{title}” done",
 	"item_logged_toast": "Logged {time} on “{title}”",
 	"item_logged_done_toast": "Logged {time} on “{title}” and marked it done",
-	"item_delete_confirm": "Delete “{title}”? This can't be undone.",
-	"item_delete_confirm_logged": "Delete “{title}” and the {time} logged on it? This can't be undone.",
 	"item_deleted_toast": "Deleted “{title}”",
+	"del_title": "Delete “{name}”?",
+	"del_also": "This also removes {what}.",
+	"del_logged": "{time} of logged work",
+	"del_subprojects": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count}\u00a0sub-project",
+				"countPlural=*": "{count}\u00a0sub-projects"
+			}
+		}
+	],
+	"del_label": "It comes off everything it is on.",
+	"del_undo": "You can undo it right after.",
 	"archive_action": "Archive",
 	"archive_restore": "Restore",
 	"archive_done": "Archived “{name}”",
@@ -879,23 +897,6 @@
 		}
 	],
 	"set_title": "Settings · Git your act together",
-	"set_delete_project": "Delete {code}? This can't be undone.",
-	"set_delete_project_items": [
-		{
-			"declarations": [
-				"input count",
-				"input code",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "Delete {code} and its {count} item? This can't be undone.",
-				"countPlural=*": "Delete {code} and its {count} items? This can't be undone."
-			}
-		}
-	],
 	"set_delete_account_confirm": "Delete your account and all of your data (projects, items, work time, calendars)? This cannot be undone.",
 	"set_delete_account_failed": "Couldn't delete your account. Try again in a minute.",
 	"set_weekly_hours": "Weekly hours",
@@ -1442,7 +1443,6 @@
 	"label_cascade": "Apply to children",
 	"label_cascade_tip": "Also on everything inside it: sub-items, or a project’s items and sub-projects",
 	"label_remove": "Remove {name}",
-	"label_delete_confirm": "Delete the label “{name}”? It comes off everything it is on.",
 	"label_builtin": "Built in: its name comes with the app.",
 	"label_name_taken": "You already have a label with this name.",
 	"labels_title": "Labels",
