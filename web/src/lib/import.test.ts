@@ -3,7 +3,7 @@ import type { ImportItem, ImportResult } from './engine/index.js';
 import type { Item, Row } from './supabase.js';
 import { addSub, addWait, importPrompt, issueMessage, knownOf, mineOf, mineRefs, moveSub, newProjects, newRow, PRESETS, rowMinutes, toReviewRows, toSave } from './import.js';
 
-const math: Row<'projects'> = { id: 'm', user_id: 'u', workspace_id: 'w', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, note: null, parent_id: null, created_at: '' };
+const math: Row<'projects'> = { id: 'm', user_id: 'u', workspace_id: 'w', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, former_codes: [], note: null, parent_id: null, created_at: '' };
 const existingMidterm: Item = {
 	id: 'i1',
 	user_id: 'u', workspace_id: 'w',

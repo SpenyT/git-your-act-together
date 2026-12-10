@@ -367,14 +367,14 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "archived": boolean,"code": string,"color": string,"created_at": string,"id": string,"name": string,"note": string | null,"parent_id": string | null,"user_id": string,"workspace_id": string
+                    "archived": boolean,"code": string,"color": string,"created_at": string,"former_codes": string[],"id": string,"name": string,"note": string | null,"parent_id": string | null,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived"?: boolean,"code": string,"color"?: string,"created_at"?: string,"id"?: string,"name": string,"note"?: string | null,"parent_id"?: string | null,"user_id"?: string,"workspace_id"?: string
+                    "archived"?: boolean,"code": string,"color"?: string,"created_at"?: string,"former_codes"?: string[],"id"?: string,"name": string,"note"?: string | null,"parent_id"?: string | null,"user_id"?: string,"workspace_id"?: string
                   }
                   Update: {
-                    "archived"?: boolean,"code"?: string,"color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"note"?: string | null,"parent_id"?: string | null,"user_id"?: string,"workspace_id"?: string
+                    "archived"?: boolean,"code"?: string,"color"?: string,"created_at"?: string,"former_codes"?: string[],"id"?: string,"name"?: string,"note"?: string | null,"parent_id"?: string | null,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {

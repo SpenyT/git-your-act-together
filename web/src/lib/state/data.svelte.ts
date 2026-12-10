@@ -613,6 +613,7 @@ class AppData {
 			workspace_id: this.workspaceId,
 			color: c.color ?? PALETTE[(this.projects.length + i) % PALETTE.length],
 			archived: false,
+			former_codes: [] as string[],
 			created_at: new Date().toISOString()
 		}));
 		return this.save(

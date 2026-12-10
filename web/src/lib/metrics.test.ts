@@ -99,7 +99,7 @@ test('week hours: past days show what was done, today onward what is planned', (
 });
 
 test('project progress is the engine total: done is what no longer remains', () => {
-	const project = { id: 'c1', user_id: 'u', workspace_id: 'w', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, note: null, parent_id: null, created_at: '' };
+	const project = { id: 'c1', user_id: 'u', workspace_id: 'w', code: 'MATH 221', name: 'Linear Algebra', color: '#6e8bff', archived: false, former_codes: [], note: null, parent_id: null, created_at: '' };
 	const empty = { ...project, id: 'c2' };
 	// the engine counts done items fully and caps over-logged time (workspace.rs rollup tests)
 	const [p, q] = projectProgress([project, empty], { c1: { est: 200, logged: 150, remaining: 50, open: 1 } });
