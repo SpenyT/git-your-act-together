@@ -397,12 +397,12 @@ test('Organize builds a screenful of projects first, then the rest, and its card
 				w.grew = 0;
 				const animate = Element.prototype.animate;
 				Element.prototype.animate = function (...a) {
-					if (this.matches('section.card')) w.grew++; // smoothHeight animating the card's height
+					if (this.matches('ul.cards')) w.grew++; // smoothHeight animating the cards' height
 					return animate.apply(this, a);
 				};
 				(document.querySelector('a[href^="/organize"]') as HTMLElement).click();
 				const look = () => {
-					const rows = document.querySelectorAll('main .list li').length;
+					const rows = document.querySelectorAll('main .cards > li').length;
 					if (rows) done(rows);
 					else requestAnimationFrame(look);
 				};
@@ -411,14 +411,14 @@ test('Organize builds a screenful of projects first, then the rest, and its card
 	);
 	expect(first, 'rows in the first frame that shows the list').toBeLessThan(60);
 	expect(first, 'a screenful').toBeGreaterThanOrEqual(15);
-	await expect(page.locator('main .list li')).toHaveCount(60);
+	await expect(page.locator('main .cards > li')).toHaveCount(60);
 	await page.waitForTimeout(500);
 	expect(await grew(), 'height animations of the card while its rows landed').toBe(0);
 	// a change the user makes still animates: a new project grows the card
 	await page.getByRole('button', { name: 'New project', exact: true }).click();
 	await page.getByRole('dialog').getByRole('textbox').first().fill('P61');
 	await page.getByRole('button', { name: 'Create project' }).click();
-	await expect(page.locator('main .list li')).toHaveCount(61);
+	await expect(page.locator('main .cards > li')).toHaveCount(61);
 	await expect.poll(grew).toBeGreaterThan(0);
 });
 

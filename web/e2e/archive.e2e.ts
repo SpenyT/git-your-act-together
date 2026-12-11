@@ -16,17 +16,21 @@ test('archiving a project takes it and everything inside it out of every view, a
 	await page.goto('/');
 	await expect(deadlines.getByText('Lab report')).toBeVisible();
 
-	await page.goto('/organize/projects');
+	// archived from its page, then gone from the list (shown as a list, so what is inside shows too)
+	await page.goto('/organize/projects/arch-1');
 	await page.getByRole('button', { name: 'Archive ARCH 1' }).click();
 	await expect(page.getByRole('status')).toContainText('Archived “ARCH 1”');
-	await expect(page.getByRole('button', { name: 'Edit ARCH 1' })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Edit LABS' })).toHaveCount(0); // inside it, so archived with it
+	await page.getByRole('navigation', { name: 'Projects' }).getByRole('link', { name: 'Projects' }).click();
+	await page.getByRole('button', { name: 'List', exact: true }).click();
+	await expect(page.getByRole('link', { name: /^KEEP 1\b/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^ARCH 1\b/ })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: /^LABS\b/ })).toHaveCount(0); // inside it, so archived with it
 
 	// Undo puts it back, Ctrl+Y archives it again
 	await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
-	await expect(page.getByRole('button', { name: 'Edit ARCH 1' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^LABS\b/ })).toBeVisible();
 	await page.keyboard.press('Control+y');
-	await expect(page.getByRole('button', { name: 'Edit ARCH 1' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: /^ARCH 1\b/ })).toHaveCount(0);
 	await saved();
 
 	// gone from Today, the board and the timeline, and it stays gone after a reload
@@ -46,7 +50,7 @@ test('archiving a project takes it and everything inside it out of every view, a
 	await page.getByRole('heading', { name: 'Archived' }).click();
 	await expect(shelf.getByText('Shelved')).toBeVisible();
 	await shelf.getByRole('button', { name: 'Restore' }).click();
-	await expect(page.getByRole('button', { name: 'Edit LABS' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^LABS\b/ })).toBeVisible();
 	await saved();
 	await page.goto('/');
 	await expect(deadlines.getByText('Lab report')).toBeVisible();

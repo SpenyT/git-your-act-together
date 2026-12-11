@@ -24,7 +24,7 @@ test('a new project is made from Search with its items in one go, and Expand tak
 	await expect(page.getByLabel('Project code')).toHaveValue('MATH 221');
 	await expect(page.getByLabel('Title').nth(1)).toHaveValue('Read chapter 6');
 	await page.getByRole('button', { name: 'Create project' }).click();
-	await expect(page).toHaveURL(/\/organize\/projects$/);
+	await expect(page).toHaveURL(/\/organize\/projects\/math-221$/); // the new project's own page
 	await saved();
 
 	const { data: projects } = await db.from('projects').select('id, code, name');

@@ -53,21 +53,23 @@ test('deleting a project says what goes with it, takes it all, and one Undo brin
 	expect((await db.from('deps').insert({ project_id: other.id, on_project: top.id })).error).toBeNull();
 	const saved = watchSaves(page);
 
-	await page.goto('/organize/projects');
+	await page.goto('/organize/projects/del-1');
 	await page.getByRole('button', { name: 'Delete DEL 1' }).click();
 	const ask = page.getByRole('dialog', { name: 'Delete “DEL 1”?' });
 	await expect(ask).toContainText(/This also removes 1\ssub-project, 2\sitems, and 1h\s30 of logged work\./);
 	await ask.getByRole('button', { name: 'Delete' }).click();
-	await expect(page.getByRole('button', { name: 'Edit DEL 1' })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Edit LABS' })).toHaveCount(0);
+	await expect(page).toHaveURL(/\/organize\/projects$/); // its page is gone, so the list
+	await page.getByRole('button', { name: 'List', exact: true }).click();
+	await expect(page.getByRole('link', { name: /^DEL 1\b/ })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: /^LABS\b/ })).toHaveCount(0);
 	await saved();
 	expect((await db.from('items').select('id')).data).toEqual([]);
 
 	await page.keyboard.press('Control+z');
-	await expect(page.getByRole('button', { name: 'Edit LABS' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^LABS\b/ })).toBeVisible();
 	await saved();
 	await page.reload();
-	await expect(page.getByRole('button', { name: 'Edit LABS' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^LABS\b/ })).toBeVisible();
 	expect((await db.from('items').select('title').order('title')).data?.map((i) => i.title)).toEqual(['Lab report', 'Reading']);
 	expect((await db.from('logs').select('minutes')).data).toEqual([{ minutes: 90 }]);
 	expect((await db.from('deps').select('project_id, on_project')).data).toEqual([{ project_id: other.id, on_project: top.id }]);

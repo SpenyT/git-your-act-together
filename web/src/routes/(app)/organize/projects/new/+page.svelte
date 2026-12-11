@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
+	import { data } from '#lib/state/data.svelte.js';
 	import ProjectForm, { carried, clashes, draftOf, saveDraft, type Draft } from '#lib/components/ProjectForm.svelte';
 
 	// The project form as a page of its own: what the modal's expand button opens, with what was typed there.
@@ -11,8 +12,7 @@
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		if (!ok) return;
-		saveDraft(draft);
-		void goto('/organize/projects');
+		void goto(data.projectHref(saveDraft(draft)));
 	}
 </script>
 

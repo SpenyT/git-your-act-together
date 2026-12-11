@@ -292,8 +292,8 @@ test('a class schedule pasted from an AI becomes busy time and adds its projects
 	await expect(page.locator('#set-cal').getByText('Schedule', { exact: true })).toBeVisible();
 	await expect(page.getByText('8 busy days')).toBeVisible();
 	await page.goto('/organize/projects'); // the projects list lives under Organize
-	await expect(page.getByRole('button', { name: 'Delete SOEN 384' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Delete ENGR 371' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^SOEN 384\b/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^ENGR 371\b/ })).toBeVisible();
 });
 
 test('the privacy policy is public, and deleting your account removes it and signs you out', async ({ account: { page, db } }) => {
@@ -433,16 +433,17 @@ test('a project counts its own items and those of the projects inside it', async
 	const item = (project_id: string, title: string) => ({ project_id, title, est_minutes: 30, difficulty: 2 });
 	expect((await db.from('items').insert([item(top.id, 'A'), item(top.id, 'B'), item(sub.id, 'C')])).error).toBeNull();
 	await page.goto('/organize/projects');
-	await expect(page.getByRole('button', { name: 'Edit TOP 1' })).toContainText(/3\s+items/);
-	await expect(page.getByRole('button', { name: 'Edit SUB 1' })).toContainText(/1\s+item/);
+	await expect(page.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^TOP 1\b/ }) })).toContainText('0/3 done');
+	await page.goto('/organize/projects/top-1/sub-1');
+	await expect(page.getByRole('definition').nth(2)).toHaveText(/0\s\/\s1/);
 });
 
 test('a closed project sheet builds nothing, and opens with its fields filled', async ({ account: { page, db } }) => {
 	expect((await db.from('projects').insert({ id: crypto.randomUUID(), code: 'SHEET 1', name: 'Sheet' })).error).toBeNull();
-	await page.goto('/organize/projects');
-	await expect(page.getByRole('button', { name: 'Edit SHEET 1' })).toBeVisible();
+	await page.goto('/organize/projects/sheet-1');
+	await expect(page.getByRole('button', { name: 'Edit project' })).toBeVisible();
 	await expect(page.locator('dialog.sheet form')).toHaveCount(0); // nothing inside it until it opens
-	await page.getByRole('button', { name: 'Edit SHEET 1' }).click();
+	await page.getByRole('button', { name: 'Edit project' }).click();
 	await expect(page.getByRole('dialog')).toBeVisible();
 	await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('SHEET 1');
 	await page.getByRole('button', { name: 'Cancel' }).click();
