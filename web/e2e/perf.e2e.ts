@@ -478,3 +478,29 @@ test('the sidebar sub-menu slides with transform and opacity only, and the one c
 	expect(await page.locator('.side nav .subwrap').count()).toBe(1);
 	expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.side nav > *')].filter((e) => e.getAnimations().length || e.style.transform).length)).toBe(0);
 });
+
+// Today built every card in the task that opened it: one long task (4x CPU: about 250 ms of cards, scripts/perf/bench.mjs
+// `warm`). The first card comes with the page and the rest a task each after, while the page fades in; a tile keeps its
+// size while its card is on the way, so nothing moves.
+test('Today builds its cards one task at a time, in tiles that already have their size', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.locator('a[href^="/timeline"]:visible').first().click();
+	await expect(page).toHaveURL(/\/timeline/);
+	const first = await page.evaluate(
+		() =>
+			new Promise<{ tiles: number; cards: number; sizes: string[] }>((done) => {
+				(document.querySelector('a[href="/"]') as HTMLElement).click();
+				const look = () => {
+					const tiles = [...document.querySelectorAll<HTMLElement>('main .tiles > .tile')];
+					if (tiles.length) done({ tiles: tiles.length, cards: document.querySelectorAll('main .tile > .body').length, sizes: tiles.map((t) => `${t.offsetWidth}x${t.offsetHeight}`) });
+					else requestAnimationFrame(look);
+				};
+				look();
+			})
+	);
+	expect(first.cards, 'cards built with the page').toBeLessThan(first.tiles);
+	expect(first.cards).toBeGreaterThanOrEqual(1);
+	await expect(page.locator('main .tile > .body')).toHaveCount(first.tiles);
+	const sizes = await page.locator('main .tiles > .tile').evaluateAll((ts) => ts.map((t) => `${(t as HTMLElement).offsetWidth}x${(t as HTMLElement).offsetHeight}`));
+	expect(sizes, 'the tiles had their size before their cards came').toEqual(first.sizes);
+});

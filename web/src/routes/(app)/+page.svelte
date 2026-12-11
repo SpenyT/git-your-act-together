@@ -76,6 +76,16 @@
 	const off = $derived(list.filter((s) => s.off).map((s) => ({ id: s.id, name: NAME[s.id]() })));
 	let lifted = $state<string | null>(null);
 
+	// The cards come a task each: all of them in the task that opened the page was one long task (4x CPU: about 250 ms of
+	// building cards). The first comes with the page and the rest while it fades in; a tile has its size before its card
+	// comes, so nothing moves. A card added later comes a task after its tile.
+	let built = $state(1);
+	$effect(() => {
+		if (built >= tiles.length) return;
+		const t = setTimeout(() => built++);
+		return () => clearTimeout(t);
+	});
+
 	// Editing: the tools are a separate chunk, fetched when the button is hovered or pressed.
 	const editing = $derived(ui.layoutEdit);
 	let Bar = $state<typeof LayoutBarT>();
@@ -206,7 +216,7 @@
 		<!-- Tiles: a width in columns and a height in rows each; the browser packs them. Only the cards
 		     that are on the page are mounted, so a removed card costs nothing. -->
 		<div class="tiles" class:fit={device === 'phone'} bind:this={gridEl} style="--cols: {COLUMNS[device]}; --row: {ROW}px; --gap: {GAP}px; --unit: {UNIT}px">
-			{#each tiles as t (t.id)}
+			{#each tiles as t, i (t.id)}
 				{@const Card = CARD[t.id]}
 				<div
 					class="tile"
@@ -216,7 +226,7 @@
 					style:grid-row="span {t.id === 'commit' ? Math.max(rowSpan(t.h), commitRows) : rowSpan(t.h)}"
 					style:--h={t.h}
 				>
-					<div class="body" inert={editing} use:grows={t.id}><Card /></div>
+					{#if i < built}<div class="body" inert={editing} use:grows={t.id}><Card /></div>{/if}
 					{#if editing && Chrome}<Chrome cell={t} {list} {device} name={NAME[t.id]()} {set} {commit} {lift} />{/if}
 				</div>
 			{/each}
