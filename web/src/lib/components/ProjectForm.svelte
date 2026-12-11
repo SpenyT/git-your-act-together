@@ -33,6 +33,18 @@
 		return data.projects.some((p) => p.id !== self && (p.parent_id ?? '') === d.parent && p.code.trim().toLowerCase() === code);
 	}
 
+	/** One row of the items table as an item of `project`: due at the end of its day, 2 hours when left blank. */
+	export function itemInput(project: string, i: DraftItem) {
+		return {
+			project_id: project,
+			title: i.title.trim(),
+			due_at: i.due ? new Date(`${i.due}T23:59`).toISOString() : null,
+			est_minutes: Math.round((Number(i.hours) || 2) * 60), // the item sheet's default too
+			difficulty: 3,
+			kind: 'assignment' as const
+		};
+	}
+
 	/** Write the draft: create or update the project, its labels and waits, then its new items. Returns its id. */
 	export function saveDraft(d: Draft, project?: Row<'projects'>) {
 		const fields = { code: d.code.trim(), name: d.name.trim() || d.code.trim(), color: d.color, note: d.note, parent_id: d.parent || null };
@@ -45,16 +57,7 @@
 		for (const w of d.waits.filter((w) => !had.includes(w))) void data.addDep(id, w);
 		const items = d.items.filter((i) => i.title.trim());
 		if (!project && items.length)
-			void data.addItems(
-				items.map((i) => ({
-					project_id: id,
-					title: i.title.trim(),
-					due_at: i.due ? new Date(`${i.due}T23:59`).toISOString() : null,
-					est_minutes: Math.round((Number(i.hours) || 2) * 60), // the item sheet's default too
-					difficulty: 3,
-					kind: 'assignment'
-				}))
-			);
+			void data.addItems(items.map((i) => itemInput(id, i)));
 		return id;
 	}
 </script>

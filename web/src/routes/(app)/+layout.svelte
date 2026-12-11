@@ -73,6 +73,11 @@
 		{ hash: 'set-account', label: m.set_account }
 	];
 	const link = (s: { hash: string; label: () => string }) => ({ href: `/settings#${s.hash}`, label: s.label(), current: ui.settingsAt === s.hash });
+	// A project's own page (/organize/projects/math-221) keeps Projects lit; New project lights only itself.
+	const orgCurrent = (href: string) => {
+		const at = page.url.pathname;
+		return at === href || (at.startsWith(`${href}/`) && !ORGANIZE_SUB.some((o) => o.href === at));
+	};
 	// Under Organize while it is open: one page per kind of thing you manage.
 	const ORGANIZE_SUB = [
 		{ href: '/organize/projects', label: m.projects_title, icon: 'folder' as const },
@@ -249,7 +254,7 @@
 				{/if}
 				{#if n.href === '/organize' && current('/organize')}
 					<div class="subwrap" use:subslide>
-						<SubNav items={ORGANIZE_SUB.map((s) => ({ href: s.href, label: s.label(), icon: s.icon, onclick: 'onclick' in s ? s.onclick : undefined, current: page.url.pathname === s.href }))} />
+						<SubNav items={ORGANIZE_SUB.map((s) => ({ href: s.href, label: s.label(), icon: s.icon, onclick: 'onclick' in s ? s.onclick : undefined, current: orgCurrent(s.href) }))} />
 					</div>
 				{/if}
 				{#if n.href === '/settings' && current('/settings')}

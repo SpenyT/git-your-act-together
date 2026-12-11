@@ -6,7 +6,7 @@ import { supabase, type Row } from '../supabase.js';
 import { buildPlanInput, buildSnapshot } from './plan-input.js';
 import { depRow, target, waiter, type Dep } from '../deps.js';
 import { takeOut, type Removal, type Roots } from '../removal.js';
-import { projectTree } from '../projects.js';
+import { projectPaths, projectTree } from '../projects.js';
 import { DEFAULT_STUDY, type Step, type Study } from '../timer.js';
 import { ruleMessage } from '../rules.js';
 import { paged } from '../paged.js';
@@ -930,6 +930,12 @@ class AppData {
 		let p = this.projectById.get(id);
 		for (let n = 0; p?.parent_id && n < 4; n++) p = this.projectById.get(p.parent_id) ?? p;
 		return p?.id ?? null;
+	}
+
+	/** Each project's address under /organize/projects (projects.ts): its codes, or its id while the vault is on. */
+	urls = $derived(projectPaths(this.projects, vault.status === 'on' || vault.status === 'locked'));
+	projectHref(id: string): string {
+		return `/organize/projects/${this.urls.get(id) ?? ''}`;
 	}
 
 	/** A project's path: its code after its parents' ("MATH 221/labs"). */

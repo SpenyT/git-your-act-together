@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Row } from './supabase.js';
-import { projectOptions, projectSummaries, projectTree } from './projects.js';
+import { projectOptions, projectPaths, projectSummaries, projectTree, resolvePath } from './projects.js';
 
 const p = (id: string, parent_id: string | null = null, archived = false): Row<'projects'> => ({
 	id,
@@ -49,7 +49,7 @@ describe('projectTree', () => {
 describe('projectSummaries', () => {
 	// math holds labs; a sits in labs, b in math, c (done) in phil
 	const projects = [p('math'), p('labs', 'math'), p('phil')];
-	const t = (id: string, project_id: string, due: string, done = false) => ({ id, project_id, due_at: `${due}T23:59:00`, done_at: done ? due : null });
+	const t = (id: string, project_id: string, due: string, done = false) => ({ id, title: id, project_id, due_at: `${due}T23:59:00`, done_at: done ? due : null });
 	const tickets = [t('a', 'labs', '2026-12-04'), t('b', 'math', '2026-12-20'), t('c', 'phil', '2026-12-01', true)];
 	const fc = (id: string, status: 'on-track' | 'tight' | 'short') => ({ item: tickets.find((x) => x.id === id)!, status });
 	const day = (date: string, chunks: [string, number][]) => ({ date, chunks: chunks.map(([item_id, minutes]) => ({ item_id, minutes })) });
@@ -70,5 +70,51 @@ describe('projectSummaries', () => {
 
 	it('has no status or next item when nothing is open, and still counts what is done', () => {
 		expect(s.get('phil')).toMatchObject({ status: null, next: null, done: 1, total: 1 });
+	});
+});
+
+describe('projectPaths and resolvePath', () => {
+	const c = (id: string, code: string, parent: string | null = null, former: string[] = []) => ({ ...p(id, parent), code, former_codes: former });
+	const math = c('11111111-aaaa', 'MATH 221', null, ['MATH 220']);
+	const labs = c('22222222-bbbb', 'Labs', math.id);
+	const week = c('33333333-cccc', 'Week 1', labs.id);
+	const twinA = c('44444444-dddd', 'Lab A', math.id);
+	const twinB = c('55555555-eeee', 'lab-a', math.id);
+	const phil = c('66666666-ffff', 'PHIL 101', null, ['MATH 221 old']);
+	const all = [math, labs, week, twinA, twinB, phil];
+	const paths = projectPaths(all);
+
+	it('slugs each code from the root down', () => {
+		expect(paths.get(week.id)).toBe('math-221/labs/week-1');
+		expect(paths.get(phil.id)).toBe('phil-101');
+	});
+
+	it('tells apart siblings that slug the same with a piece of their id', () => {
+		expect(paths.get(twinA.id)).toBe('math-221/lab-a~44444444');
+		expect(paths.get(twinB.id)).toBe('math-221/lab-a~55555555');
+		expect(resolvePath(all, paths, 'math-221/lab-a~55555555')).toMatchObject({ id: twinB.id, exact: true });
+	});
+
+	it('never takes the address of the new-project page', () => {
+		expect(projectPaths([c('88888888-hhhh', 'NEW')]).get('88888888-hhhh')).toBe('new~88888888');
+	});
+
+	it('opens by id when the codes are sealed', () => {
+		expect(projectPaths(all, true).get(week.id)).toBe('33333333');
+		expect(resolvePath(all, projectPaths(all, true), '33333333')).toMatchObject({ id: week.id, exact: true });
+	});
+
+	it('follows a former code, at any level', () => {
+		expect(resolvePath(all, paths, 'math-220/labs')).toEqual({ id: labs.id, exact: false });
+	});
+
+	it('finds a moved project by its last segment when that is unique', () => {
+		expect(resolvePath(all, paths, 'old-parent/week-1')).toEqual({ id: week.id, exact: false });
+		expect(resolvePath(all, paths, 'nowhere/lab-a')).toBeNull(); // two match: no guess
+	});
+
+	it('opens the current owner of a code, and names who used it before', () => {
+		const taken = [...all, c('77777777-gggg', 'MATH 221 old')];
+		expect(resolvePath(taken, projectPaths(taken), 'math-221-old')).toEqual({ id: '77777777-gggg', exact: true, before: phil.id });
 	});
 });
