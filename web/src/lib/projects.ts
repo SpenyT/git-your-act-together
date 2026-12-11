@@ -54,6 +54,7 @@ export interface ProjectSummary<T extends Ticket = Ticket> {
 	total: number;
 }
 const RANK: Record<TrackStatus, number> = { 'on-track': 0, tight: 1, short: 2 };
+const worse = (a: TrackStatus | null, b: TrackStatus) => (a === null || RANK[b] > RANK[a] ? b : a);
 
 /**
  * What the projects list shows of each project, its sub-projects counted in: how it is going, what is next,
@@ -86,7 +87,7 @@ export function projectSummaries<T extends Ticket>(
 	for (const f of forecasts)
 		for (const s of up(f.item.project_id)) {
 			s.next ??= f.item;
-			if (s.status === null || RANK[f.status] > RANK[s.status]) s.status = f.status;
+			s.status = worse(s.status, f.status);
 		}
 	const end = addDays(today, days);
 	for (const d of plan.days) {
