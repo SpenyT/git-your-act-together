@@ -93,3 +93,22 @@ test('the study year shows the time logged today', async ({ signedIn: page }) =>
 	await expect(year).toContainText('1-day streak');
 	await expect(year.getByRole('button', { name: 'Next year' })).toBeDisabled();
 });
+
+// A tab left open and visible over midnight kept planning for yesterday: the day was only read when data loaded.
+test('the page moves to the next day at midnight without a reload', async ({ signedIn: page }) => {
+	const now = new Date();
+	await page.clock.install({ time: now });
+	// live sync stays silent: under a fake clock its heartbeat would time out and the reconnect reload the data, which a
+	// steady connection never does
+	await page.routeWebSocket(/realtime/, () => {});
+	await page.reload();
+	const fmt = (d: Date) => d.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' });
+	await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false'); // the server's answer is in, not only the last visit's copy
+	await expect(page.locator('.date')).toHaveText(fmt(now));
+	const midnight = new Date(now);
+	midnight.setHours(24, 0, 0, 0);
+	// the clock jumps to a second before midnight without running the timers in between, then runs one minute
+	await page.clock.setSystemTime(midnight.getTime() - 1000);
+	await page.clock.runFor(61_000);
+	await expect(page.locator('.date')).toHaveText(fmt(midnight));
+});
