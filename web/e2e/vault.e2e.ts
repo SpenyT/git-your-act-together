@@ -2,6 +2,11 @@ import type { Browser, Page } from '@playwright/test';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addFirstItem, expect, signInAnother, test } from './fixtures';
 
+// Every unlock stretches the passphrase with Argon2id: about a second on purpose (vault.ts). In CI four tests run at once on
+// four cores, so one takes 3-5 s, and a flow that turns encryption on, unlocks other browsers and rotates the key does five
+// or six: 20-30 s of key stretching alone, past the default 30 s, which is sized for page work.
+test.describe.configure({ timeout: 60_000 });
+
 const PASS = 'correct horse battery staple';
 const today = (page: Page) => page.getByRole('heading', { name: 'Today', level: 1 });
 const titles = async (db: SupabaseClient) => (await db.from('items').select('title')).data?.map((r) => r.title);
