@@ -427,7 +427,7 @@ Deno.test('loadData reads every row of a table past the 1000 the server sends at
 	const { db } = await connect();
 	const project = crypto.randomUUID();
 	assert(!(await db.from('projects').insert({ id: project, code: 'BIG', name: 'Big', color: '#6e8bff' })).error);
-	const rows = Array.from({ length: 1001 }, (_, i) => ({ project_id: project, title: `Item ${i + 1}`, est_minutes: 30, due_at: `${due(30)}T23:59:00Z` }));
+	const rows = Array.from({ length: 1001 }, (_, i) => ({ project_id: project, title: `Item ${i + 1}`, est_minutes: 30, difficulty: 3, due_at: `${due(30)}T23:59:00Z` }));
 	const w = await db.from('items').insert(rows);
 	assert(!w.error, w.error?.message);
 	assertEquals((await loadData(db)).items.length, 1001);

@@ -13,6 +13,8 @@ const lib = join(web, 'src', 'lib');
 mkdirSync(out, { recursive: true });
 
 copyFileSync(join(lib, 'date-core.ts'), join(out, 'date-core.ts'));
+// reading a table in batches: the server answers at most 1000 rows a request
+copyFileSync(join(lib, 'paged.ts'), join(out, 'paged.ts'));
 // the app's end-to-end encryption, so the function can read and write text for a user who shared their key
 copyFileSync(join(lib, 'vault.ts'), join(out, 'vault.ts'));
 // the Today tiles' rules (pure, no imports), so a layout set by an assistant is one the app accepts

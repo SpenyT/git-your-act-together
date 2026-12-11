@@ -5,6 +5,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { initSync, Workspace } from './vendor/engine.js';
 import { WASM_BASE64 } from './vendor/engine-wasm.ts';
 import { buildPlanInput, buildSnapshot } from './vendor/plan-input.ts';
+import { paged } from './vendor/paged.ts';
 
 // deno-lint-ignore no-explicit-any
 export type Row = Record<string, any>;
@@ -77,8 +78,17 @@ function engine() {
 
 /** All of the user's planning rows (RLS limits every query to them). */
 export async function loadData(db: SupabaseClient, decrypt: (table: 'projects' | 'items' | 'labels', row: Row) => Promise<Row> = (_t, r) => Promise.resolve(r)): Promise<Data> {
-	// ponytail: PostgREST caps a response at 1000 rows, as in the app; page `logs` when a user nears it.
-	const q = (t: string) => db.from(t).select('*');
+	// The server answers at most 1000 rows a request: the tables that grow are read in batches, ordered so batches don't
+	// overlap (as the app does, data.svelte.ts `every`).
+	const ORDER: Record<string, string[]> = { projects: ['id'], items: ['id'], logs: ['id'], deps: ['id'], item_labels: ['item_id', 'label_id'] };
+	const q = (t: string) =>
+		ORDER[t]
+			? paged((from, to, count) => {
+					let x = db.from(t).select('*', count ? { count: 'exact' } : undefined);
+					for (const o of ORDER[t]) x = x.order(o);
+					return x.range(from, to);
+				})
+			: db.from(t).select('*');
 	const res = await Promise.all(['projects', 'items', 'logs', 'availability', 'day_overrides', 'pins', 'deps', 'skips', 'calendars', 'busy_blocks', 'labels', 'item_labels', 'project_labels'].map(q));
 	const failed = res.find((r) => r.error);
 	if (failed?.error) throw new Error(failed.error.message);
