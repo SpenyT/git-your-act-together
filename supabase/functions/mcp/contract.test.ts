@@ -4,6 +4,7 @@
 // Run: `npm run test:mcp` in web/ (needs local Supabase, `npm run vendor:mcp`, and Deno).
 import { assert, assertEquals, assertMatch, assertNotEquals } from 'jsr:@std/assert@1';
 import { admin, connect } from './harness.ts';
+import { loadData } from './plan.ts';
 
 const due = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
 
@@ -418,4 +419,16 @@ Deno.test('waits_on: items and projects wait on items and projects, list_items s
 	const cleared = await call('update_item', { item_id: essayId, waits_on: [] });
 	assert(!cleared.error, cleared.text);
 	assertEquals((await db.from('deps').select('id').eq('item_id', essayId)).data?.length, 0);
+});
+
+// The server answers at most 1000 rows a request: without paging, a busy account lost every item past the first 1000
+// from the plan and from every tool that reads it.
+Deno.test('loadData reads every row of a table past the 1000 the server sends at once', async () => {
+	const { db } = await connect();
+	const project = crypto.randomUUID();
+	assert(!(await db.from('projects').insert({ id: project, code: 'BIG', name: 'Big', color: '#6e8bff' })).error);
+	const rows = Array.from({ length: 1001 }, (_, i) => ({ project_id: project, title: `Item ${i + 1}`, est_minutes: 30, difficulty: 3, due_at: `${due(30)}T23:59:00Z` }));
+	const w = await db.from('items').insert(rows);
+	assert(!w.error, w.error?.message);
+	assertEquals((await loadData(db)).items.length, 1001);
 });
