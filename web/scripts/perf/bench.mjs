@@ -71,7 +71,7 @@ const PAGES = [
 	{ name: 'board', href: '/board', ready: '.tk' },
 	{ name: 'timeline', href: '/timeline', ready: '.track' },
 	{ name: 'calendar', href: '/calendar', ready: 'main .grid' },
-	{ name: 'organize', href: '/organize', ready: 'main .cards section' },
+	{ name: 'organize', href: '/organize', ready: 'main ul.cards > li, main .card.table' },
 	{ name: 'study', href: '/study', ready: 'main h1' },
 	{ name: 'today', href: '/', ready: '[data-card="today"]' }
 ];
