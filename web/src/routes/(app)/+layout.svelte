@@ -4,6 +4,7 @@
 	import LanguagePicker from '#lib/components/LanguagePicker.svelte';
 	import { page } from '$app/state';
 	import { data } from '#lib/state/data.svelte.js';
+	import { localDate } from '#lib/date.js';
 	import { vault } from '#lib/state/vault.svelte.js';
 	import VaultGate from '#lib/components/VaultGate.svelte';
 	import Skeleton from '#lib/components/Skeleton.svelte';
@@ -149,6 +150,16 @@
 		}
 		const id = requestIdleCallback(go, { timeout: 3000 });
 		return () => cancelIdleCallback(id);
+	});
+
+	// A tab left open over midnight moves to the new day (once a minute: a single timer for midnight would be late after
+	// the computer sleeps, and wrong on a clock change).
+	$effect(() => {
+		const id = setInterval(() => {
+			const day = localDate();
+			if (day !== data.today) data.today = day;
+		}, 60_000);
+		return () => clearInterval(id);
 	});
 
 	// Entrance motion belongs to the first screen of the session only.
