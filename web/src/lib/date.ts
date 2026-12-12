@@ -14,12 +14,15 @@ export { addDays, daysBetween, localDate, parseDay } from './date-core.js';
 
 // One formatter per locale and options: building one per call was most of a busy board's render.
 // Kept on each helper's own options object: a key string built per call (JSON.stringify) cost more than the format.
-const formatters = new WeakMap<Intl.DateTimeFormatOptions, { locale: string; f: Intl.DateTimeFormat }>();
+// Each day's text is kept too: a board's cards share their due dates, and formatting was a tenth of building a card.
+const formatters = new WeakMap<Intl.DateTimeFormatOptions, { locale: string; f: Intl.DateTimeFormat; done: Map<string, string> }>();
 function fmt(s: string, o: Intl.DateTimeFormatOptions) {
 	const locale = getLocale();
 	let c = formatters.get(o);
-	if (c?.locale !== locale) formatters.set(o, (c = { locale, f: new Intl.DateTimeFormat(locale, o) }));
-	return c.f.format(parseDay(s));
+	if (c?.locale !== locale) formatters.set(o, (c = { locale, f: new Intl.DateTimeFormat(locale, o), done: new Map() }));
+	let text = c.done.get(s);
+	if (text === undefined) c.done.set(s, (text = c.f.format(parseDay(s))));
+	return text;
 }
 const helper = (o: Intl.DateTimeFormatOptions) => (s: string) => fmt(s, o);
 export const shortWeekday = helper({ weekday: 'short' });
