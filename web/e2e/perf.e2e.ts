@@ -504,3 +504,25 @@ test('Today builds its cards one task at a time, in tiles that already have thei
 	const sizes = await page.locator('main .tiles > .tile').evaluateAll((ts) => ts.map((t) => `${(t as HTMLElement).offsetWidth}x${(t as HTMLElement).offsetHeight}`));
 	expect(sizes, 'the tiles had their size before their cards came').toEqual(first.sizes);
 });
+
+test('Calendar builds its day rail one task after the month, without moving the month', async ({ signedIn: page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(page.locator('main[aria-busy="false"]')).toBeVisible();
+	const first = await page.evaluate(
+		() =>
+			new Promise<{ cells: number; rails: number; month: string }>((done) => {
+				(document.querySelector('a[href="/calendar"]') as HTMLElement).click();
+				const look = () => {
+					const cal = document.querySelector<HTMLElement>('main .cal');
+					const cells = document.querySelectorAll('main .grid .cell').length;
+					if (cal && cells) done({ cells, rails: document.querySelectorAll('main aside.panel .rail').length, month: `${cal.offsetWidth}x${cal.offsetHeight}` });
+					else requestAnimationFrame(look);
+				};
+				look();
+			})
+	);
+	expect(first.rails, 'the rail is not built with the month').toBe(0);
+	await expect(page.locator('main aside.panel .rail')).toHaveCount(1);
+	const month = await page.locator('main .cal').evaluate((c) => `${(c as HTMLElement).offsetWidth}x${(c as HTMLElement).offsetHeight}`);
+	expect(month, 'the month kept its size when the rail came').toBe(first.month);
+});

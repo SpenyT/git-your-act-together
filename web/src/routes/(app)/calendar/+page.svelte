@@ -186,6 +186,12 @@
 		})
 	};
 
+	// the rail is built one task after the month, so opening the page is two shorter tasks (it fades in anyway)
+	let railed = $state(false);
+	$effect(() => {
+		const t = setTimeout(() => (railed = true));
+		return () => clearTimeout(t);
+	});
 	const sel = $derived(dayOf(selected));
 	const selOverride = $derived(data.overrides.find((o) => o.date === selected));
 	// the next days with deadlines after the one selected
@@ -279,7 +285,7 @@
 					</section>
 
 					<aside class="card panel" aria-labelledby="day-h">
-						{#key selected}
+						{#if railed}{#key selected}
 							<div class="rail">
 								<h2 id="day-h">{longWeekday(selected)}, {dayMonth(selected)}</h2>
 								<p class="meta num">
@@ -380,7 +386,7 @@
 									</ul>
 								{/if}
 							</div>
-						{/key}
+						{/key}{/if}
 					</aside>
 				</div>
 			{/if}
